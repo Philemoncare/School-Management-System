@@ -8,9 +8,12 @@ import {
   Query,
   UseGuards,
   NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
 import { SmsService } from './sms.service';
 import { SmsProvider } from '../communication/providers/sms.provider';
+import { CommunicationService } from '../communication/communication.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -31,8 +34,10 @@ import {
 @Controller('super-admin/sms-packages')
 export class SmsController {
   constructor(
+    private readonly prisma: PrismaService,
     private readonly smsService: SmsService,
     private readonly smsProvider: SmsProvider,
+    private readonly communicationService: CommunicationService,
   ) {}
 
   @Get()
@@ -77,12 +82,6 @@ export class SmsController {
       schoolId,
       take: take ? Number(take) : undefined,
     });
-  }
-
-  @Get(':id')
-  @Roles(...PLATFORM_OPERATOR_ROLES)
-  getPackage(@Param('id') id: string) {
-    return this.smsService.getSmsPackage(id);
   }
 
   @Post()
@@ -139,5 +138,177 @@ export class SmsController {
       dto.reason,
       user.id,
     );
+  }
+
+  /**
+   * Super Admin: Get SMS delivery statistics and status.
+   * Shows overall delivery success/failure rates, provider responses, and
+   * school-level breakdown.
+   */
+  @Get('delivery-stats')
+  @Roles(...PLATFORM_SUPER_ROLES)
+  async getDeliveryStats(
+    @Query('schoolId') schoolId?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    const where: any = {};
+    const notificationFilter: any = {};
+    if (schoolId) {
+      notificationFilter.schoolId = schoolId;
+    }
+    if (startDate || endDate) {
+      notificationFilter.createdAt = {};
+      if (startDate) notificationFilter.createdAt.gte = new Date(startDate);
+      if (endDate) notificationFilter.createdAt.lte = new Date(endDate);
+    }
+    if (Object.keys(notificationFilter).length > 0) {
+      where.notification = notificationFilter;
+    }
+
+    const [deliveries, total] = await Promise.all([
+      this.prisma.notificationDelivery.findMany({
+        where,
+        include: {
+          notification: {
+            select: {
+              schoolId: true,
+              userId: true,
+              notificationType: true,
+            },
+          },
+        },
+        orderBy: { notification: { createdAt: 'desc' } },
+        take: 100,
+      }),
+      this.prisma.notificationDelivery.count({ where }),
+    ]);
+
+    // Calculate stats
+    const statusCounts: Record<string, number> = {};
+    const codeCounts: Record<string, number> = {};
+    const schoolStats: Record<string, { schoolName: string; counts: Record<string, number> }> = {};
+
+    for (const d of deliveries) {
+      const status = d.status;
+      statusCounts[status] = (statusCounts[status] || 0) + 1;
+
+      const code = d.errorCode;
+      if (code) {
+        codeCounts[code] = (codeCounts[code] || 0) + 1;
+      }
+
+      const schoolId = d.notification?.schoolId;
+      if (schoolId) {
+        if (!schoolStats[schoolId]) {
+          const school = await this.prisma.school.findUnique({ where: { id: schoolId } });
+          schoolStats[schoolId] = { schoolName: school?.name || 'Unknown', counts: {} };
+        }
+        schoolStats[schoolId].counts[status] = (schoolStats[schoolId].counts[status] || 0) + 1;
+      }
+    }
+
+    return {
+      totalDeliveries: total,
+      statusCounts,
+      errorCodeCounts: codeCounts,
+      schoolBreakdown: schoolStats,
+      period: { startDate: startDate, endDate: endDate },
+    };
+  }
+
+  /**
+   * Super Admin: Get provider health and remaining credits.
+   */
+  @Get('provider-health')
+  @Roles(...PLATFORM_SUPER_ROLES)
+  async getProviderHealth() {
+    const balance = await this.smsProvider.getBalance();
+    const packages = await this.smsService.getAvailableSmsPackages();
+
+    return {
+      arkesel: balance,
+      availablePackages: packages,
+    };
+  }
+
+  /**
+   * School Admin: Get SMS delivery status for their school only.
+   */
+  @Get('school-delivery-stats')
+  @Roles(...PLATFORM_READ_ROLES)
+  async getSchoolDeliveryStats(
+    @CurrentUser() user: any,
+    @Query('schoolId') schoolId?: string,
+  ) {
+    // Determine the school the user belongs to
+    const membership = await this.prisma.schoolMembership.findFirst({
+      where: { userId: user.id },
+      include: { school: true },
+    });
+
+    const targetSchoolId = schoolId || (membership?.school?.id || '');
+
+    if (!targetSchoolId) {
+      return { totalDeliveries: 0, statusCounts: {}, schoolBreakdown: {} };
+    }
+
+    // Verify user has access to this school
+    if (membership?.schoolId !== targetSchoolId) {
+      throw new ForbiddenException('You do not have access to this school\'s SMS data.');
+    }
+
+    const where: any = { notification: { schoolId: targetSchoolId } };
+
+    const [deliveries, total] = await Promise.all([
+      this.prisma.notificationDelivery.findMany({
+        where,
+        include: {
+          notification: {
+            select: {
+              userId: true,
+              notificationType: true,
+            },
+          },
+        },
+        orderBy: { notification: { createdAt: 'desc' } },
+        take: 50,
+      }),
+      this.prisma.notificationDelivery.count({ where }),
+    ]);
+
+    const statusCounts: Record<string, number> = {};
+    const codeCounts: Record<string, number> = {};
+    const typeCounts: Record<string, number> = {};
+
+    for (const d of deliveries) {
+      const status = d.status;
+      statusCounts[status] = (statusCounts[status] || 0) + 1;
+
+      const code = d.errorCode;
+      if (code) {
+        codeCounts[code] = (codeCounts[code] || 0) + 1;
+      }
+
+      const type = d.notification?.notificationType;
+      if (type) {
+        typeCounts[type] = (typeCounts[type] || 0) + 1;
+      }
+    }
+
+    return {
+      totalDeliveries: total,
+      statusCounts,
+      errorCodeCounts: codeCounts,
+      messageTypeCounts: typeCounts,
+    };
+  }
+
+  // Declared last so every static GET segment above matches before this
+  // catch-all id route; Nest resolves routes in declaration order.
+  @Get(':id')
+  @Roles(...PLATFORM_OPERATOR_ROLES)
+  getPackage(@Param('id') id: string) {
+    return this.smsService.getSmsPackage(id);
   }
 }

@@ -20,6 +20,19 @@ import {
   Prisma,
 } from '@prisma/client';
 
+/**
+ * Notification types that the Arkesel SMS provider is allowed to send.
+ * Kept in sync with the SMS templates seeded in `prisma/seed.ts`.
+ */
+export type ArkeselTemplate =
+  | 'PHONE_VERIFICATION'
+  | 'REGISTRATION_OTP'
+  | 'LOGIN_OTP'
+  | 'PASSWORD_RESET'
+  | 'ACCOUNT_ALERT'
+  | 'PAYMENT_NOTIFICATION'
+  | 'SCHOOL_ANNOUNCEMENT';
+
 @Injectable()
 export class CommunicationService {
   private readonly logger = new Logger(CommunicationService.name);
@@ -754,6 +767,167 @@ export class CommunicationService {
         },
       });
       throw new ServiceUnavailableException('Messaging queue is temporarily unavailable. Your message was not sent.');
+    }
+  }
+
+  /**
+   * Sends an SMS message using the configured Arkesel provider.
+   * This is a reusable method for all SMS event types:
+   * - Phone verification OTP
+   * - Registration OTP
+   * - Login/security OTP
+   * - Password reset OTP
+   * - Account activation/deactivation alerts
+   * - New login/security alerts
+   * - Payment/fee notifications
+   * - Important school announcements
+   * - System and emergency notifications
+   */
+  async sendArkeselSms(schoolId: string, phone: string, message: string, context?: {
+    countryCode?: string;
+    senderIdOverride?: string;
+  }): Promise<{ success: boolean; reference?: string; error?: string; code?: string }> {
+    // The provider normalizes the destination to MSISDN and reports an
+    // INVALID_PHONE_NUMBER reason itself, so there is exactly one place that
+    // decides what a valid number looks like.
+    return await this.smsProvider.send({
+      to: phone,
+      message,
+    });
+  }
+
+  /**
+   * Sends a system notification via the appropriate channel(s).
+   * For SMS events, routes through the Arkesel provider.
+   */
+  async sendSystemNotification(params: {
+    schoolId: string;
+    userId: string;
+    type: ArkeselTemplate;
+    data: Record<string, any>;
+    priority?: NotificationPriority;
+  }): Promise<{ notificationId: string; deliveryIds: string[] }> {
+    const { schoolId, userId, type, data, priority = NotificationPriority.NORMAL } = params;
+
+    // Notifications are tenant-scoped: Notification.schoolId is a required FK.
+    // A user without an active school membership has nowhere to record the
+    // alert, so skip it instead of writing an invalid row (which would surface
+    // as a noisy foreign-key failure in the auth flow).
+    if (!schoolId || !userId) {
+      this.logger.warn(
+        `Skipping SMS system notification ${type}: missing school or user context.`,
+      );
+      return { notificationId: '', deliveryIds: [] };
+    }
+
+    // Get the template for this event type
+    const templates = await this.prisma.notificationTemplate.findMany({
+      where: {
+        schoolId: { in: [schoolId, null] },
+        notificationType: type,
+        channel: CommunicationChannel.SMS,
+        isActive: true,
+      },
+      include: {
+        versions: {
+          orderBy: { version: 'desc' },
+          take: 1,
+        },
+      },
+      orderBy: { schoolId: 'desc' },
+    });
+
+    if (templates.length === 0) {
+      this.logger.warn(`No active SMS templates found for type: ${type}`);
+      return { notificationId: '', deliveryIds: [] };
+    }
+
+    // Find the best template (prefer school-specific, then platform-wide)
+    const template = templates.find(t => t.schoolId === schoolId) || templates[0];
+    const version = template.versions[0];
+
+    if (!version) {
+      this.logger.warn(`No active template versions found for type: ${type}`);
+      return { notificationId: '', deliveryIds: [] };
+    }
+
+    // Render the message using the template and data
+    const title = this.templateService.render(version.subject || '', data);
+    const content = this.templateService.render(version.body, data);
+
+    // Create a notification record
+    const notification = await this.prisma.notification.create({
+      data: {
+        schoolId,
+        userId,
+        notificationType: type,
+        templateId: template.id,
+        templateVersionId: version.id,
+        title: typeof title === 'string' ? title : '',
+        content: typeof content === 'string' ? content : '',
+        priority,
+        status: NotificationStatus.PENDING,
+      },
+    });
+
+    // Create delivery record for SMS
+    const delivery = await this.prisma.notificationDelivery.create({
+      data: {
+        notificationId: notification.id,
+        channel: CommunicationChannel.SMS,
+        status: 'PENDING',
+      },
+    });
+
+    // Queue the delivery job
+    try {
+      await this.notificationQueue.add('send-delivery', {
+        deliveryId: delivery.id,
+        channel: CommunicationChannel.SMS,
+        recipientId: userId,
+        templateVersionId: version.id,
+        data,
+      }, {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 5000 },
+      });
+
+      return { notificationId: notification.id, deliveryIds: [delivery.id] };
+    } catch (error) {
+      this.logger.warn(`Unable to queue system notification delivery ${delivery.id}: ${(error as Error).message}`);
+
+      // Fallback: send directly
+      let result: { success: boolean; reference?: string; error?: string; code?: string } = {
+        success: false,
+        reference: '',
+        error: '',
+      };
+
+      const phone = data?.phone || (await this.prisma.user.findUnique({ where: { id: userId } })).phone;
+      if (phone) {
+        result = await this.smsProvider.send({
+          to: phone,
+          message: content,
+        });
+
+        const finalStatus = !result.success
+          ? 'FAILED'
+          : 'SENT';
+
+        await this.prisma.notificationDelivery.update({
+          where: { id: delivery.id },
+          data: {
+            status: finalStatus as any,
+            providerRef: result.reference,
+            errorCode: result.code ?? null,
+            errorMessage: result.error,
+            sentAt: result.success ? new Date() : null,
+            failedAt: !result.success ? new Date() : null,
+          },
+        });
+      }
+
+      return { notificationId: notification.id, deliveryIds: [delivery.id] };
     }
   }
 

@@ -7,7 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SecurityEventService } from '../security/services/security-event.service';
 import { OtpSmsThrottleService } from './otp-sms-throttle.service';
 
-export type OtpPurpose = 'EMAIL_VERIFICATION' | 'LOGIN';
+export type OtpPurpose = 'EMAIL_VERIFICATION' | 'LOGIN' | 'PHONE_VERIFICATION' | 'PASSWORD_RESET';
 export type OtpDelivery = 'sent' | 'pending' | 'failed';
 /** How a sign-in code reached the user. A code is only ever sent on one channel. */
 export type OtpChannel = 'email' | 'sms';
@@ -263,6 +263,98 @@ If you did not try to sign in, change your password immediately.`,
     ) {
       this.logger.warn(
         `[DEVELOPMENT ONLY] SMS delivery for user ${user.id} was '${smsDelivery}'. OTP code: ${code}`,
+      );
+    }
+
+    return { smsSent: smsDelivery === 'sent', smsDelivery, maskedTarget };
+  }
+
+  async sendPhoneVerificationCodeViaSms(
+    user: OtpRecipient,
+    targetPhone: string,
+    code: string,
+    context?: { ip?: string },
+  ): Promise<OtpSmsSendResult> {
+    const phone = (targetPhone || user.phone || '').trim();
+    const maskedTarget = this.maskPhone(phone);
+    if (!phone) {
+      return { smsSent: false, smsDelivery: 'failed', maskedTarget: '' };
+    }
+
+    this.smsThrottle.assertAllowed(phone, context?.ip);
+    this.smsThrottle.recordSend(phone, context?.ip);
+
+    const message = `SchooMA: your phone verification code is ${code}. It expires in 5 minutes. Do not share it.`;
+
+    const deliveryPromise = this.smsProvider
+      .send({ to: phone, message })
+      .then((result) => (result.success ? 'sent' : 'failed') as OtpDelivery)
+      .catch((error) => {
+        this.logger.error(
+          `Failed to send SMS phone verification code for user ${user.id} to ${maskedTarget}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+        return 'failed' as OtpDelivery;
+      });
+
+    let timeout: NodeJS.Timeout | undefined;
+    const smsDelivery = await Promise.race<OtpDelivery>([
+      deliveryPromise,
+      new Promise<OtpDelivery>((resolve) => {
+        timeout = setTimeout(() => resolve('pending'), DELIVERY_WAIT_MS);
+      }),
+    ]);
+    if (timeout) clearTimeout(timeout);
+
+    if (smsDelivery !== 'sent' && process.env.NODE_ENV !== 'production') {
+      this.logger.warn(
+        `[DEVELOPMENT ONLY] Phone verification SMS delivery for user ${user.id} was '${smsDelivery}'. OTP code: ${code}`,
+      );
+    }
+
+    return { smsSent: smsDelivery === 'sent', smsDelivery, maskedTarget };
+  }
+
+  async sendPasswordResetCodeViaSms(
+    user: OtpRecipient,
+    targetPhone: string,
+    code: string,
+    context?: { ip?: string },
+  ): Promise<OtpSmsSendResult> {
+    const phone = (targetPhone || user.phone || '').trim();
+    const maskedTarget = this.maskPhone(phone);
+    if (!phone) {
+      return { smsSent: false, smsDelivery: 'failed', maskedTarget: '' };
+    }
+
+    this.smsThrottle.assertAllowed(phone, context?.ip);
+    this.smsThrottle.recordSend(phone, context?.ip);
+
+    const message = `SchooMA: your password reset code is ${code}. It expires in 5 minutes. Do not share it.`;
+
+    const deliveryPromise = this.smsProvider
+      .send({ to: phone, message })
+      .then((result) => (result.success ? 'sent' : 'failed') as OtpDelivery)
+      .catch((error) => {
+        this.logger.error(
+          `Failed to send SMS password reset code for user ${user.id} to ${maskedTarget}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+        return 'failed' as OtpDelivery;
+      });
+
+    let timeout: NodeJS.Timeout | undefined;
+    const smsDelivery = await Promise.race<OtpDelivery>([
+      deliveryPromise,
+      new Promise<OtpDelivery>((resolve) => {
+        timeout = setTimeout(() => resolve('pending'), DELIVERY_WAIT_MS);
+      }),
+    ]);
+    if (timeout) clearTimeout(timeout);
+
+    if (smsDelivery !== 'sent' && process.env.NODE_ENV !== 'production') {
+      this.logger.warn(
+        `[DEVELOPMENT ONLY] Password reset SMS delivery for user ${user.id} was '${smsDelivery}'. OTP code: ${code}`,
       );
     }
 

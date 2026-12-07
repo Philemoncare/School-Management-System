@@ -1,4 +1,4 @@
-﻿import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+﻿import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AccountState, Prisma, SchoolStatus } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { AuditService } from '../audit/audit.service';
@@ -143,6 +143,7 @@ export class SchoolRegistrationService {
       user: {
         id: string;
         email: string;
+        phone: string | null;
         firstName: string;
         lastName: string;
         accountState: string;
@@ -183,9 +184,12 @@ export class SchoolRegistrationService {
           ],
         });
 
+        const adminPhone = this.normalize(dto.admin?.phone) || phone;
+
         const user = await tx.user.create({
           data: {
             email: adminEmail,
+            phone: adminPhone || null,
             firstName,
             lastName,
             passwordHash,
@@ -353,6 +357,7 @@ export class SchoolRegistrationService {
           user: {
             id: user.id,
             email: user.email,
+            phone: user.phone,
             firstName: user.firstName,
             lastName: user.lastName,
             accountState: user.accountState,
@@ -381,6 +386,7 @@ export class SchoolRegistrationService {
       const recipient = {
         id: created.user.id,
         email: created.user.email,
+        phone: created.user.phone,
         firstName: created.user.firstName,
       };
       const delivery = await this.emailOtp.sendVerificationCode(
@@ -390,6 +396,14 @@ export class SchoolRegistrationService {
       );
       emailSent = delivery.emailSent;
       emailDelivery = delivery.emailDelivery;
+
+      if (created.user.phone) {
+        await this.emailOtp.sendPhoneVerificationCodeViaSms(
+          recipient,
+          created.user.phone,
+          created.verificationCode,
+        ).catch(() => {});
+      }
     }
 
     // Notify Platform Super Admins of the new school registration awaiting review.

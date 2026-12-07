@@ -91,6 +91,9 @@
       "<rootDir>/test"
     ],
     "testRegex": ".*\\.spec\\.ts$",
+    "setupFiles": [
+      "<rootDir>/src/env-bootstrap.ts"
+    ],
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"
     },

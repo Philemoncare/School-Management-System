@@ -342,6 +342,10 @@ describe('AuthService sign-in channel', () => {
       {} as any,
       {} as any,
       emailOtp as any,
+      // CommunicationService is only used for non-OTP alerts (new login,
+      // activation, password reset). The OTP path stays inside EmailOtpService
+      // so the SMS throttle is always applied.
+      {} as any,
     );
 
     return { service, emailOtp };

@@ -1,11 +1,14 @@
 "use client";
 
-import React, { useEffect } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
 import { Sidebar } from "@/components/layout/sidebar";
+import { UserMenu } from "@/components/layout/user-menu";
+import { BrandMark } from "@/components/brand/schoolma-logo";
 import { useRealtime, useRealtimeEvent } from "@/hooks/use-realtime";
 import { collectUserRoles, isPlatformSuperAdmin } from "@/lib/auth/roles";
+import { Menu } from "lucide-react";
 
 interface PlatformLayoutProps {
   children: React.ReactNode;
@@ -13,6 +16,7 @@ interface PlatformLayoutProps {
 
 export default function PlatformLayout({ children }: PlatformLayoutProps) {
   const { user, loading, isAuthenticated, logout } = useAuth();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const router = useRouter();
   const { socket } = useRealtime();
 
@@ -37,6 +41,26 @@ export default function PlatformLayout({ children }: PlatformLayoutProps) {
       }
     }
   }, [user, loading, isAuthenticated, router]);
+
+  // Lock body scroll and add key listener when mobile menu is active
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isMobileMenuOpen) {
+        setIsMobileMenuOpen(false);
+      }
+    };
+
+    if (isMobileMenuOpen) {
+      document.body.style.overflow = "hidden";
+      window.addEventListener("keydown", handleKeyDown);
+    } else {
+      document.body.style.overflow = "unset";
+    }
+    return () => {
+      document.body.style.overflow = "unset";
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isMobileMenuOpen]);
 
   if (loading) {
     return (
@@ -71,6 +95,22 @@ export default function PlatformLayout({ children }: PlatformLayoutProps) {
 
       {/* Main Layout Area */}
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden relative">
+        {/* Mobile Header for Super Admin */}
+        <header className="sticky top-0 z-30 flex h-16 select-none items-center justify-between gap-2 border-b border-warm-200 bg-ivory-50 px-3 sm:px-6 md:hidden">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsMobileMenuOpen(true)}
+              className="p-2 text-warm-600 hover:text-forest-900 hover:bg-sage-100 rounded-xl transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center shrink-0"
+              aria-label="Open navigation menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <BrandMark size={30} />
+            <span className="text-xs font-bold text-forest-800 uppercase tracking-wide ml-1">Platform Admin</span>
+          </div>
+          <UserMenu />
+        </header>
+
         <main
           id="main-content"
           className="relative flex-1 overflow-y-auto overflow-x-hidden scroll-smooth bg-background"
@@ -88,6 +128,27 @@ export default function PlatformLayout({ children }: PlatformLayoutProps) {
           </div>
         </main>
       </div>
+
+      {/* Mobile Drawer Navigation */}
+      {isMobileMenuOpen && (
+        <div className="fixed inset-0 z-[60] md:hidden">
+          {/* Backdrop */}
+          <div
+            className="fixed inset-0 bg-charcoal-950/50 animate-in fade-in duration-200"
+            onClick={() => setIsMobileMenuOpen(false)}
+            aria-hidden="true"
+          />
+          {/* Drawer Container */}
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Platform navigation menu"
+            className="fixed inset-y-0 left-0 w-[286px] max-w-[86vw] bg-ivory-50 border-r border-warm-200 shadow-xs animate-in slide-in-from-left duration-300 ease-out"
+          >
+            <Sidebar isCollapsed={false} onClose={() => setIsMobileMenuOpen(false)} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -76,3 +76,42 @@ export class ResendLoginOtpDto {
   })
   channel?: 'email' | 'sms';
 }
+
+export class SendPhoneOtpDto {
+  @IsOptional()
+  @IsString()
+  phone?: string;
+}
+
+export class VerifyPhoneOtpDto {
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
+  @IsString()
+  @Matches(/^\d{5}$/, { message: 'Verification code must be 5 digits' })
+  code: string;
+}
+
+export class ForgotPasswordSmsDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Phone number or email is required' })
+  identifier: string;
+}
+
+export class ResetPasswordOtpDto {
+  @IsString()
+  @IsNotEmpty({ message: 'OTP token is required' })
+  otpToken: string;
+
+  @IsString()
+  @Matches(/^\d{5}$/, { message: 'Verification code must be 5 digits' })
+  code: string;
+
+  @IsString()
+  @MinLength(12, { message: 'Password must be at least 12 characters' })
+  @Matches(/(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^a-zA-Z0-9])/, {
+    message: 'Password must contain uppercase, lowercase, numbers and special characters',
+  })
+  password: string;
+}

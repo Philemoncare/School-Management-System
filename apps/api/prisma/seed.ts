@@ -172,24 +172,32 @@ async function main() {
     },
   });
 
-  const superAdminRole = await prisma.role.upsert({
-    where: { name_schoolId: { name: 'SUPER_ADMIN', schoolId: null as any } },
-    update: {},
-    create: {
-      name: 'SUPER_ADMIN',
-      description: 'Platform Super Administrator',
-      isSystem: true,
-    },
+  // Platform-scoped roles have schoolId = null. Prisma cannot use NULL in a
+  // composite unique lookup, so resolve/insert explicitly instead of upserting.
+  let superAdminRole = await prisma.role.findFirst({
+    where: { name: 'SUPER_ADMIN', schoolId: null },
   });
+  if (!superAdminRole) {
+    superAdminRole = await prisma.role.create({
+      data: {
+        name: 'SUPER_ADMIN',
+        description: 'Platform Super Administrator',
+        isSystem: true,
+      },
+    });
+  }
 
-  await prisma.userRole.upsert({
-    where: { userId_roleId_schoolId: { userId: superAdmin.id, roleId: superAdminRole.id, schoolId: null as any } },
-    update: {},
-    create: {
-      userId: superAdmin.id,
-      roleId: superAdminRole.id,
-    },
+  const existingSuperAdminUserRole = await prisma.userRole.findFirst({
+    where: { userId: superAdmin.id, roleId: superAdminRole.id, schoolId: null },
   });
+  if (!existingSuperAdminUserRole) {
+    await prisma.userRole.create({
+      data: {
+        userId: superAdmin.id,
+        roleId: superAdminRole.id,
+      },
+    });
+  }
 
   // 3. Demo School 1
   console.log('Seeding Demo School 1...');
@@ -536,36 +544,83 @@ async function main() {
       channel: CommunicationChannel.IN_APP,
       subject: 'Book Issued',
       body: 'You have checked out "{{bookTitle}}". Due date: {{dueDate}}.',
-    }
+    },
+
+    // Arkesel SMS templates
+    {
+      notificationType: 'PHONE_VERIFICATION',
+      channel: CommunicationChannel.SMS,
+      subject: null,
+      body: 'Your SchooMA verification code is {{code}}. It expires in 5 minutes. Do not share it with anyone.',
+    },
+    {
+      notificationType: 'REGISTRATION_OTP',
+      channel: CommunicationChannel.SMS,
+      subject: null,
+      body: 'SchooMA: Your registration code is {{code}}. It expires in 5 minutes. Do not share it with anyone.',
+    },
+    {
+      notificationType: 'LOGIN_OTP',
+      channel: CommunicationChannel.SMS,
+      subject: null,
+      body: 'SchooMA: Your sign-in code is {{code}}. It expires in 5 minutes. Do not share it with anyone.',
+    },
+    {
+      notificationType: 'PASSWORD_RESET',
+      channel: CommunicationChannel.SMS,
+      subject: null,
+      body: 'SchooMA: Password reset request. Use code {{code}}. It expires in 1 hour. Do not share it with anyone.',
+    },
+    {
+      notificationType: 'ACCOUNT_ALERT',
+      channel: CommunicationChannel.SMS,
+      subject: null,
+      body: 'SchooMA: {{messageType}}. {{detail}}. Your account is now {{status}}.',
+    },
+    {
+      notificationType: 'PAYMENT_NOTIFICATION',
+      channel: CommunicationChannel.SMS,
+      subject: null,
+      body: 'SchooMA: Payment of {{amount}} {{currency}} {{status}}. New balance: {{balance}} {{currency}}.',
+    },
+    {
+      notificationType: 'SCHOOL_ANNOUNCEMENT',
+      channel: CommunicationChannel.SMS,
+      subject: null,
+      body: 'SchooMA: {{announcementTitle}}. {{announcementDetail}}',
+    },
   ];
 
   for (const t of templates) {
-    const template = await prisma.notificationTemplate.upsert({
+    // Platform default templates have schoolId = null; NULL cannot be used in a
+    // composite unique lookup, so look up and create explicitly.
+    let template = await prisma.notificationTemplate.findFirst({
       where: {
-        schoolId_notificationType_channel: {
-          schoolId: null as any,
-          notificationType: t.notificationType,
-          channel: t.channel
-        }
-      },
-      update: {},
-      create: {
-        schoolId: null as any,
+        schoolId: null,
         notificationType: t.notificationType,
         channel: t.channel,
-      }
+      },
     });
 
-    await prisma.notificationTemplateVersion.create({
-      data: {
-        templateId: template.id,
-        version: 1,
-        subject: t.subject || null,
-        body: t.body,
-        variables: {},
-        createdBy: 'SYSTEM'
-      }
-    });
+    if (!template) {
+      template = await prisma.notificationTemplate.create({
+        data: {
+          notificationType: t.notificationType,
+          channel: t.channel,
+        },
+      });
+
+      await prisma.notificationTemplateVersion.create({
+        data: {
+          templateId: template.id,
+          version: 1,
+          subject: t.subject || null,
+          body: t.body,
+          variables: {},
+          createdBy: 'SYSTEM',
+        },
+      });
+    }
   }
 
   console.log('Seed data created successfully');

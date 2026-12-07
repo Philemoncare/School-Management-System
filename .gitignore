@@ -24,6 +24,7 @@
 npm-debug.log*
 yarn-debug.log*
 *.log
+**/logs/
 *-err*.txt
 *-out*.txt
 build-web-baseline.txt

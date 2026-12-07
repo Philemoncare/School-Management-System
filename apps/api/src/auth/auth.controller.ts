@@ -25,6 +25,10 @@ import {
   AcceptInviteDto,
   LoginOtpDto,
   ResendLoginOtpDto,
+  SendPhoneOtpDto,
+  VerifyPhoneOtpDto,
+  ForgotPasswordSmsDto,
+  ResetPasswordOtpDto,
 } from "./dto/auth-requests.dto";
 
 @Throttle({ default: { limit: 10, ttl: 60000 } })
@@ -151,9 +155,47 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post("forgot-password/sms")
+  async forgotPasswordSms(@Body() dto: ForgotPasswordSmsDto, @Request() req: any) {
+    return this.authService.forgotPasswordSms(dto.identifier, {
+      ip: req.ip,
+      userAgent: req.headers["user-agent"],
+    });
+  }
+
+  @Public()
   @Post("reset-password")
   async resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto.token, dto.password);
+  }
+
+  @Public()
+  @Post("reset-password/otp")
+  async resetPasswordOtp(@Body() dto: ResetPasswordOtpDto, @Request() req: any) {
+    return this.authService.resetPasswordOtp(dto.otpToken, dto.code, dto.password, {
+      ip: req.ip,
+      userAgent: req.headers["user-agent"],
+    });
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post("phone/send-otp")
+  async sendPhoneOtp(@Body() dto: SendPhoneOtpDto, @Request() req: any) {
+    return this.authService.sendPhoneVerificationOtp(req.user.id, dto.phone, {
+      ip: req.ip,
+      userAgent: req.headers["user-agent"],
+    });
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post("phone/verify-otp")
+  async verifyPhoneOtp(@Body() dto: VerifyPhoneOtpDto, @Request() req: any) {
+    return this.authService.verifyPhoneOtp(req.user.id, dto.phone, dto.code, {
+      ip: req.ip,
+      userAgent: req.headers["user-agent"],
+    });
   }
 
   @Public()

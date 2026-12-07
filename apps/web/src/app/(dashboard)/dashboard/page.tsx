@@ -23,17 +23,12 @@ import {
   Users,
 } from 'lucide-react';
 
-function StatCard({ title, value, badge, icon, color }: any) {
-  const colors: any = {
-    forest: 'bg-forest-50 border-forest-100 text-forest-700',
-    terracotta: 'bg-terracotta-50 border-terracotta-100 text-terracotta-700',
-    sage: 'bg-sage-50 border-sage-100 text-forest-800',
-    warm: 'bg-warm-50 border-warm-100 text-warm-700',
-  };
+function StatCard({ title, value, badge, icon, color, bgColor }: any) {
+  const cardColor = color || bgColor || 'bg-forest-50 border-forest-100 text-forest-700';
   return (
     <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
       <div className="flex items-center justify-between mb-4">
-        <div className={`rounded-lg p-2.5 ${color}`}>{icon}</div>
+        <div className={`rounded-lg p-2.5 ${cardColor}`}>{icon}</div>
         <span className="rounded-md border border-border px-2 py-0.5 text-[11px] font-bold text-warm-600">
           {badge}
         </span>

@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   BadRequestException,
   ConflictException,
+  NotFoundException,
   Logger,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
@@ -29,6 +30,7 @@ import {
   SecuritySeverity,
   AccountState,
   InvitationStatus,
+  NotificationPriority,
 } from "@prisma/client";
 import {
   expandRoleAliases,
@@ -36,6 +38,7 @@ import {
   schoolPermissionsFor,
 } from "./platform-roles";
 import { provisionPlatformSuperAdmin } from "./platform-role-provisioning";
+import { CommunicationService } from "../communication/communication.service";
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -49,6 +52,7 @@ export class AuthService {
     private readonly securityEventService: SecurityEventService,
     private readonly emailProvider: EmailProvider,
     private readonly emailOtp: EmailOtpService,
+    private readonly communicationService: CommunicationService,
   ) {}
 
   async validateUser(email: string, pass: string, context?: any): Promise<any> {
@@ -167,7 +171,7 @@ export class AuthService {
         userAgent: context?.userAgent,
       });
 
-      // Optional: Send security alert email
+      // Send security alert email & SMS
       const user = await this.prisma.user.findUnique({ where: { id: userId } });
       if (user) {
           await this.emailProvider.send({
@@ -175,6 +179,9 @@ export class AuthService {
               subject: "SchooMA Security Alert: Account Locked",
               body: "Your account has been locked due to multiple failed login attempts. Please reset your password or contact support to regain access."
           });
+          if (user.phone) {
+            await this.sendSecurityAlertSms(user.id, "Your account has been locked due to repeated failed login attempts.", context?.ip);
+          }
       }
     }
   }
@@ -213,6 +220,17 @@ export class AuthService {
       );
     }
 
+    // Log successful OTP verification (regardless of channel). The enum has no
+    // dedicated MFA-success value; a verified second factor completes the login.
+    await this.securityEventService.logEvent({
+      userId: user.id,
+      eventType: SecurityEventType.LOGIN_SUCCESS,
+      severity: SecuritySeverity.LOW,
+      metadata: { purpose: "LOGIN_OTP", channel: "sms", mfa: true },
+      ipAddress: context?.ip,
+      userAgent: context?.userAgent,
+    });
+
     return this.createAuthenticatedSession(user, context);
   }
 
@@ -244,6 +262,9 @@ export class AuthService {
     let maskedTarget = "";
 
     if (channel === "sms") {
+      // The OTP SMS path lives in EmailOtpService so the per-number, per-IP and
+      // hourly ceilings are reserved before the gateway is called. Sending
+      // through CommunicationService here would bypass that throttle entirely.
       const sent = await this.emailOtp.sendLoginCodeViaSms(user, challenge.code, {
         ip: context?.ip,
       });
@@ -344,6 +365,28 @@ export class AuthService {
       roles: resolvedRoles,
     };
 
+    // Send SMS alert for new login (security alert)
+    if (user.phone) {
+      try {
+        const schoolId = user.memberships?.[0]?.school?.id || '';
+        await this.communicationService.sendSystemNotification({
+          schoolId,
+          userId: user.id,
+          type: 'ACCOUNT_ALERT',
+          data: {
+            messageType: 'New Login',
+            detail: `User signed in from ${context?.ip || 'unknown IP'}`,
+            status: 'ACTIVE',
+          },
+          priority: NotificationPriority.HIGH,
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Failed to send Arkesel SMS new login alert for user ${user.id}: ${(error as Error).message}`,
+        );
+      }
+    }
+
     await this.securityEventService.logEvent({
       userId: user.id,
       sessionId: session.id,
@@ -385,6 +428,7 @@ export class AuthService {
 
     const user = await this.prisma.user.findUnique({
       where: { email: normalizedEmail },
+      include: { memberships: { include: { school: true }, take: 1 } },
     });
 
     if (!user || user.accountState !== AccountState.PENDING_VERIFICATION) {
@@ -414,6 +458,7 @@ export class AuthService {
       );
     }
 
+    // Update account state to ACTIVE
     await this.prisma.user.update({
       where: { id: user.id },
       data: {
@@ -421,6 +466,28 @@ export class AuthService {
         accountState: AccountState.ACTIVE,
       },
     });
+
+    // Send SMS alert for account activation
+    if (user.phone) {
+      try {
+        const schoolId = user.memberships?.[0]?.school?.id || '';
+        await this.communicationService.sendSystemNotification({
+          schoolId,
+          userId: user.id,
+          type: 'ACCOUNT_ALERT',
+          data: {
+            messageType: 'Account Activated',
+            detail: 'Your SchooMA account has been verified and activated.',
+            status: 'ACTIVE',
+          },
+          priority: NotificationPriority.NORMAL,
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Failed to send Arkesel SMS account activation alert for user ${user.id}: ${(error as Error).message}`,
+        );
+      }
+    }
 
     await this.securityEventService.logEvent({
       userId: user.id,
@@ -481,6 +548,7 @@ export class AuthService {
 
     const user = await this.prisma.user.findUnique({
       where: { email: normalizedEmail },
+      include: { memberships: { include: { school: true }, take: 1 } },
     });
 
     if (user) {
@@ -507,11 +575,28 @@ export class AuthService {
       const appUrl = process.env.APP_URL || 'http://localhost:3000';
       const resetUrl = `${appUrl}/reset-password?token=${token}`;
 
+      // Send email reset instructions
       await this.emailProvider.send({
         to: user.email,
         subject: "Reset your SchooMA Workspace Password",
         body: `Hello ${user.firstName || 'User'},\n\nA password reset request was received for your SchooMA account.\n\nPlease click the secure link below to establish new credentials:\n\n${resetUrl}\n\nThis security link will expire in 1 hour.\n\nIf you did not initiate this request, please ignore this email.`,
       });
+
+      // Send SMS reset instructions if phone is available
+      if (user.phone) {
+        try {
+          await this.communicationService.sendArkeselSms(
+            user.memberships?.[0]?.school?.id || '',
+            user.phone,
+            `SchooMA: A password reset request was received for your account. Use this secure link to reset your password: ${resetUrl}. This link expires in 1 hour. Do not share this code with anyone.`,
+          );
+        } catch (error) {
+          this.logger.warn(
+            `Failed to send Arkesel SMS password reset for user ${user.id}: ${(error as Error).message}`,
+          );
+          // SMS failure should not block the email reset flow
+        }
+      }
     }
 
     return {
@@ -819,5 +904,213 @@ export class AuthService {
         platformRoleId: platformRoles.PLATFORM_SUPER_ADMIN.id,
       };
     });
+  }
+
+  async sendPhoneVerificationOtp(userId: string, requestedPhone?: string, context?: any) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+
+    const phone = (requestedPhone || user.phone || '').trim();
+    if (!phone) {
+      throw new BadRequestException('A phone number is required to receive the verification OTP.');
+    }
+
+    const challenge = await this.emailOtp.issueChallenge(user.id, 'PHONE_VERIFICATION');
+    const sent = await this.emailOtp.sendPhoneVerificationCodeViaSms(user, phone, challenge.code, {
+      ip: context?.ip,
+    });
+
+    if (!sent.smsSent && sent.smsDelivery === 'failed') {
+      throw new BadRequestException('Failed to send SMS verification code. Please check the phone number and try again.');
+    }
+
+    return {
+      success: true,
+      otpRequired: true,
+      otp_token: this.jwtService.sign(
+        { sub: user.id, phone, purpose: 'PHONE_VERIFICATION_OTP' },
+        { expiresIn: '10m' },
+      ),
+      channel: 'sms',
+      smsSent: sent.smsSent,
+      smsDelivery: sent.smsDelivery,
+      maskedTarget: sent.maskedTarget,
+      codeLength: OTP_CODE_LENGTH,
+      expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
+    };
+  }
+
+  async verifyPhoneOtp(userId: string, requestedPhone: string | undefined, code: string, context?: any) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+
+    const verification = await this.emailOtp.verifyCode(user.id, 'PHONE_VERIFICATION', code, context);
+    if (!verification.valid) {
+      if (verification.locked) {
+        throw new BadRequestException('Too many incorrect attempts. Request a new verification code.');
+      }
+      if (verification.expired) {
+        throw new BadRequestException('The verification code has expired. Request a new code.');
+      }
+      throw new BadRequestException('The verification code is incorrect. Try again.');
+    }
+
+    const phoneToSet = (requestedPhone || user.phone || '').trim();
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        ...(phoneToSet ? { phone: phoneToSet } : {}),
+        phoneVerified: new Date(),
+      },
+    });
+
+    await this.securityEventService.logEvent({
+      userId: user.id,
+      eventType: SecurityEventType.SECURITY_POLICY_CHANGED,
+      severity: SecuritySeverity.LOW,
+      metadata: { action: 'PHONE_VERIFIED', phone: phoneToSet },
+      ipAddress: context?.ip,
+      userAgent: context?.userAgent,
+    });
+
+    return { success: true, message: 'Phone number verified successfully.' };
+  }
+
+  async forgotPasswordSms(identifier: string, context?: any) {
+    const raw = (identifier || '').trim();
+    if (!raw) throw new BadRequestException('Phone number or email is required');
+
+    const user = await this.prisma.user.findFirst({
+      where: {
+        OR: [
+          { email: raw.toLowerCase() },
+          { phone: raw },
+          { phone: `+${raw.replace(/\D/g, '')}` },
+        ],
+      },
+    });
+
+    if (!user || !user.phone) {
+      return {
+        success: true,
+        message: 'If an account exists with this phone number, an OTP reset code has been sent via SMS.',
+        channel: 'sms',
+        codeLength: OTP_CODE_LENGTH,
+        expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
+      };
+    }
+
+    const challenge = await this.emailOtp.issueChallenge(user.id, 'PASSWORD_RESET');
+    const sent = await this.emailOtp.sendPasswordResetCodeViaSms(user, user.phone, challenge.code, {
+      ip: context?.ip,
+    });
+
+    return {
+      success: true,
+      message: 'Password reset code sent via SMS.',
+      otp_token: this.jwtService.sign(
+        { sub: user.id, purpose: 'PASSWORD_RESET_OTP' },
+        { expiresIn: '10m' },
+      ),
+      channel: 'sms',
+      smsSent: sent.smsSent,
+      smsDelivery: sent.smsDelivery,
+      maskedTarget: sent.maskedTarget,
+      codeLength: OTP_CODE_LENGTH,
+      expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
+    };
+  }
+
+  async resetPasswordOtp(otpToken: string, code: string, newPass: string, context?: any) {
+    let payload: any;
+    try {
+      payload = this.jwtService.verify(otpToken);
+    } catch {
+      throw new BadRequestException('Your reset session has expired. Please request a new code.');
+    }
+
+    if (payload?.purpose !== 'PASSWORD_RESET_OTP' || !payload?.sub) {
+      throw new BadRequestException('Invalid reset token.');
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
+    if (!user) throw new BadRequestException('Invalid reset token.');
+
+    if (newPass.length < 12 || !/(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^a-zA-Z0-9])/.test(newPass)) {
+      throw new BadRequestException('Password must be at least 12 characters and contain uppercase, lowercase, number, and special character.');
+    }
+
+    const verification = await this.emailOtp.verifyCode(user.id, 'PASSWORD_RESET', code, context);
+    if (!verification.valid) {
+      if (verification.locked) {
+        throw new BadRequestException('Too many incorrect attempts. Request a new password reset code.');
+      }
+      if (verification.expired) {
+        throw new BadRequestException('The reset code has expired. Request a new code.');
+      }
+      throw new BadRequestException('The verification code is incorrect.');
+    }
+
+    const passwordHash = await argon2.hash(newPass, {
+      type: argon2.argon2id,
+      memoryCost: 65536,
+      timeCost: 3,
+      parallelism: 4,
+    });
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash },
+    });
+
+    await this.securityEventService.logEvent({
+      userId: user.id,
+      eventType: SecurityEventType.PASSWORD_CHANGED,
+      severity: SecuritySeverity.MEDIUM,
+      metadata: { action: 'PASSWORD_RESET_OTP_COMPLETED' },
+      ipAddress: context?.ip,
+      userAgent: context?.userAgent,
+    });
+
+    return { success: true, message: 'Password reset successfully.' };
+  }
+
+  async sendAccountStateAlertSms(userId: string, newState: AccountState, schoolName?: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.phone) return;
+
+    const message = `SchooMA Alert: Your account at ${schoolName || 'SchooMA'} status is now ${newState}. Contact administrator if unexpected.`;
+    try {
+      const smsProvider = (this.emailOtp as any).smsProvider;
+      if (smsProvider && typeof smsProvider.send === 'function') {
+        await smsProvider.send({ to: user.phone, message });
+      }
+    } catch (err) {
+      this.logger.warn(`Failed to send account alert SMS to user ${userId}: ${(err as Error).message}`);
+    }
+  }
+
+  async sendSecurityAlertSms(userId: string, messageText: string, ip?: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: { memberships: { include: { school: true }, take: 1 } },
+    });
+    if (!user || !user.phone) return;
+
+    const body = `SchooMA Security Alert: ${messageText} ${ip ? `(IP: ${ip})` : ''}`;
+    try {
+      const result = await this.communicationService.sendArkeselSms(
+        user.memberships?.[0]?.school?.id || '',
+        user.phone,
+        body,
+      );
+      if (!result.success) {
+        this.logger.warn(
+          `Security alert SMS for user ${userId} was not accepted: ${result.code || result.error || 'unknown error'}`,
+        );
+      }
+    } catch (err) {
+      this.logger.warn(`Failed to send security alert SMS to user ${userId}: ${(err as Error).message}`);
+    }
   }
 }

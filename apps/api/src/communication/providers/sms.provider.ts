@@ -5,6 +5,11 @@ export interface SmsOptions {
   message: string;
 }
 
+/**
+ * Result from a provider SMS send.
+ * `accepted` means the provider accepted the message for delivery.
+ * The final DELIVERED status is tracked separately via provider receipts.
+ */
 export interface SmsSendResult {
   success: boolean;
   reference?: string;
