@@ -572,6 +572,9 @@ export class AuthService {
       channel: "email" as OtpChannel,
       codeLength: OTP_CODE_LENGTH,
       expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
+      // Masked from the submitted address, not from the account row, so the
+      // shape of this response is the same whether or not a user was found.
+      maskedEmail: this.maskEmail(normalizedEmail),
     };
 
     if (!user) {
@@ -617,7 +620,6 @@ export class AuthService {
       ),
       emailSent: delivery.emailSent,
       emailDelivery: delivery.emailDelivery,
-      maskedEmail: this.maskEmail(user.email),
     };
   }
 
