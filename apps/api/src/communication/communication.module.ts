@@ -4,7 +4,13 @@ import { CommunicationService } from './communication.service';
 import { CommunicationController } from './communication.controller';
 import { TemplateService } from './template.service';
 import { NotificationProcessor } from './processors/notification.processor';
-import { EmailProvider, ConsoleEmailProvider, SmtpEmailProvider } from './providers/email.provider';
+import {
+  EmailProvider,
+  ConsoleEmailProvider,
+  ResendEmailProvider,
+  SmtpEmailProvider,
+  resolveEmailProviderKind,
+} from './providers/email.provider';
 import { SmsProvider, ConsoleSmsProvider } from './providers/sms.provider';
 import { ArkeselSmsProvider } from './providers/arkesel-sms.provider';
 import { resolveArkeselConfig } from '../common/utils/sms-gateway';
@@ -35,9 +41,11 @@ import { SmsModule } from '../sms/sms.module';
     CommunicationGateway,
     {
       provide: EmailProvider,
-      useClass: process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS
-        ? SmtpEmailProvider
-        : ConsoleEmailProvider,
+      useClass: {
+        resend: ResendEmailProvider,
+        smtp: SmtpEmailProvider,
+        console: ConsoleEmailProvider,
+      }[resolveEmailProviderKind()],
     },
     {
       provide: SmsProvider,

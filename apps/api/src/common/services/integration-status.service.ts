@@ -4,6 +4,7 @@ import {
   arkeselConfigGaps,
   resolveArkeselConfig,
 } from '../utils/sms-gateway';
+import { resolveEmailProviderKind } from '../../communication/providers/email.provider';
 
 export type IntegrationName = 'SMS' | 'EMAIL' | 'PAYMENTS' | 'STORAGE' | 'REDIS' | 'WHATSAPP';
 
@@ -41,15 +42,15 @@ export class IntegrationStatusService {
   }
 
   checkEmail(): IntegrationCheckResult {
-    const provider = process.env.EMAIL_PROVIDER || process.env.SMTP_HOST || 'Nodemailer / SMTP';
-    const missing: string[] = [];
-
-    const hasHost = Boolean(process.env.SMTP_HOST || process.env.MAIL_HOST || process.env.RESEND_API_KEY);
-    if (!hasHost) {
-      missing.push('SMTP_HOST');
-    }
-
-    const configured = missing.length === 0;
+    const kind = resolveEmailProviderKind();
+    const provider =
+      kind === 'resend'
+        ? 'Resend'
+        : kind === 'smtp'
+          ? 'SMTP (Nodemailer)'
+          : 'Not configured';
+    const missing = kind === 'console' ? ['RESEND_API_KEY or SMTP credentials'] : [];
+    const configured = kind !== 'console';
 
     return {
       service: 'EMAIL',
@@ -57,8 +58,8 @@ export class IntegrationStatusService {
       provider,
       missingConfig: missing,
       message: configured
-        ? 'Email service is configured.'
-        : 'Email (SMTP) service is not configured. Email notifications may be disabled.',
+        ? `Email service is configured via ${provider}.`
+        : 'Email delivery is not configured. Set RESEND_API_KEY or SMTP credentials so OTP and notification emails can be sent.',
     };
   }
 

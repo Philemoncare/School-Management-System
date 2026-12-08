@@ -187,8 +187,16 @@ after commit and does not roll back a successfully created workspace.
 
 - `SKIP_EMAIL_VERIFICATION`: `false` in development/production; `true` only for
   controlled non-production setup.
+- `EMAIL_PROVIDER`: optional transport override: `resend`, `smtp`, or `console`.
+  When unset, Resend is used if `RESEND_API_KEY` is present, otherwise SMTP when
+  its host and credentials are complete, otherwise the console preview.
+- `RESEND_API_KEY`, `EMAIL_FROM`: Resend delivery. `EMAIL_FROM` must be an
+  address on a domain verified in the Resend dashboard.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`,
-  `EMAIL_FROM`: email delivery configuration. Never commit real credentials.
+  `EMAIL_FROM`: SMTP delivery. Never commit real credentials.
+- With no transport configured, verification and reset codes are written to
+  `logs/emails/` as previews and nothing is delivered. The API reports
+  `emailDelivery: "failed"` rather than claiming a send.
 - `APP_URL` / `FRONTEND_URL`: application base URL for password-reset and
   invitation links. These links are separate from registration and sign-in
   verification codes.

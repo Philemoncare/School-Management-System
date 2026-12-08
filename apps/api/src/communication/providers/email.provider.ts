@@ -9,6 +9,42 @@ export interface EmailOptions {
   body: string;
 }
 
+export type EmailProviderKind = 'resend' | 'smtp' | 'console';
+
+/**
+ * Picks the transport from configuration without performing any I/O.
+ *
+ * An explicit `EMAIL_PROVIDER` wins. Otherwise Resend is preferred when its API
+ * key is present, then SMTP when the host and credentials are all set. Anything
+ * less falls back to the console provider, which records a preview but never
+ * claims a message was delivered.
+ */
+export function resolveEmailProviderKind(
+  env: NodeJS.ProcessEnv = process.env,
+): EmailProviderKind {
+  const requested = (env.EMAIL_PROVIDER || '').trim().toLowerCase();
+  // Resend needs a verified `from` address as well as the key; without one it
+  // rejects every request, so it must not be selected as if it were usable.
+  const hasResend = Boolean(
+    env.RESEND_API_KEY?.trim() && env.EMAIL_FROM?.trim(),
+  );
+  const hasSmtp = Boolean(
+    (env.SMTP_HOST || env.MAIL_HOST)?.trim() &&
+      env.SMTP_USER?.trim() &&
+      env.SMTP_PASS?.trim(),
+  );
+
+  if (requested === 'resend') return hasResend ? 'resend' : 'console';
+  if (requested === 'smtp' || requested === 'nodemailer') {
+    return hasSmtp ? 'smtp' : 'console';
+  }
+  if (requested === 'console') return 'console';
+
+  if (hasResend) return 'resend';
+  if (hasSmtp) return 'smtp';
+  return 'console';
+}
+
 export abstract class EmailProvider {
   abstract send(options: EmailOptions): Promise<{ success: boolean; reference?: string; error?: string; code?: string }>;
 }
@@ -27,48 +63,152 @@ export class ConsoleEmailProvider extends EmailProvider {
     }
   }
 
+  /**
+   * Records a preview of the message and reports failure.
+   *
+   * This provider is selected only when no real transport is configured. It
+   * used to return `success: true` whenever SMTP_HOST or RESEND_API_KEY was
+   * merely present, so an OTP could be reported as "sent" while nothing ever
+   * left the machine. Callers now get an honest failure and, outside
+   * production, EmailOtpService prints the code to the API console so local
+   * sign-in still works.
+   */
   async send(options: EmailOptions) {
-    const hasSmtp = Boolean(
-      process.env.SMTP_HOST?.trim() ||
-      process.env.MAIL_HOST?.trim() ||
-      process.env.RESEND_API_KEY?.trim()
+    this.logger.warn(
+      `[EMAIL PREVIEW] To: ${options.to} | Subject: ${options.subject} | no email transport configured`,
     );
 
-    if (!hasSmtp) {
-      this.logger.warn(
-        `[EMAIL UNCONFIGURED] To: ${options.to} | Subject: ${options.subject} | SMTP not configured`,
-      );
+    // Still write the email to a log file so it can be retrieved in development.
+    try {
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const filename = `email-${timestamp}-${options.to.replace(/[^a-zA-Z0-9]/g, '_')}.eml`;
+      const filepath = path.join(this.logDir, filename);
+      const content = [
+        `To: ${options.to}`,
+        `Subject: ${options.subject}`,
+        `From: ${process.env.EMAIL_FROM || 'SchooMA <noreply@school.edu>'}`,
+        `Date: ${new Date().toISOString()}`,
+        `Status: NOT SENT (no email transport configured)`,
+        '',
+        options.body,
+      ].join('\n');
+      fs.writeFileSync(filepath, content, 'utf8');
+    } catch {
+      // Ignore file write errors
+    }
 
-      // Still write the email to a log file so it can be retrieved in development
-      try {
-        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-        const filename = `email-${timestamp}-${options.to.replace(/[^a-zA-Z0-9]/g, '_')}.eml`;
-        const filepath = path.join(this.logDir, filename);
-        const content = [
-          `To: ${options.to}`,
-          `Subject: ${options.subject}`,
-          `From: ${process.env.EMAIL_FROM || 'SchooMA <noreply@school.edu>'}`,
-          `Date: ${new Date().toISOString()}`,
-          `Status: PENDING (SMTP not configured)`,
-          '',
-          options.body,
-        ].join('\n');
-        fs.writeFileSync(filepath, content, 'utf8');
-      } catch {
-        // Ignore file write errors
-      }
+    return {
+      success: false,
+      code: 'SERVICE_UNCONFIGURED',
+      error:
+        'Email delivery is not configured. Set RESEND_API_KEY or the SMTP credentials, then restart the API.',
+    };
+  }
+}
 
+/**
+ * Resend transactional email API (https://resend.com/docs/api-reference/emails).
+ *
+ * Uses the REST endpoint directly instead of adding another SDK: Node 18+
+ * already provides `fetch`, and one POST is the whole integration. API keys are
+ * sent in the Authorization header, never the URL, so they stay out of access
+ * logs. Failures are returned rather than thrown so the OTP flow can report an
+ * honest `failed` delivery instead of a 500.
+ */
+@Injectable()
+export class ResendEmailProvider extends EmailProvider {
+  private readonly logger = new Logger('ResendEmailProvider');
+  private readonly endpoint = 'https://api.resend.com/emails';
+  private readonly apiKey: string;
+  private readonly from: string;
+
+  constructor() {
+    super();
+    this.apiKey = (process.env.RESEND_API_KEY || '').trim();
+    this.from = (process.env.EMAIL_FROM || '').trim();
+  }
+
+  async send(options: EmailOptions) {
+    if (!this.apiKey) {
       return {
         success: false,
         code: 'SERVICE_UNCONFIGURED',
-        error: 'Email service is not configured. SMTP credentials are missing. Please contact your school administrator.',
+        error: 'RESEND_API_KEY is not set, so no email could be sent.',
       };
     }
 
-    // SMTP is configured but ConsoleEmailProvider is only used as fallback.
-    // Attempt a real SMTP send via SmtpEmailProvider behavior.
-    this.logger.log(`[EMAIL LOG] To: ${options.to} | Subject: ${options.subject}`);
-    return { success: true, reference: `email-log-${Date.now()}` };
+    if (!this.from) {
+      return {
+        success: false,
+        code: 'SERVICE_UNCONFIGURED',
+        error: 'EMAIL_FROM is not set. Resend needs a verified sender address.',
+      };
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+
+    try {
+      const response = await fetch(this.endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: this.from,
+          to: [options.to],
+          subject: options.subject,
+          text: options.body,
+        }),
+        signal: controller.signal,
+      });
+
+      const raw = await response.text();
+      let payload: { id?: string; message?: string; error?: string } | undefined;
+      try {
+        payload = raw ? JSON.parse(raw) : undefined;
+      } catch {
+        // A non-JSON body is not useful to include verbatim; the status code is.
+      }
+
+      if (!response.ok) {
+        const message =
+          payload?.message ||
+          payload?.error ||
+          `Resend rejected the message with HTTP ${response.status}.`;
+        this.logger.error(
+          `Resend rejected an email to ${options.to}: ${message}`,
+        );
+        return {
+          success: false,
+          code: `HTTP_${response.status}`,
+          error: message,
+        };
+      }
+
+      return { success: true, reference: payload?.id };
+    } catch (error) {
+      const aborted = (error as { name?: string } | undefined)?.name === 'AbortError';
+      this.logger.error(
+        `Failed to send email to ${options.to} via Resend: ${
+          aborted
+            ? 'the request timed out'
+            : error instanceof Error
+              ? error.message
+              : 'unknown error'
+        }`,
+      );
+      return {
+        success: false,
+        code: aborted ? 'TIMEOUT' : 'SERVICE_UNAVAILABLE',
+        error: aborted
+          ? 'The email provider did not respond in time.'
+          : 'Failed to send email. The email service may be temporarily unavailable.',
+      };
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 }
 

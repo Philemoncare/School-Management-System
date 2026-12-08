@@ -6,6 +6,7 @@ import { SettingsService } from '../settings/settings.service';
 import { SmsService } from '../sms/sms.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { SchoolStatus, SubscriptionStatus, Prisma } from '@prisma/client';
+import { resolveEmailProviderKind } from '../communication/providers/email.provider';
 
 interface DevModeContext {
   actorId: string;
@@ -414,12 +415,16 @@ export class DevModeService {
       detail: smsConfigured ? 'Provider credentials present' : 'No SMS provider configured',
     });
 
-    // Email provider
-    const emailConfigured = Boolean(process.env.SENDGRID_API_KEY || process.env.SMTP_HOST);
+    // Email provider: ask the same resolver CommunicationModule uses, so the
+    // diagnostic cannot disagree with the transport that will actually run.
+    const emailKind = resolveEmailProviderKind();
+    const emailConfigured = emailKind !== 'console';
     checks.push({
       name: 'Email Service',
       status: emailConfigured ? 'CONFIGURED' : 'UNCONFIGURED',
-      detail: emailConfigured ? 'Provider credentials present' : 'No email provider configured',
+      detail: emailConfigured
+        ? `Provider credentials present (${emailKind === 'resend' ? 'Resend' : 'SMTP'})`
+        : 'No email provider configured; OTP emails will not be delivered',
     });
 
     await this.auditDevAction(
@@ -536,7 +541,7 @@ export class DevModeService {
     const sensitiveKeys = [
       'password', 'secret', 'token', 'key', 'api_key', 'apikey',
       'private_key', 'credentials', 'stripe_secret', 'twilio_auth',
-      'sendgrid_api', 'smtp_pass',
+      'sendgrid_api', 'resend_api', 'smtp_pass',
     ];
     const isSensitive = sensitiveKeys.some((k) => key.toLowerCase().includes(k));
     if (isSensitive) {
