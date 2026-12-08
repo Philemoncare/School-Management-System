@@ -149,100 +149,61 @@ export const SUPER_ADMIN_NAV: NavigationSection[] = [
    ============================================================ */
 export const SCHOOL_NAV: NavigationSection[] = [
   {
-    title: 'Dashboard',
+    title: 'Workspace',
     items: [
       { label: 'Overview', href: '/dashboard', icon: LayoutDashboard },
-    ]
+      { label: 'Direct Messages', href: '/dashboard/messages', icon: MessageSquare },
+      { label: 'Announcements', href: '/dashboard/announcements', icon: Bell },
+    ],
   },
   {
-    title: 'School Management',
-    items: [
-      { label: 'School Profile', href: '/settings/profile', icon: Building2, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
-      { label: 'Academic Years & Terms', href: '/dashboard/academics/years', icon: Clock, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
-      { label: 'Classes & Streams', href: '/dashboard/academics/classes', icon: Layers, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
-      { label: 'Subjects', href: '/dashboard/academics/subjects', icon: Book, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
-    ]
-  },
-  {
-    title: 'People',
+    title: 'Academics & People',
     items: [
       { label: 'Students', href: '/dashboard/students', icon: GraduationCap, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'TEACHER', 'ACCOUNTANT', 'HR'] },
       { label: 'Parents & Guardians', href: '/dashboard/guardians', icon: UserCircle, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'RECEPTIONIST'] },
       { label: 'Teachers & Staff', href: '/dashboard/hr/staff', icon: Briefcase, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR'] },
-      { label: 'Register Teacher', href: '/dashboard/hr/staff/new', icon: GraduationCap, roles: ['SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'RECEPTIONIST'] },
-      { label: 'User Accounts', href: '/dashboard/users', icon: ShieldCheck, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
-    ]
+      { label: 'Classes & Subjects', href: '/dashboard/academics/classes', icon: Layers, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
+      { label: 'Academic Terms', href: '/dashboard/academics/years', icon: Clock, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
+      { label: 'Timetable & Attendance', href: '/dashboard/attendance', icon: CalendarCheck },
+      { label: 'Exams & Reports', href: '/dashboard/assessments', icon: ClipboardList },
+    ],
   },
   {
-    title: 'Academics',
-    items: [
-      { label: 'Academic Overview', href: '/dashboard/academics', icon: BookMarked },
-      { label: 'Enrollments', href: '/dashboard/academics/enrollments', icon: UserCheck },
-      { label: 'Timetable', href: '/dashboard/academics/timetable', icon: Clock },
-      { label: 'Attendance', href: '/dashboard/attendance', icon: CalendarCheck },
-      { label: 'Assessments & Examinations', href: '/dashboard/assessments', icon: ClipboardList },
-      { label: 'Results & Report Cards', href: '/dashboard/results', icon: FileSpreadsheet },
-    ]
-  },
-  {
-    title: 'Finance',
+    title: 'Finance & Billing',
     items: [
       { label: 'Finance Overview', href: '/dashboard/finance', icon: Wallet, roles: ['SCHOOL_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
       { label: 'Fee Structures', href: '/accountant/fees', icon: PiggyBank, roles: ['SCHOOL_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
-      { label: 'Invoices', href: '/dashboard/finance/invoices', icon: FileText, roles: ['SCHOOL_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
-      { label: 'Payments', href: '/dashboard/finance/payments', icon: CreditCard, roles: ['SCHOOL_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
-      { label: 'Outstanding Balances', href: '/accountant/outstanding', icon: AlertCircle, roles: ['SCHOOL_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
+      { label: 'Invoices & Payments', href: '/dashboard/finance/invoices', icon: FileText, roles: ['SCHOOL_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
       { label: 'Financial Reports', href: '/accountant/reports', icon: BarChart3, roles: ['SCHOOL_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
-    ]
+    ],
   },
   {
-    title: 'Communication',
+    title: 'Communication & SMS',
     items: [
-      { label: 'SMS & Email', href: '/communications', icon: Megaphone, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
-      { label: 'SMS Credit Balance', href: '/dashboard/sms/balance', icon: Smartphone, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
-      { label: 'Purchase SMS Credits', href: '/dashboard/sms/purchase', icon: CreditCard, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
-      { label: 'Message History', href: '/communications/delivery', icon: FileText, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
-      { label: 'Announcements', href: '/dashboard/announcements', icon: Bell },
-    ]
+      { label: 'SMS & Email Hub', href: '/communications', icon: Megaphone, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
+      { label: 'SMS Credits & Balance', href: '/dashboard/sms/balance', icon: Smartphone, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
+      { label: 'Delivery History', href: '/communications/delivery', icon: FileText, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
+    ],
   },
   {
-    title: 'Operations',
+    title: 'Operations & Modules',
     items: [
       { label: 'Admissions', href: '/dashboard/admissions', icon: UserCheck, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'RECEPTIONIST'] },
+      { label: 'HR & Tasks', href: '/dashboard/hr', icon: Briefcase, roles: ['SCHOOL_ADMIN', 'ADMIN', 'HR'] },
       { label: 'Library', href: '/dashboard/library', icon: Library },
       { label: 'Transport', href: '/dashboard/transport', icon: Bus },
-      { label: 'HR', href: '/dashboard/hr', icon: Briefcase, roles: ['SCHOOL_ADMIN', 'ADMIN', 'HR'] },
-      { label: 'Inventory', href: '/inventory', icon: Package, roles: ['SCHOOL_ADMIN', 'ADMIN', 'INVENTORY_OFFICER', 'STOREKEEPER'] },
-      { label: 'Assets', href: '/assets', icon: Monitor, roles: ['SCHOOL_ADMIN', 'ADMIN', 'INVENTORY_OFFICER'] },
-      { label: 'Procurement', href: '/procurement', icon: ShoppingCart, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PROCUREMENT_OFFICER'] },
       { label: 'Health & Clinic', href: '/health', icon: Stethoscope, roles: ['SCHOOL_ADMIN', 'ADMIN', 'NURSE', 'MEDICAL_OFFICER'] },
-      { label: 'Task Management', href: '/dashboard/tasks', icon: ClipboardList, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR_OFFICER'] },
-    ]
+      { label: 'Inventory & Assets', href: '/inventory', icon: Package, roles: ['SCHOOL_ADMIN', 'ADMIN', 'INVENTORY_OFFICER', 'STOREKEEPER'] },
+    ],
   },
   {
-    title: 'Reports',
+    title: 'Administration',
     items: [
-      { label: 'Student Reports', href: '/dashboard/report-cards/generate', icon: File, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
-      { label: 'Academic Reports', href: '/dashboard/results', icon: BarChart3, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'TEACHER'] },
-      { label: 'Attendance Reports', href: '/dashboard/attendance/history', icon: CalendarCheck, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
-      { label: 'Financial Reports', href: '/accountant/reports', icon: BarChart3, roles: ['SCHOOL_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
-    ]
+      { label: 'School Settings', href: '/settings', icon: Settings, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
+      { label: 'Users & Permissions', href: '/dashboard/users', icon: ShieldCheck, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
+      { label: 'Audit Activity', href: '/dashboard/activity', icon: History, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
+    ],
   },
-  {
-    title: 'Administration & Settings',
-    items: [
-      { label: 'School Settings Center', href: '/settings', icon: Settings, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
-      { label: 'Roles & Permissions', href: '/dashboard/users', icon: Gavel, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
-      { label: 'Feature Access', href: '/settings/features', icon: Bell, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
-      { label: 'School Activity History', href: '/dashboard/activity', icon: FileText, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
-    ]
-  },
-  {
-    title: 'Staff Supervision',
-    items: [
-      { label: 'Task Management', href: '/dashboard/tasks', icon: ClipboardList, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR_OFFICER'] },
-    ]
-  }
 ];
 
 export const TEACHER_NAV: NavigationSection[] = [

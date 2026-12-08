@@ -28,7 +28,7 @@ export function TableHead({ children, className }: { children: ReactNode; classN
 export function TableHeaderCell({ children, className, ...props }: React.ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
-      className={cn("h-10 sm:h-11 px-3 sm:px-4 text-left align-middle font-bold text-muted-foreground uppercase tracking-wider text-[11px] select-none whitespace-nowrap", className)}
+      className={cn("h-9 px-3 text-left align-middle font-bold text-muted-foreground uppercase tracking-wider text-[10px] select-none whitespace-nowrap", className)}
       {...props}
     >
       {children}
@@ -62,7 +62,7 @@ export function TableRow({ children, className, onClick }: { children: ReactNode
 export function TableCell({ children, className, ...props }: React.TdHTMLAttributes<HTMLTableCellElement>) {
   return (
     <td
-      className={cn("px-3 sm:px-4 py-3 align-middle font-medium text-foreground whitespace-nowrap sm:whitespace-normal", className)}
+      className={cn("px-3 py-2.5 align-middle font-medium text-foreground text-xs whitespace-nowrap sm:whitespace-normal", className)}
       {...props}
     >
       {children}

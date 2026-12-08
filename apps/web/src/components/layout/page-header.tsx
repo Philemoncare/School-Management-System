@@ -12,19 +12,19 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, description, badge, actions, children }: PageHeaderProps) {
   return (
-    <div className="mb-6 space-y-3 border-b border-warm-200 pb-5 sm:mb-7">
-      <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
-        <div className="space-y-1.5">
+    <div className="mb-4 space-y-1.5 border-b border-warm-200/80 pb-3.5 sm:mb-5">
+      <div className="flex flex-col justify-between gap-2.5 md:flex-row md:items-center">
+        <div className="space-y-1">
           {badge && (
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-forest-700">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-forest-700">
               {badge}
             </p>
           )}
-          <h1 className="text-2xl font-semibold leading-tight tracking-tight text-charcoal-950 sm:text-[28px]">
+          <h1 className="text-xl font-bold leading-tight tracking-tight text-charcoal-900 sm:text-2xl">
             {title}
           </h1>
           {description && (
-            <p className="max-w-2xl text-xs leading-relaxed text-warm-600 sm:text-[13px]">
+            <p className="max-w-2xl text-xs leading-relaxed text-warm-600">
               {description}
             </p>
           )}

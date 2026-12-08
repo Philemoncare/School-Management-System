@@ -174,7 +174,18 @@ export default function MessagesPage() {
 
         {error && (
           <div role="alert" className="m-3 flex items-start gap-2 rounded-xl bg-danger-50 p-3 text-[11px] font-semibold text-danger-700">
-            <AlertCircle size={14} className="mt-0.5 shrink-0" /> {error}
+            <AlertCircle size={14} className="mt-0.5 shrink-0" />
+            <div className="flex-1">
+              <p>{error}</p>
+              {error.toLowerCase().includes('subscription') && (
+                <a
+                  href="/dashboard/settings"
+                  className="mt-1 inline-block font-bold underline hover:text-danger-900"
+                >
+                  Upgrade Subscription Plan &rarr;
+                </a>
+              )}
+            </div>
           </div>
         )}
 
@@ -472,21 +483,21 @@ function NewConversationModal({
           <Search size={16} className="mr-2 shrink-0 text-warm-400" />
           <input
             type="search"
-            aria-label="Search colleagues"
+            aria-label="Search recipients"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search colleagues by name or email…"
+            placeholder="Search colleagues or guardians by name, email, or role…"
             className="w-full border-none bg-transparent text-sm font-medium focus:outline-none"
           />
         </div>
 
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-10 text-xs font-semibold text-warm-400">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading colleagues…
+            <Loader2 className="h-4 w-4 animate-spin" /> Loading recipients…
           </div>
         ) : visible.length === 0 ? (
           <p className="rounded-lg border border-dashed border-warm-200 p-6 text-center text-xs font-semibold uppercase tracking-wide text-warm-400">
-            {recipients.length === 0 ? 'No colleagues available to message' : 'No colleagues match your search'}
+            {recipients.length === 0 ? 'No recipients available to message' : 'No recipients match your search'}
           </p>
         ) : (
           <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-warm-100 p-2">
@@ -505,8 +516,15 @@ function NewConversationModal({
                   {recipient.firstName?.[0] ?? '?'}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-charcoal-900">
-                    {recipient.firstName} {recipient.lastName}
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-semibold text-charcoal-900">
+                      {recipient.firstName} {recipient.lastName}
+                    </span>
+                    {recipient.roleName && (
+                      <span className="shrink-0 rounded-md bg-warm-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-warm-600">
+                        {recipient.roleName === 'GUARDIAN' ? 'Guardian' : recipient.roleName}
+                      </span>
+                    )}
                   </span>
                   <span className="block truncate text-[11px] text-warm-400">{recipient.email}</span>
                 </span>

@@ -27,7 +27,7 @@ export function Card({ children, className, onClick, hoverable = false }: CardPr
 
 export function CardHeader({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex flex-col space-y-1.5 p-4 sm:p-6", className)}>
+    <div className={cn("flex flex-col space-y-1 p-3.5 sm:p-4.5", className)}>
       {children}
     </div>
   );
@@ -35,7 +35,7 @@ export function CardHeader({ children, className }: { children: ReactNode; class
 
 export function CardTitle({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <h3 className={cn("text-base sm:text-lg font-bold leading-tight tracking-tight text-foreground", className)}>
+    <h3 className={cn("text-sm sm:text-base font-bold leading-tight tracking-tight text-foreground", className)}>
       {children}
     </h3>
   );
@@ -43,7 +43,7 @@ export function CardTitle({ children, className }: { children: ReactNode; classN
 
 export function CardDescription({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <p className={cn("text-xs sm:text-sm text-muted-foreground leading-relaxed", className)}>
+    <p className={cn("text-xs text-muted-foreground leading-relaxed", className)}>
       {children}
     </p>
   );
@@ -51,7 +51,7 @@ export function CardDescription({ children, className }: { children: ReactNode; 
 
 export function CardContent({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("p-4 sm:p-6 pt-0 sm:pt-0", className)}>
+    <div className={cn("p-3.5 sm:p-4.5 pt-0 sm:pt-0", className)}>
       {children}
     </div>
   );
@@ -59,7 +59,7 @@ export function CardContent({ children, className }: { children: ReactNode; clas
 
 export function CardFooter({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex items-center p-4 sm:p-6 pt-0 sm:pt-0", className)}>
+    <div className={cn("flex items-center p-3.5 sm:p-4.5 pt-0 sm:pt-0", className)}>
       {children}
     </div>
   );

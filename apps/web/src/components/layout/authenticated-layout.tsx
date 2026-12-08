@@ -105,8 +105,8 @@ export function AuthenticatedLayout({
           id="main-content"
           className="relative flex-1 overflow-y-auto overflow-x-hidden scroll-smooth bg-background"
         >
-          <div className="mx-auto max-w-[1440px] p-3 sm:p-6 lg:p-8">
-            <div className="mb-3 sm:mb-6">
+          <div className="mx-auto max-w-[1440px] p-3 sm:p-5 lg:p-6">
+            <div className="mb-2.5 sm:mb-4">
               <Breadcrumbs />
             </div>
 

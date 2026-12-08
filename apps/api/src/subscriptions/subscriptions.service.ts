@@ -327,9 +327,35 @@ export class SubscriptionsService {
 
     if (!sub || sub.status !== SubscriptionStatus.ACTIVE) return false;
 
-    // In production, check plan.features JSON
+    // 1. Check feature flag override for this specific school
+    const override = await this.prisma.featureFlagOverride.findFirst({
+      where: {
+        schoolId,
+        featureFlag: {
+          code: { equals: featureCode, mode: 'insensitive' },
+        },
+      },
+    });
+
+    if (override) {
+      return override.isEnabled;
+    }
+
+    // 2. Check plan.features JSON
     const features = sub.plan.features as any;
-    return !!features?.[featureCode];
+    if (!features || typeof features !== 'object') {
+      return true; // Default fallback to allowed if feature flags not yet initialized on plan
+    }
+
+    const codeLower = featureCode.toLowerCase();
+    const codeUpper = featureCode.toUpperCase();
+
+    if (features[codeLower] !== undefined) return !!features[codeLower];
+    if (features[codeUpper] !== undefined) return !!features[codeUpper];
+    if (features[featureCode] !== undefined) return !!features[featureCode];
+
+    // Default to true if feature code is not explicitly disabled in plan features
+    return true;
   }
 
   async subscribe(schoolId: string, planId: string, actorId: string) {

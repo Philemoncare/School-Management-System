@@ -45,13 +45,13 @@ export function SettingsPageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-2">
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-charcoal-900">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-charcoal-900">
           {title}
         </h1>
         {description && (
-          <p className="text-warm-500 font-medium mt-1">{description}</p>
+          <p className="text-xs text-warm-500 font-medium mt-0.5">{description}</p>
         )}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}

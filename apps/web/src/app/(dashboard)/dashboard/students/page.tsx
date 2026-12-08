@@ -99,20 +99,20 @@ export default function StudentsListPage() {
   const rangeEnd = Math.min(meta.page * meta.limit, meta.total);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
+          <h1 className="text-xl font-bold tracking-tight text-charcoal-900 sm:text-2xl">
             Students
           </h1>
-          <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
+          <p className="mt-0.5 text-xs font-medium text-warm-500">
             Registered students, their current class, and enrollment status.
           </p>
         </div>
         {canCreate && (
           <Link
             href="/dashboard/students/new"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-forest-800 px-4 py-2.5 text-sm font-semibold text-ivory-50 shadow-xs transition-colors hover:bg-forest-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30 sm:w-auto"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-forest-800 px-3.5 py-2 text-xs font-bold text-ivory-50 shadow-xs transition-colors hover:bg-forest-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30 sm:w-auto"
           >
             <Plus size={16} />
             Add Student

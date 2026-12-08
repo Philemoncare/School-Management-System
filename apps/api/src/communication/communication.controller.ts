@@ -16,10 +16,12 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ActiveSchool } from '../auth/decorators/active-school.decorator';
+import { EntitlementGuard, RequiredFeature } from '../auth/guards/entitlement.guard';
 import { CommunicationStatus, NotificationPriority } from '@prisma/client';
 
 @Controller('communications')
-@UseGuards(JwtAuthGuard, TenantGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, TenantGuard, RolesGuard, EntitlementGuard)
+@RequiredFeature('messaging')
 export class CommunicationController {
   constructor(private readonly communicationService: CommunicationService) {}
 

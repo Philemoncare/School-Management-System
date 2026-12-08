@@ -20,16 +20,53 @@ export class MessagesService {
       throw new ForbiddenException('A conversation requires at least two participants');
     }
 
-    const memberships = await this.prisma.schoolMembership.count({
+    // Verify school memberships
+    const memberships = await this.prisma.schoolMembership.findMany({
       where: {
         schoolId,
         userId: { in: ids },
         status: 'ACTIVE',
       },
+      select: { userId: true },
     });
+    const memberUserIds = new Set(memberships.map((m) => m.userId));
 
-    if (memberships !== ids.length) {
-      throw new ForbiddenException('All participants must belong to this school');
+    // Also check guardian users linked to students in this school
+    const guardians = await this.prisma.guardian.findMany({
+      where: {
+        userId: { in: ids.filter((id) => !memberUserIds.has(id)) },
+        students: {
+          some: {
+            student: { schoolId },
+          },
+        },
+      },
+      select: { userId: true },
+    });
+    const guardianUserIds = new Set(guardians.map((g) => g.userId!).filter(Boolean));
+
+    const validIds = new Set([...memberUserIds, ...guardianUserIds]);
+    if (validIds.size !== ids.length) {
+      throw new ForbiddenException('All participants must belong to or be linked to this school');
+    }
+
+    // Reuse existing 1-on-1 conversation if present between the two participants
+    if (ids.length === 2) {
+      const existing = await this.prisma.conversation.findFirst({
+        where: {
+          schoolId,
+          isGroup: false,
+          AND: [
+            { participants: { some: { userId: ids[0] } } },
+            { participants: { some: { userId: ids[1] } } },
+          ],
+        },
+        include: { participants: { include: { user: { select: { id: true, firstName: true, lastName: true } } } } },
+      });
+
+      if (existing) {
+        return existing;
+      }
     }
 
     return this.prisma.conversation.create({
@@ -38,10 +75,14 @@ export class MessagesService {
         title,
         isGroup: ids.length > 2,
         participants: {
-          create: ids.map(userId => ({ userId })),
+          create: ids.map((userId) => ({ userId })),
         },
       },
-      include: { participants: true },
+      include: {
+        participants: {
+          include: { user: { select: { id: true, firstName: true, lastName: true } } },
+        },
+      },
     });
   }
 
@@ -112,12 +153,41 @@ export class MessagesService {
       },
     });
 
-    return memberships
-      .map((membership) => membership.user)
-      .filter((member) => Boolean(member?.id))
-      .sort((a, b) =>
-        `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`),
-      );
+    const schoolUsers = memberships
+      .map((membership) => (membership.user ? { ...membership.user, roleName: membership.role } : null))
+      .filter((member): member is NonNullable<typeof member> => Boolean(member?.id));
+
+    // Also fetch Guardians with a user account linked to students in this school
+    const guardians = await this.prisma.guardian.findMany({
+      where: {
+        userId: { not: null },
+        students: {
+          some: {
+            student: { schoolId },
+          },
+        },
+      },
+      include: {
+        user: {
+          select: { id: true, firstName: true, lastName: true, email: true },
+        },
+      },
+    });
+
+    const guardianUsers = guardians
+      .map((g) => (g.user && g.user.id !== userId ? { ...g.user, roleName: 'GUARDIAN' } : null))
+      .filter((member): member is NonNullable<typeof member> => Boolean(member?.id));
+
+    const map = new Map<string, any>();
+    for (const u of [...schoolUsers, ...guardianUsers]) {
+      if (u && u.id) {
+        map.set(u.id, u);
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) =>
+      `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`),
+    );
   }
 
   async findUserConversations(userId: string) {    return this.prisma.conversation.findMany({
