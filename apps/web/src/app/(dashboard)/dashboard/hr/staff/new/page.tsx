@@ -3,7 +3,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Loader2, Save, Users, Mail, Briefcase, Phone } from 'lucide-react';
+import {
+  ArrowLeft,
+  Loader2,
+  Save,
+  Users,
+  Mail,
+  Briefcase,
+  Phone,
+  GraduationCap,
+  CheckCircle2,
+  AlertCircle,
+  Calendar,
+  Building2,
+  ShieldCheck,
+  UserCheck,
+  UserPlus,
+} from 'lucide-react';
 import { apiFetch } from '@/lib/api/client';
 import { Input, Select } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -36,7 +52,7 @@ const STATUS_OPTIONS = [
 ];
 
 const GENDER_OPTIONS = [
-  { value: '', label: 'Prefer not to say' },
+  { value: '', label: 'Select gender...' },
   { value: 'MALE', label: 'Male' },
   { value: 'FEMALE', label: 'Female' },
   { value: 'OTHER', label: 'Other' },
@@ -44,7 +60,6 @@ const GENDER_OPTIONS = [
 ];
 
 const EMPLOYMENT_TYPE_OPTIONS = [
-  { value: '', label: 'Not specified' },
   { value: 'FULL_TIME', label: 'Full-time' },
   { value: 'PART_TIME', label: 'Part-time' },
   { value: 'CONTRACT', label: 'Contract' },
@@ -54,6 +69,7 @@ const EMPLOYMENT_TYPE_OPTIONS = [
 ];
 
 const EMPTY_FORM = {
+  isTeacher: true,
   firstName: '',
   middleName: '',
   lastName: '',
@@ -71,7 +87,7 @@ const EMPTY_FORM = {
   dateOfBirth: '',
   photoUrl: '',
   // Employment
-  employmentType: '',
+  employmentType: 'FULL_TIME',
   appointmentDate: '',
   commencementDate: '',
   contractEndDate: '',
@@ -145,7 +161,7 @@ export default function NewStaffPage() {
     });
   }
 
-  function set<K extends keyof typeof EMPTY_FORM>(key: K, value: string) {
+  function set<K extends keyof typeof EMPTY_FORM>(key: K, value: any) {
     setForm((previous) => ({ ...previous, [key]: value }));
   }
 
@@ -181,20 +197,18 @@ export default function NewStaffPage() {
     if (saving) return;
     setError('');
     if (!validate()) {
-      showFeedback('WARNING', 'Please complete the required fields correctly.');
+      showFeedback('WARNING', 'Please fix highlighted errors in the form.');
       return;
     }
 
     setSaving(true);
     try {
-      // Only send non-empty optional values. The backend normalises and stores
-      // every field on the staff record itself, so the profile shows exactly
-      // what was collected here.
       const payload: Record<string, unknown> = {
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         status: form.status,
       };
+
       const optionalStringKeys = [
         'middleName',
         'employeeId',
@@ -212,27 +226,35 @@ export default function NewStaffPage() {
         'emergencyContactPhone',
         'emergencyContactRelationship',
       ] as const;
+
       for (const key of optionalStringKeys) {
         const value = form[key].trim();
         if (value) payload[key] = value;
       }
+
+      if (!payload.designation && form.isTeacher) {
+        payload.designation = 'Teacher';
+      }
+
       for (const key of ['dateOfBirth', 'appointmentDate', 'commencementDate', 'contractEndDate'] as const) {
         if (form[key]) payload[key] = new Date(`${form[key]}T00:00:00`).toISOString();
       }
+
       if (form.responsibilities.trim()) payload.responsibilities = form.responsibilities.trim();
 
       const created = await apiFetch('/staff', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      showFeedback('SUCCESS', 'Staff member registered.');
+
+      showFeedback('SUCCESS', `${form.isTeacher ? 'Teacher' : 'Staff member'} registered successfully.`);
       router.push(
         created?.id
-          ? `/dashboard/hr/staff/${created.id}?type=STAFF`
+          ? `/dashboard/hr/staff/${created.id}?type=${form.isTeacher ? 'TEACHER' : 'STAFF'}`
           : '/dashboard/hr/staff',
       );
     } catch (err: any) {
-      const message = err?.message || 'Could not register the staff member.';
+      const message = err?.message || 'Could not register the employee.';
       setError(message);
       showFeedback('ERROR', message);
     } finally {
@@ -241,44 +263,80 @@ export default function NewStaffPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex items-center gap-3">
-        <Link
-          href="/dashboard/hr/staff"
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-warm-200 bg-card text-warm-600 transition-colors hover:text-charcoal-900"
-          aria-label="Back to staff directory"
-        >
-          <ArrowLeft size={18} />
-        </Link>
-        <div>
-          <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
-            <Users className="h-6 w-6 text-forest-700" />
-            Register Employee
-          </h1>
-          <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
-            Add a teaching or non-teaching member to the staff directory.
-          </p>
+    <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6 lg:p-8">
+      {/* Back & Title Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <Link
+            href="/dashboard/hr/staff"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:text-foreground hover:bg-muted/50"
+            aria-label="Back to staff directory"
+          >
+            <ArrowLeft size={18} />
+          </Link>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-700 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
+                Workforce Onboarding
+              </span>
+            </div>
+            <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl mt-0.5">
+              Register {form.isTeacher ? 'Teacher' : 'Staff Member'}
+            </h1>
+          </div>
         </div>
       </div>
 
       {optionsError && <FormError message={optionsError} />}
       {error && <FormError message={error} />}
 
-      <FormNotice title="Employment record — not a login account">
-        This form creates the employment record and stores the contact details
-        directly on it, so the staff profile always reflects what you enter here. Portal
-        access is managed separately from <Link href="/dashboard/users" className="underline">Users → Invitations</Link>.
+      {/* Role Selection Switcher */}
+      <div className="grid grid-cols-2 gap-3 rounded-2xl border border-border/80 bg-card p-2 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => {
+            set('isTeacher', true);
+            if (!form.designation) set('designation', 'Teacher');
+          }}
+          className={`flex items-center justify-center gap-2.5 rounded-xl p-3.5 text-xs font-bold transition-all ${
+            form.isTeacher
+              ? 'bg-forest-700 text-white shadow-sm'
+              : 'text-muted-foreground hover:bg-muted/40 hover:text-foreground'
+          }`}
+        >
+          <GraduationCap size={18} />
+          Teaching Staff (Teacher)
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            set('isTeacher', false);
+            if (form.designation === 'Teacher') set('designation', '');
+          }}
+          className={`flex items-center justify-center gap-2.5 rounded-xl p-3.5 text-xs font-bold transition-all ${
+            !form.isTeacher
+              ? 'bg-forest-700 text-white shadow-sm'
+              : 'text-muted-foreground hover:bg-muted/40 hover:text-foreground'
+          }`}
+        >
+          <Briefcase size={18} />
+          Non-Teaching / Administrative Staff
+        </button>
+      </div>
+
+      <FormNotice title="Employment Profile & Credentials">
+        Creating a record registers the employee into the institutional directory. Portal logins and user invitations can be issued anytime under <Link href="/dashboard/users" className="font-bold underline text-forest-700">Users & Permissions</Link>.
       </FormNotice>
 
       <form
         onSubmit={handleSubmit}
-        className="space-y-6 rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-8"
+        className="space-y-6 rounded-2xl border border-border/80 bg-card p-5 shadow-sm sm:p-8"
         noValidate
       >
-        <FormSection title="Personal details" icon={<Users size={16} />}>
-          <FormGrid>
+        <FormSection title="Personal Information" icon={<Users size={16} />}>
+          <FormGrid colSpan={3}>
             <Input
-              label="First name *"
+              label="First Name *"
               required
               placeholder="e.g. Kwame"
               value={form.firstName}
@@ -286,19 +344,21 @@ export default function NewStaffPage() {
               onChange={(event) => set('firstName', event.target.value)}
             />
             <Input
-              label="Last name *"
+              label="Middle Name"
+              placeholder="Optional"
+              value={form.middleName}
+              onChange={(event) => set('middleName', event.target.value)}
+            />
+            <Input
+              label="Last Name *"
               required
               placeholder="e.g. Appiah"
               value={form.lastName}
               error={fieldErrors.lastName}
               onChange={(event) => set('lastName', event.target.value)}
             />
-            <Input
-              label="Middle name"
-              placeholder="Optional"
-              value={form.middleName}
-              onChange={(event) => set('middleName', event.target.value)}
-            />
+          </FormGrid>
+          <FormGrid colSpan={3}>
             <Select
               label="Gender"
               value={form.gender}
@@ -306,51 +366,51 @@ export default function NewStaffPage() {
               onChange={(event) => set('gender', event.target.value)}
             />
             <Input
-              label="Date of birth"
+              label="Date of Birth"
               type="date"
               value={form.dateOfBirth}
               onChange={(event) => set('dateOfBirth', event.target.value)}
             />
             <Input
-              label="Profile photo URL"
+              label="Photo URL"
               type="url"
-              placeholder="https://… (optional)"
+              placeholder="https://... (optional)"
               value={form.photoUrl}
-              helperText="Paste a link to a stored photo, or add one later from the profile."
+              helperText="Link to profile image or document photo"
               onChange={(event) => set('photoUrl', event.target.value)}
             />
           </FormGrid>
         </FormSection>
 
-        <FormSection title="Contact details" icon={<Mail size={16} />}>
+        <FormSection title="Contact Details" icon={<Mail size={16} />}>
           <FormGrid>
             <Input
-              label="Email address"
+              label="Official / Personal Email"
               type="email"
               placeholder="name@school.edu"
               value={form.email}
               error={fieldErrors.email}
-              helperText="Stored on the staff record, independent of any login account."
+              helperText="Used for official communications & invitations"
               onChange={(event) => set('email', event.target.value)}
             />
             <Input
-              label="Primary phone"
+              label="Primary Phone Number"
               type="tel"
-              placeholder="+233 …"
+              placeholder="+233 24 000 0000"
               value={form.phone}
               error={fieldErrors.phone}
               onChange={(event) => set('phone', event.target.value)}
             />
             <Input
-              label="Alternative phone"
+              label="Alternative Phone"
               type="tel"
               placeholder="Optional"
               value={form.altPhone}
               onChange={(event) => set('altPhone', event.target.value)}
             />
             <Input
-              label="Residential address"
-              placeholder="Optional"
+              label="Residential Address"
+              placeholder="House number, Street, District..."
               value={form.address}
               onChange={(event) => set('address', event.target.value)}
             />
@@ -358,17 +418,17 @@ export default function NewStaffPage() {
         </FormSection>
 
         <FormSection
-          title="Employment"
-          description="Departments and positions come from HR setup. Pick a department first to narrow the positions."
+          title="Employment & Role Assignment"
+          description="Assign department, official position, and contract dates."
           icon={<Briefcase size={16} />}
         >
           <FormGrid>
             <Select
               label="Department"
               value={form.departmentId}
-              placeholder="No department"
+              placeholder="Select department..."
               options={[
-                { value: '', label: 'No department' },
+                { value: '', label: 'General / No Department' },
                 ...departments.map((department) => ({
                   value: department.id,
                   label: department.name,
@@ -376,21 +436,20 @@ export default function NewStaffPage() {
                 })),
               ]}
               loading={optionsLoading}
-              emptyMessage="No departments yet. Add one from HR → Departments."
               onChange={(event) => changeDepartment(event.target.value)}
             />
             <Select
-              label="Position"
+              label="Position / Role"
               value={form.positionId}
               placeholder={
                 !form.departmentId
-                  ? 'Select a position'
+                  ? 'Select position...'
                   : departmentPositions.length
-                    ? 'Select a position'
+                    ? 'Select position...'
                     : 'No positions for this department'
               }
               options={[
-                { value: '', label: 'No position' },
+                { value: '', label: 'General Staff Position' },
                 ...departmentPositions.map((position) => ({
                   value: position.id,
                   label: position.name,
@@ -399,97 +458,89 @@ export default function NewStaffPage() {
               ]}
               loading={optionsLoading}
               disabled={optionsLoading || (Boolean(form.departmentId) && departmentPositions.length === 0)}
-              emptyMessage="No positions defined for this department."
               onChange={(event) => set('positionId', event.target.value)}
             />
             <Input
-              label="Employee ID"
-              placeholder="Optional"
+              label="Employee Staff ID"
+              placeholder="e.g. STF-2024-001"
               value={form.employeeId}
               error={fieldErrors.employeeId}
-              helperText="Leave blank to use the school's staff numbering rule."
+              helperText="Leave blank for auto-generated ID"
               onChange={(event) => set('employeeId', event.target.value)}
             />
             <Input
-              label="Designation"
-              placeholder="Optional, e.g. Senior Physics Teacher"
+              label="Job Designation"
+              placeholder={form.isTeacher ? 'e.g. Senior Physics Teacher' : 'e.g. HR Manager / Accountant'}
               value={form.designation}
-              helperText="Defaults to the selected position."
               onChange={(event) => set('designation', event.target.value)}
             />
             <Select
-              label="Employment type"
+              label="Employment Type"
               value={form.employmentType}
               options={EMPLOYMENT_TYPE_OPTIONS}
               onChange={(event) => set('employmentType', event.target.value)}
             />
             <Select
-              label="Employment status"
+              label="Employment Status"
               value={form.status}
               options={STATUS_OPTIONS}
-              helperText="Independent from the login-account status."
               onChange={(event) => set('status', event.target.value)}
             />
             <Input
-              label="Appointment date"
+              label="Appointment Date"
               type="date"
               value={form.appointmentDate}
               onChange={(event) => set('appointmentDate', event.target.value)}
             />
             <Input
-              label="Commencement date"
+              label="Commencement Date"
               type="date"
               value={form.commencementDate}
               onChange={(event) => set('commencementDate', event.target.value)}
             />
             <Input
-              label="Contract end date"
+              label="Contract End Date"
               type="date"
               value={form.contractEndDate}
               error={fieldErrors.contractEndDate}
               onChange={(event) => set('contractEndDate', event.target.value)}
             />
           </FormGrid>
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold text-warm-500 uppercase tracking-wide">
-              Job responsibilities
+          <div className="space-y-1.5 mt-3">
+            <label className="text-xs font-bold text-foreground">
+              Key Job Responsibilities
             </label>
             <Textarea
               rows={3}
-              placeholder="Optional"
+              placeholder="Brief summary of duties and subject/class assignments..."
               value={form.responsibilities}
               onChange={(event) => set('responsibilities', event.target.value)}
             />
           </div>
-          {optionsLoading && (
-            <p className="flex items-center gap-2 text-xs text-warm-500">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading HR options…
-            </p>
-          )}
         </FormSection>
 
         <FormSection
-          title="Emergency contact"
-          description="Who we call if this staff member needs urgent assistance."
+          title="Emergency Contact"
+          description="Contact person in case of medical or urgent workplace emergencies."
           icon={<Phone size={16} />}
         >
-          <FormGrid columns={3}>
+          <FormGrid colSpan={3}>
             <Input
-              label="Contact name"
-              placeholder="Optional"
+              label="Contact Full Name"
+              placeholder="e.g. Mary Appiah"
               value={form.emergencyContactName}
               onChange={(event) => set('emergencyContactName', event.target.value)}
             />
             <Input
-              label="Contact phone"
+              label="Contact Phone"
               type="tel"
-              placeholder="Optional"
+              placeholder="+233 20 000 0000"
               value={form.emergencyContactPhone}
               onChange={(event) => set('emergencyContactPhone', event.target.value)}
             />
             <Input
               label="Relationship"
-              placeholder="e.g. Spouse"
+              placeholder="e.g. Spouse / Sibling / Parent"
               value={form.emergencyContactRelationship}
               onChange={(event) => set('emergencyContactRelationship', event.target.value)}
             />
@@ -499,7 +550,7 @@ export default function NewStaffPage() {
         <FormActions>
           <Link
             href="/dashboard/hr/staff"
-            className="rounded-xl border border-warm-200 px-5 py-2.5 text-center text-xs font-bold text-warm-600 transition-colors hover:bg-warm-50"
+            className="rounded-xl border border-border px-5 py-2.5 text-center text-xs font-bold text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground"
           >
             Cancel
           </Link>
@@ -507,10 +558,11 @@ export default function NewStaffPage() {
             type="submit"
             size="lg"
             isLoading={saving}
-            leftIcon={<Save size={16} />}
+            leftIcon={<UserPlus size={16} />}
             disabled={optionsLoading}
+            className="bg-forest-700 hover:bg-forest-800 text-white font-bold px-6 shadow-sm"
           >
-            Save employee
+            Register {form.isTeacher ? 'Teacher' : 'Employee'}
           </Button>
         </FormActions>
       </form>

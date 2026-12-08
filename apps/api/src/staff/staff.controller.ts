@@ -14,7 +14,7 @@ import { CreateStaffDto, UpdateStaffDto } from './dto/create-staff.dto';
 export class StaffController {
   constructor(private readonly staffService: StaffService) {}
 
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER')
+  @Roles('SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR', 'HR_OFFICER')
   @Post()
   create(
     @ActiveSchool() schoolId: string,
@@ -24,7 +24,7 @@ export class StaffController {
     return this.staffService.create(schoolId, dto, user.id);
   }
 
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'RECEPTIONIST')
+  @Roles('SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR', 'HR_OFFICER', 'RECEPTIONIST', 'TEACHER', 'ACCOUNTANT')
   @Get()
   findAll(@ActiveSchool() schoolId: string, @Query() pagination: PaginationDto) {
     return this.staffService.findAll(schoolId, pagination);
@@ -34,13 +34,14 @@ export class StaffController {
   findMe(@ActiveSchool() schoolId: string, @CurrentUser() user: any) {
     return this.staffService.findMe(schoolId, user.id);
   }
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER')
+
+  @Roles('SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR', 'HR_OFFICER', 'RECEPTIONIST')
   @Get(':id')
   findOne(@ActiveSchool() schoolId: string, @Param('id') id: string) {
     return this.staffService.findOne(schoolId, id);
   }
 
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER')
+  @Roles('SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR', 'HR_OFFICER')
   @Patch(':id')
   update(
     @ActiveSchool() schoolId: string,
