@@ -215,11 +215,13 @@ export class ResendEmailProvider extends EmailProvider {
 @Injectable()
 export class SmtpEmailProvider extends EmailProvider {
   private readonly logger = new Logger('SmtpEmailProvider');
-  private transporter: nodemailer.Transporter | null;
-  private fallbackTransporter: nodemailer.Transporter | null = null;
+  private readonly endpoints: Array<{
+    port: number;
+    transport: nodemailer.Transporter;
+  }> = [];
+  private preferredIndex = 0;
   private readonly from: string;
   private readonly host: string;
-  private readonly port: number;
   private readonly user: string;
   private readonly pass: string;
 
@@ -231,21 +233,30 @@ export class SmtpEmailProvider extends EmailProvider {
     const pass = (process.env.SMTP_PASS || '').trim();
 
     this.host = host;
-    this.port = port;
     this.user = user;
     this.pass = pass;
     this.from = (process.env.EMAIL_FROM || user).trim();
 
     if (host && (user || process.env.NODE_ENV === 'development')) {
-      this.transporter = this.createTransport(host, port, process.env.SMTP_SECURE === 'true' || port === 465);
-      // Some networks block the STARTTLS port (587) but allow implicit TLS (465).
-      // Build a fallback so sign-in codes are not lost to a blocked port.
-      if (port !== 465) {
-        this.fallbackTransporter = this.createTransport(host, 465, true);
+      // Providers expose implicit TLS (465) and STARTTLS (587). Some networks
+      // block one of them, so keep both and try the other on failure.
+      const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+      const settings = [
+        { port, secure },
+        { port: port === 465 ? 587 : 465, secure: port !== 465 },
+      ];
+      for (const setting of settings) {
+        if (this.endpoints.some((endpoint) => endpoint.port === setting.port)) continue;
+        this.endpoints.push({
+          port: setting.port,
+          transport: this.createTransport(host, setting.port, setting.secure),
+        });
       }
-    } else {
-      this.transporter = null;
     }
+  }
+
+  private get transporter(): nodemailer.Transporter | null {
+    return this.endpoints[this.preferredIndex]?.transport ?? null;
   }
 
   private createTransport(host: string, port: number, secure: boolean) {
@@ -264,7 +275,19 @@ export class SmtpEmailProvider extends EmailProvider {
 
   private isConnectionError(error: unknown): boolean {
     const code = (error as { code?: string } | undefined)?.code;
-    return code === 'ECONNECTION' || code === 'ESOCKET' || code === 'ETIMEDOUT' || code === 'ECONNREFUSED' || code === 'ENOTFOUND' || code === 'EAI_AGAIN' || code === 'EAI_FAIL' || code === 'EAI_NONAME';
+    return (
+      code === 'ECONNECTION' ||
+      code === 'ESOCKET' ||
+      code === 'ETIMEDOUT' ||
+      code === 'ECONNREFUSED' ||
+      code === 'EHOSTUNREACH' ||
+      code === 'EHOSTDOWN' ||
+      code === 'ENETUNREACH' ||
+      code === 'ENOTFOUND' ||
+      code === 'EAI_AGAIN' ||
+      code === 'EAI_FAIL' ||
+      code === 'EAI_NONAME'
+    );
   }
 
   async send(options: EmailOptions) {
@@ -284,42 +307,38 @@ export class SmtpEmailProvider extends EmailProvider {
       text: options.body,
     };
 
-    try {
-      const info = await this.transporter.sendMail(mail);
-      return { success: true, reference: info.messageId };
-    } catch (error) {
-      if (this.fallbackTransporter && this.isConnectionError(error)) {
-        try {
-          const info = await this.fallbackTransporter.sendMail(mail);
-          this.logger.warn(
-            `SMTP port ${this.port} was unreachable; switched to secure port 465 for ${this.host}.`,
-          );
-          this.transporter = this.fallbackTransporter;
-          this.fallbackTransporter = null;
-          return { success: true, reference: info.messageId };
-        } catch (fallbackError) {
-          this.logger.error(
-            `Failed to send email to ${options.to} on ports ${this.port} and 465: ${
-              fallbackError instanceof Error ? fallbackError.message : 'unknown error'
-            }`,
-          );
-          return {
-            success: false,
-            code: 'SERVICE_UNAVAILABLE',
-            error: 'Failed to send email. The email service may be temporarily unavailable.',
-          };
-        }
-      }
+    let lastError: unknown;
+    for (let attempt = 0; attempt < this.endpoints.length; attempt += 1) {
+      const index = (this.preferredIndex + attempt) % this.endpoints.length;
+      const endpoint = this.endpoints[index];
 
-      this.logger.error(
-        `Failed to send email to ${options.to}: ${error instanceof Error ? error.message : 'unknown error'}`,
-      );
-      return {
-        success: false,
-        code: 'SERVICE_UNAVAILABLE',
-        error: 'Failed to send email. The email service may be temporarily unavailable.',
-      };
+      try {
+        const info = await endpoint.transport.sendMail(mail);
+        if (index !== this.preferredIndex) {
+          this.logger.warn(
+            `SMTP port ${this.endpoints[this.preferredIndex].port} was unreachable; switched to port ${endpoint.port} for ${this.host}.`,
+          );
+          this.preferredIndex = index;
+        }
+        return { success: true, reference: info.messageId };
+      } catch (error) {
+        lastError = error;
+        // Only retry the alternate port when the port itself looks blocked or
+        // unreachable; authentication and message errors would just repeat.
+        if (!this.isConnectionError(error)) break;
+      }
     }
+
+    this.logger.error(
+      `Failed to send email to ${options.to} on SMTP ports ${this.endpoints
+        .map((endpoint) => endpoint.port)
+        .join(' and ')}: ${lastError instanceof Error ? lastError.message : 'unknown error'}`,
+    );
+    return {
+      success: false,
+      code: 'SERVICE_UNAVAILABLE',
+      error: 'Failed to send email. The email service may be temporarily unavailable.',
+    };
   }
 
   async verify() {
