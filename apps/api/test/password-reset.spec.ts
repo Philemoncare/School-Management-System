@@ -69,6 +69,7 @@ describe('AuthService.forgotPassword (email code, no link)', () => {
     );
     expect(result).toMatchObject({
       otp_token: 'signed-reset-token',
+      accountFound: true,
       channel: 'email',
       codeLength: OTP_CODE_LENGTH,
       emailDelivery: 'sent',
@@ -79,7 +80,7 @@ describe('AuthService.forgotPassword (email code, no link)', () => {
     );
   });
 
-  it('answers unknown addresses in the same shape without sending anything', async () => {
+  it('reports an unknown address and sends nothing so the UI can offer sign-up', async () => {
     const { service, prisma, jwt, emailOtp } = buildAuthService();
     prisma.user.findUnique.mockResolvedValue(null);
 
@@ -87,9 +88,9 @@ describe('AuthService.forgotPassword (email code, no link)', () => {
 
     expect(emailOtp.issueChallenge).not.toHaveBeenCalled();
     expect(emailOtp.sendPasswordResetCode).not.toHaveBeenCalled();
-    // A token is still returned so the two branches cannot be told apart.
-    expect(result.otp_token).toBe('signed-reset-token');
-    expect(result).toMatchObject({ emailSent: false, emailDelivery: 'skipped' });
+    expect(result).toMatchObject({ success: false, accountFound: false });
+    expect(result.otp_token).toBeUndefined();
+    expect(jwt.sign).not.toHaveBeenCalled();
   });
 
   it('rejects a blank address instead of starting a reset', async () => {

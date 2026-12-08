@@ -161,6 +161,19 @@ export default function RegisterSchoolPage() {
     }
   }, [step, result]);
 
+  // A password reset for an address with no account lands here with the
+  // address in the query string, so the person does not have to type it again.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const email = new URLSearchParams(window.location.search).get('email')?.trim();
+    if (!email || !EMAIL_PATTERN.test(email)) return;
+    setForm((current) =>
+      current.admin.email
+        ? current
+        : { ...current, admin: { ...current.admin, email } },
+    );
+  }, []);
+
   const updateSchool = (field: keyof FormState['school'], value: string) => {
     setForm((current) => ({
       ...current,

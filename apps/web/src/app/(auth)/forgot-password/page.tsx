@@ -60,6 +60,7 @@ export default function ForgotPasswordPage() {
   const [resending, setResending] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [noAccount, setNoAccount] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -70,6 +71,17 @@ export default function ForgotPasswordPage() {
   useEffect(() => {
     setPasswordStrength(passwordStrengthOf(password));
   }, [password]);
+
+  // An unknown address is a dead end here, so after a moment to read the
+  // explanation the user is taken to registration instead of being left on a
+  // form that can never succeed.
+  useEffect(() => {
+    if (!noAccount) return;
+    const timer = window.setTimeout(() => {
+      window.location.href = `/register-school?email=${encodeURIComponent(email)}`;
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [noAccount]);
 
   /** Requests a fresh code; used for the first send and for every resend. */
   async function requestCode(targetEmail: string, resend = false) {
@@ -83,6 +95,13 @@ export default function ForgotPasswordPage() {
         method: 'POST',
         body: JSON.stringify({ email: targetEmail }),
       });
+
+      if (data?.accountFound === false) {
+        setEmail(targetEmail);
+        setNoAccount(true);
+        toast.error('No SchooMA account uses that email');
+        return;
+      }
 
       setEmail(targetEmail);
       setOtpToken(data?.otp_token || '');
@@ -188,9 +207,55 @@ export default function ForgotPasswordPage() {
     setOtpCode('');
     setOtpError('');
     setError('');
+    setNoAccount(false);
     setPassword('');
     setConfirmPassword('');
     setPasswordStrength(0);
+  }
+
+  if (noAccount) {
+    return (
+      <div className="text-center space-y-6 animate-in fade-in duration-300 py-2">
+        <div className="mx-auto w-16 h-16 bg-warning-50 text-warning-600 rounded-2xl flex items-center justify-center">
+          <ShieldAlert size={32} />
+        </div>
+        <div className="space-y-2">
+          <h2 className="font-sans text-xl font-semibold text-charcoal-900">
+            No account with that email
+          </h2>
+          <p className="text-sm font-medium text-warm-500 leading-relaxed px-2">
+            We could not find a SchooMA account for{' '}
+            <span className="font-bold text-charcoal-900">{email}</span>. A password
+            reset only works for an address that already has an account.
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          <Button
+            variant="primary"
+            size="lg"
+            className="w-full rounded-2xl uppercase tracking-wide text-xs font-semibold py-3.5 bg-forest-700 hover:bg-forest-800 text-white"
+            onClick={() =>
+              (window.location.href = `/register-school?email=${encodeURIComponent(email)}`)
+            }
+            rightIcon={<ArrowRight size={18} />}
+          >
+            Create a school account
+          </Button>
+          <button
+            type="button"
+            onClick={resetFlow}
+            className="w-full py-2 text-[11px] font-bold uppercase tracking-wide text-warm-500 transition-colors hover:text-forest-800"
+          >
+            Use a different email
+          </button>
+        </div>
+
+        <p className="text-[11px] font-medium text-warm-400">
+          Taking you to sign up in a moment…
+        </p>
+      </div>
+    );
   }
 
   if (step === 'done') {

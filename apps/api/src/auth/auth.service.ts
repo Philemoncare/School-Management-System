@@ -14,7 +14,7 @@ import { SessionService } from "../security/services/session.service";
 import { SecurityRiskService } from "../security/services/security-risk.service";
 import { SecurityEventService } from "../security/services/security-event.service";
 import * as argon2 from "argon2";
-import { randomBytes, createHash } from "node:crypto";
+import { createHash } from "node:crypto";
 import { EmailProvider } from "../communication/providers/email.provider";
 import {
   EmailOtpService,
@@ -549,8 +549,10 @@ export class AuthService {
    * still untouched at this point - `resetPasswordOtp` only writes it after the
    * code has been verified and a new password has been supplied.
    *
-   * The response is deliberately identical for addresses that do and do not
-   * belong to an account, so the form cannot be used to enumerate school users.
+   * An address that belongs to no account is reported as such so the form can
+   * forward the person to registration. That trade-off is deliberate: it makes
+   * account existence readable from this endpoint, which is acceptable for a
+   * product that advertises open school sign-up.
    */
   async forgotPassword(
     email: string,
@@ -567,6 +569,7 @@ export class AuthService {
 
     const generic = {
       success: true,
+      accountFound: true,
       message:
         "If an account exists for this email, a 5-digit password reset code is on its way.",
       channel: "email" as OtpChannel,
@@ -578,19 +581,16 @@ export class AuthService {
     };
 
     if (!user) {
-      // Hand back a token whose subject cannot resolve to a user, so the two
-      // branches look the same until the code is checked and rejected.
+      // This product deliberately tells the caller that the address is unknown
+      // and points them at registration. It costs the enumeration resistance
+      // this endpoint used to have, so it must not be used for an account that
+      // is meant to stay undiscoverable.
       return {
-        ...generic,
-        otp_token: this.jwtService.sign(
-          {
-            sub: `unknown:${randomBytes(16).toString("hex")}`,
-            purpose: "PASSWORD_RESET_OTP",
-          },
-          { expiresIn: "10m" },
-        ),
-        emailSent: false,
-        emailDelivery: "skipped" as OtpDelivery,
+        success: false,
+        accountFound: false,
+        message:
+          "No SchooMA account uses this email address. Create a school workspace to get started.",
+        channel: "email" as OtpChannel,
       };
     }
 
@@ -1053,9 +1053,8 @@ export class AuthService {
 
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user) {
-      // A signed token can only point at a missing user when the address did not
-      // belong to an account. Answer exactly like a wrong code so the second
-      // step cannot be used to reveal which addresses are registered.
+      // The account was removed after the code was issued. Answer like a wrong
+      // code rather than leaking that the row used to exist.
       throw new BadRequestException('The verification code is incorrect.');
     }
 
