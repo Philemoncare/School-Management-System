@@ -46,6 +46,8 @@ build-web-baseline.txt
 # typescript
 *.tsbuildinfo
 **/coverage/
+# Next.js regenerates this file on every dev/build run
+**/next-env.d.ts
 
 # prisma
 /prisma/migrations
