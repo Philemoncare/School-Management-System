@@ -36,7 +36,7 @@ export default function NewClinicVisit() {
     setLoading(true);
     try {
       await api.post('/health/visits', formData);
-      router.push('/dashboard/health');
+      router.push('/health');
     } catch (error) {
       console.error('Failed to create visit', error);
     } finally {

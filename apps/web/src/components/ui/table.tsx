@@ -21,8 +21,20 @@ export function TableHeader({ children, className }: { children: ReactNode; clas
   return <thead className={cn("[&_tr]:border-b bg-muted/60", className)}>{children}</thead>;
 }
 
-export function TableHead({ children, className }: { children: ReactNode; className?: string }) {
-  return <thead className={cn("[&_tr]:border-b bg-muted/60", className)}>{children}</thead>;
+export function TableHead({ children, className, colSpan, rowSpan, ...props }: React.ThHTMLAttributes<HTMLTableCellElement>) {
+  return (
+    <th
+      className={cn(
+        "h-10 px-3 text-left align-middle font-semibold text-muted-foreground text-xs select-none whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        className
+      )}
+      colSpan={colSpan}
+      rowSpan={rowSpan}
+      {...props}
+    >
+      {children}
+    </th>
+  );
 }
 
 export function TableHeaderCell({ children, className, ...props }: React.ThHTMLAttributes<HTMLTableCellElement>) {
