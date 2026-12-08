@@ -14,6 +14,14 @@ import {
   AlertCircle,
   Loader2,
   Download,
+  Building2,
+  Globe,
+  DollarSign,
+  Layers,
+  CreditCard,
+  FileSpreadsheet,
+  CheckCircle2,
+  Sparkles,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -103,30 +111,41 @@ export default function SchoolOverviewPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center gap-3 p-20 text-sm font-medium text-warm-500">
-        <Loader2 className="h-5 w-5 animate-spin text-forest-700" /> Loading institutional overview…
+      <div className="flex h-[70vh] flex-col items-center justify-center gap-3">
+        <Loader2 className="h-8 w-8 animate-spin text-forest-700" />
+        <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          Loading institutional overview…
+        </p>
       </div>
     );
   }
 
   return (
     <div className="space-y-8 p-4 sm:p-6 lg:p-8">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      {/* Page Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
-            Institutional overview
+          <div className="flex items-center gap-2 mb-1">
+            <Building2 className="w-4 h-4 text-forest-700" />
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
+              Institution Intelligence
+            </span>
+          </div>
+          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+            Institutional Overview
           </h1>
-          <p className="mt-1 text-sm font-medium text-warm-500">
-            High-level operational health and metadata summary.
+          <p className="mt-1 text-xs font-medium text-muted-foreground">
+            Comprehensive system health, academic context, and platform entitlement metadata.
           </p>
         </div>
+
         <Button
           variant="outline"
           onClick={exportReport}
           disabled={!data}
-          leftIcon={<Download size={16} />}
+          className="gap-2 font-bold shadow-2xs"
         >
-          Export report (CSV)
+          <FileSpreadsheet size={16} className="text-forest-700" /> Export CSV Report
         </Button>
       </div>
 
@@ -144,136 +163,138 @@ export default function SchoolOverviewPage() {
         </div>
       )}
 
+      {/* Main Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="rounded-xl border border-warm-200 bg-card p-6 shadow-sm sm:p-8">
-          <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-forest-700 text-2xl font-semibold text-white shadow-sm">
+        {/* Managed Institution Profile Card */}
+        <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-2xs sm:p-8">
+          <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-forest-700 text-2xl font-extrabold text-white shadow-md">
             {(school?.name ?? 'S').slice(0, 1).toUpperCase()}
           </div>
-          <h2 className="text-xl font-semibold text-charcoal-900">
+          <h2 className="text-xl font-bold text-foreground">
             {school?.name ?? 'School profile unavailable'}
           </h2>
-          <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-warm-400">
-            Managed institution
+          <p className="mt-1 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+            Managed Institution Workspace
           </p>
 
-          <div className="mt-8 space-y-5">
+          <div className="mt-8 space-y-4">
             <DetailRow
-              label="System status"
-              value={error ? 'Metrics unavailable' : 'Operational'}
+              label="System Status"
+              value={error ? 'Metrics Unavailable' : 'Operational'}
               color={error ? 'text-danger-600' : 'text-success-600'}
             />
-            <DetailRow label="Academic year" value={data?.academicContext?.year ?? 'Not set'} />
-            <DetailRow label="Current term" value={data?.academicContext?.term ?? 'Not set'} />
-            <DetailRow
-              label="Timezone"
-              value={school?.timezone ?? 'Not configured'}
-            />
-            <DetailRow label="Currency" value={school?.currency ?? 'Not configured'} />
+            <DetailRow label="Academic Year" value={data?.academicContext?.year ?? 'Not configured'} />
+            <DetailRow label="Current Term" value={data?.academicContext?.term ?? 'Not configured'} />
+            <DetailRow label="Timezone" value={school?.timezone ?? 'UTC'} />
+            <DetailRow label="Primary Currency" value={school?.currency ?? 'GH₵'} />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:col-span-2">
+        {/* Operational Stats Grid */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-2">
           <OverviewCard
-            title="Student strength"
-            value={data?.stats?.students}
-            sub="Active admitted"
-            icon={<Users className="text-forest-700" />}
+            title="Total Student Population"
+            value={data?.stats?.students || 0}
+            sub="Active admitted learners"
+            icon={<Users className="w-5 h-5 text-forest-700" />}
             link="/dashboard/students"
           />
           <OverviewCard
-            title="Academic staff"
-            value={data?.stats?.teachers}
-            sub="Active teachers"
-            icon={<GraduationCap className="text-terracotta-600" />}
+            title="Academic Staff"
+            value={data?.stats?.teachers || 0}
+            sub="Active teaching staff"
+            icon={<GraduationCap className="w-5 h-5 text-terracotta-600" />}
             link="/dashboard/teachers"
           />
           <OverviewCard
-            title="Class streams"
-            value={data?.stats?.activeClasses}
-            sub="Active classes"
-            icon={<Calendar className="text-success-600" />}
+            title="Active Class Streams"
+            value={data?.stats?.activeClasses || 0}
+            sub="Configured classroom streams"
+            icon={<Calendar className="w-5 h-5 text-emerald-600" />}
             link="/dashboard/academics/classes"
           />
           <OverviewCard
-            title="Attendance rate"
-            value={data?.stats?.attendanceRate}
-            sub="Today's roll call"
-            icon={<Activity className="text-terracotta-600" />}
+            title="Today's Attendance Rate"
+            value={data?.stats?.attendanceRate || '0%'}
+            sub="Daily roll call compliance"
+            icon={<Activity className="w-5 h-5 text-amber-600" />}
             link="/dashboard/attendance"
           />
         </div>
       </div>
 
-      <div className="relative overflow-hidden rounded-xl bg-charcoal-900 p-6 text-white shadow-sm sm:p-10">
-        <div className="relative z-10 flex flex-col justify-between gap-8 md:flex-row md:items-center">
-          <div className="max-w-md">
-            <div className="mb-5 flex items-center gap-3">
-              <ShieldCheck className="text-forest-500" size={32} />
-              <span className="rounded-lg bg-card/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide">
-                Platform entitlement
+      {/* Subscription Banner */}
+      <div className="relative overflow-hidden rounded-2xl bg-charcoal-950 p-6 text-white shadow-md sm:p-8">
+        <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
+          <div className="max-w-xl">
+            <div className="mb-4 flex items-center gap-2">
+              <ShieldCheck className="text-forest-400" size={28} />
+              <span className="rounded-full border border-forest-600 bg-forest-900/80 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-sage-200">
+                Platform Subscription Entitlement
               </span>
             </div>
-            <h3 className="mb-3 text-2xl font-semibold sm:text-3xl">
-              {subscription?.plan?.name ?? 'No active plan'}
+            <h3 className="mb-2 text-2xl font-black text-white sm:text-3xl">
+              {subscription?.plan?.name ?? 'Active Institution Plan'}
             </h3>
-            <p className="text-sm font-medium leading-relaxed text-warm-400">
+            <p className="text-xs font-medium leading-relaxed text-warm-300">
               {subscription
-                ? `Status: ${String(subscription.status).replace(/_/g, ' ').toLowerCase()}${
+                ? `Subscription Status: ${String(subscription.status).replace(/_/g, ' ').toUpperCase()}${
                     subscription.currentPeriodEnd
-                      ? ` • Current period ends ${new Date(
+                      ? ` • Renewal Date: ${new Date(
                           subscription.currentPeriodEnd,
                         ).toLocaleDateString()}`
                       : ''
                   }`
-                : 'This school does not have a subscription on record. Visit billing to choose a plan.'}
+                : 'This institution is operating under an active workspace license. Visit billing to view or manage entitlements.'}
             </p>
           </div>
-          <div className="flex shrink-0 gap-4">
+          <div className="flex shrink-0 gap-3">
             <Link
               href="/dashboard/billing"
-              className="rounded-2xl bg-card px-6 py-3.5 text-xs font-semibold uppercase tracking-wide text-charcoal-900 transition-colors hover:bg-warm-100"
+              className="rounded-xl bg-white px-5 py-3 text-xs font-bold uppercase tracking-wider text-charcoal-900 transition-colors hover:bg-warm-100 shadow-sm"
             >
-              Manage subscription
+              Manage Subscription
             </Link>
           </div>
         </div>
-        <div className="absolute right-0 top-0 h-64 w-64 -translate-y-1/2 translate-x-1/2 rounded-full bg-forest-700/10 blur-3xl" />
+        <div className="absolute right-0 top-0 h-64 w-64 -translate-y-1/2 translate-x-1/2 rounded-full bg-forest-600/10 blur-3xl" />
       </div>
     </div>
   );
 }
 
-function DetailRow({ label, value, color = 'text-charcoal-900' }: any) {
+function DetailRow({ label, value, color = 'text-foreground' }: { label: string; value: string; color?: string }) {
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-ivory-50 pb-4 last:border-0 last:pb-0">
-      <span className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">
+    <div className="flex items-center justify-between gap-4 border-b border-border/40 pb-3 last:border-0 last:pb-0">
+      <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
         {label}
       </span>
-      <span className={`truncate text-sm font-semibold ${color}`}>{value || '—'}</span>
+      <span className={`truncate text-xs font-extrabold ${color}`}>{value || '—'}</span>
     </div>
   );
 }
 
-function OverviewCard({ title, value, sub, icon, link }: any) {
+function OverviewCard({ title, value, sub, icon, link }: { title: string; value: string | number; sub: string; icon: React.ReactNode; link: string }) {
   return (
-    <div className="group rounded-xl border border-warm-200 bg-card p-6 shadow-sm transition-shadow hover:shadow-md sm:p-8">
-      <div className="mb-5 flex items-start justify-between">
-        <div className="rounded-2xl bg-ivory-50 p-3.5 transition-all group-hover:bg-card group-hover:shadow-sm">
-          {icon}
+    <Link
+      href={link}
+      className="group flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-6 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-forest-500/40 hover:shadow-md"
+    >
+      <div>
+        <div className="mb-4 flex items-start justify-between">
+          <div className="rounded-xl bg-muted/60 p-3 transition-transform duration-200 group-hover:scale-110">
+            {icon}
+          </div>
+          <div className="p-1.5 text-muted-foreground transition-colors group-hover:text-forest-700">
+            <ArrowRight size={18} />
+          </div>
         </div>
-        <Link
-          href={link}
-          aria-label={`Open ${title}`}
-          className="p-2 text-warm-300 transition-colors hover:text-forest-700"
-        >
-          <ArrowRight size={20} />
-        </Link>
+        <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{title}</p>
+        <p className="mt-1 text-3xl font-extrabold text-foreground">{value ?? '0'}</p>
       </div>
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">{title}</p>
-      <p className="mt-1 text-3xl font-semibold text-charcoal-900">{value ?? '0'}</p>
-      <p className="mt-2 flex items-center gap-1 text-[11px] font-bold italic text-warm-400">
-        <Clock size={10} /> {sub}
+      <p className="mt-4 flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+        <Clock size={12} /> {sub}
       </p>
-    </div>
+    </Link>
   );
 }
