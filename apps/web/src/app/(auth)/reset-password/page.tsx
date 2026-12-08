@@ -105,7 +105,7 @@ function ResetPasswordContent() {
           <p className="text-xs text-warm-500">This link is missing a valid reset token.</p>
         </div>
         <Link href="/forgot-password" className="block w-full py-3 bg-charcoal-900 text-white rounded-2xl font-bold text-xs uppercase tracking-wider">
-          Request New Reset Link
+          Request a New Reset Code
         </Link>
       </div>
     );

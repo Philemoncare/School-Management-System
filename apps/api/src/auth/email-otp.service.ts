@@ -194,6 +194,36 @@ If you did not try to sign in, change your password immediately.`,
     );
   }
 
+  /**
+   * Delivers the password reset code by email.
+   *
+   * A reset request never carries a clickable link. The account is only changed
+   * after the user proves they can read this mailbox *and* chooses a new
+   * password, which keeps a forwarded or archived message from being replayable
+   * as a one-click takeover.
+   */
+  async sendPasswordResetCode(
+    user: OtpRecipient,
+    code: string,
+  ): Promise<OtpSendResult> {
+    return this.sendCode(
+      user,
+      'Your SchooMA password reset code',
+      `Hello ${user.firstName || 'there'},
+
+We received a request to reset the password for your SchooMA account.
+
+Enter this ${OTP_CODE_LENGTH}-digit code to continue:
+
+${code}
+
+This code expires in 5 minutes and can only be used once. Do not share it with anyone.
+
+If you did not request a password reset, you can ignore this email - your current password will keep working.`,
+      code,
+    );
+  }
+
   /** Whether an SMS code can reach this account at all. */
   canDeliverViaSms(user: Pick<OtpRecipient, 'phone'>): boolean {
     return Boolean((user.phone || '').trim());

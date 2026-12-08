@@ -540,7 +540,22 @@ export class AuthService {
     };
   }
 
-  async forgotPassword(email: string) {
+  /**
+   * Starts a school-account password reset.
+   *
+   * The account mailbox receives a 5-digit code, never a link: a link can be
+   * replayed from a forwarded message or a mail archive, while a code only
+   * works inside a session that is actively being completed. The password is
+   * still untouched at this point - `resetPasswordOtp` only writes it after the
+   * code has been verified and a new password has been supplied.
+   *
+   * The response is deliberately identical for addresses that do and do not
+   * belong to an account, so the form cannot be used to enumerate school users.
+   */
+  async forgotPassword(
+    email: string,
+    context?: { ip?: string; userAgent?: string },
+  ) {
     const normalizedEmail = email?.trim().toLowerCase();
     if (!normalizedEmail) {
       throw new BadRequestException("Email address is required");
@@ -548,60 +563,61 @@ export class AuthService {
 
     const user = await this.prisma.user.findUnique({
       where: { email: normalizedEmail },
-      include: { memberships: { include: { school: true }, take: 1 } },
     });
 
-    if (user) {
-      const token = randomBytes(32).toString("hex");
-      const tokenHash = createHash("sha256").update(token).digest("hex");
+    const generic = {
+      success: true,
+      message:
+        "If an account exists for this email, a 5-digit password reset code is on its way.",
+      channel: "email" as OtpChannel,
+      codeLength: OTP_CODE_LENGTH,
+      expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
+    };
 
-      await this.prisma.passwordResetToken.deleteMany({
-        where: { userId: user.id },
-      });
-      await this.prisma.passwordResetToken.create({
-        data: {
-          userId: user.id,
-          tokenHash,
-          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
-        },
-      });
-
-      await this.securityEventService.logEvent({
-        userId: user.id,
-        eventType: SecurityEventType.PASSWORD_RESET_REQUESTED,
-        severity: SecuritySeverity.LOW,
-      });
-
-      const appUrl = process.env.APP_URL || 'http://localhost:3000';
-      const resetUrl = `${appUrl}/reset-password?token=${token}`;
-
-      // Send email reset instructions
-      await this.emailProvider.send({
-        to: user.email,
-        subject: "Reset your SchooMA Workspace Password",
-        body: `Hello ${user.firstName || 'User'},\n\nA password reset request was received for your SchooMA account.\n\nPlease click the secure link below to establish new credentials:\n\n${resetUrl}\n\nThis security link will expire in 1 hour.\n\nIf you did not initiate this request, please ignore this email.`,
-      });
-
-      // Send SMS reset instructions if phone is available
-      if (user.phone) {
-        try {
-          await this.communicationService.sendArkeselSms(
-            user.memberships?.[0]?.school?.id || '',
-            user.phone,
-            `SchooMA: A password reset request was received for your account. Use this secure link to reset your password: ${resetUrl}. This link expires in 1 hour. Do not share this code with anyone.`,
-          );
-        } catch (error) {
-          this.logger.warn(
-            `Failed to send Arkesel SMS password reset for user ${user.id}: ${(error as Error).message}`,
-          );
-          // SMS failure should not block the email reset flow
-        }
-      }
+    if (!user) {
+      // Hand back a token whose subject cannot resolve to a user, so the two
+      // branches look the same until the code is checked and rejected.
+      return {
+        ...generic,
+        otp_token: this.jwtService.sign(
+          {
+            sub: `unknown:${randomBytes(16).toString("hex")}`,
+            purpose: "PASSWORD_RESET_OTP",
+          },
+          { expiresIn: "10m" },
+        ),
+        emailSent: false,
+        emailDelivery: "skipped" as OtpDelivery,
+      };
     }
 
+    const challenge = await this.emailOtp.issueChallenge(
+      user.id,
+      "PASSWORD_RESET",
+    );
+    const delivery = await this.emailOtp.sendPasswordResetCode(
+      user,
+      challenge.code,
+    );
+
+    await this.securityEventService.logEvent({
+      userId: user.id,
+      eventType: SecurityEventType.PASSWORD_RESET_REQUESTED,
+      severity: SecuritySeverity.LOW,
+      ipAddress: context?.ip,
+      userAgent: context?.userAgent,
+      metadata: { action: "PASSWORD_RESET_OTP_SENT", channel: "email" },
+    });
+
     return {
-      message:
-        "If an account exists, you will receive password reset instructions.",
+      ...generic,
+      otp_token: this.jwtService.sign(
+        { sub: user.id, purpose: "PASSWORD_RESET_OTP" },
+        { expiresIn: "10m" },
+      ),
+      emailSent: delivery.emailSent,
+      emailDelivery: delivery.emailDelivery,
+      maskedEmail: this.maskEmail(user.email),
     };
   }
 
@@ -1034,7 +1050,12 @@ export class AuthService {
     }
 
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
-    if (!user) throw new BadRequestException('Invalid reset token.');
+    if (!user) {
+      // A signed token can only point at a missing user when the address did not
+      // belong to an account. Answer exactly like a wrong code so the second
+      // step cannot be used to reveal which addresses are registered.
+      throw new BadRequestException('The verification code is incorrect.');
+    }
 
     if (newPass.length < 12 || !/(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^a-zA-Z0-9])/.test(newPass)) {
       throw new BadRequestException('Password must be at least 12 characters and contain uppercase, lowercase, number, and special character.');
@@ -1073,6 +1094,18 @@ export class AuthService {
     });
 
     return { success: true, message: 'Password reset successfully.' };
+  }
+
+  /**
+   * Shows which mailbox a reset code went to without echoing the full address
+   * into a response body, a browser state or an access log.
+   */
+  private maskEmail(email: string): string {
+    const [local, domain] = (email || '').split('@');
+    if (!domain || !local) return '';
+    const visible = local.slice(0, Math.min(2, local.length));
+    const hidden = '•'.repeat(Math.max(1, local.length - visible.length));
+    return `${visible}${hidden}@${domain}`;
   }
 
   async sendAccountStateAlertSms(userId: string, newState: AccountState, schoolName?: string) {

@@ -149,9 +149,13 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post("forgot-password")
-  async forgotPassword(@Body() dto: ForgotPasswordDto) {
-    return this.authService.forgotPassword(dto.email);
+  async forgotPassword(@Body() dto: ForgotPasswordDto, @Request() req: any) {
+    return this.authService.forgotPassword(dto.email, {
+      ip: req.ip,
+      userAgent: req.headers["user-agent"],
+    });
   }
 
   @Public()
