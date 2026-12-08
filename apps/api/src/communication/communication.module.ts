@@ -16,6 +16,8 @@ import { ArkeselSmsProvider } from './providers/arkesel-sms.provider';
 import { resolveArkeselConfig } from '../common/utils/sms-gateway';
 import { CommunicationGateway } from './gateways/communication.gateway';
 import { AudienceResolverService } from './audience-resolver.service';
+import { ArkeselWebhookController } from './webhooks/arkesel-webhook.controller';
+import { ArkeselWebhookService } from './webhooks/arkesel-webhook.service';
 import { JwtModule } from '@nestjs/jwt';
 import { redisConnectionConfig } from '../redis/redis-connection';
 import { SmsModule } from '../sms/sms.module';
@@ -32,13 +34,14 @@ import { SmsModule } from '../sms/sms.module';
     }),
     SmsModule,
   ],
-  controllers: [CommunicationController],
+  controllers: [CommunicationController, ArkeselWebhookController],
   providers: [
     CommunicationService,
     TemplateService,
     AudienceResolverService,
     NotificationProcessor,
     CommunicationGateway,
+    ArkeselWebhookService,
     {
       provide: EmailProvider,
       useClass: {

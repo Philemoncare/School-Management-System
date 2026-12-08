@@ -81,7 +81,9 @@ async function bootstrap() {
   // Validate environment variables
   validateEnv();
 
-  const app = await NestFactory.create(AppModule);
+  // Keep the exact request bytes so providers that sign webhook payloads
+  // (Arkesel delivery receipts) can be verified against what was sent.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
 
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));

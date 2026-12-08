@@ -22,5 +22,42 @@ Realtime events are emitted over WebSockets for:
 - `notification`: New in-app alerts.
 - `new_message`: Instant chat updates.
 
+## SMS Delivery Receipts (Arkesel)
+
+SMS sends are accepted by Arkesel, not delivered by it. Arkesel reports the
+final outcome asynchronously through a delivery callback (DLR). The API exposes
+a public endpoint for those callbacks:
+
+```
+GET|POST {API_URL}/api/v1/webhooks/arkesel/sms
+```
+
+Configure that URL as the callback on the Arkesel account, then set the shared
+secret Arkesel shows for signature verification:
+
+```env
+ARKESEL_WEBHOOK_SECRET="<shared secret>"
+ARKESEL_WEBHOOK_TOLERANCE_SECONDS="300"
+```
+
+- With a secret set, callbacks must carry `X-Arkesel-Webhook-Timestamp` and
+  `X-Arkesel-Webhook-Signature`; an invalid HMAC or a timestamp outside the
+  tolerance window is rejected with `401`.
+- With no secret, callbacks are still accepted (matching Arkesel's own
+  behaviour when signature verification is disabled) and a warning is logged.
+- Delivery data is read from the query string. Known aliases for the message
+  reference, recipient, and status are handled, so `message_id`/`messageId`/`id`,
+  `to`/`recipient`/`phone`, and `delivered`/`failed` variants all work.
+- A receipt flips the matching `NotificationDelivery` from `SENT` to `DELIVERED`
+  or `FAILED`, stamping `deliveredAt`/`failedAt`. Matching uses `providerRef`
+  first and falls back to the most recent accepted SMS to the same number.
+- Receipts are idempotent: a repeated `delivered` is a no-op, and a late
+  `failed` never overwrites a confirmed delivery.
+- The endpoint is unauthenticated by session (the gateway has none) but is
+  exempt from the per-IP API throttle so bulk receipts are not dropped.
+
+The endpoint must be reachable over public HTTPS; `localhost` only works when
+a tunnel (ngrok, cloudflared) forwards to the API.
+
 ## Audit & Tracking
 Every notification and delivery attempt is logged in the database (`NotificationDelivery`). This allows administrators to troubleshoot failed messages and monitor platform-wide communication volume.
