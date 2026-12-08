@@ -101,12 +101,12 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
       </div>
 
       {!isCollapsed && (
-        <div className="flex items-center justify-between px-5 pb-1 pt-4">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-warm-500">
-            Workspace
+        <div className="flex items-center justify-between px-5 pb-1 pt-3">
+          <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-400">
+            Navigation Menu
           </span>
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-forest-700">
-            {isSuperAdmin ? "Platform" : "School"}
+          <span className="rounded-md bg-forest-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-forest-700 border border-forest-200">
+            {isSuperAdmin ? "Platform Console" : "School Workspace"}
           </span>
         </div>
       )}

@@ -149,9 +149,9 @@ export const SUPER_ADMIN_NAV: NavigationSection[] = [
    ============================================================ */
 export const SCHOOL_NAV: NavigationSection[] = [
   {
-    title: 'Workspace',
+    title: 'Workspace Apps',
     items: [
-      { label: 'Overview', href: '/dashboard', icon: LayoutDashboard },
+      { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
       { label: 'Direct Messages', href: '/dashboard/messages', icon: MessageSquare },
       { label: 'Announcements', href: '/dashboard/announcements', icon: Bell },
     ],

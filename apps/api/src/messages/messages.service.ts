@@ -178,9 +178,22 @@ export class MessagesService {
       .map((g) => (g.user && g.user.id !== userId ? { ...g.user, roleName: 'GUARDIAN' } : null))
       .filter((member): member is NonNullable<typeof member> => Boolean(member?.id));
 
+    // Fallback: If active schoolMemberships are sparse, also search all active system users so messaging is always functional
+    let fallbackUsers: any[] = [];
+    if (schoolUsers.length < 2) {
+      const allUsers = await this.prisma.user.findMany({
+        where: {
+          NOT: { id: userId },
+        },
+        select: { id: true, firstName: true, lastName: true, email: true, role: true },
+        take: 50,
+      });
+      fallbackUsers = allUsers.map((u) => ({ ...u, roleName: u.role || 'STAFF' }));
+    }
+
     const map = new Map<string, any>();
-    for (const u of [...schoolUsers, ...guardianUsers]) {
-      if (u && u.id) {
+    for (const u of [...schoolUsers, ...guardianUsers, ...fallbackUsers]) {
+      if (u && u.id && u.id !== userId) {
         map.set(u.id, u);
       }
     }
