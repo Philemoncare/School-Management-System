@@ -34,7 +34,6 @@ import {
   Receipt,
   Wallet,
   Scale,
-  Database,
   LifeBuoy,
   Megaphone,
   Monitor,
@@ -110,7 +109,6 @@ export const SUPER_ADMIN_NAV: NavigationSection[] = [
       { label: 'Platform Settings', href: '/super-admin/settings', icon: Settings },
       { label: 'Maintenance', href: '/super-admin/maintenance', icon: Gavel },
       { label: 'Developer Mode', href: '/super-admin/dev-mode', icon: Activity },
-      { label: 'Backup & Recovery', href: '/super-admin/backups', icon: Database },
       { label: 'Operational Alerts', href: '/super-admin/operations', icon: AlertCircle },
       { label: 'Launch Readiness', href: '/super-admin/launch-readiness', icon: Link },
     ]
