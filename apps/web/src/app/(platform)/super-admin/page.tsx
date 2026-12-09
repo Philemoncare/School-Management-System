@@ -243,9 +243,9 @@ export default function SuperAdminDashboard() {
                 detail={`${metrics?.revenue?.currency || 'GHS'} ${Number(metrics?.revenue?.mrr || 0).toLocaleString()} MRR`}
               />
               <QuickLink
-                href="/super-admin/plans"
+                href="/super-admin/subscriptions"
                 icon={<Zap size={18} />}
-                label="Subscription Plans"
+                label="School Subscriptions"
                 detail={`${metrics?.subscriptions?.active ?? 0} active subscriptions`}
               />
               <QuickLink
