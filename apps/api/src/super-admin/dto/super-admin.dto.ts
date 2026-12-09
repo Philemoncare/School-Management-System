@@ -395,6 +395,10 @@ export class CreateAnnouncementDto {
   @IsOptional()
   @IsBoolean()
   sendEmail?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  sendSms?: boolean;
 }
 
 export class UpdateSecurityIncidentDto {

@@ -18,12 +18,16 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ActiveSchool } from '../auth/decorators/active-school.decorator';
 import { EntitlementGuard, RequiredFeature } from '../auth/guards/entitlement.guard';
 import { CommunicationStatus, NotificationPriority } from '@prisma/client';
+import { GuardianMessagingService } from './guardian-messaging.service';
 
 @Controller('communications')
 @UseGuards(JwtAuthGuard, TenantGuard, RolesGuard, EntitlementGuard)
 @RequiredFeature('messaging')
 export class CommunicationController {
-  constructor(private readonly communicationService: CommunicationService) {}
+  constructor(
+    private readonly communicationService: CommunicationService,
+    private readonly guardianMessaging: GuardianMessagingService,
+  ) {}
 
   @Get('dashboard')
   @Roles('SCHOOL_ADMIN', 'SUPER_ADMIN')
@@ -99,6 +103,48 @@ export class CommunicationController {
   @Roles('SCHOOL_ADMIN')
   retryDelivery(@ActiveSchool() schoolId: string, @Param('id') id: string) {
     return this.communicationService.retryDelivery(schoolId, id);
+  }
+
+  @Get('guardians/audience')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  previewGuardianAudience(
+    @ActiveSchool() schoolId: string,
+    @Query('type') type?: string,
+    @Query('classId') classId?: string,
+    @Query('sectionId') sectionId?: string,
+    @Query('studentId') studentId?: string,
+    @Query('channels') channels?: string,
+  ) {
+    return this.guardianMessaging.preview(schoolId, {
+      audience: { type, classId, sectionId, studentId },
+      channels: channels ? channels.split(',') : ['SMS', 'EMAIL', 'IN_APP'],
+    });
+  }
+
+  @Post('guardians')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  sendGuardianMessage(
+    @ActiveSchool() schoolId: string,
+    @CurrentUser() user: any,
+    @Body() dto: any,
+  ) {
+    return this.guardianMessaging.send(schoolId, user.id, dto);
+  }
+
+  @Get('guardians')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  listGuardianMessages(
+    @ActiveSchool() schoolId: string,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+  ) {
+    return this.guardianMessaging.list(schoolId, { page, limit });
+  }
+
+  @Get('guardians/:id')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  getGuardianMessage(@ActiveSchool() schoolId: string, @Param('id') id: string) {
+    return this.guardianMessaging.getOne(schoolId, id);
   }
 
   @Get(':id')

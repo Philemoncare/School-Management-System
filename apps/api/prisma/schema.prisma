@@ -46,6 +46,7 @@ model School {
   communicationRules       CommunicationRule[]
   usageLogs                CommunicationUsage[]
   communications           Communication[]
+  guardianMessages         GuardianMessage[]
   conversations            Conversation[]
   departments              Department[]
   drivers                  Driver[]
@@ -172,6 +173,7 @@ model User {
   communicationApprovals    CommunicationApproval[]
   communicationRecipients   CommunicationRecipient[]
   sentCommunications        Communication[]            @relation("AuthorCommunications")
+  authoredGuardianMessages  GuardianMessage[]          @relation("AuthorGuardianMessages")
   conversationLinks         ConversationParticipant[]
   breakGlassLogs            EmergencyBreakGlass[]
   invigilatedSessions       ExaminationSession[]
@@ -380,6 +382,7 @@ model Guardian {
   updatedAt DateTime          @updatedAt @map("updated_at")
   user      User?             @relation(fields: [userId], references: [id])
   students  StudentGuardian[]
+  messageRecipients GuardianMessageRecipient[]
 
   @@map("guardians")
 }
@@ -1649,6 +1652,61 @@ model CommunicationIdempotencyRecord {
   createdAt DateTime @default(now())
 
   @@map("communication_idempotency_records")
+}
+
+// A school -> guardian message that reaches guardians through their stored
+// contact details (phone/email), not only through a portal account. Most
+// guardians imported by a school never receive a User account, so the
+// Communication/Notification pipeline (which is keyed on User) cannot address
+// them. One GuardianMessage fans out to one row per guardian and channel.
+model GuardianMessage {
+  id            String                     @id @default(uuid())
+  schoolId      String                     @map("school_id")
+  authorId      String                     @map("author_id")
+  subject       String?
+  content       String
+  audienceType  String                     @map("audience_type")
+  audienceMeta  Json?                      @map("audience_meta")
+  totalJobs     Int                        @default(0) @map("total_jobs")
+  processedJobs Int                        @default(0) @map("processed_jobs")
+  succeededJobs Int                        @default(0) @map("succeeded_jobs")
+  failedJobs    Int                        @default(0) @map("failed_jobs")
+  createdAt     DateTime                   @default(now()) @map("created_at")
+  updatedAt     DateTime                   @updatedAt @map("updated_at")
+  author        User                       @relation("AuthorGuardianMessages", fields: [authorId], references: [id])
+  school        School                     @relation(fields: [schoolId], references: [id])
+  recipients    GuardianMessageRecipient[]
+
+  @@index([schoolId, createdAt])
+  @@map("guardian_messages")
+}
+
+model GuardianMessageRecipient {
+  id             String               @id @default(uuid())
+  messageId      String               @map("message_id")
+  guardianId     String?              @map("guardian_id")
+  userId         String?              @map("user_id")
+  recipientName  String               @map("recipient_name")
+  phone          String?
+  email          String?
+  channel        CommunicationChannel
+  status         DeliveryStatus       @default(PENDING)
+  providerRef    String?              @map("provider_ref")
+  errorCode      String?              @map("error_code")
+  errorMessage   String?              @map("error_message")
+  attemptCount   Int                  @default(0) @map("attempt_count")
+  smsSegments    Int?                 @map("sms_segments")
+  smsCreditsCost Int?                 @map("sms_credits_cost")
+  smsChargedAt   DateTime?            @map("sms_charged_at")
+  sentAt         DateTime?            @map("sent_at")
+  deliveredAt    DateTime?            @map("delivered_at")
+  failedAt       DateTime?            @map("failed_at")
+  guardian       Guardian?            @relation(fields: [guardianId], references: [id])
+  message        GuardianMessage      @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@index([providerRef])
+  @@map("guardian_message_recipients")
 }
 
 model Conversation {

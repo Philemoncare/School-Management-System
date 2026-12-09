@@ -325,14 +325,31 @@ export class SubscriptionsService {
       include: { plan: true },
     });
 
-    if (!sub || sub.status !== SubscriptionStatus.ACTIVE) return false;
+    if (!sub) return false;
+
+    // A school keeps access while it is paying, inside its trial, or inside the
+    // documented grace window after a failed payment. SUSPENDED/CANCELLED/ENDED
+    // subscriptions lose access immediately.
+    const graceDays = Number(process.env.SUBSCRIPTION_GRACE_DAYS ?? 7);
+    const graceMs = (Number.isFinite(graceDays) ? Math.max(0, graceDays) : 7) * 24 * 60 * 60 * 1000;
+    const now = Date.now();
+
+    if (sub.status === SubscriptionStatus.TRIALING) {
+      const trialEnd = sub.trialEnd ? sub.trialEnd.getTime() : null;
+      if (trialEnd !== null && now > trialEnd + graceMs) return false;
+    } else if (sub.status === SubscriptionStatus.PAST_DUE) {
+      const periodEnd = sub.currentPeriodEnd ? sub.currentPeriodEnd.getTime() : null;
+      if (periodEnd !== null && now > periodEnd + graceMs) return false;
+    } else if (sub.status !== SubscriptionStatus.ACTIVE) {
+      return false;
+    }
 
     // 1. Check feature flag override for this specific school
     const override = await this.prisma.featureFlagOverride.findFirst({
       where: {
         schoolId,
         featureFlag: {
-          code: { equals: featureCode, mode: 'insensitive' },
+          name: { equals: featureCode, mode: 'insensitive' },
         },
       },
     });

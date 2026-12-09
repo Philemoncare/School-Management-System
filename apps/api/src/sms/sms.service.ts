@@ -544,6 +544,58 @@ export class SmsService {
      Platform SMS Credit Ledger (all schools)
      ============================================================ */
 
+  /**
+   * Charges SMS credits for work that is not tied to a NotificationDelivery
+   * (guardian broadcasts, future campaign types). Mirrors chargeSmsDelivery's
+   * atomic deduction and audit entry but records the caller's own resource.
+   * Callers must claim idempotency themselves (see GuardianDeliveryService).
+   */
+  async chargeSmsCredits(params: {
+    schoolId: string;
+    credits: number;
+    resourceId: string;
+    resourceType: string;
+    segments?: number;
+  }): Promise<{
+    charged: boolean;
+    reason?: string;
+    previousBalance?: number;
+    newBalance?: number;
+    credits: number;
+  }> {
+    const { schoolId, credits, resourceId, resourceType, segments } = params;
+    if (!Number.isFinite(credits) || credits <= 0) {
+      return { charged: false, reason: 'invalid_amount', credits };
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const deducted = await this.deductBalanceAtomically(tx, schoolId, credits);
+      if (deducted.kind !== 'deducted') {
+        return { charged: false, reason: deducted.kind, credits };
+      }
+      const { previousBalance, newBalance } = deducted;
+
+      await tx.auditLog.create({
+        data: {
+          userId: 'system',
+          schoolId,
+          action: 'SMS_CREDIT_CHARGED',
+          module: 'SMS',
+          resourceId,
+          metadata: {
+            resourceType,
+            previousBalance,
+            credits,
+            newBalance,
+            segments: segments ?? credits,
+          },
+        },
+      });
+
+      return { charged: true, previousBalance, newBalance, credits };
+    });
+  }
+
   async getAllSmsBalances() {
     return this.prisma.school.findMany({
       select: {

@@ -60,7 +60,7 @@ async function main() {
       code: 'BASIC',
       description: 'Core school management features',
       status: PlanStatus.ACTIVE,
-      features: { students: 100, staff: 10, storage: '1GB' }
+      features: { students: 100, staff: 10, storage: '1GB', messaging: true, sms: true }
     }
   });
 
@@ -85,7 +85,7 @@ async function main() {
       code: 'PREMIUM',
       description: 'Advanced academic and financial tools',
       status: PlanStatus.ACTIVE,
-      features: { students: 1000, staff: 100, storage: '50GB', sms: true }
+      features: { students: 1000, staff: 100, storage: '50GB', messaging: true, sms: true }
     }
   });
 

@@ -154,7 +154,7 @@ export class MessagesService {
     });
 
     const schoolUsers = memberships
-      .map((membership) => (membership.user ? { ...membership.user, roleName: membership.role } : null))
+      .map((membership) => (membership.user ? { ...membership.user, roleName: 'STAFF' } : null))
       .filter((member): member is NonNullable<typeof member> => Boolean(member?.id));
 
     // Also fetch Guardians with a user account linked to students in this school
@@ -185,10 +185,10 @@ export class MessagesService {
         where: {
           NOT: { id: userId },
         },
-        select: { id: true, firstName: true, lastName: true, email: true, role: true },
+        select: { id: true, firstName: true, lastName: true, email: true },
         take: 50,
       });
-      fallbackUsers = allUsers.map((u) => ({ ...u, roleName: u.role || 'STAFF' }));
+      fallbackUsers = allUsers.map((u) => ({ ...u, roleName: 'STAFF' }));
     }
 
     const map = new Map<string, any>();

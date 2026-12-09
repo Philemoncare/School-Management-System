@@ -8,6 +8,7 @@ import { SmsProvider } from '../providers/sms.provider';
 import { smsSegmentCount } from '../../common/utils/sms-segments';
 import { CommunicationChannel, DeliveryStatus } from '@prisma/client';
 import { Logger } from '@nestjs/common';
+import { GuardianDeliveryService } from '../guardian-delivery.service';
 
 @Processor('notifications')
 export class NotificationProcessor extends WorkerHost {
@@ -19,6 +20,7 @@ export class NotificationProcessor extends WorkerHost {
     private emailProvider: EmailProvider,
     private smsProvider: SmsProvider,
     private smsService: SmsService,
+    private guardianDelivery: GuardianDeliveryService,
   ) {
     super();
   }
@@ -29,6 +31,9 @@ export class NotificationProcessor extends WorkerHost {
     }
     if (job.name === 'process-communication') {
       return this.handleProcessCommunication(job.data);
+    }
+    if (job.name === 'guardian-message-recipient') {
+      return this.guardianDelivery.deliver(job.data.recipientId);
     }
   }
 

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { EmailProvider } from '../communication/providers/email.provider';
+import { SmsProvider } from '../communication/providers/sms.provider';
 import { SmsService } from '../sms/sms.service';
 import { GrantSmsCreditsDto } from '../sms/dto/sms-package.dto';
 import {
@@ -70,6 +71,7 @@ export class SuperAdminService {
     private prisma: PrismaService,
     private audit: AuditService,
     private emailProvider: EmailProvider,
+    private smsProvider: SmsProvider,
     private sms: SmsService,
   ) {}
 
@@ -1937,7 +1939,16 @@ export class SuperAdminService {
         role: { name: 'SCHOOL_ADMIN' },
       },
       include: {
-        user: { select: { id: true, email: true, firstName: true, lastName: true, isActive: true } },
+        user: {
+          select: {
+            id: true,
+            email: true,
+            phone: true,
+            firstName: true,
+            lastName: true,
+            isActive: true,
+          },
+        },
         school: { select: { id: true, name: true } },
       },
       take: 250,
@@ -1951,6 +1962,10 @@ export class SuperAdminService {
 
     let sent = 0;
     let failed = 0;
+    let smsSent = 0;
+    let smsFailed = 0;
+    let smsSkipped = 0;
+
     for (const admin of uniqueRecipients.values()) {
       let emailDelivery: { status: DeliveryStatus; providerRef?: string; error?: string } | null = null;
       if (options.sendEmail && admin.user.email) {
@@ -1960,10 +1975,29 @@ export class SuperAdminService {
           body: `Hello ${admin.user.firstName || 'Administrator'},\n\n${announcement.content}\n\nThis is a platform-wide announcement from SchooMA.`,
         });
         emailDelivery = result.success
-          ? { status: DeliveryStatus.DELIVERED, providerRef: result.reference }
+          ? { status: DeliveryStatus.SENT, providerRef: result.reference }
           : { status: DeliveryStatus.FAILED, error: result.error };
         if (result.success) sent += 1;
         else failed += 1;
+      }
+
+      // SMS to the school administrator's own phone. The platform wallet pays
+      // for these, so they are not deducted from the school's SMS credits.
+      let smsDelivery: { status: DeliveryStatus; providerRef?: string; error?: string } | null = null;
+      if (options.sendSms) {
+        if (!admin.user.phone) {
+          smsSkipped += 1;
+        } else {
+          const result = await this.smsProvider.send({
+            to: admin.user.phone,
+            message: `[SchooMA] ${announcement.title}\n\n${announcement.content}`,
+          });
+          smsDelivery = result.success
+            ? { status: DeliveryStatus.SENT, providerRef: result.reference }
+            : { status: DeliveryStatus.FAILED, error: result.error };
+          if (result.success) smsSent += 1;
+          else smsFailed += 1;
+        }
       }
 
       await this.prisma.notification.create({
@@ -1995,8 +2029,24 @@ export class SuperAdminService {
                       errorMessage: emailDelivery.error,
                       attemptCount: 1,
                       lastAttemptAt: new Date(),
+                      sentAt: emailDelivery.status === DeliveryStatus.SENT ? new Date() : null,
                       deliveredAt: emailDelivery.status === DeliveryStatus.DELIVERED ? new Date() : null,
                       failedAt: emailDelivery.status === DeliveryStatus.FAILED ? new Date() : null,
+                    },
+                  ]
+                : []),
+              ...(smsDelivery
+                ? [
+                    {
+                      channel: CommunicationChannel.SMS,
+                      provider: 'Arkesel',
+                      status: smsDelivery.status,
+                      providerRef: smsDelivery.providerRef,
+                      errorMessage: smsDelivery.error,
+                      attemptCount: 1,
+                      lastAttemptAt: new Date(),
+                      sentAt: smsDelivery.status === DeliveryStatus.SENT ? new Date() : null,
+                      failedAt: smsDelivery.status === DeliveryStatus.FAILED ? new Date() : null,
                     },
                   ]
                 : []),
@@ -2010,8 +2060,12 @@ export class SuperAdminService {
       recipients: uniqueRecipients.size,
       sent,
       failed,
+      smsSent,
+      smsFailed,
+      smsSkipped,
       schools: schools.length,
       emailRequested: Boolean(options.sendEmail),
+      smsRequested: Boolean(options.sendSms),
     };
   }
 

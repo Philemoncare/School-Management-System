@@ -15,7 +15,8 @@ import {
   Clock,
   Settings,
   AlertTriangle,
-  CheckCircle2
+  CheckCircle2,
+  Users
 } from 'lucide-react';
 import { CommunicationComposer } from '@/components/communications/communication-composer';
 import { useFeatureStatus } from '@/hooks/use-feature-status';
@@ -146,6 +147,12 @@ export default function CommunicationsDashboard() {
 
            {/* Operational destinations */}
            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <QuickActionCard
+                href="/communications/guardians"
+                title="Guardian messages"
+                description="Reach every guardian by phone and email, including those without a portal account."
+                icon={Users}
+              />
               <QuickActionCard
                 href="/communications/delivery"
                 title="Delivery logs"

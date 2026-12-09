@@ -235,6 +235,13 @@ export class ArkeselWebhookService {
 
     const delivery = await this.findDelivery(messageId, recipient);
     if (!delivery) {
+      const guardianRecipient = await this.findGuardianRecipient(messageId, recipient);
+      if (guardianRecipient) {
+        const matched = await this.applyGuardianOutcome(guardianRecipient, outcome, reason);
+        return { received: true, outcome, matched, deliveryId: guardianRecipient.id };
+      }
+    }
+    if (!delivery) {
       this.logger.warn(
         `Arkesel reported "${outcome}" for ref ${messageId || '(none)'} to ${maskPhone(recipient)}, but no matching SMS delivery was found.`,
       );
@@ -312,6 +319,70 @@ export class ArkeselWebhookService {
         sameNumber(candidate.notification?.user?.phone, recipient),
       ) ?? null
     );
+  }
+
+  private async findGuardianRecipient(
+    messageId: string | undefined,
+    recipient: string | undefined,
+  ) {
+    if (messageId) {
+      const byReference = await this.prisma.guardianMessageRecipient.findFirst({
+        where: { channel: CommunicationChannel.SMS, providerRef: messageId },
+      });
+      if (byReference) return byReference;
+    }
+    if (!recipient) return null;
+
+    const candidates = await this.prisma.guardianMessageRecipient.findMany({
+      where: {
+        channel: CommunicationChannel.SMS,
+        status: DeliveryStatus.SENT,
+        sentAt: { gte: new Date(Date.now() - PHONE_FALLBACK_WINDOW_MS) },
+        phone: { not: null },
+      },
+      orderBy: { sentAt: 'desc' },
+      take: PHONE_FALLBACK_LIMIT,
+    });
+
+    return candidates.find((candidate) => sameNumber(candidate.phone, recipient)) ?? null;
+  }
+
+  private async applyGuardianOutcome(
+    recipient: { id: string; status: DeliveryStatus; deliveredAt: Date | null; failedAt: Date | null },
+    outcome: Exclude<ArkeselDeliveryOutcome, 'unknown'>,
+    reason?: string,
+  ): Promise<boolean> {
+    if (outcome === 'delivered') {
+      if (recipient.status === DeliveryStatus.DELIVERED) return true;
+      await this.prisma.guardianMessageRecipient.update({
+        where: { id: recipient.id },
+        data: {
+          status: DeliveryStatus.DELIVERED,
+          deliveredAt: recipient.deliveredAt ?? new Date(),
+          errorCode: null,
+          errorMessage: null,
+        },
+      });
+      return true;
+    }
+
+    if (recipient.status === DeliveryStatus.DELIVERED) {
+      this.logger.warn(
+        `Ignoring failed receipt for guardian message ${recipient.id}: the delivery is already confirmed delivered.`,
+      );
+      return true;
+    }
+
+    await this.prisma.guardianMessageRecipient.update({
+      where: { id: recipient.id },
+      data: {
+        status: DeliveryStatus.FAILED,
+        failedAt: recipient.failedAt ?? new Date(),
+        errorCode: 'PROVIDER_UNDELIVERED',
+        errorMessage: reason?.slice(0, 500) || 'Arkesel reported the message as undelivered.',
+      },
+    });
+    return true;
   }
 
   private async applyOutcome(

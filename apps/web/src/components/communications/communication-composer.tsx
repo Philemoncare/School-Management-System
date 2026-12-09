@@ -42,6 +42,7 @@ export function CommunicationComposer({
   const [classes, setClasses] = useState<any[]>([]);
   const [sections, setSections] = useState<any[]>([]);
   const [audienceCount, setAudienceCount] = useState<number | null>(null);
+  const [guardianPreview, setGuardianPreview] = useState<any>(null);
   const [audienceLoading, setAudienceLoading] = useState(false);
   const [formData, setFormData] = useState({
     title: '',
@@ -80,11 +81,28 @@ export function CommunicationComposer({
     const timeout = setTimeout(async () => {
       setAudienceLoading(true);
       try {
+        if (formData.audienceConfig.type === 'PARENTS') {
+          // Guardians are addressed through their stored contact details, not
+          // through User accounts, so this counts the real reachable people.
+          const channels = formData.channels.filter((channel) =>
+            ['SMS', 'EMAIL', 'IN_APP'].includes(channel),
+          );
+          const params = new URLSearchParams({ channels: channels.join(',') });
+          const result = await apiFetch(`/communications/guardians/audience?${params.toString()}`);
+          if (!cancelled) {
+            setGuardianPreview(result ?? null);
+            setAudienceCount(typeof result?.guardians === 'number' ? result.guardians : null);
+          }
+          return;
+        }
         const params = new URLSearchParams({ type: formData.audienceConfig.type });
         if (formData.audienceConfig.classId) params.set('classId', formData.audienceConfig.classId);
         if (formData.audienceConfig.sectionId) params.set('sectionId', formData.audienceConfig.sectionId);
         const result = await apiFetch(`/communications/audience-preview?${params.toString()}`);
-        if (!cancelled) setAudienceCount(typeof result?.count === 'number' ? result.count : null);
+        if (!cancelled) {
+          setGuardianPreview(null);
+          setAudienceCount(typeof result?.count === 'number' ? result.count : null);
+        }
       } catch {
         if (!cancelled) setAudienceCount(null);
       } finally {
@@ -95,7 +113,12 @@ export function CommunicationComposer({
       cancelled = true;
       clearTimeout(timeout);
     };
-  }, [formData.audienceConfig.type, formData.audienceConfig.classId, formData.audienceConfig.sectionId]);
+  }, [
+    formData.audienceConfig.type,
+    formData.audienceConfig.classId,
+    formData.audienceConfig.sectionId,
+    formData.channels,
+  ]);
 
   const audienceReady = useMemo(() => {
     if (formData.audienceConfig.type !== 'CLASS') return true;
@@ -111,12 +134,40 @@ export function CommunicationComposer({
     }));
   }
 
+  const guardianChannels = formData.channels.filter((channel) =>
+    ['SMS', 'EMAIL', 'IN_APP'].includes(channel),
+  );
+  const isGuardianAudience = formData.audienceConfig.type === 'PARENTS';
+
   function validate(): string {
     if (!formData.title.trim()) return 'Enter an internal reference title.';
     if (!formData.content.trim()) return 'Enter the message content.';
     if (formData.channels.length === 0) return 'Select at least one delivery channel.';
+    if (formData.audienceConfig.type === 'PARENTS' && guardianChannels.length === 0) {
+      return 'Guardians can receive SMS, Email, or In-App messages. Select at least one of those channels.';
+    }
     if (!audienceReady) return 'Select the class that should receive this message.';
     return '';
+  }
+
+  async function sendGuardianMessage() {
+    const result = await apiFetch('/communications/guardians', {
+      method: 'POST',
+      body: JSON.stringify({
+        subject: formData.subject.trim() || undefined,
+        content: formData.content.trim(),
+        channels: guardianChannels,
+        audience: { type: 'ALL' },
+      }),
+    });
+    const skipped = (result?.skipped?.sms ?? 0) + (result?.skipped?.email ?? 0) + (result?.skipped?.inApp ?? 0);
+    showFeedback(
+      'SUCCESS',
+      `Message queued for ${result?.recipients ?? 0} guardian contact${
+        result?.recipients === 1 ? '' : 's'
+      }.${skipped > 0 ? ` ${skipped} guardian/channel pair(s) were skipped because the contact detail is missing.` : ''}`,
+    );
+    onSuccess();
   }
 
   function buildPayload() {
@@ -136,6 +187,10 @@ export function CommunicationComposer({
 
   async function handleSaveDraft() {
     if (savingDraft || sending) return;
+    if (formData.audienceConfig.type === 'PARENTS') {
+      setError('Guardian messages are delivered immediately. Use "Send broadcast now" instead of saving a draft.');
+      return;
+    }
     const message = validate();
     if (message) {
       setError(message);
@@ -164,6 +219,10 @@ export function CommunicationComposer({
     setSending(true);
     setError('');
     try {
+      if (formData.audienceConfig.type === 'PARENTS') {
+        await sendGuardianMessage();
+        return;
+      }
       const comm = await apiFetch('/communications', {
         method: 'POST',
         body: JSON.stringify(buildPayload()),
@@ -265,24 +324,36 @@ export function CommunicationComposer({
                   Delivery channels
                 </span>
                 <div className="grid grid-cols-2 gap-3">
-                  {channels.map((channel) => (
-                    <button
-                      key={channel.id}
-                      type="button"
-                      aria-pressed={formData.channels.includes(channel.id)}
-                      onClick={() => handleChannelToggle(channel.id)}
-                      className={`flex items-center gap-3 rounded-2xl border p-4 transition-all ${
-                        formData.channels.includes(channel.id)
-                          ? 'border-forest-700 bg-forest-700 text-white shadow-lg shadow-sage-100'
-                          : 'border-warm-100 bg-card text-warm-500 hover:border-sage-200'
-                      }`}
-                    >
-                      <channel.icon size={20} />
-                      <span className="text-[11px] font-semibold uppercase tracking-wider">
-                        {channel.label}
-                      </span>
-                    </button>
-                  ))}
+                  {channels.map((channel) => {
+                    const unsupportedForGuardians =
+                      isGuardianAudience && !['SMS', 'EMAIL', 'IN_APP'].includes(channel.id);
+                    return (
+                      <button
+                        key={channel.id}
+                        type="button"
+                        disabled={unsupportedForGuardians}
+                        title={
+                          unsupportedForGuardians
+                            ? 'Guardians receive SMS, Email, or In-App messages.'
+                            : undefined
+                        }
+                        aria-pressed={formData.channels.includes(channel.id)}
+                        onClick={() => handleChannelToggle(channel.id)}
+                        className={`flex items-center gap-3 rounded-2xl border p-4 transition-all ${
+                          unsupportedForGuardians
+                            ? 'cursor-not-allowed border-warm-100 bg-warm-50 text-warm-300 opacity-50'
+                            : formData.channels.includes(channel.id)
+                              ? 'border-forest-700 bg-forest-700 text-white shadow-lg shadow-sage-100'
+                              : 'border-warm-100 bg-card text-warm-500 hover:border-sage-200'
+                        }`}
+                      >
+                        <channel.icon size={20} />
+                        <span className="text-[11px] font-semibold uppercase tracking-wider">
+                          {channel.label}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -329,7 +400,7 @@ export function CommunicationComposer({
               />
               <AudienceCard
                 title="Guardians"
-                description="Primary parent/guardian contacts"
+                description="Every guardian's phone/email, even without a portal account"
                 active={formData.audienceConfig.type === 'PARENTS'}
                 onClick={() => setFormData({ ...formData, audienceConfig: { type: 'PARENTS' } })}
               />
@@ -409,18 +480,33 @@ export function CommunicationComposer({
               </div>
             )}
 
-            <div className="flex items-center gap-2 rounded-xl bg-ivory-50 p-4 text-xs font-semibold text-warm-600">
-              {audienceLoading ? (
-                <>
-                  <Loader2 size={14} className="animate-spin" /> Resolving recipients…
-                </>
-              ) : audienceCount === null ? (
-                'Recipient count will be resolved when you send.'
-              ) : (
-                <>
-                  <Users size={14} /> {audienceCount} recipient
-                  {audienceCount === 1 ? '' : 's'} will receive this broadcast.
-                </>
+            <div className="space-y-2 rounded-xl bg-ivory-50 p-4 text-xs font-semibold text-warm-600">
+              <div className="flex items-center gap-2">
+                {audienceLoading ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" /> Resolving recipients…
+                  </>
+                ) : audienceCount === null ? (
+                  'Recipient count will be resolved when you send.'
+                ) : (
+                  <>
+                    <Users size={14} /> {audienceCount} guardian
+                    {audienceCount === 1 ? '' : 's'} will receive this broadcast.
+                  </>
+                )}
+              </div>
+              {formData.audienceConfig.type === 'PARENTS' && guardianPreview && !audienceLoading && (
+                <div className="flex flex-wrap gap-x-4 gap-y-1 pl-6 text-[11px] font-bold text-warm-500">
+                  <span>{guardianPreview.withPhone ?? 0} with phone</span>
+                  <span>{guardianPreview.withEmail ?? 0} with email</span>
+                  <span>{guardianPreview.withPortalAccount ?? 0} with portal account</span>
+                  {(guardianPreview.smsCreditsRequired ?? 0) > 0 && (
+                    <span className="text-forest-700">
+                      {guardianPreview.smsCreditsRequired} SMS credit
+                      {guardianPreview.smsCreditsRequired === 1 ? '' : 's'} required
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -498,15 +584,17 @@ export function CommunicationComposer({
           >
             Back
           </button>
-          <button
-            type="button"
-            onClick={handleSaveDraft}
-            disabled={busy}
-            className="flex items-center gap-2 rounded-2xl border border-warm-200 bg-card px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-warm-600 transition-all hover:bg-ivory-50 disabled:opacity-50"
-          >
-            {savingDraft ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-            {savingDraft ? 'Saving…' : 'Save draft'}
-          </button>
+          {formData.audienceConfig.type !== 'PARENTS' && (
+            <button
+              type="button"
+              onClick={handleSaveDraft}
+              disabled={busy}
+              className="flex items-center gap-2 rounded-2xl border border-warm-200 bg-card px-5 py-3 text-[11px] font-semibold uppercase tracking-wide text-warm-600 transition-all hover:bg-ivory-50 disabled:opacity-50"
+            >
+              {savingDraft ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+              {savingDraft ? 'Saving…' : 'Save draft'}
+            </button>
+          )}
         </div>
 
         {step < 3 ? (

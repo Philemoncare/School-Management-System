@@ -21,6 +21,8 @@ import { ArkeselWebhookService } from './webhooks/arkesel-webhook.service';
 import { JwtModule } from '@nestjs/jwt';
 import { redisConnectionConfig } from '../redis/redis-connection';
 import { SmsModule } from '../sms/sms.module';
+import { GuardianMessagingService } from './guardian-messaging.service';
+import { GuardianDeliveryService } from './guardian-delivery.service';
 
 @Global()
 @Module({
@@ -42,6 +44,8 @@ import { SmsModule } from '../sms/sms.module';
     NotificationProcessor,
     CommunicationGateway,
     ArkeselWebhookService,
+    GuardianMessagingService,
+    GuardianDeliveryService,
     {
       provide: EmailProvider,
       useClass: {
@@ -58,6 +62,6 @@ import { SmsModule } from '../sms/sms.module';
       useClass: resolveArkeselConfig().apiKey ? ArkeselSmsProvider : ConsoleSmsProvider,
     },
   ],
-  exports: [CommunicationService, CommunicationGateway, EmailProvider, SmsProvider],
+  exports: [CommunicationService, CommunicationGateway, EmailProvider, SmsProvider, GuardianMessagingService],
 })
 export class CommunicationModule {}

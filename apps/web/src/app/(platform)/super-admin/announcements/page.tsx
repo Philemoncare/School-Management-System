@@ -11,6 +11,7 @@ import {
   Megaphone,
   Plus,
   Send,
+  Smartphone,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -26,6 +27,7 @@ const emptyForm = {
   allSchools: true,
   schoolIds: [] as string[],
   sendEmail: false,
+  sendSms: false,
 };
 
 export default function AnnouncementsPage() {
@@ -38,7 +40,7 @@ export default function AnnouncementsPage() {
   const [form, setForm] = useState<any>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState<any>(null);
-  const [publishForm, setPublishForm] = useState({ allSchools: true, schoolIds: [] as string[], sendEmail: false });
+  const [publishForm, setPublishForm] = useState({ allSchools: true, schoolIds: [] as string[], sendEmail: false, sendSms: false });
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -85,6 +87,7 @@ export default function AnnouncementsPage() {
           allSchools: form.allSchools,
           schoolIds: form.allSchools ? [] : form.schoolIds,
           sendEmail: form.sendEmail,
+          sendSms: form.sendSms,
         }),
       });
       setCreateOpen(false);
@@ -99,7 +102,7 @@ export default function AnnouncementsPage() {
 
   function openPublish(item: any) {
     setPublishing(item);
-    setPublishForm({ allSchools: true, schoolIds: [], sendEmail: false });
+    setPublishForm({ allSchools: true, schoolIds: [], sendEmail: false, sendSms: false });
     setError('');
   }
 
@@ -114,6 +117,7 @@ export default function AnnouncementsPage() {
           allSchools: publishForm.allSchools,
           schoolIds: publishForm.allSchools ? [] : publishForm.schoolIds,
           sendEmail: publishForm.sendEmail,
+          sendSms: publishForm.sendSms,
         }),
       });
       setPublishing(null);
@@ -159,7 +163,7 @@ export default function AnnouncementsPage() {
           <CheckCircle className="mt-0.5 text-success-600" size={20} />
           <div className="flex-1">
             <p className="text-sm font-semibold text-success-800">“{result.title}” {result.action}</p>
-            <p className="mt-1 text-xs font-semibold text-success-700">Recipients: {result.recipients ?? 0} · Emails sent: {result.sent ?? 0} · Email failures: {result.failed ?? 0} · Schools: {result.schools ?? 0}</p>
+            <p className="mt-1 text-xs font-semibold text-success-700">Recipients: {result.recipients ?? 0} · Emails sent: {result.sent ?? 0} · Email failures: {result.failed ?? 0} · SMS sent: {result.smsSent ?? 0} · SMS failures: {result.smsFailed ?? 0} · SMS skipped: {result.smsSkipped ?? 0} · Schools: {result.schools ?? 0}</p>
           </div>
           <button onClick={() => setResult(null)} className="text-success-600 text-xs font-bold uppercase">Dismiss</button>
         </div>
@@ -225,7 +229,7 @@ export default function AnnouncementsPage() {
             </Select>
             <Input label="Expires at (optional)" type="datetime-local" value={form.expiresAt} onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
               <input type="checkbox" checked={form.publishImmediately} onChange={(e) => setForm({ ...form, publishImmediately: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
               <span className="text-xs font-semibold text-warm-700">Publish immediately</span>
@@ -233,6 +237,10 @@ export default function AnnouncementsPage() {
             <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
               <input type="checkbox" checked={form.sendEmail} onChange={(e) => setForm({ ...form, sendEmail: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
               <span className="flex items-center gap-1 text-xs font-semibold text-warm-700"><Mail size={13} /> Also send email</span>
+            </label>
+            <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
+              <input type="checkbox" checked={form.sendSms} onChange={(e) => setForm({ ...form, sendSms: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
+              <span className="flex items-center gap-1 text-xs font-semibold text-warm-700"><Smartphone size={13} /> Also send SMS</span>
             </label>
           </div>
           <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
@@ -283,10 +291,16 @@ export default function AnnouncementsPage() {
               label="Select schools"
             />
           )}
-          <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
-            <input type="checkbox" checked={publishForm.sendEmail} onChange={(e) => setPublishForm({ ...publishForm, sendEmail: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
-            <span className="flex items-center gap-1 text-xs font-semibold text-warm-700"><Mail size={13} /> Also send email</span>
-          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
+              <input type="checkbox" checked={publishForm.sendEmail} onChange={(e) => setPublishForm({ ...publishForm, sendEmail: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
+              <span className="flex items-center gap-1 text-xs font-semibold text-warm-700"><Mail size={13} /> Also send email</span>
+            </label>
+            <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
+              <input type="checkbox" checked={publishForm.sendSms} onChange={(e) => setPublishForm({ ...publishForm, sendSms: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
+              <span className="flex items-center gap-1 text-xs font-semibold text-warm-700"><Smartphone size={13} /> Also send SMS</span>
+            </label>
+          </div>
         </div>
       </Modal>
     </div>
