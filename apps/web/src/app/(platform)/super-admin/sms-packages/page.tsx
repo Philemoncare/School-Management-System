@@ -13,14 +13,13 @@ import {
   Package,
   CheckCircle2,
   AlertCircle,
+  Wallet,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
-
-type Tab = 'packages' | 'balances';
 
 interface SmsPackage {
   id: string;
@@ -36,15 +35,6 @@ interface SmsPackage {
   createdAt: Date;
   updatedAt: Date;
   _count?: { purchases: number };
-}
-
-interface SchoolBalance {
-  id: string;
-  name: string;
-  code: string;
-  status: string;
-  currency: string;
-  smsCreditBalance: number;
 }
 
 /**
@@ -64,9 +54,7 @@ interface GatewayBalance {
 const LOW_GATEWAY_CREDITS = 100;
 
 export default function SmsPackagesPage() {
-  const [tab, setTab] = useState<Tab>('packages');
   const [packages, setPackages] = useState<SmsPackage[]>([]);
-  const [balances, setBalances] = useState<SchoolBalance[]>([]);
   const [gateway, setGateway] = useState<GatewayBalance | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -94,14 +82,12 @@ export default function SmsPackagesPage() {
     setLoading(true);
     setError('');
     try {
-      const [pkgs, bals, gw] = await Promise.all([
+      const [pkgs, gw] = await Promise.all([
         apiFetch('/super-admin/sms-packages'),
-        apiFetch('/super-admin/sms-packages/balances'),
         // Supplementary: an unreachable gateway must not blank the whole page.
         apiFetch('/super-admin/sms-packages/provider-balance').catch(() => null),
       ]);
       setPackages(pkgs || []);
-      setBalances(bals || []);
       setGateway(gw || null);
     } catch (err: any) {
       setError(err.message || 'Unable to load SMS data');
@@ -223,16 +209,17 @@ export default function SmsPackagesPage() {
             SMS Packages
           </h1>
           <p className="mt-1 text-warm-500 font-medium">
-            Manage platform-wide SMS packages and school credit balances.
+            Manage the platform-wide SMS package catalogue. School balances and
+            top-ups live in the SMS credit ledger.
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button onClick={() => setTab('packages')} className={`px-4 py-2 text-xs font-bold uppercase tracking-wide rounded-xl ${tab === 'packages' ? 'bg-forest-700 text-white' : 'text-warm-500 border border-warm-200'}`}>
-            Packages
-          </Button>
-          <Button onClick={() => setTab('balances')} className={`px-4 py-2 text-xs font-bold uppercase tracking-wide rounded-xl ${tab === 'balances' ? 'bg-forest-700 text-white' : 'text-warm-500 border border-warm-200'}`}>
-            Credit Balances
-          </Button>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/super-admin/sms-credits"
+            className="inline-flex items-center gap-2 rounded-xl border border-warm-200 px-4 py-2 text-xs font-bold uppercase tracking-wide text-warm-500 transition-colors hover:bg-ivory-50"
+          >
+            <Wallet size={16} /> School credit ledger
+          </Link>
           <Button onClick={() => openModal()} leftIcon={<Plus size={16} />}>
             Add Package
           </Button>
@@ -288,8 +275,7 @@ export default function SmsPackagesPage() {
         </div>
       )}
 
-      {tab === 'packages' ? (
-        <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
           <table className="min-w-full divide-y divide-warm-200">
             <thead className="bg-ivory-50">
               <tr>
@@ -380,63 +366,7 @@ export default function SmsPackagesPage() {
               ))}
             </tbody>
           </table>
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
-          <table className="min-w-full divide-y divide-warm-200">
-            <thead className="bg-ivory-50">
-              <tr>
-                <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase text-warm-400">School</th>
-                <th className="px-5 py-3 text-center text-[11px] font-semibold uppercase text-warm-400">Status</th>
-                <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase text-warm-400">Balance</th>
-                <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase text-warm-400">Currency</th>
-                <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase text-warm-400">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-warm-100">
-              {balances.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-5 py-12 text-center text-xs font-semibold text-warm-400">
-                    No school balances found.
-                  </td>
-                </tr>
-              )}
-              {balances.map((school) => (
-                <tr key={school.id} className="hover:bg-ivory-50">
-                  <td className="px-5 py-4">
-                    <div className="text-xs font-semibold text-charcoal-900">{school.name}</div>
-                    <div className="text-[10px] text-warm-500 font-mono">{school.code}</div>
-                  </td>
-                  <td className="px-5 py-4 text-center">
-                      <Badge
-                        variant={school.status === 'ACTIVE' ? 'success' : 'destructive'}
-                        className="text-[10px] font-semibold"
-                      >
-                      {school.status}
-                    </Badge>
-                  </td>
-                  <td className="px-5 py-4 text-xs font-semibold text-charcoal-900 text-right">
-                    {Number(school.smsCreditBalance).toLocaleString()}
-                  </td>
-                  <td className="px-5 py-4 text-xs font-medium text-charcoal-900 text-right">
-                    {school.currency}
-                  </td>
-                  <td className="px-5 py-4 text-right text-[10px]">
-                    {/* Grants live on the credit page, which picks a real package
-                        instead of accepting a typed-in credit count. */}
-                    <Link
-                      href="/super-admin/sms-credits"
-                      className="inline-flex items-center rounded-md border border-warm-300 px-2.5 py-1.5 text-[10px] font-semibold text-charcoal-900 hover:bg-ivory-100"
-                    >
-                      Grant credits
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      </div>
 
       <Modal
         isOpen={modalOpen}

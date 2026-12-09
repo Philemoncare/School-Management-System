@@ -84,7 +84,16 @@ export class SubscriptionsService {
         data: {
           planId: newPricing.planId,
           pricingId: newPricing.id,
-          // Period remains the same for upgrades; we just changed the service level
+          // A paid upgrade ends any trial or past-due state immediately; the
+          // remaining period is untouched because we only changed service level.
+          status: SubscriptionStatus.ACTIVE,
+          trialStart: null,
+          trialEnd: null,
+          suspendedAt: null,
+          endedAt: null,
+          cancelledAt: null,
+          cancellationReason: null,
+          autoRenew: true,
         },
       });
 
@@ -396,6 +405,13 @@ export class SubscriptionsService {
         status: SubscriptionStatus.ACTIVE,
         currentPeriodStart: startDate,
         currentPeriodEnd: endDate,
+        trialStart: null,
+        trialEnd: null,
+        suspendedAt: null,
+        endedAt: null,
+        cancelledAt: null,
+        cancellationReason: null,
+        autoRenew: true,
       },
       create: {
         schoolId,

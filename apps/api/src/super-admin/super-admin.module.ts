@@ -6,6 +6,7 @@ import { SuperAdminDashboardController } from './controllers/super-admin-dashboa
 import { SuperAdminSchoolsController } from './controllers/super-admin-schools.controller';
 import { SuperAdminUsersController } from './controllers/super-admin-users.controller';
 import { SuperAdminPlansController } from './controllers/super-admin-plans.controller';
+import { SuperAdminSubscriptionsController } from './controllers/super-admin-subscriptions.controller';
 import { SuperAdminBillingController } from './controllers/super-admin-billing.controller';
 import { SuperAdminMaintenanceController } from './controllers/super-admin-maintenance.controller';
 import { SuperAdminMonitoringController } from './controllers/super-admin-monitoring.controller';
@@ -45,6 +46,7 @@ import { redisConnectionConfig } from '../redis/redis-connection';
     SuperAdminSchoolsController,
     SuperAdminUsersController,
     SuperAdminPlansController,
+    SuperAdminSubscriptionsController,
     SuperAdminBillingController,
     SuperAdminMaintenanceController,
     SuperAdminMonitoringController,

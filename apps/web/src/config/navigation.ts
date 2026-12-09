@@ -82,7 +82,6 @@ export const SUPER_ADMIN_NAV: NavigationSection[] = [
     items: [
       { label: 'Dashboard', href: '/super-admin', icon: LayoutDashboard },
       { label: 'System Health', href: '/super-admin/monitoring', icon: BarChart3 },
-      { label: 'Recent Platform Activity', href: '/super-admin/audit', icon: History },
     ]
   },
   {
@@ -90,35 +89,30 @@ export const SUPER_ADMIN_NAV: NavigationSection[] = [
     items: [
       { label: 'Registered Schools', href: '/super-admin/schools', icon: Building2 },
       { label: 'Registration Requests', href: '/super-admin/schools?status=PENDING', icon: ClipboardList },
-      { label: 'School Administrators', href: '/super-admin/users', icon: Users },
+      { label: 'User Directory', href: '/super-admin/users', icon: Users },
     ]
   },
   {
     title: 'Commercial Management',
     items: [
+      { label: 'School Subscriptions', href: '/super-admin/subscriptions', icon: CreditCard },
+      { label: 'Subscription Plans', href: '/super-admin/plans', icon: PiggyBank },
+      { label: 'Payment Transactions', href: '/super-admin/payments', icon: Receipt },
       { label: 'SMS Packages', href: '/super-admin/sms-packages', icon: Smartphone },
       { label: 'SMS Credit Ledger', href: '/super-admin/sms-credits', icon: Wallet },
-      { label: 'Payment Transactions', href: '/super-admin/payments', icon: CreditCard },
-      { label: 'Subscription Plans', href: '/super-admin/plans', icon: PiggyBank },
-      { label: 'Premium Features & Entitlements', href: '/super-admin/settings', icon: Settings },
     ]
-  },
-  {
-    title: 'Platform Services',
-    items: [
-      // Integration readiness (Arkesel, SMTP, payment providers) is rendered by
-      // the health panel itself, so this is one accurate entry rather than four
-      // labels pointing at pages that do not contain those controls.
-      { label: 'Integrations & API Status', href: '/super-admin/monitoring', icon: Link },
-    ],
   },
   {
     title: 'System Administration',
     items: [
+      // Platform configuration and per-school feature flags are two tabs of the
+      // same page, so they share one navigation entry.
+      { label: 'Platform Settings', href: '/super-admin/settings', icon: Settings },
       { label: 'Maintenance', href: '/super-admin/maintenance', icon: Gavel },
-      { label: 'Application Configuration', href: '/super-admin/settings', icon: Settings },
       { label: 'Developer Mode', href: '/super-admin/dev-mode', icon: Activity },
       { label: 'Backup & Recovery', href: '/super-admin/backups', icon: Database },
+      { label: 'Operational Alerts', href: '/super-admin/operations', icon: AlertCircle },
+      { label: 'Launch Readiness', href: '/super-admin/launch-readiness', icon: Link },
     ]
   },
   {

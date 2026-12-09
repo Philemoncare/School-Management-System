@@ -899,9 +899,19 @@ export class SuperAdminService {
     if (!pricing) throw new BadRequestException('Plan has no active pricing tier configured');
 
     const months = this.intervalMonths(pricing.interval);
-    const periodEnd = new Date();
+    const now = new Date();
+    const periodEnd = new Date(now);
     periodEnd.setMonth(periodEnd.getMonth() + months);
     const status = dto.status || SubscriptionStatus.ACTIVE;
+
+    // A trial must have a real end date, otherwise `checkFeature` treats it as
+    // an eternal trial. Fall back to the paid period when the plan defines no
+    // trial length, so an operator can never accidentally grant forever.
+    const trialDays = plan.trialDays ?? 0;
+    const trialEnd =
+      status === SubscriptionStatus.TRIALING
+        ? new Date(now.getTime() + (trialDays > 0 ? trialDays : months * 30) * 24 * 60 * 60 * 1000)
+        : null;
 
     const subscription = await this.prisma.schoolSubscription.upsert({
       where: { schoolId },
@@ -909,18 +919,25 @@ export class SuperAdminService {
         planId: plan.id,
         pricingId: pricing.id,
         status,
-        currentPeriodStart: new Date(),
+        currentPeriodStart: now,
         currentPeriodEnd: periodEnd,
+        trialStart: status === SubscriptionStatus.TRIALING ? now : null,
+        trialEnd,
         endedAt: null,
-        suspendedAt: status === SubscriptionStatus.SUSPENDED ? new Date() : null,
+        suspendedAt: status === SubscriptionStatus.SUSPENDED ? now : null,
+        cancelledAt: null,
+        cancellationReason: null,
+        autoRenew: status !== SubscriptionStatus.CANCELLED,
       },
       create: {
         schoolId,
         planId: plan.id,
         pricingId: pricing.id,
         status,
-        currentPeriodStart: new Date(),
+        currentPeriodStart: now,
         currentPeriodEnd: periodEnd,
+        trialStart: status === SubscriptionStatus.TRIALING ? now : null,
+        trialEnd,
       },
       include: { plan: true, pricing: true },
     });
@@ -935,6 +952,153 @@ export class SuperAdminService {
     });
 
     return subscription;
+  }
+
+  async getSubscriptions(params: {
+    skip?: number;
+    take?: number;
+    search?: string;
+    status?: SubscriptionStatus;
+  }) {
+    const skip = Math.max(0, params.skip ?? 0);
+    const take = Math.min(100, Math.max(1, params.take ?? 20));
+    const now = new Date();
+    const soon = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+    const where: Prisma.SchoolSubscriptionWhereInput = {
+      ...(params.status ? { status: params.status } : {}),
+      ...(params.search
+        ? {
+            school: {
+              OR: [
+                { name: { contains: params.search, mode: 'insensitive' } },
+                { code: { contains: params.search, mode: 'insensitive' } },
+                { email: { contains: params.search, mode: 'insensitive' } },
+              ],
+            },
+          }
+        : {}),
+    };
+
+    const [items, total, grouped, expiringSoon, withoutSubscription] = await Promise.all([
+      this.prisma.schoolSubscription.findMany({
+        where,
+        skip,
+        take,
+        include: {
+          school: { select: { id: true, name: true, code: true, status: true } },
+          plan: { select: { id: true, name: true, code: true, features: true } },
+          pricing: true,
+        },
+        orderBy: [{ currentPeriodEnd: 'asc' }],
+      }),
+      this.prisma.schoolSubscription.count({ where }),
+      this.prisma.schoolSubscription.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.schoolSubscription.count({
+        where: {
+          status: {
+            in: [SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING, SubscriptionStatus.PAST_DUE],
+          },
+          currentPeriodEnd: { gte: now, lte: soon },
+        },
+      }),
+      this.prisma.school.count({ where: { subscription: { is: null } } }),
+    ]);
+
+    const byStatus = grouped.reduce<Record<string, number>>((acc, row) => {
+      acc[row.status] = row._count._all;
+      return acc;
+    }, {});
+
+    return {
+      items,
+      total,
+      skip,
+      take,
+      summary: {
+        totalSubscriptions: grouped.reduce((sum, row) => sum + row._count._all, 0),
+        active: byStatus[SubscriptionStatus.ACTIVE] ?? 0,
+        trialing: byStatus[SubscriptionStatus.TRIALING] ?? 0,
+        pastDue: byStatus[SubscriptionStatus.PAST_DUE] ?? 0,
+        suspended: byStatus[SubscriptionStatus.SUSPENDED] ?? 0,
+        cancelled: byStatus[SubscriptionStatus.CANCELLED] ?? 0,
+        expired: byStatus[SubscriptionStatus.EXPIRED] ?? 0,
+        expiringSoon,
+        withoutSubscription,
+      },
+    };
+  }
+
+  /**
+   * Lifecycle changes that are not a plan change (suspend, reactivate, cancel,
+   * expire) belong here rather than on the school endpoint: they must not reset
+   * the billing period or silently move a school onto another plan.
+   */
+  async updateSubscriptionStatus(
+    subscriptionId: string,
+    status: SubscriptionStatus,
+    reason: string | undefined,
+    actorId: string,
+  ) {
+    const subscription = await this.prisma.schoolSubscription.findUnique({
+      where: { id: subscriptionId },
+      include: {
+        plan: { select: { name: true, code: true, trialDays: true } },
+        school: { select: { id: true, name: true } },
+      },
+    });
+    if (!subscription) throw new NotFoundException('Subscription not found');
+
+    const now = new Date();
+    const data: Prisma.SchoolSubscriptionUncheckedUpdateInput = {
+      status,
+      suspendedAt: status === SubscriptionStatus.SUSPENDED ? now : null,
+      endedAt:
+        status === SubscriptionStatus.EXPIRED || status === SubscriptionStatus.CANCELLED
+          ? now
+          : null,
+      cancelledAt: status === SubscriptionStatus.CANCELLED ? now : null,
+      cancellationReason:
+        status === SubscriptionStatus.CANCELLED
+          ? reason || 'Cancelled by platform operator'
+          : null,
+      autoRenew: status !== SubscriptionStatus.CANCELLED,
+    };
+
+    // Reactivating into a trial needs a bounded window; keeping a stale or
+    // missing trialEnd would either end it instantly or never let it expire.
+    if (status === SubscriptionStatus.TRIALING) {
+      const trialDays = subscription.plan.trialDays > 0 ? subscription.plan.trialDays : 14;
+      data.trialStart = subscription.trialStart ?? now;
+      data.trialEnd = subscription.trialEnd ?? new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);
+    }
+
+    const updated = await this.prisma.schoolSubscription.update({
+      where: { id: subscriptionId },
+      data,
+      include: {
+        school: { select: { id: true, name: true, code: true, status: true } },
+        plan: { select: { id: true, name: true, code: true } },
+        pricing: true,
+      },
+    });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId: subscription.schoolId,
+      action: 'SUBSCRIPTION_STATUS_CHANGED',
+      module: 'BILLING',
+      resourceId: subscriptionId,
+      metadata: {
+        school: subscription.school.name,
+        plan: subscription.plan.code,
+        from: subscription.status,
+        to: status,
+        reason: reason || null,
+      },
+    });
+
+    return updated;
   }
 
   async getBillingMetrics() {

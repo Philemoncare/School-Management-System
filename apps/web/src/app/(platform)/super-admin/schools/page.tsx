@@ -17,6 +17,9 @@ import {
   XCircle,
   Ban,
   RotateCcw,
+  Globe,
+  Sparkles,
+  Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -71,6 +74,7 @@ export default function SuperAdminSchools() {
     const params = new URLSearchParams(window.location.search);
     const initialStatus = params.get('status');
     if (initialStatus && STATUSES.includes(initialStatus)) setStatusFilter(initialStatus);
+    if (params.get('action') === 'provision') setProvisionOpen(true);
   }, []);
 
   useEffect(() => {
@@ -179,9 +183,6 @@ export default function SuperAdminSchools() {
     setPage(1);
   }
 
-  // Tenants approved before the approval->trial wiring existed sit in TRIAL
-  // with no subscription, which makes every billing report read as empty.
-  // Preview first (dry run), then commit explicitly.
   async function previewReconciliation() {
     setReconcileBusy(true);
     setError('');
@@ -209,54 +210,71 @@ export default function SuperAdminSchools() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+      {/* Page Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-foreground tracking-tight flex items-center gap-3">
-            <Building2 className="text-forest-700" /> School Directory
+          <div className="flex items-center gap-2 mb-1">
+            <Building2 className="w-4 h-4 text-forest-700" />
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
+              Global School Registry
+            </span>
+          </div>
+          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+            Registered School Institutions
           </h1>
-          <p className="text-warm-500 font-medium mt-1">Global registry of educational institutions.</p>
+          <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+            Multi-tenant directory of all onboarded schools, approval statuses, and entitlements.
+          </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={previewReconciliation} disabled={reconcileBusy} leftIcon={<RotateCcw size={18} />}>
-            Reconcile Trials
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button variant="outline" size="sm" onClick={previewReconciliation} disabled={reconcileBusy} className="gap-2 font-bold">
+            <RotateCcw size={14} /> Reconcile Trials
           </Button>
-          <Button onClick={() => { setProvisionOpen(true); setTempPassword(''); }} leftIcon={<Plus size={18} />}>
-            Provision School
+          <Button onClick={() => { setProvisionOpen(true); setTempPassword(''); }} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
+            <Plus size={16} /> Provision School
           </Button>
         </div>
       </div>
 
-      {error && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}
+      {error && <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700">{error}</div>}
 
-      <div className="bg-card border border-warm-200 rounded-2xl shadow-sm overflow-hidden">
-        <div className="p-4 sm:p-6 border-b border-warm-100 space-y-4 bg-ivory-50/50">
+      <div className="bg-card border border-border rounded-2xl shadow-2xs overflow-hidden">
+        {/* Search & Filter Control Bar */}
+        <div className="p-4 sm:p-5 border-b border-border/60 space-y-3 bg-muted/20">
           <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
-            <div className="flex-1 bg-card border border-warm-200 px-4 py-2.5 rounded-xl flex items-center shadow-sm">
-              <Search size={18} className="text-warm-400 mr-3 shrink-0" />
+            <div className="flex-1 bg-card border border-border px-4 py-2 rounded-xl flex items-center shadow-2xs">
+              <Search size={16} className="text-muted-foreground mr-2.5 shrink-0" />
               <input
                 type="text"
-                placeholder="Search name, code, slug, email or phone..."
-                className="bg-transparent border-none w-full focus:ring-0 text-sm font-bold outline-none"
+                placeholder="Search by school name, code, slug, email, or phone..."
+                className="bg-transparent border-none w-full focus:ring-0 text-xs font-bold outline-none text-foreground"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               />
             </div>
-            <Select
-              label="Status"
-              value={statusFilter}
-              placeholder="All Statuses"
-              onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-              options={[{ value: '', label: 'All Statuses' }].concat(STATUSES.map((status) => ({ value: status, label: status })))}
-              className="w-auto min-w-[160px]"
-            />
-            <Button variant="outline" onClick={() => setShowFilters((value) => !value)} leftIcon={<Filter size={16} />}>
-              Filters
+            <div className="w-full md:w-48">
+              <select
+                value={statusFilter}
+                onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
+                className="w-full h-10 rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-forest-600"
+              >
+                <option value="">All Statuses</option>
+                {STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button variant="outline" onClick={() => setShowFilters((value) => !value)} className="gap-2 font-bold">
+              <Filter size={14} /> Filters
             </Button>
           </div>
 
           {showFilters && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 rounded-xl border border-warm-200 bg-card p-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 rounded-xl border border-border bg-card p-4">
               <Select
                 label="Region"
                 value={region}
@@ -265,237 +283,216 @@ export default function SuperAdminSchools() {
                 options={[{ value: '', label: 'All regions' }].concat((filters.regions || []).map((item: string) => ({ value: item, label: item })))}
               />
               <Select
-                label="School type"
+                label="School Type"
                 value={schoolType}
                 placeholder="All types"
                 onChange={(e) => { setSchoolType(e.target.value); setPage(1); }}
                 options={[{ value: '', label: 'All types' }].concat((filters.schoolTypes || []).map((item: string) => ({ value: item, label: item })))}
               />
-              <Input label="Created from" type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} />
-              <Input label="Created to" type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} />
+              <Input label="Created From" type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} />
+              <Input label="Created To" type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} />
               <div className="flex items-end">
-                <Button variant="ghost" onClick={resetFilters} className="w-full">Clear filters</Button>
+                <Button variant="ghost" onClick={resetFilters} className="w-full font-bold">Clear Filters</Button>
               </div>
             </div>
           )}
         </div>
 
+        {/* Directory Table */}
         <div className="relative overflow-x-auto">
           {loading && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center bg-card/75">
-              <Loader2 className="animate-spin text-forest-700" size={32} />
+            <div className="flex h-64 items-center justify-center gap-2 text-xs font-semibold text-muted-foreground">
+              <Loader2 className="animate-spin text-forest-700" size={24} /> Loading school registry…
             </div>
           )}
 
-          <table className="min-w-full divide-y divide-warm-200">
-            <thead className="bg-ivory-50">
-              <tr>
-                <th className="px-5 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">School Identity</th>
-                <th className="px-5 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Location / Type</th>
-                <th className="px-5 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Status</th>
-                <th className="px-5 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Plan</th>
-                <th className="px-5 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Usage</th>
-                <th className="px-5 py-4 text-right text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-warm-100 bg-card">
-              {data.items.map((school) => (
-                <tr key={school.id} className="hover:bg-sage-50/30 transition-colors group">
-                  <td className="px-5 py-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-warm-100 flex items-center justify-center font-bold text-warm-500 text-base border border-warm-100 shrink-0">
-                        {school.name[0]}
-                      </div>
-                      <div className="min-w-0">
-                        <Link href={`/super-admin/schools/${school.id}`} className="text-sm font-semibold text-charcoal-900 leading-tight hover:text-forest-700 block truncate">{school.name}</Link>
-                        <p className="text-[11px] font-bold text-warm-400 uppercase mt-0.5 truncate">{school.code} · {school.slug}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-5 py-4">
-                    <p className="text-xs font-semibold text-charcoal-800">{school.region || 'No region'}</p>
-                    <p className="text-[11px] font-bold text-warm-400 uppercase">{school.schoolType || 'Unspecified'}</p>
-                  </td>
-                  <td className="px-5 py-4"><StatusBadge status={school.status} /></td>
-                  <td className="px-5 py-4">
-                    <p className="text-xs font-semibold text-charcoal-800">{school.subscription?.plan?.name || 'No Plan'}</p>
-                    <p className="text-[11px] font-bold text-warm-400 uppercase">{school.subscription?.status || 'INACTIVE'}</p>
-                  </td>
-                  <td className="px-5 py-4">
-                    <div className="flex gap-4">
-                      <UsageItem label="Students" value={school._count.students} />
-                      <UsageItem label="Teachers" value={school._count.teachers} />
-                    </div>
-                  </td>
-                  <td className="px-5 py-4 text-right">
-                    <div className="flex items-center justify-end gap-1.5">
-                      {school.status === 'PENDING' && (
-                        <>
-                          <ActionButton title="Approve" onClick={() => changeStatus(school, 'ACTIVE')} busy={actionBusy === school.id} icon={<CheckCircle size={15} />} tone="success" />
-                          <ActionButton title="Reject" onClick={() => changeStatus(school, 'REJECTED')} busy={actionBusy === school.id} icon={<XCircle size={15} />} tone="danger" />
-                        </>
-                      )}
-                      {['ACTIVE', 'TRIAL'].includes(school.status) && (
-                        <ActionButton title="Suspend" onClick={() => changeStatus(school, 'SUSPENDED')} busy={actionBusy === school.id} icon={<Ban size={15} />} tone="danger" />
-                      )}
-                      {['SUSPENDED', 'EXPIRED', 'REJECTED', 'DEACTIVATED', 'MAINTENANCE'].includes(school.status) && (
-                        <ActionButton title="Reactivate" onClick={() => changeStatus(school, 'ACTIVE')} busy={actionBusy === school.id} icon={<RotateCcw size={15} />} tone="success" />
-                      )}
-                      <Link href={`/super-admin/schools/${school.id}`} className="p-2 text-warm-400 hover:text-forest-700 transition-colors" title="Open school">
-                        <ExternalLink size={17} />
-                      </Link>
-                    </div>
-                  </td>
+          {!loading && (
+            <table className="min-w-full divide-y divide-border/60">
+              <thead className="bg-muted/30">
+                <tr>
+                  <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">School Identity</th>
+                  <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Location & Type</th>
+                  <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Status</th>
+                  <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Plan Entitlement</th>
+                  <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Active Usage</th>
+                  <th className="px-5 py-4 text-right text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-border/40">
+                {data.items.map((school) => (
+                  <tr key={school.id} className="hover:bg-muted/20 transition-colors">
+                    <td className="px-5 py-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-xl bg-forest-700 flex items-center justify-center font-black text-white text-xs shrink-0">
+                          {school.name[0]}
+                        </div>
+                        <div className="min-w-0">
+                          <Link href={`/super-admin/schools/${school.id}`} className="text-xs font-bold text-foreground hover:text-forest-700 truncate block">
+                            {school.name}
+                          </Link>
+                          <p className="text-[10px] font-semibold text-muted-foreground uppercase mt-0.5 truncate">
+                            {school.code} &bull; {school.slug}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-5 py-4">
+                      <p className="text-xs font-bold text-foreground">{school.region || 'Ghana'}</p>
+                      <p className="text-[10px] font-medium text-muted-foreground uppercase">{school.schoolType || 'Basic School'}</p>
+                    </td>
+                    <td className="px-5 py-4"><StatusBadge status={school.status} /></td>
+                    <td className="px-5 py-4">
+                      <p className="text-xs font-bold text-foreground">{school.subscription?.plan?.name || 'No Plan'}</p>
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase">{school.subscription?.status || 'INACTIVE'}</p>
+                    </td>
+                    <td className="px-5 py-4">
+                      <div className="flex items-center gap-3 text-xs font-bold text-foreground">
+                        <span>{school._count?.students || 0} Students</span>
+                        <span>&bull;</span>
+                        <span>{school._count?.teachers || 0} Teachers</span>
+                      </div>
+                    </td>
+                    <td className="px-5 py-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {school.status === 'PENDING' && (
+                          <>
+                            <ActionButton title="Approve" onClick={() => changeStatus(school, 'ACTIVE')} busy={actionBusy === school.id} icon={<CheckCircle size={15} />} tone="success" />
+                            <ActionButton title="Reject" onClick={() => changeStatus(school, 'REJECTED')} busy={actionBusy === school.id} icon={<XCircle size={15} />} tone="danger" />
+                          </>
+                        )}
+                        {['ACTIVE', 'TRIAL'].includes(school.status) && (
+                          <ActionButton title="Suspend" onClick={() => changeStatus(school, 'SUSPENDED')} busy={actionBusy === school.id} icon={<Ban size={15} />} tone="danger" />
+                        )}
+                        {['SUSPENDED', 'EXPIRED', 'REJECTED', 'DEACTIVATED', 'MAINTENANCE'].includes(school.status) && (
+                          <ActionButton title="Reactivate" onClick={() => changeStatus(school, 'ACTIVE')} busy={actionBusy === school.id} icon={<RotateCcw size={15} />} tone="success" />
+                        )}
+                        <Link href={`/super-admin/schools/${school.id}`} className="p-1.5 text-muted-foreground hover:text-forest-700 transition-colors" title="Manage school">
+                          <ExternalLink size={16} />
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
 
           {data.items.length === 0 && !loading && (
-            <div className="py-20 text-center">
-              <ShieldAlert className="mx-auto text-warm-200 mb-4" size={64} />
-              <p className="text-warm-400 font-bold text-lg">No schools found matching your criteria</p>
+            <div className="py-16 text-center text-muted-foreground">
+              <ShieldAlert className="mx-auto mb-2 text-muted-foreground/40" size={48} />
+              <p className="text-xs font-bold uppercase tracking-wider">No registered schools match these criteria</p>
             </div>
           )}
         </div>
 
-        <div className="p-4 sm:p-6 bg-ivory-50/50 border-t border-warm-100 flex items-center justify-between">
-          <p className="text-xs font-bold text-warm-400 uppercase">Showing {data.items.length} of {data.total} schools</p>
+        {/* Footer Pagination */}
+        <div className="p-4 bg-muted/20 border-t border-border flex items-center justify-between">
+          <p className="text-xs font-bold text-muted-foreground">Showing {data.items.length} of {data.total} schools</p>
           <div className="flex gap-2">
-            <button onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page === 1} className="p-2 bg-card border border-warm-200 rounded-xl disabled:opacity-30 shadow-sm">
-              <ChevronLeft size={18} />
+            <button onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page === 1} className="p-2 bg-card border border-border rounded-xl disabled:opacity-30 shadow-2xs hover:bg-muted/40">
+              <ChevronLeft size={16} />
             </button>
-            <button onClick={() => setPage((value) => value + 1)} disabled={page * take >= data.total} className="p-2 bg-card border border-warm-200 rounded-xl disabled:opacity-30 shadow-sm">
-              <ChevronRight size={18} />
+            <button onClick={() => setPage((value) => value + 1)} disabled={page * take >= data.total} className="p-2 bg-card border border-border rounded-xl disabled:opacity-30 shadow-2xs hover:bg-muted/40">
+              <ChevronRight size={16} />
             </button>
           </div>
         </div>
       </div>
 
-      <Modal
-        isOpen={provisionOpen}
-        onClose={() => { setProvisionOpen(false); setTempPassword(''); }}
-        title="Provision School Workspace"
-        size="xl"
-        footerActions={
-          tempPassword ? (
-            <Button onClick={() => { setProvisionOpen(false); setTempPassword(''); }}>Done</Button>
-          ) : (
-            <>
-              <Button variant="outline" onClick={() => setProvisionOpen(false)}>Cancel</Button>
-              <Button onClick={provisionSchool} isLoading={saving} disabled={!provision.name || !provision.code || !provision.adminEmail || !provision.adminFirstName || !provision.adminLastName}>
-                Create School
-              </Button>
-            </>
-          )
-        }
-      >
-        {tempPassword ? (
-          <div className="space-y-3">
-            <p className="text-sm font-semibold text-foreground">School created successfully.</p>
-            <p className="text-xs text-muted-foreground">Share this temporary administrator password securely. It will not be shown again.</p>
-            <div className="rounded-xl border border-warm-200 bg-ivory-50 p-4 font-mono text-lg font-bold text-forest-800">{tempPassword}</div>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Input label="School name" value={provision.name} onChange={(e) => setProvision({ ...provision, name: e.target.value })} />
-              <Input label="School code" value={provision.code} onChange={(e) => setProvision({ ...provision, code: e.target.value })} />
-              <Input label="School email" type="email" value={provision.email} onChange={(e) => setProvision({ ...provision, email: e.target.value })} />
-              <Input label="Phone" value={provision.phone} onChange={(e) => setProvision({ ...provision, phone: e.target.value })} />
-              <Input label="Region" value={provision.region} onChange={(e) => setProvision({ ...provision, region: e.target.value })} />
-              <Input label="District" value={provision.district} onChange={(e) => setProvision({ ...provision, district: e.target.value })} />
-              <Input label="City" value={provision.city} onChange={(e) => setProvision({ ...provision, city: e.target.value })} />
-              <Input label="School type" value={provision.schoolType} onChange={(e) => setProvision({ ...provision, schoolType: e.target.value })} />
-              <Input label="Timezone" value={provision.timezone} onChange={(e) => setProvision({ ...provision, timezone: e.target.value })} />
-              <Input label="Currency" value={provision.currency} onChange={(e) => setProvision({ ...provision, currency: e.target.value })} />
-              <Input label="Address" value={provision.address} onChange={(e) => setProvision({ ...provision, address: e.target.value })} className="sm:col-span-2" />
+      {/* Provision Modal */}
+      {provisionOpen && (
+        <Modal
+          isOpen={provisionOpen}
+          onClose={() => { setProvisionOpen(false); setTempPassword(''); }}
+          title="Provision New School Workspace"
+          size="xl"
+          footerActions={
+            tempPassword ? (
+              <Button onClick={() => { setProvisionOpen(false); setTempPassword(''); }} className="bg-forest-700 text-white font-bold">Done</Button>
+            ) : (
+              <>
+                <Button variant="outline" onClick={() => setProvisionOpen(false)}>Cancel</Button>
+                <Button onClick={provisionSchool} isLoading={saving} disabled={!provision.name || !provision.code || !provision.adminEmail || !provision.adminFirstName || !provision.adminLastName} className="bg-forest-700 text-white font-bold">
+                  Create School Workspace
+                </Button>
+              </>
+            )
+          }
+        >
+          {tempPassword ? (
+            <div className="space-y-3">
+              <p className="text-sm font-bold text-foreground">School created successfully.</p>
+              <p className="text-xs text-muted-foreground">Share this temporary administrator password securely. It will not be shown again.</p>
+              <div className="rounded-xl border border-forest-200 bg-forest-50 p-4 font-mono text-base font-bold text-forest-800">{tempPassword}</div>
             </div>
-            <div className="border-t border-border pt-4">
-              <p className="mb-3 text-xs font-bold uppercase tracking-wide text-muted-foreground">School administrator</p>
+          ) : (
+            <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Input label="First name" value={provision.adminFirstName} onChange={(e) => setProvision({ ...provision, adminFirstName: e.target.value })} />
-                <Input label="Last name" value={provision.adminLastName} onChange={(e) => setProvision({ ...provision, adminLastName: e.target.value })} />
-                <Input label="Admin email" type="email" value={provision.adminEmail} onChange={(e) => setProvision({ ...provision, adminEmail: e.target.value })} />
-                <Input label="Admin password (optional)" type="password" value={provision.adminPassword} onChange={(e) => setProvision({ ...provision, adminPassword: e.target.value })} helperText="Leave blank to generate a one-time temporary password." />
-                <Select
-                  label="Initial plan (optional)"
-                  value={provision.planId}
-                  placeholder="No plan"
-                  onChange={(e) => setProvision({ ...provision, planId: e.target.value })}
-                  options={[{ value: '', label: 'No plan' }].concat(plans.filter((plan) => plan.status !== 'ARCHIVED').map((plan) => ({ value: plan.id, label: plan.name })))}
-                />
+                <Input label="School Name *" value={provision.name} onChange={(e) => setProvision({ ...provision, name: e.target.value })} />
+                <Input label="School Code *" value={provision.code} onChange={(e) => setProvision({ ...provision, code: e.target.value })} />
+                <Input label="School Email" type="email" value={provision.email} onChange={(e) => setProvision({ ...provision, email: e.target.value })} />
+                <Input label="Phone" value={provision.phone} onChange={(e) => setProvision({ ...provision, phone: e.target.value })} />
+                <Input label="Region" value={provision.region} onChange={(e) => setProvision({ ...provision, region: e.target.value })} />
+                <Input label="District" value={provision.district} onChange={(e) => setProvision({ ...provision, district: e.target.value })} />
+                <Input label="City" value={provision.city} onChange={(e) => setProvision({ ...provision, city: e.target.value })} />
+                <Input label="School Type" value={provision.schoolType} onChange={(e) => setProvision({ ...provision, schoolType: e.target.value })} />
+              </div>
+              <div className="border-t border-border pt-3 space-y-3">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">School Administrator Account</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Input label="First Name *" value={provision.adminFirstName} onChange={(e) => setProvision({ ...provision, adminFirstName: e.target.value })} />
+                  <Input label="Last Name *" value={provision.adminLastName} onChange={(e) => setProvision({ ...provision, adminLastName: e.target.value })} />
+                  <Input label="Admin Email *" type="email" value={provision.adminEmail} onChange={(e) => setProvision({ ...provision, adminEmail: e.target.value })} />
+                  <Input label="Admin Password (optional)" type="password" value={provision.adminPassword} onChange={(e) => setProvision({ ...provision, adminPassword: e.target.value })} helperText="Leave blank for one-time temporary password." />
+                  <Select
+                    label="Initial Plan (optional)"
+                    value={provision.planId}
+                    placeholder="No plan"
+                    onChange={(e) => setProvision({ ...provision, planId: e.target.value })}
+                    options={[{ value: '', label: 'No plan' }].concat(plans.filter((plan) => plan.status !== 'ARCHIVED').map((plan) => ({ value: plan.id, label: plan.name })))}
+                  />
+                </div>
               </div>
             </div>
-          </div>
-        )}
-      </Modal>
+          )}
+        </Modal>
+      )}
 
-      <Modal
-        isOpen={Boolean(reconcile)}
-        onClose={() => setReconcile(null)}
-        title={reconcile?.committed ? 'Trial reconciliation result' : 'Trial subscriptions to reconcile'}
-        size="md"
-        footerActions={
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => setReconcile(null)}>Close</Button>
-            {!reconcile?.committed && reconcile?.candidates > 0 && (
-              <Button onClick={commitReconciliation} disabled={reconcileBusy}>
-                Create {reconcile.candidates} subscription{reconcile.candidates === 1 ? '' : 's'}
-              </Button>
+      {/* Reconcile Modal */}
+      {reconcile && (
+        <Modal
+          isOpen={Boolean(reconcile)}
+          onClose={() => setReconcile(null)}
+          title={reconcile?.committed ? 'Trial Reconciliation Result' : 'Trial Subscriptions to Reconcile'}
+          size="md"
+          footerActions={
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => setReconcile(null)}>Close</Button>
+              {!reconcile?.committed && reconcile?.candidates > 0 && (
+                <Button onClick={commitReconciliation} disabled={reconcileBusy} className="bg-forest-700 text-white font-bold">
+                  Create {reconcile.candidates} Subscription{reconcile.candidates === 1 ? '' : 's'}
+                </Button>
+              )}
+            </div>
+          }
+        >
+          <div className="space-y-4">
+            <p className="text-xs font-medium text-muted-foreground">
+              Schools marked TRIAL that own no subscription record will be assigned the active trial plan.
+            </p>
+
+            {reconcile?.committed ? (
+              <div className="rounded-xl border border-forest-200 bg-forest-50 px-4 py-3 text-xs font-bold text-forest-800">
+                {reconcile.granted} created, {reconcile.skipped} skipped.
+              </div>
+            ) : (
+              <div className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-xs font-bold text-foreground">
+                {reconcile?.candidates ?? 0} school(s) pending a subscription
+              </div>
             )}
           </div>
-        }
-      >
-        <div className="space-y-4">
-          <p className="text-sm font-medium text-warm-600">
-            Schools marked TRIAL that own no subscription record. Each one is placed on the current
-            active trial plan, exactly as a newly approved school would be, and the action is audited.
-          </p>
-
-          {reconcile?.committed ? (
-            <div className="rounded-xl border border-forest-200 bg-forest-50 px-4 py-3 text-sm font-semibold text-forest-800">
-              {reconcile.granted} created, {reconcile.skipped} skipped.
-            </div>
-          ) : (
-            <div className="rounded-xl border border-warm-200 bg-ivory-50 px-4 py-3 text-sm font-semibold text-warm-700">
-              {reconcile?.candidates ?? 0} school(s) pending a subscription
-            </div>
-          )}
-
-          {Array.isArray(reconcile?.schools) && reconcile.schools.length > 0 && (
-            <div className="max-h-64 overflow-y-auto rounded-xl border border-warm-200 divide-y divide-warm-100">
-              {reconcile.schools.map((s: any) => (
-                <div key={s.id} className="px-3 py-2 flex items-center justify-between gap-3 text-sm">
-                  <span className="font-semibold text-warm-800 truncate">{s.name}</span>
-                  <span className="text-warm-500 shrink-0">{s.code}</span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {Array.isArray(reconcile?.skippedReasons) && reconcile.skippedReasons.length > 0 && (
-            <div className="rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 text-sm text-warning-800 space-y-1">
-              <p className="font-semibold">Skipped:</p>
-              {reconcile.skippedReasons.map((s: any) => (
-                <p key={s.schoolId} className="font-medium">{s.reason} — {s.schoolId}</p>
-              ))}
-            </div>
-          )}
-
-          {reconcile?.activeWithoutSubscription > 0 && (
-            <p className="text-sm font-medium text-warm-600">
-              {reconcile.activeWithoutSubscription} ACTIVE school(s) also have no subscription. These are
-              deliberately not created automatically — a billing record would imply a payment that was never
-              verified. Assign a plan from the school detail page instead.
-            </p>
-          )}
-
-          {!reconcile?.committed && reconcile?.candidates === 0 && (
-            <p className="text-sm font-medium text-forest-700">Nothing to reconcile — every trial school has a subscription.</p>
-          )}
-        </div>
-      </Modal>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -506,7 +503,7 @@ function ActionButton({ title, onClick, busy, icon, tone }: any) {
       title={title}
       onClick={onClick}
       disabled={busy}
-      className={`p-2 rounded-lg transition-colors disabled:opacity-40 ${tone === 'danger' ? 'text-danger-500 hover:bg-danger-50' : 'text-success-600 hover:bg-success-50'}`}
+      className={`p-1.5 rounded-lg transition-colors disabled:opacity-40 ${tone === 'danger' ? 'text-danger-600 hover:bg-danger-50' : 'text-success-700 hover:bg-success-50'}`}
     >
       {busy ? <Loader2 size={15} className="animate-spin" /> : icon}
     </button>
@@ -515,27 +512,18 @@ function ActionButton({ title, onClick, busy, icon, tone }: any) {
 
 function StatusBadge({ status }: any) {
   const styles: any = {
-    PENDING: 'bg-warning-100 text-warning-700',
-    ACTIVE: 'bg-success-100 text-success-700',
-    TRIAL: 'bg-sage-100 text-forest-800',
-    SUSPENDED: 'bg-terracotta-100 text-terracotta-700',
-    EXPIRED: 'bg-danger-100 text-danger-700',
-    MAINTENANCE: 'bg-warning-100 text-warning-700',
-    REJECTED: 'bg-danger-100 text-danger-700',
-    DEACTIVATED: 'bg-warm-100 text-warm-700',
+    PENDING: 'bg-amber-50 text-amber-800 border-amber-200',
+    ACTIVE: 'bg-success-50 text-success-800 border-success-200',
+    TRIAL: 'bg-forest-50 text-forest-800 border-forest-200',
+    SUSPENDED: 'bg-terracotta-50 text-terracotta-800 border-terracotta-200',
+    EXPIRED: 'bg-danger-50 text-danger-800 border-danger-200',
+    MAINTENANCE: 'bg-amber-50 text-amber-800 border-amber-200',
+    REJECTED: 'bg-danger-50 text-danger-800 border-danger-200',
+    DEACTIVATED: 'bg-muted text-muted-foreground border-border',
   };
   return (
-    <span className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-tight ${styles[status] || 'bg-warm-100 text-warm-700'}`}>
+    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${styles[status] || 'bg-muted text-muted-foreground'}`}>
       {status}
     </span>
-  );
-}
-
-function UsageItem({ label, value }: any) {
-  return (
-    <div>
-      <p className="text-[10px] font-semibold text-warm-400 uppercase tracking-wide">{label}</p>
-      <p className="text-xs font-semibold text-charcoal-800">{value}</p>
-    </div>
   );
 }

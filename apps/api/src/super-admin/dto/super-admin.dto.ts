@@ -177,6 +177,15 @@ export class AssignSubscriptionDto {
   status?: SubscriptionStatus;
 }
 
+export class UpdateSubscriptionStatusDto {
+  @IsEnum(SubscriptionStatus)
+  status: SubscriptionStatus;
+
+  @IsOptional()
+  @IsString()
+  reason?: string;
+}
+
 export class UpdateUserStatusDto {
   @IsBoolean()
   isActive: boolean;
