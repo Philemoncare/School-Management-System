@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -696,9 +696,9 @@ const INITIAL_FORM: FormState = {
     type: 'Basic School (Primary & JHS)',
     country: 'Ghana',
     customCountry: '',
-    region: 'Greater Accra',
+    region: '',
     customRegion: '',
-    city: 'Accra Metropolitan',
+    city: '',
     customCity: '',
     district: '',
     customDistrict: '',
@@ -757,43 +757,61 @@ export default function RegisterSchoolPage() {
   const score = useMemo(() => passwordScore(form.admin.password), [form.admin.password]);
   const progress = Math.round((step / STEP_META.length) * 100);
 
+  // Helper to sort options alphabetically with __CUSTOM__ at the end
+  const sortOptions = useCallback(<T extends { value: string; label: string }>(options: T[]): T[] => {
+    const customOption = options.find((opt) => opt.value === '__CUSTOM__');
+    const regularOptions = options.filter((opt) => opt.value !== '__CUSTOM__');
+
+    const sorted = [...regularOptions].sort((a, b) =>
+      a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }),
+    );
+
+    if (customOption) {
+      return [...sorted, customOption];
+    }
+    return sorted;
+  }, []);
+
   // Dynamic Region Options depending on selected country
   const regionOptions = useMemo(() => {
-    if (form.school.country === 'Ghana') return GHANA_REGIONS;
-    if (form.school.country === 'Nigeria') return NIGERIA_REGIONS;
-    if (form.school.country === 'Kenya') return KENYA_REGIONS;
-    return GENERAL_REGIONS;
-  }, [form.school.country]);
+    let raw: { value: string; label: string }[] = GENERAL_REGIONS;
+    if (form.school.country === 'Ghana') raw = GHANA_REGIONS;
+    else if (form.school.country === 'Nigeria') raw = NIGERIA_REGIONS;
+    else if (form.school.country === 'Kenya') raw = KENYA_REGIONS;
+    return sortOptions(raw);
+  }, [form.school.country, sortOptions]);
 
   // Dynamic City Options depending on selected country/region
   const cityOptions = useMemo(() => {
+    if (!form.school.region) return [];
     if (form.school.country === 'Ghana') {
       const regionTowns = GHANA_TOWNS_BY_REGION[form.school.region];
-      if (regionTowns && regionTowns.length > 0) return regionTowns;
-      return GENERAL_TOWNS;
+      if (regionTowns && regionTowns.length > 0) return sortOptions(regionTowns);
+      return sortOptions(GENERAL_TOWNS);
     }
     if (form.school.country === 'Nigeria') {
       const stateTowns = NIGERIA_TOWNS_BY_STATE[form.school.region];
-      if (stateTowns && stateTowns.length > 0) return stateTowns;
-      return GENERAL_TOWNS;
+      if (stateTowns && stateTowns.length > 0) return sortOptions(stateTowns);
+      return sortOptions(GENERAL_TOWNS);
     }
     if (form.school.country === 'Kenya') {
       const countyTowns = KENYA_TOWNS_BY_COUNTY[form.school.region];
-      if (countyTowns && countyTowns.length > 0) return countyTowns;
-      return GENERAL_TOWNS;
+      if (countyTowns && countyTowns.length > 0) return sortOptions(countyTowns);
+      return sortOptions(GENERAL_TOWNS);
     }
-    return GENERAL_TOWNS;
-  }, [form.school.country, form.school.region]);
+    return sortOptions(GENERAL_TOWNS);
+  }, [form.school.country, form.school.region, sortOptions]);
 
   // Dynamic Locality Options depending on selected country/region
   const localityOptions = useMemo(() => {
+    if (!form.school.region) return [];
     if (form.school.country === 'Ghana') {
       const regionLocalities = LOCALITIES_BY_REGION[form.school.region];
-      if (regionLocalities && regionLocalities.length > 0) return regionLocalities;
-      return GENERAL_LOCALITIES;
+      if (regionLocalities && regionLocalities.length > 0) return sortOptions(regionLocalities);
+      return sortOptions(GENERAL_LOCALITIES);
     }
-    return GENERAL_LOCALITIES;
-  }, [form.school.country, form.school.region]);
+    return sortOptions(GENERAL_LOCALITIES);
+  }, [form.school.country, form.school.region, sortOptions]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -817,45 +835,20 @@ export default function RegisterSchoolPage() {
       const updatedSchool = { ...current.school, [field]: value };
 
       if (field === 'country') {
-        if (value === 'Ghana') {
-          updatedSchool.region = 'Greater Accra';
-          updatedSchool.city = GHANA_TOWNS_BY_REGION['Greater Accra']?.[0]?.value || 'Accra Metropolitan';
-        } else if (value === 'Nigeria') {
-          updatedSchool.region = 'Lagos';
-          updatedSchool.city = NIGERIA_TOWNS_BY_STATE['Lagos']?.[0]?.value || 'Ikeja';
-        } else if (value === 'Kenya') {
-          updatedSchool.region = 'Nairobi';
-          updatedSchool.city = KENYA_TOWNS_BY_COUNTY['Nairobi']?.[0]?.value || 'Nairobi Central';
-        } else if (value === '__CUSTOM__') {
-          updatedSchool.region = '__CUSTOM__';
-          updatedSchool.city = '__CUSTOM__';
-        } else {
-          updatedSchool.region = 'Capital Region';
-          updatedSchool.city = 'Capital City';
-        }
+        updatedSchool.region = '';
         updatedSchool.customRegion = '';
+        updatedSchool.city = '';
         updatedSchool.customCity = '';
         updatedSchool.district = '';
         updatedSchool.customDistrict = '';
       } else if (field === 'region') {
-        if (updatedSchool.country === 'Ghana') {
-          const regionTowns = GHANA_TOWNS_BY_REGION[value];
-          updatedSchool.city = regionTowns ? regionTowns[0].value : (value === '__CUSTOM__' ? '__CUSTOM__' : 'Capital City');
-        } else if (updatedSchool.country === 'Nigeria') {
-          const stateTowns = NIGERIA_TOWNS_BY_STATE[value];
-          updatedSchool.city = stateTowns ? stateTowns[0].value : (value === '__CUSTOM__' ? '__CUSTOM__' : 'Capital City');
-        } else if (updatedSchool.country === 'Kenya') {
-          const countyTowns = KENYA_TOWNS_BY_COUNTY[value];
-          updatedSchool.city = countyTowns ? countyTowns[0].value : (value === '__CUSTOM__' ? '__CUSTOM__' : 'Capital City');
-        } else {
-          updatedSchool.city = value === '__CUSTOM__' ? '__CUSTOM__' : 'Central Business District';
-        }
-        if (value !== '__CUSTOM__') {
-          updatedSchool.customRegion = '';
-        }
+        updatedSchool.city = '';
         updatedSchool.customCity = '';
         updatedSchool.district = '';
         updatedSchool.customDistrict = '';
+        if (value !== '__CUSTOM__') {
+          updatedSchool.customRegion = '';
+        }
       }
 
       return {
@@ -1446,6 +1439,7 @@ export default function RegisterSchoolPage() {
                   options={regionOptions}
                   leftIcon={<MapPin className="h-4 w-4" />}
                   searchable
+                  placeholder="Select region / state..."
                   error={errors.region}
                 />
                 {form.school.region === '__CUSTOM__' && (
@@ -1467,6 +1461,8 @@ export default function RegisterSchoolPage() {
                 options={cityOptions}
                 leftIcon={<MapPin className="h-4 w-4" />}
                 searchable
+                placeholder={form.school.region ? 'Select town or district...' : 'Select region first...'}
+                disabled={!form.school.region}
                 error={errors.city}
               />
               {form.school.city === '__CUSTOM__' && (
@@ -1509,7 +1505,8 @@ export default function RegisterSchoolPage() {
                       onChange={(event) => updateSchool('district', event.target.value)}
                       options={localityOptions}
                       searchable
-                      placeholder="Select locality..."
+                      placeholder={form.school.region ? 'Select locality...' : 'Select region first...'}
+                      disabled={!form.school.region}
                     />
                     {form.school.district === '__CUSTOM__' && (
                       <Input

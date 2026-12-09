@@ -538,12 +538,43 @@ export default function NewStaffPage() {
               value={form.emergencyContactPhone}
               onChange={(event) => set('emergencyContactPhone', event.target.value)}
             />
-            <Input
-              label="Relationship"
-              placeholder="e.g. Spouse / Sibling / Parent"
-              value={form.emergencyContactRelationship}
-              onChange={(event) => set('emergencyContactRelationship', event.target.value)}
-            />
+            <div className="space-y-1.5">
+              <Select
+                label="Relationship"
+                value={
+                  ['Spouse', 'Sibling', 'Parent', 'Child', 'Relative', 'Friend'].includes(form.emergencyContactRelationship)
+                    ? form.emergencyContactRelationship
+                    : form.emergencyContactRelationship
+                    ? '__CUSTOM__'
+                    : ''
+                }
+                options={[
+                  { value: '', label: 'Select relationship...' },
+                  { value: 'Spouse', label: 'Spouse' },
+                  { value: 'Sibling', label: 'Sibling' },
+                  { value: 'Parent', label: 'Parent' },
+                  { value: 'Child', label: 'Child' },
+                  { value: 'Relative', label: 'Relative' },
+                  { value: 'Friend', label: 'Friend' },
+                  { value: '__CUSTOM__', label: 'Other (type manually)' },
+                ]}
+                onChange={(event) => {
+                  const val = event.target.value;
+                  if (val === '__CUSTOM__') {
+                    set('emergencyContactRelationship', '');
+                  } else {
+                    set('emergencyContactRelationship', val);
+                  }
+                }}
+              />
+              {(!['Spouse', 'Sibling', 'Parent', 'Child', 'Relative', 'Friend', ''].includes(form.emergencyContactRelationship)) && (
+                <Input
+                  placeholder="Enter relationship..."
+                  value={form.emergencyContactRelationship}
+                  onChange={(event) => set('emergencyContactRelationship', event.target.value)}
+                />
+              )}
+            </div>
           </FormGrid>
         </FormSection>
 

@@ -519,14 +519,47 @@ export default function NewStudentPage() {
                     placeholder="e.g. Mensah"
                     onChange={(event) => setForm({ ...form, guardianLastName: event.target.value })}
                   />
-                  <Input
-                    label="Relationship *"
-                    required
-                    value={form.guardianRelationship}
-                    error={fieldErrors.guardianRelationship}
-                    placeholder="e.g. Mother"
-                    onChange={(event) => setForm({ ...form, guardianRelationship: event.target.value })}
-                  />
+                  <div className="space-y-1.5">
+                    <Select
+                      label="Relationship *"
+                      required
+                      value={
+                        ['Mother', 'Father', 'Guardian', 'Grandparent', 'Sibling', 'Uncle', 'Aunt', 'Sponsor'].includes(form.guardianRelationship)
+                          ? form.guardianRelationship
+                          : form.guardianRelationship
+                          ? '__CUSTOM__'
+                          : 'Mother'
+                      }
+                      error={fieldErrors.guardianRelationship}
+                      options={[
+                        { value: 'Mother', label: 'Mother' },
+                        { value: 'Father', label: 'Father' },
+                        { value: 'Guardian', label: 'Legal Guardian / Relative' },
+                        { value: 'Grandparent', label: 'Grandparent' },
+                        { value: 'Sibling', label: 'Older Sibling' },
+                        { value: 'Uncle', label: 'Uncle' },
+                        { value: 'Aunt', label: 'Aunt' },
+                        { value: 'Sponsor', label: 'Sponsor / Benefactor' },
+                        { value: '__CUSTOM__', label: 'Other (type manually)' },
+                      ]}
+                      onChange={(event) => {
+                        const val = event.target.value;
+                        if (val === '__CUSTOM__') {
+                          setForm({ ...form, guardianRelationship: '' });
+                        } else {
+                          setForm({ ...form, guardianRelationship: val });
+                        }
+                      }}
+                    />
+                    {(!['Mother', 'Father', 'Guardian', 'Grandparent', 'Sibling', 'Uncle', 'Aunt', 'Sponsor'].includes(form.guardianRelationship)) && (
+                      <Input
+                        placeholder="Enter relationship..."
+                        value={form.guardianRelationship}
+                        error={fieldErrors.guardianRelationship}
+                        onChange={(event) => setForm({ ...form, guardianRelationship: event.target.value })}
+                      />
+                    )}
+                  </div>
                   <Input
                     label="Email"
                     type="email"

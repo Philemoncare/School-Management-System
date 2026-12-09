@@ -34,41 +34,41 @@ export function Modal({ isOpen, onClose, title, children, footerActions, size = 
   }[size];
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 md:p-6">
+    <div className="fixed inset-0 z-[100] flex min-h-full items-center justify-center overflow-y-auto p-3 sm:p-4 md:p-6">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-forest-950/55 transition-opacity animate-in fade-in duration-200"
+        className="fixed inset-0 bg-charcoal-950/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
         onClick={onClose}
         aria-hidden="true"
       />
 
       {/* Modal Box */}
       <div
-        className={`z-10 flex max-h-[90vh] w-full ${sizeClasses} flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-panel animate-in fade-in zoom-in-95 duration-200`}
+        className={`relative z-10 my-auto flex max-h-[85vh] w-full ${sizeClasses} flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-2xl animate-in fade-in zoom-in-95 duration-200`}
         role="dialog"
         aria-modal="true"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-border select-none shrink-0">
-          <h3 className="text-sm sm:text-base font-bold text-foreground tracking-tight truncate pr-2">{title}</h3>
+        <div className="flex shrink-0 items-center justify-between border-b border-border/80 bg-card px-5 py-4 select-none">
+          <h3 className="text-base font-bold text-foreground tracking-tight truncate pr-2">{title}</h3>
           <button
             onClick={onClose}
             type="button"
-            className="text-muted-foreground hover:text-foreground p-2 rounded-xl hover:bg-accent transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground"
             aria-label="Close modal"
           >
-            <X className="w-5 h-5" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-4 sm:p-6 overflow-y-auto max-h-[75vh] text-xs sm:text-sm text-foreground/90 space-y-4">
+        <div className="flex-1 overflow-y-auto p-5 text-sm text-foreground/90 space-y-4">
           {children}
         </div>
 
         {/* Footer */}
         {footerActions && (
-          <div className="flex flex-wrap items-center justify-end gap-2.5 sm:gap-3 px-4 sm:px-6 py-3.5 sm:py-4 bg-muted/40 border-t border-border shrink-0">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 px-5 py-3.5 bg-muted/30 border-t border-border/80">
             {footerActions}
           </div>
         )}

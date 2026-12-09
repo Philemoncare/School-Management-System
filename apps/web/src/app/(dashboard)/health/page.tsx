@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   Heart,
   Activity,
@@ -9,194 +10,364 @@ import {
   Clock,
   Calendar,
   Clipboard,
+  Plus,
+  Loader2,
+  Stethoscope,
   ShieldAlert,
-  Search
+  ArrowRight,
+  PackageCheck,
+  PackageX,
+  CheckCircle2,
+  ChevronRight,
+  Sparkles,
+  RefreshCw,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useApi } from '@/hooks/use-api';
 import { Badge } from '@/components/ui/badge';
-import Link from 'next/link';
 import { format } from 'date-fns';
 
 export default function HealthDashboard() {
   const api = useApi();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchDashboard = async () => {
+    try {
+      const res = await api.get('/health/dashboard');
+      setData(res);
+    } catch (error) {
+      console.error('Failed to fetch health dashboard', error);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchDashboard = async () => {
-      try {
-        const res = await api.get('/health/dashboard');
-        setData(res);
-      } catch (error) {
-        console.error('Failed to fetch health dashboard', error);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchDashboard();
   }, [api]);
 
-  if (loading) return <div>Loading dashboard...</div>;
+  const handleRefresh = () => {
+    setRefreshing(true);
+    fetchDashboard();
+  };
+
+  if (loading) {
+    return (
+      <div className="flex h-[70vh] flex-col items-center justify-center gap-3">
+        <Loader2 className="h-8 w-8 animate-spin text-forest-700" />
+        <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          Loading Health Command Center…
+        </p>
+      </div>
+    );
+  }
+
+  const visitsTodayCount = data?.visitsToday || 0;
+  const queueCount = data?.waitingInQueue || 0;
+  const incidentsList = data?.recentIncidents || [];
+  const appointmentsList = data?.upcomingAppointments || [];
+  const suppliesList = data?.lowMedicalSupplies || [];
 
   return (
-    <div className="p-4 space-y-6 sm:p-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="flex items-center gap-2 text-2xl font-bold sm:text-3xl">
-          <Heart className="text-danger-500" /> School Health Dashboard
-        </h1>
-        <div className="flex flex-wrap gap-2">
+    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+      {/* Top Header */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <span className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-danger-700 bg-danger-50 border border-danger-200 px-2.5 py-0.5 rounded-full">
+              <Heart className="w-3.5 h-3.5 fill-danger-500 text-danger-500" /> School Health & Triage
+            </span>
+            <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/60 px-2.5 py-0.5 rounded-full">
+              <span className="w-2 h-2 rounded-full bg-success-500 animate-pulse" />
+              Clinic Ops Live
+            </span>
+          </div>
+
+          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+            School Health Dashboard
+          </h1>
+          <p className="mt-1 text-xs font-medium text-muted-foreground">
+            Real-time student health triage, clinic visits, medical logs, and emergency incidents.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="gap-2 font-bold"
+          >
+            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
+            Refresh
+          </Button>
+
           <Link href="/health/clinic/queue">
-            <Button variant="outline" className="gap-2">
-              <Clock className="w-4 h-4" /> View Queue
+            <Button variant="outline" className="gap-2 font-bold">
+              <Clock className="w-4 h-4 text-forest-700" /> Clinic Queue
+              {queueCount > 0 && (
+                <Badge className="bg-forest-700 text-white font-black text-[10px] ml-1">
+                  {queueCount}
+                </Badge>
+              )}
             </Button>
           </Link>
+
           <Link href="/health/visits/new">
-            <Button className="gap-2">
-              <PlusCircle className="w-4 h-4" /> New Visit
+            <Button className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
+              <Stethoscope className="w-4 h-4" /> New Clinic Visit
             </Button>
           </Link>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium">Visits Today</CardTitle>
-            <Activity className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{data?.visitsToday || 0}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium">Waiting in Queue</CardTitle>
-            <Users className="w-4 h-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-forest-700">{data?.waitingInQueue || 0}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium">Active Incidents</CardTitle>
-            <AlertCircle className="w-4 h-4 text-danger-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-danger-600">{data?.recentIncidents?.length || 0}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium">Supply Alerts</CardTitle>
-            <Clipboard className="w-4 h-4 text-warning-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-warning-600">{data?.lowMedicalSupplies?.length || 0}</div>
-          </CardContent>
-        </Card>
+      {/* KPI Cards Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Visits Today */}
+        <Link
+          href="/health/clinic/queue"
+          className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-forest-500/40 hover:shadow-md"
+        >
+          <div className="flex items-start justify-between">
+            <div className="rounded-xl p-3 bg-forest-50 text-forest-700 transition-transform duration-200 group-hover:scale-110">
+              <Activity className="w-5 h-5" />
+            </div>
+            <span className="rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Today
+            </span>
+          </div>
+          <div className="mt-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Clinic Visits Today</p>
+            <p className="mt-1 text-3xl font-black tracking-tight text-foreground">{visitsTodayCount}</p>
+            <p className="mt-1 text-[11px] font-medium text-muted-foreground flex items-center gap-1">
+              Logged patient consultations
+            </p>
+          </div>
+        </Link>
+
+        {/* Waiting in Queue */}
+        <Link
+          href="/health/clinic/queue"
+          className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-forest-500/40 hover:shadow-md"
+        >
+          <div className="flex items-start justify-between">
+            <div className="rounded-xl p-3 bg-amber-50 text-amber-700 transition-transform duration-200 group-hover:scale-110">
+              <Users className="w-5 h-5" />
+            </div>
+            <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-800">
+              Triage
+            </span>
+          </div>
+          <div className="mt-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Waiting in Queue</p>
+            <p className="mt-1 text-3xl font-black tracking-tight text-foreground">{queueCount}</p>
+            <p className="mt-1 text-[11px] font-medium text-muted-foreground flex items-center gap-1">
+              {queueCount === 1 ? '1 student checked in' : `${queueCount} students checked in`}
+            </p>
+          </div>
+        </Link>
+
+        {/* Active Incidents */}
+        <Link
+          href="/health/incidents"
+          className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-danger-500/40 hover:shadow-md"
+        >
+          <div className="flex items-start justify-between">
+            <div className="rounded-xl p-3 bg-danger-50 text-danger-700 transition-transform duration-200 group-hover:scale-110">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+            <span className="rounded-full border border-danger-200 bg-danger-50 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-danger-800">
+              Incidents
+            </span>
+          </div>
+          <div className="mt-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Active Health Incidents</p>
+            <p className="mt-1 text-3xl font-black tracking-tight text-danger-600">{incidentsList.length}</p>
+            <p className="mt-1 text-[11px] font-medium text-muted-foreground">
+              Requires health staff attention
+            </p>
+          </div>
+        </Link>
+
+        {/* Supply Alerts */}
+        <div className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card p-5 shadow-2xs">
+          <div className="flex items-start justify-between">
+            <div className="rounded-xl p-3 bg-warning-50 text-warning-800 transition-transform duration-200 group-hover:scale-110">
+              <Clipboard className="w-5 h-5" />
+            </div>
+            <span className="rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Inventory
+            </span>
+          </div>
+          <div className="mt-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Medical Supply Alerts</p>
+            <p className="mt-1 text-3xl font-black tracking-tight text-foreground">{suppliesList.length}</p>
+            <p className="mt-1 text-[11px] font-medium text-muted-foreground">
+              {suppliesList.length === 0 ? 'Supplies optimal' : 'Low inventory warnings'}
+            </p>
+          </div>
+        </div>
       </div>
 
+      {/* Main Grid Content */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertCircle className="text-danger-500" /> Recent Health Incidents
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {data?.recentIncidents?.map((incident: any) => (
-                <div key={incident.id} className="flex justify-between items-center p-3 border rounded-lg">
+        {/* Left Column (2 Cols) */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* Quick Flow Actions */}
+          <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-2xs space-y-3">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-forest-600" /> Quick Health Actions
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <Link
+                href="/health/visits/new"
+                className="flex items-center gap-2.5 p-3 rounded-xl border border-forest-200 bg-forest-50/50 hover:bg-forest-100 transition-all font-bold text-xs text-forest-900"
+              >
+                <Stethoscope className="w-4 h-4 text-forest-700" />
+                <span>Log New Visit</span>
+              </Link>
+              <Link
+                href="/health/clinic/queue"
+                className="flex items-center gap-2.5 p-3 rounded-xl border border-amber-200 bg-amber-50/50 hover:bg-amber-100 transition-all font-bold text-xs text-amber-900"
+              >
+                <Clock className="w-4 h-4 text-amber-700" />
+                <span>View Triage Queue</span>
+              </Link>
+              <Link
+                href="/health/incidents"
+                className="flex items-center gap-2.5 p-3 rounded-xl border border-danger-200 bg-danger-50/50 hover:bg-danger-100 transition-all font-bold text-xs text-danger-900"
+              >
+                <ShieldAlert className="w-4 h-4 text-danger-700" />
+                <span>Report Health Incident</span>
+              </Link>
+            </div>
+          </div>
+
+          {/* Health Incidents Section */}
+          <div className="rounded-2xl border border-border bg-card shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-border/60 flex items-center justify-between bg-muted/20">
+              <h3 className="font-extrabold text-xs sm:text-sm text-foreground flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-danger-500" />
+                Recent Health Incidents
+              </h3>
+              <Link href="/health/incidents" className="text-[11px] font-bold text-forest-700 hover:underline flex items-center gap-1">
+                View All <ChevronRight size={12} />
+              </Link>
+            </div>
+
+            <div className="p-4 space-y-3">
+              {incidentsList.map((incident: any) => (
+                <div key={incident.id} className="flex flex-col sm:flex-row justify-between items-start sm:items-center p-3.5 border border-border/60 rounded-xl bg-card hover:bg-muted/20 transition-colors gap-3">
                   <div>
-                    <div className="font-semibold">{incident.profile.student.firstName} {incident.profile.student.lastName}</div>
-                    <div className="text-sm text-muted-foreground">{incident.category} - {incident.description}</div>
-                    <div className="text-xs text-muted-foreground">{format(new Date(incident.incidentDate), 'MMM d, h:mm a')}</div>
+                    <div className="font-bold text-sm text-foreground">
+                      {incident.profile?.student?.firstName} {incident.profile?.student?.lastName}
+                      {incident.profile?.student?.studentNumber && (
+                        <span className="text-xs text-muted-foreground font-mono ml-2">({incident.profile.student.studentNumber})</span>
+                      )}
+                    </div>
+                    <div className="text-xs text-muted-foreground mt-0.5">
+                      <strong className="text-foreground">{incident.category}</strong> &bull; {incident.description}
+                    </div>
+                    <div className="text-[10px] font-semibold text-muted-foreground mt-1 flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      {format(new Date(incident.incidentDate), 'MMM d, yyyy • h:mm a')}
+                    </div>
                   </div>
-                  <Badge variant={incident.severity === 'CRITICAL' ? 'destructive' : 'outline'}>
-                    {incident.severity}
+
+                  <Badge className={
+                    incident.severity === 'CRITICAL' || incident.severity === 'SEVERE' || incident.severity === 'LIFE_THREATENING'
+                      ? 'bg-danger-100 text-danger-800 border-danger-200 font-extrabold'
+                      : incident.severity === 'MEDIUM'
+                      ? 'bg-amber-100 text-amber-800 border-amber-200 font-extrabold'
+                      : 'bg-muted text-muted-foreground font-extrabold'
+                  }>
+                    {incident.severity?.replace(/_/g, ' ')}
                   </Badge>
                 </div>
               ))}
-              {(!data?.recentIncidents || data.recentIncidents.length === 0) && (
-                <div className="text-center py-4 text-muted-foreground">No active incidents</div>
+
+              {incidentsList.length === 0 && (
+                <div className="py-12 text-center text-muted-foreground">
+                  <CheckCircle2 className="mx-auto h-8 w-8 text-success-600/60 mb-2" />
+                  <p className="text-xs font-bold uppercase tracking-wider">No active health incidents</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">All student safety and health logs are currently clear.</p>
+                </div>
               )}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Calendar className="text-forest-500" /> Upcoming Appointments
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {data?.upcomingAppointments?.map((app: any) => (
-                <div key={app.id} className="p-3 border rounded-lg">
-                  <div className="font-semibold">{app.profile.student.firstName} {app.profile.student.lastName}</div>
-                  <div className="text-sm">{app.title}</div>
-                  <div className="text-xs text-muted-foreground">{format(new Date(app.startTime), 'h:mm a')}</div>
+        {/* Right Sidebar */}
+        <div className="space-y-6">
+          {/* Upcoming Appointments */}
+          <div className="rounded-2xl border border-border bg-card shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-border/60 flex items-center justify-between bg-muted/20">
+              <h3 className="font-extrabold text-xs sm:text-sm text-foreground flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-forest-700" />
+                Upcoming Appointments
+              </h3>
+            </div>
+
+            <div className="p-4 space-y-3">
+              {appointmentsList.map((app: any) => (
+                <div key={app.id} className="p-3 border border-border/60 rounded-xl bg-card space-y-1">
+                  <div className="font-bold text-xs text-foreground">
+                    {app.profile?.student?.firstName} {app.profile?.student?.lastName}
+                  </div>
+                  <div className="text-xs text-muted-foreground">{app.title}</div>
+                  <div className="text-[10px] font-bold text-forest-700 flex items-center gap-1 pt-0.5">
+                    <Clock className="w-3 h-3" /> {format(new Date(app.startTime), 'h:mm a')}
+                  </div>
                 </div>
               ))}
-              {(!data?.upcomingAppointments || data.upcomingAppointments.length === 0) && (
-                <div className="text-center py-4 text-muted-foreground">No appointments scheduled</div>
+
+              {appointmentsList.length === 0 && (
+                <div className="py-10 text-center text-muted-foreground">
+                  <Calendar className="mx-auto h-7 w-7 text-muted-foreground/40 mb-2" />
+                  <p className="text-xs font-bold uppercase tracking-wider">No appointments scheduled</p>
+                </div>
               )}
             </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Clipboard className="text-warning-500" /> Low Medical Supplies
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {data?.lowMedicalSupplies?.map((balance: any) => (
-              <div key={balance.id} className="flex justify-between items-center p-3 border rounded-lg">
-                <div>
-                  <div className="font-semibold">{balance.item.name}</div>
-                  <div className="text-sm text-muted-foreground">{balance.location.name}</div>
-                </div>
-                <div className="text-right">
-                  <div className="text-xl font-bold text-danger-500">{balance.onHand}</div>
-                  <div className="text-xs text-muted-foreground">Left</div>
-                </div>
-              </div>
-            ))}
           </div>
-          {(!data?.lowMedicalSupplies || data.lowMedicalSupplies.length === 0) && (
-            <div className="text-center py-4 text-muted-foreground">All medical supplies are sufficient</div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
 
-function PlusCircle(props: any) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="12" cy="12" r="10" />
-      <path d="M12 8v8" />
-      <path d="M8 12h8" />
-    </svg>
+          {/* Medical Supplies Monitor */}
+          <div className="rounded-2xl border border-border bg-card shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-border/60 flex items-center justify-between bg-muted/20">
+              <h3 className="font-extrabold text-xs sm:text-sm text-foreground flex items-center gap-2">
+                <Clipboard className="w-4 h-4 text-amber-600" />
+                Medical Supplies Alert
+              </h3>
+            </div>
+
+            <div className="p-4 space-y-3">
+              {suppliesList.map((balance: any) => (
+                <div key={balance.id} className="flex justify-between items-center p-3 border border-amber-200 bg-amber-50/40 rounded-xl">
+                  <div>
+                    <div className="font-bold text-xs text-foreground">{balance.item?.name}</div>
+                    <div className="text-[11px] text-muted-foreground">{balance.location?.name || 'Clinic Stock'}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-lg font-black text-danger-600">{balance.onHand}</div>
+                    <div className="text-[9px] font-bold uppercase text-danger-700">Stock Low</div>
+                  </div>
+                </div>
+              ))}
+
+              {suppliesList.length === 0 && (
+                <div className="py-8 text-center text-muted-foreground">
+                  <PackageCheck className="mx-auto h-7 w-7 text-success-600/60 mb-2" />
+                  <p className="text-xs font-bold uppercase tracking-wider">All supplies sufficient</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Clinic first-aid and medical inventory levels are healthy.</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

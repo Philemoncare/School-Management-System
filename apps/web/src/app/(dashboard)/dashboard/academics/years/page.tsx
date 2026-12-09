@@ -16,6 +16,11 @@ import {
   PencilLine,
   Plus,
   RefreshCw,
+  Calendar,
+  Clock,
+  Check,
+  Layers,
+  Sparkles,
 } from 'lucide-react';
 
 interface Term {
@@ -79,7 +84,7 @@ export default function AcademicYearsPage() {
 
   async function makeCurrent(year: AcademicYear) {
     if (!canManage || year.isCurrent) return;
-    if (!window.confirm(`Make ${year.name} the current academic year?`)) return;
+    if (!window.confirm(`Make ${year.name} the current active academic year?`)) return;
     setActivatingId(year.id);
     try {
       await apiFetch(`/academic-years/${year.id}`, {
@@ -96,29 +101,36 @@ export default function AcademicYearsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+      {/* Page Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
-            Academic Years
+          <div className="flex items-center gap-2 mb-1">
+            <CalendarRange className="w-4 h-4 text-forest-700" />
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
+              Calendar Management
+            </span>
+          </div>
+          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+            Academic Years & Terms
           </h1>
-          <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
-            Configure the school calendar. Exactly one year can be current at a time.
+          <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+            Configure academic sessions and active terms. Exactly one year can be designated as current.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
             size="sm"
             onClick={load}
             disabled={loading}
-            leftIcon={<RefreshCw size={14} className={loading ? 'animate-spin' : undefined} />}
+            className="gap-2 font-bold"
           >
-            Refresh
+            <RefreshCw size={14} className={loading ? 'animate-spin' : undefined} /> Refresh
           </Button>
           {canManage && (
-            <Button onClick={() => setCreateOpen(true)} leftIcon={<Plus size={16} />}>
-              Create Academic Year
+            <Button onClick={() => setCreateOpen(true)} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2">
+              <Plus size={16} /> Create Academic Year
             </Button>
           )}
         </div>
@@ -127,7 +139,7 @@ export default function AcademicYearsPage() {
       {error && (
         <div
           role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-danger-200 bg-danger-50 p-4 text-sm font-semibold text-danger-700 sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-semibold text-danger-700 sm:flex-row sm:items-center sm:justify-between"
         >
           <span>{error}</span>
           <Button variant="outline" size="sm" onClick={load}>
@@ -137,34 +149,33 @@ export default function AcademicYearsPage() {
       )}
 
       {loading && years.length === 0 ? (
-        <div className="flex items-center justify-center gap-2 py-16 text-sm font-medium text-warm-500">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading academic years…
+        <div className="flex h-64 items-center justify-center gap-2 text-sm font-semibold text-muted-foreground">
+          <Loader2 className="h-5 w-5 animate-spin text-forest-700" /> Loading academic years…
         </div>
       ) : years.length === 0 && !error ? (
         <EmptyState
           icon={<CalendarRange className="h-8 w-8" />}
-          title="No academic years yet"
-          description="Create the first academic year, then add its terms so classes, attendance and results have a calendar to work with."
+          title="No academic years defined"
+          description="Create the first academic year, then add its terms so classes, attendance and results have a active calendar session."
           actionButton={
             canManage ? (
-              <Button onClick={() => setCreateOpen(true)} leftIcon={<Plus size={16} />}>
-                Create Academic Year
+              <Button onClick={() => setCreateOpen(true)} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2">
+                <Plus size={16} /> Create Academic Year
               </Button>
             ) : undefined
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-xs">
+        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-warm-200">
-              <caption className="sr-only">Academic years and their terms</caption>
-              <thead className="bg-ivory-50">
+            <table className="min-w-full divide-y divide-border/60">
+              <thead className="bg-muted/30">
                 <tr>
-                  {['Year', 'Code', 'Dates', 'Terms', 'Status', 'Actions'].map((heading) => (
+                  {['Year Session', 'Code', 'Duration Period', 'Terms', 'Status', 'Actions'].map((heading) => (
                     <th
                       key={heading}
                       scope="col"
-                      className={`px-4 py-3 text-[11px] font-bold uppercase tracking-wide text-warm-500 sm:px-6 ${
+                      className={`px-5 py-4 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground ${
                         heading === 'Actions' ? 'text-right' : 'text-left'
                       }`}
                     >
@@ -173,40 +184,43 @@ export default function AcademicYearsPage() {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-warm-100">
+              <tbody className="divide-y divide-border/40">
                 {years.map((year) => (
-                  <tr key={year.id} className={year.isCurrent ? 'bg-sage-50/40' : undefined}>
-                    <td className="whitespace-nowrap px-4 py-3.5 sm:px-6">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-charcoal-900">{year.name}</span>
+                  <tr key={year.id} className={year.isCurrent ? 'bg-forest-50/20' : 'hover:bg-muted/20 transition-colors'}>
+                    <td className="whitespace-nowrap px-5 py-4">
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-sm font-bold text-foreground">{year.name}</span>
                         {year.isCurrent && (
-                          <span className="rounded-full bg-forest-800 px-2 py-0.5 text-[10px] font-bold uppercase text-ivory-50">
-                            Current
+                          <span className="rounded-full bg-forest-800 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-white shadow-2xs">
+                            Current Session
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs text-warm-600 sm:px-6">
+                    <td className="whitespace-nowrap px-5 py-4 font-mono text-xs font-bold text-muted-foreground">
                       {year.code}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-xs text-warm-600 sm:px-6">
+                    <td className="whitespace-nowrap px-5 py-4 text-xs font-medium text-muted-foreground">
                       {formatDate(year.startDate)} – {formatDate(year.endDate)}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-xs text-warm-600 sm:px-6">
-                      {year._count?.terms ?? year.terms?.length ?? 0}
+                    <td className="whitespace-nowrap px-5 py-4 text-xs font-bold text-foreground">
+                      <span className="inline-flex items-center gap-1.5 bg-muted/60 px-2.5 py-1 rounded-lg">
+                        <Layers className="w-3.5 h-3.5 text-forest-700" />
+                        {year._count?.terms ?? year.terms?.length ?? 0} { (year._count?.terms ?? year.terms?.length ?? 0) === 1 ? 'Term' : 'Terms' }
+                      </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 sm:px-6">
+                    <td className="whitespace-nowrap px-5 py-4">
                       <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                        className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase ${
                           year.status === 'ACTIVE'
-                            ? 'bg-success-100 text-success-800'
-                            : 'bg-warm-100 text-warm-700'
+                            ? 'bg-success-50 text-success-700 border border-success-200'
+                            : 'bg-muted text-muted-foreground'
                         }`}
                       >
                         {year.status}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-right text-xs font-bold sm:px-6">
+                    <td className="whitespace-nowrap px-5 py-4 text-right text-xs font-bold">
                       <div className="flex flex-wrap items-center justify-end gap-2">
                         {canManage && !year.isCurrent && (
                           <Button
@@ -214,25 +228,27 @@ export default function AcademicYearsPage() {
                             size="xs"
                             onClick={() => makeCurrent(year)}
                             isLoading={activatingId === year.id}
+                            className="text-forest-700 hover:bg-forest-50"
                           >
-                            Set current
+                            Set Active
                           </Button>
                         )}
                         <Button
                           variant="outline"
                           size="xs"
                           onClick={() => setTermsYear(year)}
+                          className="font-bold"
                         >
-                          Terms
+                          Manage Terms
                         </Button>
                         {canManage && (
                           <Button
                             variant="outline"
                             size="xs"
                             onClick={() => setEditYear(year)}
-                            leftIcon={<PencilLine size={12} />}
+                            className="font-bold gap-1"
                           >
-                            Edit
+                            <PencilLine size={12} /> Edit
                           </Button>
                         )}
                       </div>
@@ -342,48 +358,48 @@ function YearFormModal({
     <Modal
       isOpen
       onClose={onClose}
-      title={year ? 'Edit academic year' : 'Create academic year'}
+      title={year ? 'Edit Academic Year' : 'Create Academic Year'}
       footerActions={
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" form="year-form" isLoading={saving}>
-            {year ? 'Save changes' : 'Create year'}
+          <Button type="submit" form="year-form" isLoading={saving} className="bg-forest-700 hover:bg-forest-800 text-white font-bold">
+            {year ? 'Save Changes' : 'Create Academic Year'}
           </Button>
         </>
       }
     >
       <form id="year-form" onSubmit={submit} className="space-y-4">
         {error && (
-          <p role="alert" className="rounded-lg bg-danger-50 p-3 text-xs font-semibold text-danger-700">
+          <p role="alert" className="rounded-xl bg-danger-50 p-3.5 text-xs font-bold text-danger-700">
             {error}
           </p>
         )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
-            label="Year name *"
+            label="Year Name *"
             required
-            placeholder="2026/2027"
+            placeholder="e.g. 2026/2027"
             value={form.name}
             onChange={(event) => setForm({ ...form, name: event.target.value })}
           />
           <Input
             label="Code *"
             required
-            placeholder="2026-2027"
+            placeholder="e.g. 2026-2027"
             value={form.code}
             onChange={(event) => setForm({ ...form, code: event.target.value })}
           />
           <Input
-            label="Start date *"
+            label="Start Date *"
             type="date"
             required
             value={form.startDate}
             onChange={(event) => setForm({ ...form, startDate: event.target.value })}
           />
           <Input
-            label="End date *"
+            label="End Date *"
             type="date"
             required
             value={form.endDate}
@@ -401,17 +417,17 @@ function YearFormModal({
             ]}
             onChange={(event) => setForm({ ...form, status: event.target.value })}
           />
-          <label className="flex items-center gap-2 self-end pb-2 text-xs font-semibold text-warm-700">
+          <label className="flex items-center gap-2.5 self-end pb-2.5 text-xs font-bold text-foreground">
             <input
               type="checkbox"
-              className="h-4 w-4 rounded border-warm-300"
+              className="h-4 w-4 rounded border-border text-forest-700 focus:ring-forest-600"
               checked={form.isCurrent}
               onChange={(event) => setForm({ ...form, isCurrent: event.target.checked })}
             />
             Make this the current year
           </label>
         </div>
-        <p className="text-xs text-warm-500">
+        <p className="text-xs font-medium text-muted-foreground">
           Setting a year as current clears the current flag from the other years in this school.
         </p>
       </form>
@@ -516,37 +532,37 @@ function TermsModal({
   }
 
   return (
-    <Modal isOpen onClose={onClose} title={`Terms · ${year.name}`} size="xl">
+    <Modal isOpen onClose={onClose} title={`Academic Terms • ${year.name}`} size="xl">
       <div className="space-y-5">
         {loading ? (
-          <p className="flex items-center gap-2 py-6 text-sm text-warm-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading terms…
+          <p className="flex items-center gap-2 py-6 text-xs font-semibold text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin text-forest-700" /> Loading terms…
           </p>
         ) : error ? (
-          <div role="alert" className="flex flex-col gap-3 rounded-lg bg-danger-50 p-3 text-xs font-semibold text-danger-700 sm:flex-row sm:items-center sm:justify-between">
+          <div role="alert" className="flex flex-col gap-3 rounded-xl bg-danger-50 p-3.5 text-xs font-bold text-danger-700 sm:flex-row sm:items-center sm:justify-between">
             <span>{error}</span>
             <Button variant="outline" size="sm" onClick={load}>
               Try again
             </Button>
           </div>
         ) : terms.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-warm-300 p-6 text-center text-sm text-warm-500">
-            No terms have been added to this academic year yet.
+          <p className="rounded-xl border border-dashed border-border p-6 text-center text-xs font-semibold text-muted-foreground">
+            No academic terms have been added to this academic year yet.
           </p>
         ) : (
-          <ul className="divide-y divide-warm-100 rounded-xl border border-warm-200">
+          <ul className="divide-y divide-border/60 rounded-2xl border border-border bg-card overflow-hidden">
             {terms.map((term) => (
-              <li key={term.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+              <li key={term.id} className="flex flex-wrap items-center justify-between gap-2 p-3.5 text-sm">
                 <div>
-                  <p className="font-semibold text-charcoal-900">
+                  <p className="font-bold text-foreground">
                     {term.sequence}. {term.name}{' '}
-                    <span className="font-mono text-[11px] text-warm-500">({term.code})</span>
+                    <span className="font-mono text-xs font-semibold text-muted-foreground">({term.code})</span>
                   </p>
-                  <p className="text-xs text-warm-500">
+                  <p className="text-xs font-medium text-muted-foreground">
                     {formatDate(term.startDate)} – {formatDate(term.endDate)}
                   </p>
                 </div>
-                <span className="rounded-full bg-sage-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-forest-800">
+                <span className="rounded-full bg-forest-50 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-forest-800 border border-forest-200">
                   {term.status}
                 </span>
               </li>
@@ -555,27 +571,27 @@ function TermsModal({
         )}
 
         {canManage && (
-          <form onSubmit={createTerm} className="space-y-4 rounded-xl border border-warm-200 bg-ivory-50 p-4">
-            <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-warm-600">
-              <CheckCircle2 size={14} /> Add a term
+          <form onSubmit={createTerm} className="space-y-4 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">
+            <h3 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
+              <CheckCircle2 size={14} className="text-forest-700" /> Add New Term
             </h3>
             {formError && (
-              <p role="alert" className="rounded-lg bg-danger-50 p-3 text-xs font-semibold text-danger-700">
+              <p role="alert" className="rounded-xl bg-danger-50 p-3 text-xs font-bold text-danger-700">
                 {formError}
               </p>
             )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Input
-                label="Term name *"
+                label="Term Name *"
                 required
-                placeholder="Term 1"
+                placeholder="e.g. Term 1"
                 value={form.name}
                 onChange={(event) => setForm({ ...form, name: event.target.value })}
               />
               <Input
                 label="Code *"
                 required
-                placeholder="T1"
+                placeholder="e.g. T1"
                 value={form.code}
                 onChange={(event) => setForm({ ...form, code: event.target.value })}
               />
@@ -588,14 +604,14 @@ function TermsModal({
                 onChange={(event) => setForm({ ...form, sequence: event.target.value })}
               />
               <Input
-                label="Start date *"
+                label="Start Date *"
                 type="date"
                 required
                 value={form.startDate}
                 onChange={(event) => setForm({ ...form, startDate: event.target.value })}
               />
               <Input
-                label="End date *"
+                label="End Date *"
                 type="date"
                 required
                 value={form.endDate}
@@ -613,8 +629,8 @@ function TermsModal({
               />
             </div>
             <div className="flex justify-end">
-              <Button type="submit" size="sm" isLoading={saving} leftIcon={<Plus size={14} />}>
-                Add term
+              <Button type="submit" size="sm" isLoading={saving} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-1.5">
+                <Plus size={14} /> Add Term
               </Button>
             </div>
           </form>
