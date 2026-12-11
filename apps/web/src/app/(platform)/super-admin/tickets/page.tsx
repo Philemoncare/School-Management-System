@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
+import { showFeedback } from '@/components/layout/global-feedback';
 import {
   ChevronLeft,
   ChevronRight,

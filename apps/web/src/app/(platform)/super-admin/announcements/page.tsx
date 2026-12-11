@@ -12,6 +12,11 @@ import {
   Plus,
   Send,
   Smartphone,
+  CheckCircle2,
+  XCircle,
+  AlertCircle,
+  Inbox,
+  Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -146,106 +151,141 @@ export default function AnnouncementsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-3 text-2xl sm:text-3xl font-semibold tracking-tight text-charcoal-900">
-            <Megaphone className="text-forest-700" /> Platform Announcements
+          <div className="flex items-center gap-2 mb-1">
+            <Megaphone className="w-4 h-4 text-forest-700" />
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
+              Global Platform Broadcasts
+            </span>
+          </div>
+          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+            Platform System Announcements
           </h1>
-          <p className="mt-1 font-medium text-warm-500">Create drafts and publish real in-app notifications to school administrators.</p>
+          <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+            Broadcast platform-wide notices, maintenance updates, and critical alerts across onboarded schools.
+          </p>
         </div>
-        <Button onClick={openCreate} leftIcon={<Plus size={18} />}>New announcement</Button>
+        <Button onClick={openCreate} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm shrink-0">
+          <Plus size={16} /> New Announcement
+        </Button>
       </div>
 
-      {error && !createOpen && !publishing && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}
+      {error && !createOpen && !publishing && <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">{error}</div>}
 
       {result && (
-        <div className="rounded-2xl border border-success-200 bg-success-50 p-4 flex items-start gap-3">
-          <CheckCircle className="mt-0.5 text-success-600" size={20} />
-          <div className="flex-1">
-            <p className="text-sm font-semibold text-success-800">“{result.title}” {result.action}</p>
-            <p className="mt-1 text-xs font-semibold text-success-700">Recipients: {result.recipients ?? 0} · Emails sent: {result.sent ?? 0} · Email failures: {result.failed ?? 0} · SMS sent: {result.smsSent ?? 0} · SMS failures: {result.smsFailed ?? 0} · SMS skipped: {result.smsSkipped ?? 0} · Schools: {result.schools ?? 0}</p>
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex items-start gap-3 shadow-2xs">
+          <CheckCircle2 className="mt-0.5 text-emerald-600 shrink-0" size={20} />
+          <div className="flex-1 text-xs">
+            <p className="font-bold text-emerald-900">“{result.title}” {result.action}</p>
+            <p className="mt-1 font-semibold text-emerald-800">Recipients: {result.recipients ?? 0} &bull; Emails sent: {result.sent ?? 0} &bull; SMS sent: {result.smsSent ?? 0} &bull; Schools: {result.schools ?? 0}</p>
           </div>
-          <button onClick={() => setResult(null)} className="text-success-600 text-xs font-bold uppercase">Dismiss</button>
+          <button onClick={() => setResult(null)} className="text-emerald-800 text-xs font-black uppercase">Dismiss</button>
         </div>
       )}
 
       {loading ? (
-        <div className="py-20 text-center"><Loader2 className="mx-auto animate-spin text-forest-700" size={34} /></div>
+        <div className="flex h-64 items-center justify-center gap-2 text-xs font-bold text-muted-foreground">
+          <Loader2 className="animate-spin text-forest-700" size={24} /> Loading announcements…
+        </div>
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-warm-200 bg-card p-16 text-center">
-          <Bell className="mx-auto mb-4 text-warm-200" size={56} />
-          <p className="text-sm font-bold uppercase tracking-wide text-warm-400">No platform announcements</p>
-          <p className="mt-1 text-sm text-warm-400">Create a draft or publish your first real announcement.</p>
+        <div className="rounded-3xl border border-warm-200/80 bg-card p-12 text-center space-y-3 shadow-xs">
+          <Bell className="mx-auto text-muted-foreground/40" size={48} />
+          <p className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">No Platform Announcements Published</p>
+          <Button onClick={openCreate} className="bg-forest-700 text-white font-bold gap-2">
+            <Plus size={16} /> Create First Announcement
+          </Button>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">
           {items.map((item) => (
-            <div key={item.id} className="rounded-2xl border border-warm-200 bg-card p-5 sm:p-6 shadow-sm">
-              <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                <div className="min-w-0 flex-1">
+            <div key={item.id} className="rounded-3xl border border-warm-200/80 bg-card p-6 shadow-xs hover:border-forest-500/30 transition-all space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge status={item.status} />
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${item.priority === 'CRITICAL' || item.priority === 'HIGH' ? 'bg-danger-100 text-danger-700' : 'bg-warm-100 text-warm-600'}`}>{item.priority}</span>
-                    <span className="text-[10px] font-bold uppercase text-warm-400">{item._count?.notifications || 0} notifications</span>
+                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase border ${
+                      item.priority === 'CRITICAL' || item.priority === 'HIGH' ? 'bg-danger-50 text-danger-800 border-danger-200' : 'bg-muted text-muted-foreground border-warm-200'
+                    }`}>{item.priority} Priority</span>
+                    <span className="text-[10px] font-bold uppercase text-muted-foreground bg-muted px-2 py-0.5 rounded-full border border-warm-200/60">{item._count?.notifications || 0} notifications</span>
                   </div>
-                  <h3 className="mt-2 text-lg font-semibold text-charcoal-900">{item.title}</h3>
-                  <p className="mt-1 whitespace-pre-line text-sm font-medium text-warm-500 leading-relaxed">{item.content}</p>
-                  <div className="mt-3 flex flex-wrap gap-4 text-[11px] font-semibold text-warm-400">
-                    <span>By {item.author ? `${item.author.firstName} ${item.author.lastName}` : 'System'}</span>
-                    <span className="flex items-center gap-1"><Calendar size={11} /> Created {new Date(item.createdAt).toLocaleString()}</span>
-                    {item.publishAt && <span>Publish {new Date(item.publishAt).toLocaleString()}</span>}
-                    {item.expiresAt && <span>Expires {new Date(item.expiresAt).toLocaleString()}</span>}
+                  <h3 className="text-base sm:text-lg font-black tracking-tight text-foreground">{item.title}</h3>
+                  <div className="rounded-2xl border border-warm-200/60 bg-muted/20 p-4 text-xs font-medium text-foreground leading-relaxed whitespace-pre-line">
+                    {item.content}
                   </div>
                 </div>
                 {item.status === 'DRAFT' && (
-                  <Button onClick={() => openPublish(item)} leftIcon={<Send size={15} />}>Publish</Button>
+                  <Button onClick={() => openPublish(item)} className="bg-forest-700 text-white font-bold gap-2 rounded-xl shrink-0">
+                    <Send size={15} /> Publish
+                  </Button>
                 )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-warm-200/60 pt-3 text-[11px] font-bold text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-4">
+                  <span>Author: {item.author ? `${item.author.firstName} ${item.author.lastName}` : 'System'}</span>
+                  <span className="flex items-center gap-1.5"><Calendar size={12} /> Created {new Date(item.createdAt).toLocaleString()}</span>
+                </div>
+                {item.expiresAt && <span>Expires {new Date(item.expiresAt).toLocaleString()}</span>}
               </div>
             </div>
           ))}
         </div>
       )}
 
+      {/* Create Modal */}
       <Modal
         isOpen={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Create Platform Announcement"
         size="lg"
-        footerActions={<><Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button><Button onClick={createAnnouncement} isLoading={saving}>{form.publishImmediately ? 'Publish now' : 'Save draft'}</Button></>}
+        footerActions={
+          <>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
+            <Button onClick={createAnnouncement} isLoading={saving} className="bg-forest-700 text-white font-bold gap-2">
+              {form.publishImmediately ? 'Publish Immediately' : 'Save as Draft'}
+            </Button>
+          </>
+        }
       >
         <div className="space-y-4">
-          {error && <div className="rounded-lg border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-semibold text-danger-700">{error}</div>}
-          <Input label="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+          <Input label="Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Scheduled System Maintenance Notice" />
           <div>
-            <label className="ml-0.5 text-[11px] font-semibold text-warm-600 sm:text-xs">Content</label>
-            <textarea value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} rows={5} className="mt-1.5 w-full rounded-lg border border-warm-300 bg-card p-3 text-sm outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15" />
+            <label className="ml-0.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground block mb-1.5">Announcement Content *</label>
+            <textarea value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} rows={5} className="w-full rounded-2xl border border-warm-200/80 bg-card p-3.5 text-xs font-bold text-foreground placeholder:text-muted-foreground outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/20 shadow-2xs" />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Select label="Priority" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
-              <option value="LOW">Low</option>
-              <option value="NORMAL">Normal</option>
-              <option value="HIGH">High</option>
-              <option value="CRITICAL">Critical</option>
-            </Select>
-            <Input label="Expires at (optional)" type="datetime-local" value={form.expiresAt} onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} />
+            <Select
+              label="Priority *"
+              value={form.priority}
+              onChange={(e) => setForm({ ...form, priority: e.target.value })}
+              options={[
+                { value: "LOW", label: "Low Priority" },
+                { value: "NORMAL", label: "Normal Priority" },
+                { value: "HIGH", label: "High Priority" },
+                { value: "CRITICAL", label: "Critical Alert" },
+              ]}
+            />
+            <Input label="Expiration Date (optional)" type="datetime-local" value={form.expiresAt} onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
-              <input type="checkbox" checked={form.publishImmediately} onChange={(e) => setForm({ ...form, publishImmediately: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
-              <span className="text-xs font-semibold text-warm-700">Publish immediately</span>
+            <label className="flex items-center gap-2 rounded-2xl border border-warm-200/80 p-3 bg-muted/20">
+              <input type="checkbox" checked={form.publishImmediately} onChange={(e) => setForm({ ...form, publishImmediately: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600" />
+              <span className="text-xs font-bold text-foreground">Publish Immediately</span>
             </label>
-            <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
-              <input type="checkbox" checked={form.sendEmail} onChange={(e) => setForm({ ...form, sendEmail: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
-              <span className="flex items-center gap-1 text-xs font-semibold text-warm-700"><Mail size={13} /> Also send email</span>
+            <label className="flex items-center gap-2 rounded-2xl border border-warm-200/80 p-3 bg-muted/20">
+              <input type="checkbox" checked={form.sendEmail} onChange={(e) => setForm({ ...form, sendEmail: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600" />
+              <span className="flex items-center gap-1 text-xs font-bold text-foreground"><Mail size={13} /> Email Broadcast</span>
             </label>
-            <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
-              <input type="checkbox" checked={form.sendSms} onChange={(e) => setForm({ ...form, sendSms: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
-              <span className="flex items-center gap-1 text-xs font-semibold text-warm-700"><Smartphone size={13} /> Also send SMS</span>
+            <label className="flex items-center gap-2 rounded-2xl border border-warm-200/80 p-3 bg-muted/20">
+              <input type="checkbox" checked={form.sendSms} onChange={(e) => setForm({ ...form, sendSms: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600" />
+              <span className="flex items-center gap-1 text-xs font-bold text-foreground"><Smartphone size={13} /> SMS Broadcast</span>
             </label>
           </div>
-          <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
-            <input type="checkbox" checked={form.allSchools} onChange={(e) => setForm({ ...form, allSchools: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
-            <span className="text-xs font-semibold text-warm-700">Target all active schools</span>
+          <label className="flex items-center gap-2 rounded-2xl border border-warm-200/80 p-3 bg-muted/20">
+            <input type="checkbox" checked={form.allSchools} onChange={(e) => setForm({ ...form, allSchools: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600" />
+            <span className="text-xs font-bold text-foreground">Target All Registered Schools</span>
           </label>
           {!form.allSchools && (
             <SearchableChecklist
@@ -258,24 +298,31 @@ export default function AnnouncementsPage() {
               onToggle={toggleFormSchool}
               searchPlaceholder="Search schools…"
               emptyMessage="No schools match this search."
-              label="Select schools"
+              label="Target Specific Schools"
             />
           )}
         </div>
       </Modal>
 
+      {/* Publish Modal */}
       <Modal
         isOpen={!!publishing}
         onClose={() => setPublishing(null)}
         title={`Publish “${publishing?.title || ''}”`}
-        footerActions={<><Button variant="outline" onClick={() => setPublishing(null)}>Cancel</Button><Button onClick={publish} isLoading={busy} leftIcon={<Send size={15} />}>Publish</Button></>}
+        footerActions={
+          <>
+            <Button variant="outline" onClick={() => setPublishing(null)}>Cancel</Button>
+            <Button onClick={publish} isLoading={busy} className="bg-forest-700 text-white font-bold gap-2" leftIcon={<Send size={15} />}>
+              Publish Announcement
+            </Button>
+          </>
+        }
       >
         <div className="space-y-4">
-          {error && <div className="rounded-lg border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-semibold text-danger-700">{error}</div>}
-          <p className="text-sm text-warm-600">Publishing creates real in-app notifications for every targeted school administrator.</p>
-          <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
-            <input type="checkbox" checked={publishForm.allSchools} onChange={(e) => setPublishForm({ ...publishForm, allSchools: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
-            <span className="text-xs font-semibold text-warm-700">All active schools</span>
+          <p className="text-xs font-medium text-muted-foreground">Publishing creates in-app notifications for every targeted school administrator.</p>
+          <label className="flex items-center gap-2 rounded-2xl border border-warm-200/80 p-3 bg-muted/20">
+            <input type="checkbox" checked={publishForm.allSchools} onChange={(e) => setPublishForm({ ...publishForm, allSchools: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600" />
+            <span className="text-xs font-bold text-foreground">All Active Schools</span>
           </label>
           {!publishForm.allSchools && (
             <SearchableChecklist
@@ -288,17 +335,17 @@ export default function AnnouncementsPage() {
               onToggle={togglePublishSchool}
               searchPlaceholder="Search schools…"
               emptyMessage="No schools match this search."
-              label="Select schools"
+              label="Select Target Schools"
             />
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
-              <input type="checkbox" checked={publishForm.sendEmail} onChange={(e) => setPublishForm({ ...publishForm, sendEmail: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
-              <span className="flex items-center gap-1 text-xs font-semibold text-warm-700"><Mail size={13} /> Also send email</span>
+            <label className="flex items-center gap-2 rounded-2xl border border-warm-200/80 p-3 bg-muted/20">
+              <input type="checkbox" checked={publishForm.sendEmail} onChange={(e) => setPublishForm({ ...publishForm, sendEmail: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600" />
+              <span className="flex items-center gap-1 text-xs font-bold text-foreground"><Mail size={13} /> Send Email Broadcast</span>
             </label>
-            <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
-              <input type="checkbox" checked={publishForm.sendSms} onChange={(e) => setPublishForm({ ...publishForm, sendSms: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
-              <span className="flex items-center gap-1 text-xs font-semibold text-warm-700"><Smartphone size={13} /> Also send SMS</span>
+            <label className="flex items-center gap-2 rounded-2xl border border-warm-200/80 p-3 bg-muted/20">
+              <input type="checkbox" checked={publishForm.sendSms} onChange={(e) => setPublishForm({ ...publishForm, sendSms: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600" />
+              <span className="flex items-center gap-1 text-xs font-bold text-foreground"><Smartphone size={13} /> Send SMS Broadcast</span>
             </label>
           </div>
         </div>
@@ -309,11 +356,11 @@ export default function AnnouncementsPage() {
 
 function StatusBadge({ status }: any) {
   const styles: any = {
-    DRAFT: 'bg-warm-100 text-warm-600',
-    SCHEDULED: 'bg-warning-100 text-warning-700',
-    PUBLISHED: 'bg-success-100 text-success-700',
-    CANCELLED: 'bg-danger-100 text-danger-700',
-    ARCHIVED: 'bg-warm-100 text-warm-500',
+    DRAFT: 'bg-muted text-muted-foreground border-warm-200',
+    SCHEDULED: 'bg-amber-50 text-amber-800 border-amber-200',
+    PUBLISHED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    CANCELLED: 'bg-danger-50 text-danger-800 border-danger-200',
+    ARCHIVED: 'bg-muted text-muted-foreground border-warm-200',
   };
-  return <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${styles[status] || 'bg-warm-100 text-warm-600'}`}>{status}</span>;
+  return <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase border ${styles[status] || 'bg-muted text-muted-foreground'}`}>{status}</span>;
 }

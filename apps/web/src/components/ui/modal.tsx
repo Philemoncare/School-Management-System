@@ -44,11 +44,11 @@ export function Modal({
     sm: "max-w-md",
     md: "max-w-lg",
     lg: "max-w-2xl",
-    xl: "max-w-3xl",
+    xl: "max-w-4xl",
   }[size];
 
   const modalContent = (
-    <div className="fixed inset-0 z-[99999] grid place-items-center p-3 sm:p-4 md:p-6 overflow-hidden bg-charcoal-950/60 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[99999] grid place-items-center p-2 sm:p-4 md:p-6 overflow-hidden bg-charcoal-950/60 backdrop-blur-md animate-in fade-in duration-200">
       {/* Backdrop click target */}
       <div
         className="fixed inset-0"
@@ -58,7 +58,7 @@ export function Modal({
 
       {/* Centered Modal Container */}
       <div
-        className={`relative z-10 flex flex-col w-full ${sizeClasses} max-h-[88vh] min-h-0 overflow-hidden rounded-3xl border border-warm-200/80 bg-card text-card-foreground shadow-2xl animate-in fade-in zoom-in-95 duration-200`}
+        className={`relative z-10 flex flex-col w-full ${sizeClasses} max-h-[90vh] sm:max-h-[88vh] min-h-0 overflow-hidden rounded-3xl border border-warm-200/80 bg-card text-card-foreground shadow-2xl animate-in fade-in zoom-in-95 duration-200`}
         role="dialog"
         aria-modal="true"
       >

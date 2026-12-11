@@ -936,21 +936,21 @@ export default function SuperAdminSchools() {
               </div>
             </div>
           ) : (
-            <div className="space-y-5 py-1">
+            <div className="space-y-3.5 py-1">
               {modalError && (
-                <div className="rounded-2xl border border-danger-200 bg-danger-50 p-3.5 text-xs font-bold text-danger-700 flex items-center gap-2 shadow-2xs">
+                <div className="rounded-2xl border border-danger-200 bg-danger-50 p-3 text-xs font-bold text-danger-700 flex items-center gap-2 shadow-2xs">
                   <ShieldAlert className="w-4 h-4 shrink-0 text-danger-600" />
                   <span>{modalError}</span>
                 </div>
               )}
 
               {/* Section 1: Institution Details */}
-              <div className="rounded-2xl border border-warm-200/80 bg-muted/20 p-4 space-y-3">
-                <div className="flex items-center gap-2">
+              <div className="rounded-2xl border border-warm-200/80 bg-muted/10 p-3.5 space-y-2.5">
+                <div className="flex items-center gap-2 border-b border-warm-200/50 pb-2">
                   <Building2 className="w-4 h-4 text-forest-700" />
-                  <h4 className="text-xs font-black uppercase tracking-wider text-foreground">1. Institution Profile</h4>
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-foreground">1. Institution Profile</h4>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   <Input
                     label="School Name *"
                     value={provision.name}
@@ -961,7 +961,7 @@ export default function SuperAdminSchools() {
                     label="School Code *"
                     value={provision.code}
                     placeholder="e.g. ACHIMOTA"
-                    helperText="Auto-suggested or custom code"
+                    helperText="Auto-suggested from school name"
                     onChange={(e) => handleCodeChange(e.target.value)}
                   />
                   <Input
@@ -981,12 +981,12 @@ export default function SuperAdminSchools() {
               </div>
 
               {/* Section 2: Location & School Type */}
-              <div className="rounded-2xl border border-warm-200/80 bg-muted/20 p-4 space-y-3">
-                <div className="flex items-center gap-2">
+              <div className="rounded-2xl border border-warm-200/80 bg-muted/10 p-3.5 space-y-2.5">
+                <div className="flex items-center gap-2 border-b border-warm-200/50 pb-2">
                   <Globe className="w-4 h-4 text-forest-700" />
-                  <h4 className="text-xs font-black uppercase tracking-wider text-foreground">2. Location & School Type</h4>
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-foreground">2. Location & School Type</h4>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   <Select
                     label="Region"
                     value={provision.region}
@@ -1028,12 +1028,12 @@ export default function SuperAdminSchools() {
               </div>
 
               {/* Section 3: Initial Administrator Account */}
-              <div className="rounded-2xl border border-warm-200/80 bg-muted/20 p-4 space-y-3">
-                <div className="flex items-center gap-2">
+              <div className="rounded-2xl border border-warm-200/80 bg-muted/10 p-3.5 space-y-2.5">
+                <div className="flex items-center gap-2 border-b border-warm-200/50 pb-2">
                   <Users className="w-4 h-4 text-forest-700" />
-                  <h4 className="text-xs font-black uppercase tracking-wider text-foreground">3. Initial Administrator Account</h4>
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-foreground">3. Initial Administrator Account</h4>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                   <Input
                     label="First Name *"
                     value={provision.adminFirstName}
@@ -1059,17 +1059,17 @@ export default function SuperAdminSchools() {
                     type="password"
                     value={provision.adminPassword}
                     placeholder="Leave blank for auto-generated password"
-                    helperText="Leave blank for one-time temporary password."
+                    helperText="Leave blank for temporary password"
                     onChange={(e) => setProvision({ ...provision, adminPassword: e.target.value })}
                   />
                 </div>
               </div>
 
               {/* Section 4: Initial Plan */}
-              <div className="rounded-2xl border border-warm-200/80 bg-muted/20 p-4 space-y-3">
-                <div className="flex items-center gap-2">
+              <div className="rounded-2xl border border-warm-200/80 bg-muted/10 p-3.5 space-y-2.5">
+                <div className="flex items-center gap-2 border-b border-warm-200/50 pb-2">
                   <Sparkles className="w-4 h-4 text-forest-700" />
-                  <h4 className="text-xs font-black uppercase tracking-wider text-foreground">4. Commercial Plan Entitlement</h4>
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-foreground">4. Commercial Plan Entitlement</h4>
                 </div>
                 <Select
                   label="Initial Subscription Plan (optional)"

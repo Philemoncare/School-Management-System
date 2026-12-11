@@ -3,15 +3,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell, Plus, Search, Megaphone, AlertCircle, RefreshCw, Send, Trash2, XCircle,
-  CalendarClock, CheckCircle2, Users, Inbox, Clock,
+  CalendarClock, CheckCircle2, Users, Inbox, Clock, Sparkles, Filter,
 } from 'lucide-react';
-import { Select } from '@/components/ui/input';
+import { Select, Input } from '@/components/ui/input';
 import { apiFetch, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
-import { Input } from '@/components/ui/input';
 import { EmptyState } from '@/components/ui/empty-state';
 
 const AUDIENCE_OPTIONS = [
@@ -22,12 +21,20 @@ const AUDIENCE_OPTIONS = [
   { value: 'STAFF', label: 'Staff' },
 ];
 
+const STATUS_FILTER_OPTIONS = [
+  { value: 'ALL', label: 'All Statuses' },
+  { value: 'PUBLISHED', label: 'Published' },
+  { value: 'SCHEDULED', label: 'Scheduled' },
+  { value: 'DRAFT', label: 'Drafts' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+];
+
 const STATUS_STYLES: Record<string, string> = {
-  PUBLISHED: 'border-success-100 bg-success-50 text-success-700',
-  DRAFT: 'border-warm-200 bg-ivory-50 text-warm-600',
-  SCHEDULED: 'border-warning-100 bg-warning-50 text-warning-700',
-  CANCELLED: 'border-danger-100 bg-danger-50 text-danger-700',
-  EXPIRED: 'border-warm-200 bg-warm-50 text-warm-500',
+  PUBLISHED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  DRAFT: 'bg-muted text-muted-foreground border-warm-200',
+  SCHEDULED: 'bg-amber-50 text-amber-800 border-amber-200',
+  CANCELLED: 'bg-danger-50 text-danger-800 border-danger-200',
+  EXPIRED: 'bg-muted text-muted-foreground border-warm-200',
 };
 
 const DEFAULT_FORM = {
@@ -192,25 +199,30 @@ export default function AnnouncementsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight text-charcoal-900 sm:text-2xl">
-            <Megaphone className="text-forest-700" size={24} /> Announcements
+          <div className="flex items-center gap-2 mb-1">
+            <Megaphone className="w-4 h-4 text-forest-700" />
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
+              School Communication Hub
+            </span>
+          </div>
+          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+            School Announcements
           </h1>
-          <p className="mt-1 text-xs font-medium text-warm-500 sm:text-sm">
+          <p className="mt-0.5 text-xs font-medium text-muted-foreground">
             {canManage
-              ? 'Broadcast news to your school community and track delivery.'
-              : 'Official announcements published by your school.'}
+              ? 'Broadcast official news, emergency alerts, and events across your school community.'
+              : 'Official school announcements, notices, and updates.'}
           </p>
         </div>
         {canManage && (
           <Button
-            variant="primary"
-            size="sm"
             onClick={() => { resetForm(); setCreateOpen(true); }}
-            leftIcon={<Plus size={16} />}
+            className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm shrink-0"
           >
-            New Announcement
+            <Plus size={16} /> New Announcement
           </Button>
         )}
       </div>
@@ -218,18 +230,18 @@ export default function AnnouncementsPage() {
       {(error || success) && (
         <div
           role="status"
-          className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm font-medium ${
+          className={`flex items-start gap-3 rounded-2xl border p-4 text-xs font-bold shadow-2xs ${
             error
               ? 'border-danger-200 bg-danger-50 text-danger-800'
-              : 'border-success-200 bg-success-50 text-success-800'
+              : 'border-emerald-200 bg-emerald-50 text-emerald-900'
           }`}
         >
-          {error ? <AlertCircle size={18} className="mt-0.5 shrink-0" /> : <CheckCircle2 size={18} className="mt-0.5 shrink-0" />}
+          {error ? <AlertCircle size={18} className="mt-0.5 shrink-0 text-danger-600" /> : <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600" />}
           <span className="flex-1">{error || success}</span>
           <button
             type="button"
             onClick={() => { setError(null); setSuccess(null); }}
-            className="shrink-0 rounded p-1 hover:bg-black/5"
+            className="shrink-0 p-1 rounded-lg text-muted-foreground hover:bg-black/5"
             aria-label="Dismiss message"
           >
             <XCircle size={16} />
@@ -237,6 +249,7 @@ export default function AnnouncementsPage() {
         </div>
       )}
 
+      {/* Stat Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { label: 'Total', value: stats.total, icon: Bell },
@@ -244,67 +257,72 @@ export default function AnnouncementsPage() {
           { label: 'Scheduled', value: stats.scheduled, icon: CalendarClock },
           { label: 'Drafts', value: stats.drafts, icon: Clock },
         ].map((stat) => (
-          <div key={stat.label} className="rounded-2xl border border-warm-200 bg-card p-4 shadow-xs">
+          <div key={stat.label} className="rounded-3xl border border-warm-200/80 bg-card p-5 shadow-xs">
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-warm-400">{stat.label}</p>
-              <stat.icon size={16} className="text-warm-400" />
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">{stat.label}</p>
+              <div className="p-2 rounded-xl bg-forest-50 text-forest-700 border border-forest-200/60 shadow-2xs">
+                <stat.icon size={15} />
+              </div>
             </div>
-            <p className="mt-1 text-xl font-semibold text-charcoal-900">{stat.value}</p>
+            <p className="mt-2 text-2xl sm:text-3xl font-black text-foreground">{stat.value}</p>
           </div>
         ))}
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <div className="relative flex-1">
-          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-warm-400" />
-          <input
+      {/* Unified Search & Control Bar */}
+      <div className="bg-card border border-warm-200/80 rounded-3xl p-4 sm:p-5 shadow-xs">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <Input
+            leftIcon={<Search size={16} />}
+            placeholder="Search announcements by title or content..."
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search announcements…"
-            aria-label="Search announcements"
-            className="h-9 w-full rounded-lg border border-warm-300 bg-card pl-9 pr-3 text-sm text-charcoal-800 placeholder:text-warm-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30"
+            className="flex-1"
           />
+          <div className="w-full sm:w-48">
+            <Select
+              value={statusFilter}
+              options={STATUS_FILTER_OPTIONS}
+              onChange={(event) => setStatusFilter(event.target.value)}
+            />
+          </div>
+          <div className="w-full sm:w-48">
+            <Select
+              value={audienceFilter}
+              options={AUDIENCE_OPTIONS}
+              onChange={(event) => setAudienceFilter(event.target.value)}
+            />
+          </div>
+          <Button
+            variant="outline"
+            onClick={load}
+            isLoading={loading}
+            className="h-11 font-bold gap-2 rounded-2xl shadow-2xs shrink-0"
+          >
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh
+          </Button>
         </div>
-        <Select
-          aria-label="Filter by status"
-          value={statusFilter}
-          placeholder="All statuses"
-          options={[{ value: "ALL", label: "All statuses" }, { value: "PUBLISHED", label: "Published" }, { value: "SCHEDULED", label: "Scheduled" }, { value: "DRAFT", label: "Drafts" }, { value: "CANCELLED", label: "Cancelled" }]}
-          onChange={(event) => setStatusFilter(event.target.value)}
-          className="w-auto min-w-[140px]"
-        />
-        <Select
-          aria-label="Filter by audience"
-          value={audienceFilter}
-          placeholder="All audiences"
-          options={AUDIENCE_OPTIONS}
-          onChange={(event) => setAudienceFilter(event.target.value)}
-          className="w-auto min-w-[140px]"
-        />
-        <Button variant="outline" size="sm" onClick={load} isLoading={loading} leftIcon={<RefreshCw size={15} />}>
-          Refresh
-        </Button>
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-20 text-xs font-semibold text-warm-500">
-          <RefreshCw size={16} className="animate-spin" /> Loading announcements…
+        <div className="flex h-64 items-center justify-center gap-2 text-xs font-bold text-muted-foreground">
+          <RefreshCw size={18} className="animate-spin text-forest-700" /> Loading announcements…
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
-          title={announcements.length === 0 ? 'No announcements yet' : 'No announcements match your filters'}
+          title={announcements.length === 0 ? 'No Announcements Published Yet' : 'No Announcements Match Search'}
           description={
             announcements.length === 0
               ? canManage
-                ? 'Create your first announcement to reach teachers, students, parents, or the whole school.'
-                : 'Your school has not published any announcements yet.'
-              : 'Try a different search term, status, or audience.'
+                ? 'Create your first announcement to reach teachers, students, parents, or staff.'
+                : 'Your school office has not published any announcements yet.'
+              : 'Try searching with a different keyword or adjusting your filters.'
           }
-          icon={<Inbox className="h-8 w-8" />}
+          icon={<Inbox className="h-8 w-8 text-forest-700" />}
           actionButton={
             canManage && announcements.length === 0 ? (
-              <Button size="sm" onClick={() => { resetForm(); setCreateOpen(true); }} leftIcon={<Plus size={15} />}>
-                New Announcement
+              <Button onClick={() => { resetForm(); setCreateOpen(true); }} className="bg-forest-700 text-white font-bold gap-2 shadow-sm">
+                <Plus size={16} /> New Announcement
               </Button>
             ) : undefined
           }
@@ -312,65 +330,72 @@ export default function AnnouncementsPage() {
       ) : (
         <div className="space-y-4">
           {filtered.map((item) => (
-            <article key={item.id} className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${STATUS_STYLES[item.status] || STATUS_STYLES.DRAFT}`}>
+            <article key={item.id} className="rounded-3xl border border-warm-200/80 bg-card p-6 shadow-xs hover:border-forest-500/30 transition-all space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                <div className="min-w-0 space-y-2 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase border ${STATUS_STYLES[item.status] || STATUS_STYLES.DRAFT}`}>
                       {item.status}
                     </span>
-                    <span className="rounded-md border border-warm-200 bg-ivory-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-warm-500">
-                      {item.priority}
+                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase border ${
+                      item.priority === 'CRITICAL' || item.priority === 'HIGH' ? 'bg-danger-50 text-danger-800 border-danger-200' : 'bg-muted text-muted-foreground border-warm-200'
+                    }`}>
+                      {item.priority} Priority
                     </span>
                   </div>
-                  <h2 className="text-base font-bold text-charcoal-900 sm:text-lg">{item.title}</h2>
-                  <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-warm-600">{item.content}</p>
+                  <h2 className="text-base sm:text-lg font-black tracking-tight text-foreground">{item.title}</h2>
+                  <div className="rounded-2xl border border-warm-200/60 bg-muted/20 p-4 text-xs font-medium text-foreground leading-relaxed whitespace-pre-line">
+                    {item.content}
+                  </div>
                 </div>
+
                 {canManage && (
-                  <div className="flex shrink-0 flex-wrap gap-2">
+                  <div className="flex shrink-0 items-center gap-2 self-start sm:self-auto">
                     {(item.status === 'DRAFT' || item.status === 'SCHEDULED') && (
                       <Button
-                        size="xs"
-                        variant="primary"
+                        size="sm"
                         onClick={() => act(item.id, 'publish')}
                         isLoading={busyId === item.id}
-                        leftIcon={<Send size={13} />}
+                        className="bg-forest-700 text-white font-bold gap-1.5 rounded-xl shadow-2xs"
                       >
-                        Publish
+                        <Send size={13} /> Publish
                       </Button>
                     )}
                     {item.status !== 'CANCELLED' && item.status !== 'EXPIRED' && (
                       <Button
-                        size="xs"
+                        size="sm"
                         variant="outline"
                         onClick={() => act(item.id, 'cancel')}
                         disabled={busyId === item.id}
-                        leftIcon={<XCircle size={13} />}
+                        className="font-bold gap-1.5 rounded-xl text-muted-foreground hover:text-danger-700"
                       >
-                        Cancel
+                        <XCircle size={13} /> Cancel
                       </Button>
                     )}
                     {item.status !== 'PUBLISHED' && (
                       <Button
-                        size="xs"
+                        size="sm"
                         variant="ghost"
                         onClick={() => setPendingDelete(item)}
                         disabled={busyId === item.id}
-                        leftIcon={<Trash2 size={13} />}
+                        className="p-2 rounded-xl text-danger-600 hover:bg-danger-50"
+                        title="Delete announcement"
                       >
-                        Delete
+                        <Trash2 size={15} />
                       </Button>
                     )}
                   </div>
                 )}
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-warm-100 pt-3 text-[11px] font-medium text-warm-500">
-                <span className="flex items-center gap-1.5">
-                  <Users size={13} />
-                  {(item.audiences || []).map((audience: any) => audience.audienceType).join(', ') || 'No audience'}
-                </span>
-                <span>By {item.author ? `${item.author.firstName} ${item.author.lastName}` : 'School office'}</span>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-warm-200/60 pt-3 text-[11px] font-bold text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-4">
+                  <span className="flex items-center gap-1.5 bg-muted/40 px-2.5 py-1 rounded-full border border-warm-200/60">
+                    <Users size={13} className="text-forest-700" />
+                    Audience: {(item.audiences || []).map((audience: any) => audience.audienceType).join(', ') || 'Everyone'}
+                  </span>
+                  <span>Author: {item.author ? `${item.author.firstName} ${item.author.lastName}` : 'School Office'}</span>
+                </div>
                 <span>
                   {item.status === 'SCHEDULED' && item.publishAt
                     ? `Scheduled for ${new Date(item.publishAt).toLocaleString()}`
@@ -378,15 +403,13 @@ export default function AnnouncementsPage() {
                       ? `Published ${new Date(item.publishAt).toLocaleDateString()}`
                       : `Created ${new Date(item.createdAt).toLocaleDateString()}`}
                 </span>
-                {canManage && item._count?.notifications > 0 && (
-                  <span>{item._count.notifications} notifications</span>
-                )}
               </div>
             </article>
           ))}
         </div>
       )}
 
+      {/* Create Modal */}
       <Modal
         isOpen={createOpen}
         onClose={() => { if (!saving) setCreateOpen(false); }}
@@ -394,26 +417,26 @@ export default function AnnouncementsPage() {
         size="lg"
         footerActions={
           <>
-            <Button variant="ghost" size="sm" onClick={() => setCreateOpen(false)} disabled={saving}>Cancel</Button>
-            <Button variant="primary" size="sm" onClick={createAnnouncement} isLoading={saving} leftIcon={<Send size={15} />}>
-              {form.mode === 'DRAFT' ? 'Save Draft' : form.mode === 'SCHEDULE' ? 'Schedule' : 'Publish'}
+            <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={saving}>Cancel</Button>
+            <Button onClick={createAnnouncement} isLoading={saving} className="bg-forest-700 text-white font-bold gap-2">
+              <Send size={15} /> {form.mode === 'DRAFT' ? 'Save Draft' : form.mode === 'SCHEDULE' ? 'Schedule' : 'Publish'}
             </Button>
           </>
         }
       >
         <form onSubmit={createAnnouncement} className="space-y-4">
           <Input
-            label="Title"
+            label="Title *"
             value={form.title}
-            onChange={(event) => setForm({ ...form, title: event.target.value })}
-            placeholder="e.g. Mid-term break dates"
+            onChange={(event) => setForm({ ...event.target.value ? { ...form, title: event.target.value } : { ...form, title: '' } })}
+            placeholder="e.g. Mid-Term Break Notice"
             maxLength={160}
             required
           />
 
           <div>
-            <label htmlFor="announcement-content" className="mb-1.5 block text-[11px] font-semibold text-warm-600 sm:text-xs">
-              Content
+            <label htmlFor="announcement-content" className="ml-0.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground block mb-1.5">
+              Content *
             </label>
             <textarea
               id="announcement-content"
@@ -422,47 +445,37 @@ export default function AnnouncementsPage() {
               rows={5}
               required
               placeholder="Write the message your school community will receive…"
-              className="w-full rounded-xl border border-warm-300 bg-card px-3 py-2 text-sm text-charcoal-800 placeholder:text-warm-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30"
+              className="w-full rounded-2xl border border-warm-200/80 bg-card p-3.5 text-xs font-bold text-foreground placeholder:text-muted-foreground outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/20 shadow-2xs"
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="announcement-priority" className="mb-1.5 block text-[11px] font-semibold text-warm-600 sm:text-xs">
-                Priority
-              </label>
-              <Select
-                id="announcement-priority"
-                value={form.priority}
-                placeholder="Select priority"
-                options={[
-                    { value: "LOW", label: "Low" },
-                    { value: "NORMAL", label: "Normal" },
-                    { value: "HIGH", label: "High" },
-                    { value: "CRITICAL", label: "Critical" },
-                ]}
-              />
-            </div>
-            <div>
-              <label htmlFor="announcement-mode" className="mb-1.5 block text-[11px] font-semibold text-warm-600 sm:text-xs">
-                Delivery
-              </label>
-              <Select
-                id="announcement-mode"
-                value={form.mode}
-                placeholder="Select delivery mode"
-                options={[
-                    { value: "PUBLISH", label: "Publish now" },
-                    { value: "SCHEDULE", label: "Schedule for later" },
-                    { value: "DRAFT", label: "Save as draft" },
-                ]}
-              />
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Select
+              label="Priority *"
+              value={form.priority}
+              onChange={(e) => setForm({ ...form, priority: e.target.value })}
+              options={[
+                { value: "LOW", label: "Low Priority" },
+                { value: "NORMAL", label: "Normal Priority" },
+                { value: "HIGH", label: "High Priority" },
+                { value: "CRITICAL", label: "Critical Alert" },
+              ]}
+            />
+            <Select
+              label="Delivery Mode *"
+              value={form.mode}
+              onChange={(e) => setForm({ ...form, mode: e.target.value as any })}
+              options={[
+                { value: "PUBLISH", label: "Publish Immediately" },
+                { value: "SCHEDULE", label: "Schedule for Later Date" },
+                { value: "DRAFT", label: "Save as Draft" },
+              ]}
+            />
           </div>
 
           {form.mode === 'SCHEDULE' && (
             <Input
-              label="Publish at"
+              label="Publish Date & Time *"
               type="datetime-local"
               value={form.publishAt}
               onChange={(event) => setForm({ ...form, publishAt: event.target.value })}
@@ -470,8 +483,8 @@ export default function AnnouncementsPage() {
             />
           )}
 
-          <fieldset>
-            <legend className="mb-1.5 text-[11px] font-semibold text-warm-600 sm:text-xs">Audience</legend>
+          <div>
+            <label className="ml-0.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground block mb-1.5">Target Audience *</label>
             <div className="flex flex-wrap gap-2">
               {AUDIENCE_OPTIONS.map((option) => {
                 const selected = form.audienceTypes.includes(option.value);
@@ -480,11 +493,10 @@ export default function AnnouncementsPage() {
                     key={option.value}
                     type="button"
                     onClick={() => toggleAudience(option.value)}
-                    aria-pressed={selected}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`rounded-2xl border px-3.5 py-2 text-xs font-bold transition-all shadow-2xs ${
                       selected
                         ? 'border-forest-700 bg-forest-700 text-white'
-                        : 'border-warm-300 bg-card text-warm-600 hover:border-warm-400'
+                        : 'border-warm-200/80 bg-card text-foreground hover:bg-muted'
                     }`}
                   >
                     {option.label}
@@ -492,32 +504,32 @@ export default function AnnouncementsPage() {
                 );
               })}
             </div>
-          </fieldset>
+          </div>
         </form>
       </Modal>
 
+      {/* Delete Confirmation Modal */}
       <Modal
         isOpen={!!pendingDelete}
         onClose={() => setPendingDelete(null)}
-        title="Delete announcement"
+        title="Delete Announcement"
         size="sm"
         footerActions={
           <>
-            <Button variant="ghost" size="sm" onClick={() => setPendingDelete(null)}>Keep it</Button>
+            <Button variant="outline" size="sm" onClick={() => setPendingDelete(null)}>Keep Announcement</Button>
             <Button
-              variant="danger"
               size="sm"
               onClick={() => pendingDelete && remove(pendingDelete.id)}
               isLoading={!!pendingDelete && busyId === pendingDelete.id}
-              leftIcon={<Trash2 size={15} />}
+              className="bg-danger-600 hover:bg-danger-700 text-white font-bold gap-1.5"
             >
-              Delete
+              <Trash2 size={15} /> Delete
             </Button>
           </>
         }
       >
-        <p className="text-sm text-warm-600">
-          Delete &ldquo;{pendingDelete?.title}&rdquo;? This cannot be undone. Published announcements must be cancelled instead.
+        <p className="text-xs font-medium text-muted-foreground">
+          Are you sure you want to delete &ldquo;{pendingDelete?.title}&rdquo;? This action cannot be undone.
         </p>
       </Modal>
     </div>
