@@ -92,12 +92,19 @@ export default function SchoolDetailPage() {
   }
 
   async function changeStatus(status: string) {
+    const isApproval = status === 'ACTIVE' && (school.status === 'PENDING' || school.status === 'REJECTED');
     let reason = '';
     if (status === 'SUSPENDED' || status === 'REJECTED') {
       const input = window.prompt(`Reason for marking ${school.name} as ${status}:`);
       if (!input) return;
       reason = input;
-    } else if (!window.confirm(`Change ${school.name} status to ${status}?`)) {
+    } else if (
+      !window.confirm(
+        isApproval
+          ? `Approve ${school.name}? The school admin will be notified by email and SMS.`
+          : `Change ${school.name} status to ${status}?`,
+      )
+    ) {
       return;
     }
     setBusy(`status-${status}`);
@@ -110,16 +117,39 @@ export default function SchoolDetailPage() {
       // Approval also opens the school's billing record. Say which way it went,
       // because "approved" with no subscription is a different problem to solve.
       const grant = result?.trialGrant;
+      const notes: string[] = [];
       if (grant?.kind === 'granted') {
-        setMessage(
-          `School approved and placed on the ${grant.subscription?.plan?.code || 'trial'} plan until ` +
-            `${grant.subscription?.trialEnd ? new Date(grant.subscription.trialEnd).toLocaleDateString() : 'an unspecified date'}.`,
+        notes.push(
+          `placed on the ${grant.subscription?.plan?.code || 'trial'} plan until ` +
+            `${grant.subscription?.trialEnd ? new Date(grant.subscription.trialEnd).toLocaleDateString() : 'an unspecified date'}`,
         );
       } else if (grant?.kind === 'not_granted') {
-        setMessage(`School status updated to ${status}, but no trial subscription was created (${grant.reason}).`);
-      } else {
-        setMessage(`School status updated to ${status}.`);
+        notes.push(`no trial subscription was created (${grant.reason})`);
       }
+
+      const delivery = result?.approvalNotification;
+      if (delivery) {
+        notes.push(
+          delivery.emailSent
+            ? `email sent to ${delivery.emailSent} admin${delivery.emailSent === 1 ? '' : 's'}`
+            : delivery.emailSkipped
+              ? 'no admin email on file'
+              : 'email delivery failed',
+        );
+        notes.push(
+          delivery.smsSent
+            ? `SMS sent to ${delivery.smsSent} admin${delivery.smsSent === 1 ? '' : 's'}`
+            : delivery.smsSkipped
+              ? 'no admin phone on file for SMS'
+              : 'SMS delivery failed',
+        );
+      }
+
+      setMessage(
+        notes.length
+          ? `School status updated to ${status}: ${notes.join('; ')}.`
+          : `School status updated to ${status}.`,
+      );
       await loadDetail();
     } catch (err: any) {
       setError(err.message || 'Unable to update status');

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { ReactNode, useEffect } from "react";
+import React, { ReactNode, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 interface ModalProps {
@@ -12,7 +13,20 @@ interface ModalProps {
   size?: "sm" | "md" | "lg" | "xl";
 }
 
-export function Modal({ isOpen, onClose, title, children, footerActions, size = "md" }: ModalProps) {
+export function Modal({
+  isOpen,
+  onClose,
+  title,
+  children,
+  footerActions,
+  size = "md",
+}: ModalProps) {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = "hidden";
@@ -24,27 +38,27 @@ export function Modal({ isOpen, onClose, title, children, footerActions, size = 
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !mounted) return null;
 
   const sizeClasses = {
     sm: "max-w-md",
     md: "max-w-lg",
     lg: "max-w-2xl",
-    xl: "max-w-4xl",
+    xl: "max-w-3xl",
   }[size];
 
-  return (
-    <div className="fixed inset-0 z-[100] grid place-items-center p-4 sm:p-6 overflow-hidden bg-charcoal-950/60 backdrop-blur-xs animate-in fade-in duration-200">
-      {/* Backdrop click listener */}
+  const modalContent = (
+    <div className="fixed inset-0 z-[99999] grid place-items-center p-3 sm:p-4 md:p-6 overflow-hidden bg-charcoal-950/65 backdrop-blur-xs animate-in fade-in duration-200">
+      {/* Backdrop click target */}
       <div
         className="fixed inset-0"
         onClick={onClose}
         aria-hidden="true"
       />
 
-      {/* Modal Container */}
+      {/* Centered Modal Container */}
       <div
-        className={`relative z-10 flex flex-col w-full ${sizeClasses} max-h-[82vh] min-h-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-2xl animate-in fade-in zoom-in-95 duration-200`}
+        className={`relative z-10 flex flex-col w-full ${sizeClasses} max-h-[85vh] min-h-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-2xl animate-in fade-in zoom-in-95 duration-200`}
         role="dialog"
         aria-modal="true"
       >
@@ -68,11 +82,13 @@ export function Modal({ isOpen, onClose, title, children, footerActions, size = 
 
         {/* Fixed Footer */}
         {footerActions && (
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 px-5 py-3 bg-muted/30 border-t border-border/80">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 px-5 py-3.5 bg-muted/30 border-t border-border/80">
             {footerActions}
           </div>
         )}
       </div>
     </div>
   );
+
+  return createPortal(modalContent, document.body);
 }
