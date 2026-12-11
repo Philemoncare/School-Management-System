@@ -98,7 +98,7 @@ export default function PlatformLayout({ children }: PlatformLayoutProps) {
       {/* Main Layout Area */}
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden relative">
         {/* Top Desktop & Mobile Command Header */}
-        <header className="sticky top-0 z-30 flex h-16 select-none items-center justify-between gap-4 border-b border-warm-200/80 bg-card/80 backdrop-blur-md px-4 sm:px-6">
+        <header className="sticky top-0 z-30 flex h-16 select-none items-center justify-between gap-4 border-b border-warm-200/80 bg-card/90 backdrop-blur-md px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setIsMobileMenuOpen(true)}
@@ -112,19 +112,20 @@ export default function PlatformLayout({ children }: PlatformLayoutProps) {
             </div>
 
             <div className="hidden md:flex items-center gap-2.5">
-              <span className="flex items-center gap-1.5 rounded-full border border-forest-200 bg-forest-50 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-forest-800 shadow-2xs">
+              <span className="flex items-center gap-1.5 rounded-full border border-forest-200/80 bg-forest-50 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-forest-900 shadow-2xs">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
                 Super Admin Console
               </span>
-              <span className="text-xs font-semibold text-muted-foreground">
-                Multi-Tenant SaaS Governance
+              <span className="text-warm-300 font-bold">&bull;</span>
+              <span className="text-xs font-bold text-muted-foreground">
+                Multi-Tenant Governance
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-3">
-            <div className="hidden items-center gap-2 rounded-xl border border-warm-200/80 bg-muted/40 px-3 py-1.5 text-xs font-bold text-foreground lg:flex">
-              <span className="h-2 w-2 rounded-full bg-success-500 animate-pulse" />
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div className="hidden items-center gap-2 rounded-full border border-emerald-200/80 bg-emerald-50/80 px-3 py-1 text-[11px] font-extrabold text-emerald-900 lg:flex shadow-2xs">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
               <span>Platform Health: Operational</span>
             </div>
             <NotificationCenter viewAllHref={null} />
