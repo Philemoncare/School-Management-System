@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useRealtime, useRealtimeEvent } from "@/hooks/use-realtime";
 import { apiFetch } from "@/lib/api/client";
+import { relativeTime } from "@/lib/format/relative-time";
 
 interface NotificationItem {
   id: string;
@@ -343,18 +344,4 @@ function NotificationIcon({ type }: { type: string }) {
       <Icon size={15} strokeWidth={2.2} />
     </span>
   );
-}
-
-function relativeTime(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const diff = Date.now() - date.getTime();
-  if (diff < 60_000) return "Just now";
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
-  if (diff < 604_800_000) return `${Math.floor(diff / 86_400_000)}d ago`;
-  return date.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-  });
 }
