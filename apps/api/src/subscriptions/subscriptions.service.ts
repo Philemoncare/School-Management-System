@@ -384,6 +384,17 @@ export class SubscriptionsService {
     return true;
   }
 
+  async listSchoolInvoices(schoolId: string) {
+    return this.prisma.platformInvoice.findMany({
+      where: { schoolId },
+      include: {
+        payments: { orderBy: { paymentDate: 'desc' } },
+      },
+      orderBy: { issueDate: 'desc' },
+      take: 24,
+    });
+  }
+
   async subscribe(schoolId: string, planId: string, actorId: string) {
     // Basic implementation for subscribing a school to a plan
     const plan = await this.prisma.subscriptionPlan.findUnique({
@@ -397,30 +408,66 @@ export class SubscriptionsService {
     const startDate = new Date();
     const endDate = this.billing.calculateNextBillingDate(startDate, pricing.interval);
 
-    const subscription = await this.prisma.schoolSubscription.upsert({
-      where: { schoolId },
-      update: {
-        planId: plan.id,
-        pricingId: pricing.id,
-        status: SubscriptionStatus.ACTIVE,
-        currentPeriodStart: startDate,
-        currentPeriodEnd: endDate,
-        trialStart: null,
-        trialEnd: null,
-        suspendedAt: null,
-        endedAt: null,
-        cancelledAt: null,
-        cancellationReason: null,
-        autoRenew: true,
-      },
-      create: {
-        schoolId,
-        planId: plan.id,
-        pricingId: pricing.id,
-        status: SubscriptionStatus.ACTIVE,
-        currentPeriodStart: startDate,
-        currentPeriodEnd: endDate,
+    const subscription = await this.prisma.$transaction(async (tx) => {
+      const sub = await tx.schoolSubscription.upsert({
+        where: { schoolId },
+        update: {
+          planId: plan.id,
+          pricingId: pricing.id,
+          status: SubscriptionStatus.ACTIVE,
+          currentPeriodStart: startDate,
+          currentPeriodEnd: endDate,
+          trialStart: null,
+          trialEnd: null,
+          suspendedAt: null,
+          endedAt: null,
+          cancelledAt: null,
+          cancellationReason: null,
+          autoRenew: true,
+        },
+        create: {
+          schoolId,
+          planId: plan.id,
+          pricingId: pricing.id,
+          status: SubscriptionStatus.ACTIVE,
+          currentPeriodStart: startDate,
+          currentPeriodEnd: endDate,
+        }
+      });
+
+      // Raise the invoice for this first billing period so the school can pay
+      // it, unless an open invoice already exists for the subscription.
+      const openInvoice = await tx.platformInvoice.findFirst({
+        where: {
+          subscriptionId: sub.id,
+          status: {
+            in: [
+              PlatformInvoiceStatus.DRAFT,
+              PlatformInvoiceStatus.ISSUED,
+              PlatformInvoiceStatus.OVERDUE,
+            ],
+          },
+        },
+        select: { id: true },
+      });
+      if (!openInvoice && Number(pricing.amount) > 0) {
+        const invoice = await tx.platformInvoice.create({
+          data: {
+            schoolId,
+            subscriptionId: sub.id,
+            invoiceNumber: `PLAT-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            issueDate: startDate,
+            dueDate: new Date(startDate.getTime() + 7 * 24 * 60 * 60 * 1000),
+            subtotal: pricing.amount,
+            total: pricing.amount,
+            currency: pricing.currency,
+            status: PlatformInvoiceStatus.ISSUED,
+          },
+        });
+        await this.applyCreditsToInvoice(tx, schoolId, invoice.id);
       }
+
+      return sub;
     });
 
     await this.audit.log({

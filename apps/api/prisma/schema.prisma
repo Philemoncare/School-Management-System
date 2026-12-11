@@ -121,6 +121,7 @@ model School {
   SecurityPolicy           SecurityPolicy?
   staff                    Staff[]
   staffAttendance          StaffAttendance[]
+  teacherDuties            TeacherDuty[]
   offboardings             StaffOffboarding[]
   onboardings              StaffOnboarding[]
   stockMovements           StockMovement[]
@@ -418,6 +419,7 @@ model Teacher {
   gender                  String?
   address                 String?
   nationalId              String?                   @map("national_id")
+  photoUrl                String?                   @map("photo_url")
   dateOfJoining           DateTime?                 @map("date_of_joining")
   yearsOfExperience       Int?
   emergencyContactName    String?                   @map("emergency_contact_name")
@@ -447,6 +449,7 @@ model Teacher {
   originalSubstitutions   TeacherSubstitution[]     @relation("OriginalTeacher")
   substituteSubstitutions TeacherSubstitution[]     @relation("SubstituteTeacher")
   department              Department?               @relation("TeacherDepartment", fields: [departmentId], references: [id])
+  duties                  TeacherDuty[]
   position                Position?                 @relation(fields: [positionId], references: [id])
   school                  School                    @relation(fields: [schoolId], references: [id])
   user                    User?                     @relation(fields: [userId], references: [id])
@@ -455,6 +458,24 @@ model Teacher {
 
   @@unique([schoolId, employeeId])
   @@map("teachers")
+}
+
+// Extra responsibilities a school gives a teacher's account on top of teaching
+// (class teacher, attendance officer, exams officer, ...). Duties drive the
+// workspace shortcuts; they never replace the teacher's base account role.
+model TeacherDuty {
+  id           String   @id @default(uuid())
+  schoolId     String   @map("school_id")
+  teacherId    String   @map("teacher_id")
+  duty         String
+  assignedById String?  @map("assigned_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  school       School   @relation(fields: [schoolId], references: [id])
+  teacher      Teacher  @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, duty])
+  @@index([schoolId])
+  @@map("teacher_duties")
 }
 
 model Staff {

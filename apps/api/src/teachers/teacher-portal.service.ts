@@ -6,6 +6,34 @@ import { AssessmentStatus } from '@prisma/client';
 export class TeacherPortalService {
   constructor(private prisma: PrismaService) {}
 
+  /**
+   * A teacher can change their own profile photo. We accept either an https
+   * URL or a small inline data URL (the web client downsizes before upload),
+   * and clear the photo when null/empty is sent.
+   */
+  async updateMyPhoto(userId: string, schoolId: string, photoUrl: string | null) {
+    const teacher = await this.prisma.teacher.findFirst({
+      where: { userId, schoolId },
+      select: { id: true },
+    });
+    if (!teacher) throw new NotFoundException('Teacher profile not found');
+
+    const value = typeof photoUrl === 'string' ? photoUrl.trim() : '';
+    if (value && !/^https?:\/\//i.test(value) && !/^data:image\//i.test(value)) {
+      throw new BadRequestException('Photo must be an image URL or an uploaded image.');
+    }
+    if (value.length > 2_500_000) {
+      throw new BadRequestException('That photo is too large. Please use one under 2 MB.');
+    }
+
+    const updated = await this.prisma.teacher.update({
+      where: { id: teacher.id },
+      data: { photoUrl: value || null },
+      select: { id: true, photoUrl: true },
+    });
+    return updated;
+  }
+
   async getDashboardMetrics(userId: string, schoolId: string) {
     const teacher = await this.prisma.teacher.findFirst({ where: { userId, schoolId } });
     if (!teacher) throw new NotFoundException('Teacher profile not found');

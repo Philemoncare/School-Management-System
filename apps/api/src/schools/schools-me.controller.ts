@@ -87,7 +87,7 @@ export class SchoolsMeController {
   async updateSchoolSettings(@Request() req: any, @Body() body: any) {
     const schoolId = this.extractSchoolId(req);
 
-    const { name, phone, address, email, timezone, currency, ...customSettings } = body;
+    const { name, phone, address, email, timezone, currency, logo, ...customSettings } = body;
 
     const updatedSchool = await this.prisma.school.update({
       where: { id: schoolId },
@@ -98,6 +98,7 @@ export class SchoolsMeController {
         ...(email && { email }),
         ...(timezone && { timezone }),
         ...(currency && { currency }),
+        ...(logo !== undefined ? { logo: logo || null } : {}),
       },
     });
 

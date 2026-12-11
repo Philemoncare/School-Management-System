@@ -11,6 +11,7 @@ import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { FormActions, FormError } from '@/components/ui/form';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { TeacherAvatar, AvatarUploader } from '@/components/teacher/avatar';
 import {
   ArrowLeft,
   Edit3,
@@ -29,6 +30,9 @@ import {
   Trash2,
   CheckCircle2,
   Clock as ClockIcon,
+  Target,
+  ClipboardCheck,
+  Sparkles,
 } from 'lucide-react';
 
 interface Teacher {
@@ -38,6 +42,7 @@ interface Teacher {
   lastName: string;
   employeeId?: string | null;
   specialization?: string | null;
+  photoUrl?: string | null;
   status: string;
   departmentId?: string | null;
   positionId?: string | null;
@@ -46,7 +51,41 @@ interface Teacher {
   department?: { id: string; name: string } | null;
   position?: { id: string; name: string } | null;
   user?: { id: string; email: string; firstName: string; lastName: string; isActive: boolean; phone?: string | null } | null;
+  duties?: Array<{ id?: string; duty: string; label?: string }>;
+  assignments?: Array<{
+    id: string;
+    subject: { id: string; name: string };
+    section: { id: string; name: string; class: { id: string; name: string } };
+  }>;
 }
+
+interface DutyDefinition {
+  key: string;
+  label: string;
+  description: string;
+  href: string;
+}
+
+interface WorkSummary {
+  score: number | null;
+  band: string;
+  classes: number;
+  subjects: number;
+  students: number;
+  scoresEntered: number;
+  attendanceSessions: number;
+  tasks: { total: number; completed: number; onTime: number; overdue: number };
+  review: { rating?: number | null; reviewPeriod?: string | null } | null;
+  components: Array<{ key: string; label: string; value: number | null; weight: number; detail: string }>;
+}
+
+const BAND_STYLES: Record<string, { label: string; className: string }> = {
+  EXCELLENT: { label: 'Excellent', className: 'bg-success-100 text-success-800' },
+  GOOD: { label: 'Good', className: 'bg-forest-50 text-forest-800' },
+  FAIR: { label: 'Fair', className: 'bg-warning-100 text-warning-800' },
+  NEEDS_SUPPORT: { label: 'Needs support', className: 'bg-danger-50 text-danger-700' },
+  NO_DATA: { label: 'Building up', className: 'bg-warm-100 text-warm-700' },
+};
 
 interface Department {
   id: string;
@@ -82,10 +121,19 @@ export default function TeacherProfilePage() {
   const canManage = roles.some((role) =>
     ['SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'RECEPTIONIST'].includes(role),
   );
+  const canAssignDuties = roles.some((role) =>
+    ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR', 'HR_OFFICER', 'ACADEMIC_COORDINATOR'].includes(role),
+  );
 
   const [data, setData] = useState<Teacher | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const [summary, setSummary] = useState<WorkSummary | null>(null);
+  const [duties, setDuties] = useState<string[]>([]);
+  const [dutyCatalog, setDutyCatalog] = useState<DutyDefinition[]>([]);
+  const [savingDuties, setSavingDuties] = useState(false);
+  const [savingPhoto, setSavingPhoto] = useState(false);
 
   const [editOpen, setEditOpen] = useState(false);
 
@@ -109,11 +157,25 @@ export default function TeacherProfilePage() {
     try {
       const result = await apiFetch(`/teachers/${teacherId}`);
       setData(result);
+      setDuties((result?.duties || []).map((item: any) => item.duty));
     } catch (err: any) {
       setData(null);
       setError(err?.message || 'Could not load this teacher.');
     } finally {
       setLoading(false);
+    }
+  }, [teacherId]);
+
+  const loadOverview = useCallback(async () => {
+    if (!teacherId) return;
+    const [summaryResult, dutiesResult] = await Promise.allSettled([
+      apiFetch(`/teachers/${teacherId}/work-summary`),
+      apiFetch(`/teachers/${teacherId}/duties`),
+    ]);
+    if (summaryResult.status === 'fulfilled') setSummary(summaryResult.value);
+    if (dutiesResult.status === 'fulfilled') {
+      setDutyCatalog(Array.isArray(dutiesResult.value?.available) ? dutiesResult.value.available : []);
+      setDuties((dutiesResult.value?.duties || []).map((item: any) => item.duty));
     }
   }, [teacherId]);
 
@@ -149,13 +211,54 @@ export default function TeacherProfilePage() {
 
   useEffect(() => {
     load();
-  }, [load]);
+    loadOverview();
+  }, [load, loadOverview]);
 
   useEffect(() => {
     loadQualifications();
     loadCertifications();
     loadDocuments();
   }, [loadQualifications, loadCertifications, loadDocuments, data]);
+
+  async function toggleDuty(key: string) {
+    if (!teacherId || savingDuties) return;
+    const next = duties.includes(key)
+      ? duties.filter((item) => item !== key)
+      : [...duties, key];
+    setSavingDuties(true);
+    const previous = duties;
+    setDuties(next);
+    try {
+      const result = await apiFetch(`/teachers/${teacherId}/duties`, {
+        method: 'POST',
+        body: JSON.stringify({ duties: next }),
+      });
+      setDuties((result?.duties || []).map((item: any) => item.duty));
+      showFeedback('SUCCESS', next.length === 0 ? 'Duties cleared.' : 'Duties updated.');
+    } catch (err: any) {
+      setDuties(previous);
+      showFeedback('ERROR', err?.message || 'Could not save duties.');
+    } finally {
+      setSavingDuties(false);
+    }
+  }
+
+  async function updatePhoto(photoUrl: string | null) {
+    if (!teacherId) return;
+    setSavingPhoto(true);
+    try {
+      await apiFetch(`/teachers/${teacherId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ photoUrl: photoUrl || '' }),
+      });
+      setData((current) => (current ? { ...current, photoUrl } : current));
+      showFeedback('SUCCESS', photoUrl ? 'Photo updated.' : 'Photo removed.');
+    } catch (err: any) {
+      showFeedback('ERROR', err?.message || 'Could not save the photo.');
+    } finally {
+      setSavingPhoto(false);
+    }
+  }
 
   if (loading && !data) {
     return (
@@ -187,6 +290,9 @@ export default function TeacherProfilePage() {
 
   const { firstName, middleName, lastName, employeeId, specialization, status, department, position, user: teacherUser } = data;
   const fullName = `${firstName} ${middleName ? middleName + ' ' : ''}${lastName}`;
+  const activeSchool = user?.memberships?.find(
+    (membership: any) => membership.schoolId === activeSchoolId,
+  )?.school;
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
@@ -221,9 +327,23 @@ export default function TeacherProfilePage() {
       <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex items-start gap-4">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-sage-100 text-xl font-bold text-forest-800">
-              <Users className="text-md" />
-            </div>
+            {canManage ? (
+              <AvatarUploader
+                photoUrl={data.photoUrl}
+                firstName={firstName}
+                lastName={lastName}
+                onChange={updatePhoto}
+                disabled={savingPhoto}
+                label="Change teacher photo"
+              />
+            ) : (
+              <TeacherAvatar
+                photoUrl={data.photoUrl}
+                firstName={firstName}
+                lastName={lastName}
+                size={80}
+              />
+            )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-bold tracking-tight text-charcoal-900 sm:text-2xl">
@@ -270,6 +390,138 @@ export default function TeacherProfilePage() {
         </div>
       </section>
 
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6 lg:col-span-2">
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-bold text-charcoal-900">
+                <Target size={16} className="text-forest-700" /> Work score
+              </h2>
+              <p className="mt-0.5 text-xs text-warm-500">
+                Attendance, task delivery and review rating at a glance.
+              </p>
+            </div>
+            {summary && (
+              <span
+                className={`rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wide ${
+                  (BAND_STYLES[summary.band] || BAND_STYLES.NO_DATA).className
+                }`}
+              >
+                {(BAND_STYLES[summary.band] || BAND_STYLES.NO_DATA).label}
+              </span>
+            )}
+          </div>
+
+          {summary ? (
+            <>
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+                <div className="flex h-24 w-24 shrink-0 flex-col items-center justify-center rounded-2xl border border-warm-100 bg-ivory-50">
+                  <span className="text-3xl font-bold text-charcoal-900">
+                    {summary.score === null ? '—' : summary.score}
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-warm-400">
+                    out of 100
+                  </span>
+                </div>
+                <div className="grid flex-1 grid-cols-2 gap-3 sm:grid-cols-4">
+                  <SummaryStat label="Classes" value={summary.classes} />
+                  <SummaryStat label="Students" value={summary.students} />
+                  <SummaryStat label="Scores entered" value={summary.scoresEntered} />
+                  <SummaryStat
+                    label="Tasks done"
+                    value={`${summary.tasks.completed}/${summary.tasks.total}`}
+                  />
+                </div>
+              </div>
+              <div className="mt-5 space-y-3">
+                {summary.components.map((component) => (
+                  <div key={component.key}>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-charcoal-900">{component.label}</span>
+                      <span className="font-bold text-warm-600">
+                        {component.value === null ? '—' : `${component.value}%`}
+                      </span>
+                    </div>
+                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-warm-100">
+                      <div
+                        className="h-full rounded-full bg-forest-600"
+                        style={{ width: `${component.value ?? 0}%` }}
+                      />
+                    </div>
+                    <p className="mt-1 text-[11px] text-warm-500">{component.detail}</p>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-warm-500">
+              Work activity will appear here once attendance, tasks or reviews are recorded.
+            </p>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-charcoal-900">
+            <Sparkles size={16} className="text-forest-700" /> Duties
+          </h2>
+          <p className="mt-1 text-xs text-warm-500">
+            Extra responsibilities for this account. Duties add workspace shortcuts; they do not
+            change the teacher&apos;s base role.
+          </p>
+          <div className="mt-4 space-y-2">
+            {dutyCatalog.length === 0 &&
+              (data.duties || []).map((duty: any) => (
+                <div
+                  key={duty.duty}
+                  className="flex items-center gap-2 rounded-lg border border-warm-100 bg-ivory-50 px-3 py-2 text-sm font-semibold text-charcoal-900"
+                >
+                  <ClipboardCheck size={15} className="text-forest-700" />
+                  {duty.label || duty.duty}
+                </div>
+              ))}
+            {dutyCatalog.map((definition) => {
+              const active = duties.includes(definition.key);
+              return (
+                <button
+                  key={definition.key}
+                  type="button"
+                  onClick={() => toggleDuty(definition.key)}
+                  disabled={!canAssignDuties || savingDuties}
+                  className={`flex w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
+                    active
+                      ? 'border-forest-200 bg-forest-50/70'
+                      : 'border-warm-100 bg-ivory-50 hover:border-warm-200'
+                  } ${!canAssignDuties ? 'cursor-default opacity-70' : ''}`}
+                >
+                  <span
+                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                      active
+                        ? 'border-forest-600 bg-forest-600 text-white'
+                        : 'border-warm-300 bg-card'
+                    }`}
+                  >
+                    {active && <CheckCircle2 size={12} />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-charcoal-900">
+                      {definition.label}
+                    </span>
+                    <span className="block text-[11px] leading-snug text-warm-500">
+                      {definition.description}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {!canAssignDuties && (
+            <p className="mt-3 text-[11px] text-warm-500">
+              Only school admins, principals and HR can change duties.
+            </p>
+          )}
+        </section>
+      </div>
+
       <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
         <h2 className="text-sm font-bold text-charcoal-900 mb-4">Employment Details</h2>
         <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -307,10 +559,34 @@ export default function TeacherProfilePage() {
             School
           </dt>
           <dd className="mt-1 text-sm font-semibold text-charcoal-900">
-            {activeSchoolId}
+            {activeSchool?.name || '—'}
           </dd>
         </dl>
       </section>
+
+      {(data.assignments?.length ?? 0) > 0 && (
+        <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
+          <h2 className="mb-1 text-sm font-bold text-charcoal-900">Teaching load</h2>
+          <p className="mb-4 text-xs text-warm-500">
+            {data.assignments!.length} assignment{data.assignments!.length === 1 ? '' : 's'} across{' '}
+            {new Set(data.assignments!.map((item) => item.section.class.name)).size} class
+            {new Set(data.assignments!.map((item) => item.section.class.name)).size === 1 ? '' : 'es'}.
+          </p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {data.assignments!.map((item) => (
+              <div
+                key={item.id}
+                className="rounded-xl border border-warm-100 bg-ivory-50 px-3 py-2.5"
+              >
+                <p className="text-sm font-semibold text-charcoal-900">{item.subject.name}</p>
+                <p className="text-[11px] text-warm-500">
+                  {item.section.class.name} · {item.section.name}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {canManage && (
         <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
@@ -452,6 +728,15 @@ export default function TeacherProfilePage() {
         />
       )}
       </div>
+  );
+}
+
+function SummaryStat({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border border-warm-100 bg-ivory-50 px-3 py-2.5">
+      <p className="text-[10px] font-bold uppercase tracking-wide text-warm-400">{label}</p>
+      <p className="mt-0.5 text-lg font-bold text-charcoal-900">{value}</p>
+    </div>
   );
 }
 

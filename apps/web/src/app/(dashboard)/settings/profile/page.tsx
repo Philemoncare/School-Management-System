@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -13,7 +13,8 @@ import {
   SettingsSection,
   useSettingsAccess,
 } from '@/components/settings/settings-ui';
-import { Building2, Mail, Globe, ShieldCheck } from 'lucide-react';
+import { Building2, Mail, Globe, ShieldCheck, ImagePlus, Loader2, Trash2 } from 'lucide-react';
+import { fileToDataUrl, initialsOf } from '@/lib/image';
 
 /** Keys persisted in the SchoolSetting table (PATCH /schools/me stores extras as KV). */
 const EXTRA_KEYS = ['schoolType', 'schoolCategory', 'headteacherName', 'website'] as const;
@@ -39,7 +40,7 @@ const CURRENCIES = ['USD', 'GHS', 'NGN', 'KES', 'EUR', 'GBP'];
  */
 const EMPTY_FORM: Record<string, string> = EXTRA_KEYS.reduce(
   (acc, key) => ({ ...acc, [key]: '' }),
-  { name: '', email: '', phone: '', address: '', timezone: 'UTC', currency: 'USD' },
+  { name: '', email: '', phone: '', address: '', timezone: 'UTC', currency: 'USD', logo: '' },
 );
 
 export default function SchoolProfilePage() {
@@ -76,6 +77,24 @@ export default function SchoolProfilePage() {
   }, [school]);
 
   const [form, setForm] = useState<any>(EMPTY_FORM);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [logoError, setLogoError] = useState('');
+
+  async function handleLogoFile(file: File | undefined) {
+    if (!file) return;
+    setLogoError('');
+    setLogoBusy(true);
+    try {
+      const dataUrl = await fileToDataUrl(file, { maxSize: 256, quality: 0.9 });
+      setForm((previous: any) => ({ ...previous, logo: dataUrl }));
+    } catch (err: any) {
+      setLogoError(err?.message || 'Could not use that image.');
+    } finally {
+      setLogoBusy(false);
+      if (logoInputRef.current) logoInputRef.current.value = '';
+    }
+  }
   useEffect(() => {
     if (!school) return;
     setForm({
@@ -85,6 +104,7 @@ export default function SchoolProfilePage() {
       address: school.address || '',
       timezone: school.timezone || 'UTC',
       currency: school.currency || 'USD',
+      logo: school.logo || '',
       ...initial,
     });
   }, [school, initial]);
@@ -212,17 +232,52 @@ export default function SchoolProfilePage() {
               placeholder="https://www.example.edu"
             />
           </div>
-          {school?.logo && (
-            <div className="flex items-center gap-3 p-3 rounded-lg border border-warm-200 bg-ivory-50">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={school.logo}
-                alt="School logo"
-                className="w-12 h-12 rounded-lg object-contain bg-card border border-warm-200"
-              />
-              <span className="text-xs font-semibold text-warm-500">Current school logo</span>
+          <div className="flex flex-col gap-4 rounded-2xl border border-warm-200 bg-ivory-50 p-4 sm:flex-row sm:items-center">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-warm-200 bg-card text-lg font-bold text-forest-800">
+              {form.logo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={form.logo} alt="School logo preview" className="h-full w-full object-contain p-1" />
+              ) : (
+                <span>{initialsOf(form.name)}</span>
+              )}
             </div>
-          )}
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-charcoal-900">School logo</p>
+              <p className="text-[11px] leading-snug text-warm-500">
+                Shown beside your school name in the workspace. A square PNG or JPG works best.
+              </p>
+              {logoError && <p className="mt-1 text-[11px] font-semibold text-danger-600">{logoError}</p>}
+              {canManage && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => logoInputRef.current?.click()}
+                    disabled={logoBusy}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-warm-200 bg-card px-3 py-1.5 text-xs font-semibold text-charcoal-900 transition hover:bg-warm-50 disabled:opacity-60"
+                  >
+                    {logoBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />}
+                    {form.logo ? 'Change logo' : 'Upload logo'}
+                  </button>
+                  {form.logo && (
+                    <button
+                      type="button"
+                      onClick={() => setForm((previous: any) => ({ ...previous, logo: '' }))}
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-warm-500 transition hover:text-danger-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Remove
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+            <input
+              ref={logoInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(event) => handleLogoFile(event.target.files?.[0])}
+            />
+          </div>
         </SettingsSection>
 
         <SettingsSection

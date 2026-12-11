@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
 import { TeacherPortalService } from './teacher-portal.service';
+import { TeacherDutyService } from './teacher-duty.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
@@ -11,11 +12,29 @@ import { ActiveSchool } from '../auth/decorators/active-school.decorator';
 @Roles('TEACHER')
 @Controller('teacher-portal')
 export class TeacherPortalController {
-  constructor(private readonly teacherPortalService: TeacherPortalService) {}
+  constructor(
+    private readonly teacherPortalService: TeacherPortalService,
+    private readonly teacherDutyService: TeacherDutyService,
+  ) {}
 
   @Get('dashboard')
   getDashboard(@CurrentUser() user: any, @ActiveSchool() schoolId: string) {
     return this.teacherPortalService.getDashboardMetrics(user.id, schoolId);
+  }
+
+  /** Profile, assigned duties and work score for the signed-in teacher. */
+  @Get('workspace')
+  getWorkspace(@CurrentUser() user: any, @ActiveSchool() schoolId: string) {
+    return this.teacherDutyService.getMyWorkspace(user.id, schoolId);
+  }
+
+  @Patch('photo')
+  updatePhoto(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Body() body: { photoUrl?: string | null },
+  ) {
+    return this.teacherPortalService.updateMyPhoto(user.id, schoolId, body?.photoUrl ?? null);
   }
 
   @Get('assignments')

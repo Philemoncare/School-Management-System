@@ -21,6 +21,7 @@ import {
 import { LogOut, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrandLockup, BrandMark } from "@/components/brand/schoolma-logo";
+import { initialsOf } from "@/lib/image";
 import {
   collectUserRoles,
   isPlatformSuperAdmin,
@@ -37,6 +38,10 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
 
   const userRoles = collectUserRoles(user, activeSchoolId);
   const isSuperAdmin = isPlatformSuperAdmin(userRoles);
+  const activeSchool = user?.memberships?.find(
+    (membership: any) => membership.schoolId === activeSchoolId,
+  )?.school;
+  const showSchoolBrand = !isSuperAdmin && Boolean(activeSchool);
 
   const getNavSections = (): NavigationSection[] => {
     // Platform super admins see ONLY the super admin portal — never school admin nav
@@ -78,12 +83,37 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
         )}
       >
         <Link
-          href="/dashboard"
+          href={isSuperAdmin ? "/super-admin" : "/dashboard"}
           onClick={onClose}
-          className="flex items-center rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30"
-          aria-label="SchooMA home"
+          className="flex min-w-0 items-center gap-2.5 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30"
+          aria-label={showSchoolBrand ? activeSchool?.name || "School home" : "SchooMA home"}
         >
-          {isCollapsed ? (
+          {showSchoolBrand ? (
+            <>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-warm-200 bg-card text-xs font-bold text-forest-800">
+                {activeSchool?.logo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={activeSchool.logo}
+                    alt=""
+                    className="h-full w-full object-contain p-0.5"
+                  />
+                ) : (
+                  initialsOf(activeSchool?.name)
+                )}
+              </span>
+              {!isCollapsed && (
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-bold leading-tight text-charcoal-900">
+                    {activeSchool?.name || "Your school"}
+                  </span>
+                  <span className="block truncate text-[10px] font-semibold uppercase tracking-wider text-warm-400">
+                    School Workspace
+                  </span>
+                </span>
+              )}
+            </>
+          ) : isCollapsed ? (
             <BrandMark size={36} />
           ) : (
             <BrandLockup markSize={36} subtitle="School Operations" />

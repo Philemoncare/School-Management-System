@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { TeachersService } from './teachers.service';
 import { TeachersController } from './teachers.controller';
+import { TeacherDutyService } from './teacher-duty.service';
+import { TeacherDutyController } from './teacher-duty.controller';
 import { TeacherAssignmentsService } from './teacher-assignments.service';
 import { TeacherAssignmentsController } from './teacher-assignments.controller';
 import { TeacherPortalService } from './teacher-portal.service';
@@ -14,12 +16,14 @@ import { TeacherDocumentModule } from './teacher-document.module';
 @Module({
   controllers: [
     TeachersController,
+    TeacherDutyController,
     TeacherAssignmentsController,
     TeacherPortalController,
     TeacherTaskController,
   ],
   providers: [
     TeachersService,
+    TeacherDutyService,
     TeacherAssignmentsService,
     TeacherPortalService,
     TeacherTaskService,
@@ -31,6 +35,7 @@ import { TeacherDocumentModule } from './teacher-document.module';
   ],
   exports: [
     TeachersService,
+    TeacherDutyService,
     TeacherAssignmentsService,
     TeacherPortalService,
     TeacherTaskService,

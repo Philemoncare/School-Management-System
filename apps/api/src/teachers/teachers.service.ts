@@ -234,7 +234,12 @@ export class TeachersService {
     const teacher = await this.prisma.teacher.findFirst({
       where: { id, schoolId },
       include: {
-        user: true,
+        user: {
+          select: { id: true, email: true, phone: true, isActive: true, createdAt: true },
+        },
+        department: true,
+        position: true,
+        duties: { orderBy: { createdAt: 'asc' } },
         assignments: {
           include: {
             subject: true,
@@ -252,7 +257,7 @@ export class TeachersService {
   async update(schoolId: string, id: string, dto: UpdateTeacherDto, actorId: string) {
     const teacher = await this.prisma.teacher.findFirst({
       where: { id, schoolId },
-      select: { id: true, employeeId: true },
+      select: { id: true, employeeId: true, email: true, phone: true, userId: true },
     });
     if (!teacher) throw new NotFoundException('Teacher not found');
 
@@ -260,6 +265,24 @@ export class TeachersService {
     const lastName = dto.lastName?.trim();
     if (firstName === '' || lastName === '') {
       throw new BadRequestException('First name and last name cannot be empty.');
+    }
+
+    const email = dto.email?.trim().toLowerCase();
+    if (email && email !== teacher.email) {
+      const duplicateTeacher = await this.prisma.teacher.findFirst({
+        where: { email, NOT: { id } },
+        select: { id: true },
+      });
+      if (duplicateTeacher) {
+        throw new ConflictException('Another staff record already uses this email address.');
+      }
+      const duplicateUser = await this.prisma.user.findFirst({
+        where: { email, NOT: { id: teacher.userId || undefined } },
+        select: { id: true },
+      });
+      if (duplicateUser) {
+        throw new ConflictException('Another account already uses this email address.');
+      }
     }
 
     const employeeId = dto.employeeId?.trim();
@@ -313,10 +336,27 @@ export class TeachersService {
           : {}),
         ...(departmentId !== undefined ? { departmentId } : {}),
         ...(positionId !== undefined ? { positionId } : {}),
+        ...(dto.photoUrl !== undefined
+          ? { photoUrl: dto.photoUrl?.trim() || null }
+          : {}),
+        ...(email ? { email } : {}),
+        ...(dto.phone !== undefined ? { phone: dto.phone?.trim() || null } : {}),
         ...(dto.status ? { status: dto.status } : {}),
       },
       include: { department: true, position: true, user: true },
     });
+
+    if (teacher.userId && (email || dto.phone !== undefined)) {
+      await this.prisma.user.update({
+        where: { id: teacher.userId },
+        data: {
+          ...(email ? { email } : {}),
+          ...(dto.phone !== undefined ? { phone: dto.phone?.trim() || null } : {}),
+          ...(firstName ? { firstName } : {}),
+          ...(lastName ? { lastName } : {}),
+        },
+      });
+    }
 
     await this.audit.log({
       userId: actorId,

@@ -141,44 +141,38 @@ export const SUPER_ADMIN_NAV: NavigationSection[] = [
    ============================================================ */
 export const SCHOOL_NAV: NavigationSection[] = [
   {
-    title: 'Workspace Apps',
+    title: 'Daily Workspace',
     items: [
       { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+      { label: 'Students', href: '/dashboard/students', icon: GraduationCap, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'TEACHER', 'ACCOUNTANT', 'HR'] },
+      { label: 'Parents & Guardians', href: '/dashboard/guardians', icon: UserCircle, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'RECEPTIONIST'] },
+      { label: 'Teachers & Staff', href: '/dashboard/hr/staff', icon: Briefcase, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR'] },
       { label: 'Direct Messages', href: '/dashboard/messages', icon: MessageSquare },
       { label: 'Announcements', href: '/dashboard/announcements', icon: Bell },
     ],
   },
   {
-    title: 'Academics & People',
+    title: 'Teaching & Learning',
     items: [
-      { label: 'Students', href: '/dashboard/students', icon: GraduationCap, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'TEACHER', 'ACCOUNTANT', 'HR'] },
-      { label: 'Parents & Guardians', href: '/dashboard/guardians', icon: UserCircle, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'RECEPTIONIST'] },
-      { label: 'Teachers & Staff', href: '/dashboard/hr/staff', icon: Briefcase, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR'] },
       { label: 'Classes & Subjects', href: '/dashboard/academics/classes', icon: Layers, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
-      { label: 'Academic Terms', href: '/dashboard/academics/years', icon: Clock, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
       { label: 'Timetable & Attendance', href: '/dashboard/attendance', icon: CalendarCheck },
       { label: 'Exams & Reports', href: '/dashboard/assessments', icon: ClipboardList },
+      { label: 'Academic Terms', href: '/dashboard/academics/years', icon: Clock, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
     ],
   },
   {
-    title: 'Finance & Billing',
+    title: 'Money & Messaging',
     items: [
-      { label: 'Finance Overview', href: '/dashboard/finance', icon: Wallet, roles: ['SCHOOL_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
+      { label: 'Fees & Finance', href: '/dashboard/finance', icon: Wallet, roles: ['SCHOOL_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
       { label: 'Fee Structures', href: '/accountant/fees', icon: PiggyBank, roles: ['SCHOOL_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
       { label: 'Invoices & Payments', href: '/dashboard/finance/invoices', icon: FileText, roles: ['SCHOOL_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
-      { label: 'Financial Reports', href: '/accountant/reports', icon: BarChart3, roles: ['SCHOOL_ADMIN', 'ADMIN', 'ACCOUNTANT'] },
-    ],
-  },
-  {
-    title: 'Communication & SMS',
-    items: [
       { label: 'SMS & Email Hub', href: '/communications', icon: Megaphone, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
       { label: 'SMS Credits & Balance', href: '/dashboard/sms/balance', icon: Smartphone, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
       { label: 'Delivery History', href: '/communications/delivery', icon: FileText, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
     ],
   },
   {
-    title: 'Operations & Modules',
+    title: 'School Operations',
     items: [
       { label: 'Admissions', href: '/dashboard/admissions', icon: UserCheck, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'RECEPTIONIST'] },
       { label: 'HR & Tasks', href: '/dashboard/hr', icon: Briefcase, roles: ['SCHOOL_ADMIN', 'ADMIN', 'HR'] },
@@ -194,6 +188,7 @@ export const SCHOOL_NAV: NavigationSection[] = [
       { label: 'School Settings', href: '/settings', icon: Settings, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
       { label: 'Users & Permissions', href: '/dashboard/users', icon: ShieldCheck, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
       { label: 'Audit Activity', href: '/dashboard/activity', icon: History, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
+      { label: 'Subscription & Billing', href: '/dashboard/billing', icon: CreditCard, roles: ['SCHOOL_ADMIN', 'ADMIN'] },
     ],
   },
 ];

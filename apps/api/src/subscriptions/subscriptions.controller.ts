@@ -81,6 +81,13 @@ export class SubscriptionsController {
     return this.subService.getUsage(schoolId);
   }
 
+  @Roles('SCHOOL_ADMIN', 'ADMIN', 'ACCOUNTANT')
+  @UseGuards(TenantGuard)
+  @Get('invoices')
+  listInvoices(@ActiveSchool() schoolId: string) {
+    return this.subService.listSchoolInvoices(schoolId);
+  }
+
   // --- Super Admin Level ---
 
   @Roles('SUPER_ADMIN')

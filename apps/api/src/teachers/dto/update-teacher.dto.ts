@@ -1,4 +1,4 @@
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, MaxLength } from 'class-validator';
 import { IsEnum } from 'class-validator';
 import { StaffStatus } from '@prisma/client';
 
@@ -23,6 +23,15 @@ export class UpdateTeacherDto {
   @MaxLength(40)
   employeeId?: string;
 
+  @IsEmail()
+  @IsOptional()
+  email?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(32)
+  phone?: string;
+
   @IsString()
   @IsOptional()
   @MaxLength(120)
@@ -37,6 +46,11 @@ export class UpdateTeacherDto {
   @IsString()
   @IsOptional()
   positionId?: string;
+
+  /** Empty string clears the profile photo. */
+  @IsString()
+  @IsOptional()
+  photoUrl?: string;
 
   @IsEnum(StaffStatus)
   @IsOptional()
