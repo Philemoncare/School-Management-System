@@ -23,6 +23,7 @@ import { redisConnectionConfig } from '../redis/redis-connection';
 import { SmsModule } from '../sms/sms.module';
 import { GuardianMessagingService } from './guardian-messaging.service';
 import { GuardianDeliveryService } from './guardian-delivery.service';
+import { MessageTemplateService } from './message-template.service';
 
 @Global()
 @Module({
@@ -46,6 +47,7 @@ import { GuardianDeliveryService } from './guardian-delivery.service';
     ArkeselWebhookService,
     GuardianMessagingService,
     GuardianDeliveryService,
+    MessageTemplateService,
     {
       provide: EmailProvider,
       useClass: {

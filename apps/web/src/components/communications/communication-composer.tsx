@@ -15,6 +15,10 @@ import {
   Target,
   AlertCircle,
   Loader2,
+  LayoutTemplate,
+  BookmarkPlus,
+  Sparkles,
+  Check,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api/client';
 import { showFeedback } from '@/components/layout/global-feedback';
@@ -25,8 +29,48 @@ const AUDIENCE_LABELS: Record<string, string> = {
   PARENTS: 'Guardians',
   TEACHERS: 'Teachers',
   STAFF: 'Staff',
-  CLASS: 'Class / grade',
 };
+
+const CATEGORY_LABELS: Record<string, string> = {
+  ALL: 'All',
+  GENERAL: 'General',
+  WELCOME: 'Welcome',
+  FEES: 'Fees',
+  ATTENDANCE: 'Attendance',
+  EXAMS: 'Exams',
+  EVENTS: 'Events',
+  HEALTH: 'Health',
+  TRANSPORT: 'Transport',
+  DISCIPLINE: 'Discipline',
+  HOLIDAYS: 'Holidays',
+  REMINDERS: 'Reminders',
+  EMERGENCY: 'Emergency',
+};
+
+function audiencePayload(config: {
+  type: string;
+  classId?: string;
+  sectionId?: string;
+}): { type: string; classId?: string; sectionId?: string } {
+  if (config.type === 'PARENTS') {
+    return config.classId
+      ? { type: 'CLASS', classId: config.classId, sectionId: config.sectionId }
+      : { type: 'ALL' };
+  }
+  if (config.type === 'STUDENTS') {
+    return config.classId
+      ? { type: 'CLASS', classId: config.classId, sectionId: config.sectionId }
+      : { type: 'STUDENTS' };
+  }
+  return { type: config.type };
+}
+
+function estimateSegments(content: string): number {
+  const text = content.trim();
+  if (!text) return 0;
+  // A pragmatic GSM-7 estimate. The API returns the exact count in preview.
+  return Math.max(1, Math.ceil(text.length / 160));
+}
 
 export function CommunicationComposer({
   onCancel,
@@ -44,13 +88,21 @@ export function CommunicationComposer({
   const [audienceCount, setAudienceCount] = useState<number | null>(null);
   const [guardianPreview, setGuardianPreview] = useState<any>(null);
   const [audienceLoading, setAudienceLoading] = useState(false);
+  const [templates, setTemplates] = useState<any[]>([]);
+  const [templateCategories, setTemplateCategories] = useState<Array<{ id: string; label: string }>>([]);
+  const [schoolName, setSchoolName] = useState('');
+  const [templateFilter, setTemplateFilter] = useState('ALL');
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
+  const [showSaveTemplate, setShowSaveTemplate] = useState(false);
+  const [templateName, setTemplateName] = useState('');
+  const [templateSaving, setTemplateSaving] = useState(false);
   const [formData, setFormData] = useState({
     title: '',
     subject: '',
     content: '',
     priority: 'NORMAL',
     channels: ['IN_APP'] as string[],
-    audienceConfig: { type: 'ALL' } as { type: string; classId?: string; sectionId?: string },
+    audienceConfig: { type: 'PARENTS' } as { type: string; classId?: string; sectionId?: string },
   });
 
   const channels = [
@@ -67,27 +119,51 @@ export function CommunicationComposer({
   }, []);
 
   useEffect(() => {
-    if (formData.audienceConfig.type !== 'CLASS' || !formData.audienceConfig.classId) {
+    apiFetch('/communications/templates')
+      .then((data) => {
+        setSchoolName(data?.schoolName ?? '');
+        setTemplateCategories(
+          Array.isArray(data?.categories) ? data.categories : [],
+        );
+        setTemplates([
+          ...(Array.isArray(data?.custom) ? data.custom : []),
+          ...(Array.isArray(data?.system) ? data.system : []),
+        ]);
+      })
+      .catch(() => {
+        // Templates are a convenience; messaging still works without them.
+        setTemplates([]);
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!formData.audienceConfig.classId) {
       setSections([]);
       return;
     }
     apiFetch(`/sections/by-class/${formData.audienceConfig.classId}`)
       .then((data) => setSections(Array.isArray(data) ? data : []))
       .catch(() => setSections([]));
-  }, [formData.audienceConfig.type, formData.audienceConfig.classId]);
+  }, [formData.audienceConfig.classId]);
 
   useEffect(() => {
     let cancelled = false;
     const timeout = setTimeout(async () => {
       setAudienceLoading(true);
       try {
+        const audience = audiencePayload(formData.audienceConfig);
         if (formData.audienceConfig.type === 'PARENTS') {
           // Guardians are addressed through their stored contact details, not
           // through User accounts, so this counts the real reachable people.
-          const channels = formData.channels.filter((channel) =>
+          const activeChannels = formData.channels.filter((channel) =>
             ['SMS', 'EMAIL', 'IN_APP'].includes(channel),
           );
-          const params = new URLSearchParams({ channels: channels.join(',') });
+          const params = new URLSearchParams({
+            type: audience.type,
+            channels: activeChannels.join(','),
+          });
+          if (audience.classId) params.set('classId', audience.classId);
+          if (audience.sectionId) params.set('sectionId', audience.sectionId);
           const result = await apiFetch(`/communications/guardians/audience?${params.toString()}`);
           if (!cancelled) {
             setGuardianPreview(result ?? null);
@@ -95,9 +171,9 @@ export function CommunicationComposer({
           }
           return;
         }
-        const params = new URLSearchParams({ type: formData.audienceConfig.type });
-        if (formData.audienceConfig.classId) params.set('classId', formData.audienceConfig.classId);
-        if (formData.audienceConfig.sectionId) params.set('sectionId', formData.audienceConfig.sectionId);
+        const params = new URLSearchParams({ type: audience.type });
+        if (audience.classId) params.set('classId', audience.classId);
+        if (audience.sectionId) params.set('sectionId', audience.sectionId);
         const result = await apiFetch(`/communications/audience-preview?${params.toString()}`);
         if (!cancelled) {
           setGuardianPreview(null);
@@ -120,10 +196,77 @@ export function CommunicationComposer({
     formData.channels,
   ]);
 
-  const audienceReady = useMemo(() => {
-    if (formData.audienceConfig.type !== 'CLASS') return true;
-    return Boolean(formData.audienceConfig.classId);
-  }, [formData.audienceConfig]);
+  const visibleTemplates = useMemo(
+    () =>
+      templateFilter === 'ALL'
+        ? templates
+        : templates.filter((template) => template.category === templateFilter),
+    [templates, templateFilter],
+  );
+
+  const smsSegments = useMemo(() => estimateSegments(formData.content), [formData.content]);
+
+  function applyTemplate(template: any) {
+    const rendered = String(template?.content ?? '')
+      .replace(/\{\{\s*school_name\s*\}\}/gi, schoolName || 'our school')
+      .replace(/\{\{\s*date\s*\}\}/gi, new Date().toLocaleDateString());
+    const renderedSubject = String(template?.subject ?? '').replace(
+      /\{\{\s*school_name\s*\}\}/gi,
+      schoolName || 'our school',
+    );
+    setFormData((previous) => ({
+      ...previous,
+      title: previous.title || template.name,
+      subject: renderedSubject || previous.subject,
+      content: rendered,
+      channels:
+        Array.isArray(template.channels) && template.channels.length > 0
+          ? template.channels.filter((channel: string) =>
+              ['SMS', 'EMAIL', 'IN_APP'].includes(channel),
+            )
+          : previous.channels,
+    }));
+    setActiveTemplateId(template.id);
+    setError('');
+  }
+
+  async function saveAsTemplate() {
+    if (templateSaving) return;
+    if (!formData.content.trim()) {
+      setError('Write or choose a message before saving it as a template.');
+      return;
+    }
+    if (!templateName.trim()) {
+      setError('Give the template a name.');
+      return;
+    }
+    setTemplateSaving(true);
+    setError('');
+    try {
+      const created = await apiFetch('/communications/templates', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: templateName.trim(),
+          content: formData.content.trim(),
+          subject: formData.subject.trim() || undefined,
+          channels: (() => {
+            const selected = formData.channels.filter((channel) =>
+              ['SMS', 'EMAIL', 'IN_APP'].includes(channel),
+            );
+            return selected.length > 0 ? selected : ['IN_APP'];
+          })(),
+        }),
+      });
+      setTemplates((previous) => [created, ...previous]);
+      setShowSaveTemplate(false);
+      setTemplateName('');
+      showFeedback('SUCCESS', 'Template saved to your school library.');
+    } catch (err: any) {
+      setError(err?.message || 'The template could not be saved.');
+    } finally {
+      setTemplateSaving(false);
+    }
+  }
 
   function handleChannelToggle(channelId: string) {
     setFormData((prev) => ({
@@ -140,24 +283,28 @@ export function CommunicationComposer({
   const isGuardianAudience = formData.audienceConfig.type === 'PARENTS';
 
   function validate(): string {
-    if (!formData.title.trim()) return 'Enter an internal reference title.';
+    if (!formData.title.trim() && !isGuardianAudience) return 'Enter an internal reference title.';
     if (!formData.content.trim()) return 'Enter the message content.';
     if (formData.channels.length === 0) return 'Select at least one delivery channel.';
-    if (formData.audienceConfig.type === 'PARENTS' && guardianChannels.length === 0) {
+    if (isGuardianAudience && guardianChannels.length === 0) {
       return 'Guardians can receive SMS, Email, or In-App messages. Select at least one of those channels.';
     }
-    if (!audienceReady) return 'Select the class that should receive this message.';
     return '';
   }
 
   async function sendGuardianMessage() {
+    if (audienceCount === 0) {
+      throw new Error(
+        'No guardian in this audience has a phone number, email address, or portal account for the channels you picked.',
+      );
+    }
     const result = await apiFetch('/communications/guardians', {
       method: 'POST',
       body: JSON.stringify({
         subject: formData.subject.trim() || undefined,
         content: formData.content.trim(),
         channels: guardianChannels,
-        audience: { type: 'ALL' },
+        audience: audiencePayload(formData.audienceConfig),
       }),
     });
     const skipped = (result?.skipped?.sms ?? 0) + (result?.skipped?.email ?? 0) + (result?.skipped?.inApp ?? 0);
@@ -177,11 +324,7 @@ export function CommunicationComposer({
       content: formData.content.trim(),
       priority: formData.priority,
       channels: formData.channels,
-      audienceConfig: {
-        type: formData.audienceConfig.type,
-        ...(formData.audienceConfig.classId ? { classId: formData.audienceConfig.classId } : {}),
-        ...(formData.audienceConfig.sectionId ? { sectionId: formData.audienceConfig.sectionId } : {}),
-      },
+      audienceConfig: audiencePayload(formData.audienceConfig),
     };
   }
 
@@ -290,7 +433,7 @@ export function CommunicationComposer({
                     htmlFor="broadcast-title"
                     className="mb-2 ml-1 block text-[11px] font-semibold uppercase tracking-wide text-warm-400"
                   >
-                    Internal reference title *
+                    Internal reference title {isGuardianAudience ? '(optional)' : '*'}
                   </label>
                   <input
                     id="broadcast-title"
@@ -358,13 +501,132 @@ export function CommunicationComposer({
               </div>
             </div>
 
+            <div className="space-y-3 rounded-3xl border border-sage-100 bg-sage-50/40 p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-forest-700 text-white">
+                    <LayoutTemplate size={17} />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-forest-950">School message templates</p>
+                    <p className="text-[11px] font-bold text-forest-800/60">
+                      Pick a proven message, then make it yours.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSaveTemplate((previous) => !previous)}
+                  className="flex items-center gap-1.5 rounded-xl border border-forest-200 bg-card px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-forest-800 transition-colors hover:bg-sage-50"
+                >
+                  <BookmarkPlus size={14} />
+                  Save current
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {['ALL', ...templateCategories.map((category) => category.id)].map((category) => (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => setTemplateFilter(category)}
+                    className={`rounded-full px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide transition-colors ${
+                      templateFilter === category
+                        ? 'bg-forest-700 text-white'
+                        : 'border border-warm-200 bg-card text-warm-500 hover:border-sage-300'
+                    }`}
+                  >
+                    {CATEGORY_LABELS[category] ?? category}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid max-h-64 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+                {visibleTemplates.map((template) => {
+                  const active = activeTemplateId === template.id;
+                  return (
+                    <button
+                      key={template.id}
+                      type="button"
+                      onClick={() => applyTemplate(template)}
+                      className={`rounded-2xl border p-3 text-left transition-all ${
+                        active
+                          ? 'border-forest-600 bg-card shadow-sm'
+                          : 'border-warm-100 bg-card/70 hover:border-sage-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[9px] font-bold uppercase tracking-wider text-forest-700">
+                          {CATEGORY_LABELS[template.category] ?? template.category}
+                        </span>
+                        {active && <Check size={13} className="text-forest-700" />}
+                      </div>
+                      <p className="mt-1 text-xs font-bold leading-snug text-charcoal-900">
+                        {template.name}
+                      </p>
+                      <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-warm-500">
+                        {template.description || template.content}
+                      </p>
+                    </button>
+                  );
+                })}
+                {visibleTemplates.length === 0 && (
+                  <p className="col-span-full rounded-xl bg-card/70 p-4 text-center text-xs text-warm-500">
+                    No templates in this category yet. Write a message and use “Save current”.
+                  </p>
+                )}
+              </div>
+
+              {showSaveTemplate && (
+                <div className="flex flex-wrap items-end gap-2 rounded-xl border border-warm-200 bg-card p-3">
+                  <div className="min-w-[220px] flex-1">
+                    <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-warm-400">
+                      Template name
+                    </label>
+                    <input
+                      value={templateName}
+                      onChange={(event) => setTemplateName(event.target.value)}
+                      placeholder="e.g. Our fee reminder"
+                      className="w-full rounded-lg border border-warm-200 bg-ivory-50 px-3 py-2 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={saveAsTemplate}
+                    disabled={templateSaving}
+                    className="flex items-center gap-1.5 rounded-lg bg-forest-700 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-white transition-colors hover:bg-forest-800 disabled:opacity-50"
+                  >
+                    {templateSaving ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Sparkles size={13} />
+                    )}
+                    Save to library
+                  </button>
+                </div>
+              )}
+
+              <p className="text-[10px] font-medium text-warm-400">
+                Placeholders such as {'{{amount}}'} and {'{{due_date}}'} stay in the text so you can
+                fill them in for this send.
+              </p>
+            </div>
+
             <div>
-              <label
-                htmlFor="broadcast-content"
-                className="mb-2 ml-1 block text-[11px] font-semibold uppercase tracking-wide text-warm-400"
-              >
-                Message content *
-              </label>
+              <div className="mb-2 flex items-center justify-between">
+                <label
+                  htmlFor="broadcast-content"
+                  className="ml-1 block text-[11px] font-semibold uppercase tracking-wide text-warm-400"
+                >
+                  Message content *
+                </label>
+                <span className="text-[11px] font-semibold text-warm-400">
+                  {formData.content.length} chars
+                  {formData.channels.includes('SMS') && smsSegments > 0
+                    ? ` · ~${smsSegments} SMS segment${smsSegments === 1 ? '' : 's'}`
+                    : ''}
+                </span>
+              </div>
               <textarea
                 id="broadcast-content"
                 rows={10}
@@ -393,22 +655,28 @@ export function CommunicationComposer({
 
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
               <AudienceCard
-                title="Students"
-                description="All active enrolled students"
-                active={formData.audienceConfig.type === 'STUDENTS'}
-                onClick={() => setFormData({ ...formData, audienceConfig: { type: 'STUDENTS' } })}
+                title="Guardians"
+                description="Parents and guardians, including those without a portal account"
+                active={formData.audienceConfig.type === 'PARENTS'}
+                onClick={() =>
+                  setFormData({ ...formData, audienceConfig: { type: 'PARENTS' } })
+                }
               />
               <AudienceCard
-                title="Guardians"
-                description="Every guardian's phone/email, even without a portal account"
-                active={formData.audienceConfig.type === 'PARENTS'}
-                onClick={() => setFormData({ ...formData, audienceConfig: { type: 'PARENTS' } })}
+                title="Students"
+                description="Students with a portal account"
+                active={formData.audienceConfig.type === 'STUDENTS'}
+                onClick={() =>
+                  setFormData({ ...formData, audienceConfig: { type: 'STUDENTS' } })
+                }
               />
               <AudienceCard
                 title="Teachers"
                 description="Active faculty members"
                 active={formData.audienceConfig.type === 'TEACHERS'}
-                onClick={() => setFormData({ ...formData, audienceConfig: { type: 'TEACHERS' } })}
+                onClick={() =>
+                  setFormData({ ...formData, audienceConfig: { type: 'TEACHERS' } })
+                }
               />
               <AudienceCard
                 title="Staff"
@@ -422,42 +690,42 @@ export function CommunicationComposer({
                 active={formData.audienceConfig.type === 'ALL'}
                 onClick={() => setFormData({ ...formData, audienceConfig: { type: 'ALL' } })}
               />
-              <AudienceCard
-                title="Class / grade"
-                description="Students in one class or section"
-                active={formData.audienceConfig.type === 'CLASS'}
-                onClick={() =>
-                  setFormData({
-                    ...formData,
-                    audienceConfig: { type: 'CLASS', classId: '', sectionId: '' },
-                  })
-                }
-              />
             </div>
 
-            {formData.audienceConfig.type === 'CLASS' && (
-              <div className="flex flex-col gap-4 rounded-3xl border border-warm-100 bg-ivory-50 p-5 sm:flex-row sm:items-end sm:p-6">
-                <div className="flex-1">
-                  <Select
-                    label="Class *"
-                    value={formData.audienceConfig.classId ?? ''}
-                    onChange={(event) =>
-                      setFormData({
-                        ...formData,
-                        audienceConfig: {
-                          type: 'CLASS',
-                          classId: event.target.value,
-                          sectionId: '',
-                        },
-                      })
-                    }
-                    options={[
-                      { value: '', label: classes.length ? 'Select class' : 'No classes available' },
-                      ...classes.map((clazz) => ({ value: clazz.id, label: clazz.name })),
-                    ]}
-                  />
+            {(formData.audienceConfig.type === 'PARENTS' ||
+              formData.audienceConfig.type === 'STUDENTS') && (
+              <div className="space-y-4 rounded-3xl border border-warm-100 bg-ivory-50 p-5 sm:p-6">
+                <div className="flex items-center gap-2">
+                  <Target size={15} className="text-forest-700" />
+                  <p className="text-xs font-bold uppercase tracking-wide text-warm-600">
+                    Limit to one class
+                  </p>
+                  <span className="text-[11px] font-medium text-warm-400">optional</span>
                 </div>
-                <div className="flex-1">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <Select
+                      label="Class"
+                      value={formData.audienceConfig.classId ?? ''}
+                      onChange={(event) =>
+                        setFormData({
+                          ...formData,
+                          audienceConfig: {
+                            type: formData.audienceConfig.type,
+                            classId: event.target.value,
+                            sectionId: '',
+                          },
+                        })
+                      }
+                      options={[
+                        { value: '', label: 'All classes' },
+                        ...classes.map((clazz) => ({
+                          value: clazz.id,
+                          label: clazz.code ? `${clazz.name} (${clazz.code})` : clazz.name,
+                        })),
+                      ]}
+                    />
+                  </div>
                   <Select
                     label="Section"
                     value={formData.audienceConfig.sectionId ?? ''}
@@ -477,6 +745,11 @@ export function CommunicationComposer({
                     ]}
                   />
                 </div>
+                <p className="text-[11px] text-warm-500">
+                  Leave the class blank to reach every{' '}
+                  {formData.audienceConfig.type === 'PARENTS' ? 'guardian' : 'student'} in the
+                  school.
+                </p>
               </div>
             )}
 
@@ -490,8 +763,11 @@ export function CommunicationComposer({
                   'Recipient count will be resolved when you send.'
                 ) : (
                   <>
-                    <Users size={14} /> {audienceCount} guardian
-                    {audienceCount === 1 ? '' : 's'} will receive this broadcast.
+                    <Users size={14} /> {audienceCount}{' '}
+                    {formData.audienceConfig.type === 'PARENTS'
+                      ? `guardian${audienceCount === 1 ? '' : 's'}`
+                      : `recipient${audienceCount === 1 ? '' : 's'}`}{' '}
+                    will receive this broadcast.
                   </>
                 )}
               </div>
@@ -535,13 +811,19 @@ export function CommunicationComposer({
                     AUDIENCE_LABELS[formData.audienceConfig.type] ?? formData.audienceConfig.type
                   }
                 />
-                {formData.audienceConfig.type === 'CLASS' && (
+                {formData.audienceConfig.classId && (
                   <SummaryItem
                     label="Class"
                     value={
                       classes.find((clazz) => clazz.id === formData.audienceConfig.classId)?.name ??
                       'Not selected'
                     }
+                  />
+                )}
+                {formData.channels.includes('SMS') && (
+                  <SummaryItem
+                    label="SMS size"
+                    value={`~${smsSegments} segment${smsSegments === 1 ? '' : 's'} per SMS`}
                   />
                 )}
                 <div className="flex flex-wrap gap-2">
@@ -601,7 +883,7 @@ export function CommunicationComposer({
           <button
             type="button"
             onClick={() => {
-              const message = step === 1 ? validate() : !audienceReady ? 'Select the class that should receive this message.' : '';
+              const message = step === 1 ? validate() : '';
               if (message) {
                 setError(message);
                 return;

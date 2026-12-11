@@ -17,6 +17,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Upload,
   Users,
 } from 'lucide-react';
 
@@ -110,13 +111,22 @@ export default function StudentsListPage() {
           </p>
         </div>
         {canCreate && (
-          <Link
-            href="/dashboard/students/new"
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-forest-800 px-3.5 py-2 text-xs font-bold text-ivory-50 shadow-xs transition-colors hover:bg-forest-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30 sm:w-auto"
-          >
-            <Plus size={16} />
-            Add Student
-          </Link>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <Link
+              href="/dashboard/students/import"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-warm-200 bg-card px-3.5 py-2 text-xs font-bold text-warm-600 shadow-xs transition-colors hover:bg-warm-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30 sm:w-auto"
+            >
+              <Upload size={15} />
+              Import
+            </Link>
+            <Link
+              href="/dashboard/students/new"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-forest-800 px-3.5 py-2 text-xs font-bold text-ivory-50 shadow-xs transition-colors hover:bg-forest-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30 sm:w-auto"
+            >
+              <Plus size={16} />
+              Add Student
+            </Link>
+          </div>
         )}
       </div>
 

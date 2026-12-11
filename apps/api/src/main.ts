@@ -2,6 +2,7 @@ import './env-bootstrap';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe, Logger } from '@nestjs/common';
+import { json, urlencoded } from 'express';
 import { validateEnv } from './env';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { Queue, QueueEvents, Worker } from 'bullmq';
@@ -83,7 +84,23 @@ async function bootstrap() {
 
   // Keep the exact request bytes so providers that sign webhook payloads
   // (Arkesel delivery receipts) can be verified against what was sent.
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create(AppModule, {
+    rawBody: true,
+    bodyParser: false,
+  });
+
+  // Bulk imports (up to 1,000 students) are far larger than the 100 KB default.
+  // Registering the parser ourselves keeps the raw request bytes available for
+  // webhook signature checks while allowing a comfortable import payload.
+  app.use(
+    json({
+      limit: '10mb',
+      verify: (req: any, _res: any, buffer: Buffer) => {
+        req.rawBody = buffer;
+      },
+    }),
+  );
+  app.use(urlencoded({ extended: true, limit: '10mb' }));
 
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));

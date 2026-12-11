@@ -9,7 +9,7 @@ import { collectUserRoles } from '@/lib/auth/roles';
 import { Input, Select } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { showFeedback } from '@/components/layout/global-feedback';
-import { ArrowLeft, GraduationCap, Loader2, Save, UserPlus, Mail, Phone, Users } from 'lucide-react';
+import { ArrowLeft, GraduationCap, Loader2, Save, Upload, UserPlus, Mail, Phone, Users } from 'lucide-react';
 
 interface Option {
   id: string;
@@ -279,7 +279,7 @@ export default function NewStudentPage() {
         >
           <ArrowLeft size={18} />
         </Link>
-        <div>
+        <div className="flex-1">
           <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
             <UserPlus className="h-6 w-6 text-forest-700" />
             Register Student
@@ -288,6 +288,13 @@ export default function NewStudentPage() {
             Create the student record, place them in a class, and optionally add a parent or guardian.
           </p>
         </div>
+        <Link
+          href="/dashboard/students/import"
+          className="hidden items-center gap-2 rounded-xl border border-warm-200 bg-card px-3.5 py-2 text-xs font-bold text-warm-600 transition-colors hover:bg-warm-50 sm:inline-flex"
+        >
+          <Upload size={14} />
+          Import a list instead
+        </Link>
       </div>
 
       {optionsError && (

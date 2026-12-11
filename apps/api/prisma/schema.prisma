@@ -83,6 +83,7 @@ model School {
   libraryMemberships       LibraryMembership[]
   libraryReservations      LibraryReservation[]
   templates                NotificationTemplate[]
+  messageTemplates         MessageTemplate[]
   notifications            Notification[]
   numberingRules           NumberingRule[]
   overallResults           OverallResult[]
@@ -1451,6 +1452,28 @@ model NotificationDelivery {
   notification   Notification         @relation(fields: [notificationId], references: [id])
 
   @@map("notification_deliveries")
+}
+
+// A reusable broadcast draft a school keeps in its own library. System
+// templates are shipped in code (communication/message-templates.data.ts);
+// this table stores only the school-authored ones, so there is no seeding
+// step and no duplicate copy of the built-in gallery.
+model MessageTemplate {
+  id        String                 @id @default(uuid())
+  schoolId  String?                @map("school_id")
+  name      String
+  category  String                 @default("GENERAL")
+  subject   String?
+  content   String
+  channels  CommunicationChannel[]
+  isActive  Boolean                @default(true) @map("is_active")
+  createdBy String?                @map("created_by")
+  createdAt DateTime               @default(now()) @map("created_at")
+  updatedAt DateTime               @updatedAt @map("updated_at")
+  school    School?                @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, category])
+  @@map("message_templates")
 }
 
 model NotificationTemplate {

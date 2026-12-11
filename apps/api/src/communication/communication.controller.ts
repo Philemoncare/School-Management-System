@@ -19,6 +19,7 @@ import { ActiveSchool } from '../auth/decorators/active-school.decorator';
 import { EntitlementGuard, RequiredFeature } from '../auth/guards/entitlement.guard';
 import { CommunicationStatus, NotificationPriority } from '@prisma/client';
 import { GuardianMessagingService } from './guardian-messaging.service';
+import { MessageTemplateService } from './message-template.service';
 
 @Controller('communications')
 @UseGuards(JwtAuthGuard, TenantGuard, RolesGuard, EntitlementGuard)
@@ -27,12 +28,45 @@ export class CommunicationController {
   constructor(
     private readonly communicationService: CommunicationService,
     private readonly guardianMessaging: GuardianMessagingService,
+    private readonly messageTemplates: MessageTemplateService,
   ) {}
 
   @Get('dashboard')
   @Roles('SCHOOL_ADMIN', 'SUPER_ADMIN')
   getDashboard(@ActiveSchool() schoolId: string) {
     return this.communicationService.getDashboardStats(schoolId);
+  }
+
+  @Post('templates')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  createMessageTemplate(
+    @ActiveSchool() schoolId: string,
+    @CurrentUser() user: any,
+    @Body() dto: any,
+  ) {
+    return this.messageTemplates.create(schoolId, user.id, dto);
+  }
+
+  @Get('templates')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  listMessageTemplates(@ActiveSchool() schoolId: string) {
+    return this.messageTemplates.list(schoolId);
+  }
+
+  @Patch('templates/:id')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  updateMessageTemplate(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Body() dto: any,
+  ) {
+    return this.messageTemplates.update(schoolId, id, dto);
+  }
+
+  @Delete('templates/:id')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  deleteMessageTemplate(@ActiveSchool() schoolId: string, @Param('id') id: string) {
+    return this.messageTemplates.remove(schoolId, id);
   }
 
   @Post()

@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Body, Patch, Param, Query, UseGuards } from '@nestjs/common';
 import { StudentsService } from './students.service';
+import { StudentImportService } from './student-import.service';
 import { CreateStudentDto } from './dto/create-student.dto';
 import { UpdateStudentDto } from './dto/update-student.dto';
 import { PaginationDto } from '../common/dto/pagination.dto';
@@ -13,7 +14,29 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 @UseGuards(JwtAuthGuard, RolesGuard, TenantGuard)
 @Controller('students')
 export class StudentsController {
-  constructor(private readonly studentsService: StudentsService) {}
+  constructor(
+    private readonly studentsService: StudentsService,
+    private readonly studentImport: StudentImportService,
+  ) {}
+
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
+  @Post('import/validate')
+  validateImport(
+    @ActiveSchool() schoolId: string,
+    @Body() dto: { rows?: any[]; mapping?: Record<string, string> },
+  ) {
+    return this.studentImport.validate(schoolId, dto?.rows ?? [], dto?.mapping);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
+  @Post('import')
+  importStudents(
+    @ActiveSchool() schoolId: string,
+    @CurrentUser() user: any,
+    @Body() dto: { rows?: any[]; mapping?: Record<string, string> },
+  ) {
+    return this.studentImport.import(schoolId, user.id, dto?.rows ?? [], dto?.mapping);
+  }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
   @Post()

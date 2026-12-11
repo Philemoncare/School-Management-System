@@ -101,6 +101,27 @@ describe('GuardianMessagingService', () => {
     );
   });
 
+  it('scopes a class broadcast to active enrollments in that class', async () => {
+    await service.preview(schoolId, {
+      content: 'Sports day is on Friday.',
+      channels: ['SMS'],
+      audience: { type: 'CLASS', classId: 'class-1', sectionId: 'section-1' },
+    });
+
+    const query = prisma.guardian.findMany.mock.calls[0][0];
+    expect(query.where.students.some.student).toMatchObject({
+      schoolId,
+      enrollments: {
+        some: {
+          schoolId,
+          classId: 'class-1',
+          sectionId: 'section-1',
+          status: 'ACTIVE',
+        },
+      },
+    });
+  });
+
   it('refuses a send the school cannot pay for in SMS credits', async () => {
     prisma.school.findUnique.mockResolvedValue({ smsCreditBalance: 0 });
 
