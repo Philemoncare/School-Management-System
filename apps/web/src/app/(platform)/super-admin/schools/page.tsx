@@ -18,8 +18,10 @@ import {
   Ban,
   RotateCcw,
   Globe,
-  Sparkles,
   Users,
+  Sparkles,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -65,6 +67,7 @@ export default function SuperAdminSchools() {
   const [provision, setProvision] = useState<any>(emptyProvision);
   const [saving, setSaving] = useState(false);
   const [tempPassword, setTempPassword] = useState('');
+  const [copied, setCopied] = useState(false);
   const [actionBusy, setActionBusy] = useState('');
   const [reconcile, setReconcile] = useState<any>(null);
   const [reconcileBusy, setReconcileBusy] = useState(false);
@@ -209,8 +212,16 @@ export default function SuperAdminSchools() {
     }
   }
 
+  const copyPassword = () => {
+    if (tempPassword) {
+      navigator.clipboard.writeText(tempPassword);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+    <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -224,12 +235,12 @@ export default function SuperAdminSchools() {
             Registered School Institutions
           </h1>
           <p className="mt-0.5 text-xs font-medium text-muted-foreground">
-            Multi-tenant directory of all onboarded schools, approval statuses, and entitlements.
+            Multi-tenant directory of onboarded schools, approval requests, and active plan entitlements.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <Button variant="outline" size="sm" onClick={previewReconciliation} disabled={reconcileBusy} className="gap-2 font-bold">
+          <Button variant="outline" size="sm" onClick={previewReconciliation} disabled={reconcileBusy} className="gap-2 font-bold shadow-2xs">
             <RotateCcw size={14} /> Reconcile Trials
           </Button>
           <Button onClick={() => { setProvisionOpen(true); setTempPassword(''); }} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
@@ -238,13 +249,13 @@ export default function SuperAdminSchools() {
         </div>
       </div>
 
-      {error && <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700">{error}</div>}
+      {error && <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">{error}</div>}
 
-      <div className="bg-card border border-border rounded-2xl shadow-2xs overflow-hidden">
+      <div className="bg-card border border-warm-200/80 rounded-3xl shadow-xs overflow-hidden">
         {/* Search & Filter Control Bar */}
-        <div className="p-4 sm:p-5 border-b border-border/60 space-y-3 bg-muted/20">
+        <div className="p-4 sm:p-5 border-b border-warm-200/60 space-y-3 bg-muted/20">
           <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
-            <div className="flex-1 bg-card border border-border px-4 py-2 rounded-xl flex items-center shadow-2xs">
+            <div className="flex-1 bg-card border border-warm-200/80 px-4 py-2.5 rounded-2xl flex items-center shadow-2xs">
               <Search size={16} className="text-muted-foreground mr-2.5 shrink-0" />
               <input
                 type="text"
@@ -254,11 +265,11 @@ export default function SuperAdminSchools() {
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               />
             </div>
-            <div className="w-full md:w-48">
+            <div className="w-full md:w-52">
               <select
                 value={statusFilter}
                 onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-                className="w-full h-10 rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-forest-600"
+                className="w-full h-11 rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-forest-600 shadow-2xs"
               >
                 <option value="">All Statuses</option>
                 {STATUSES.map((status) => (
@@ -268,13 +279,13 @@ export default function SuperAdminSchools() {
                 ))}
               </select>
             </div>
-            <Button variant="outline" onClick={() => setShowFilters((value) => !value)} className="gap-2 font-bold">
+            <Button variant="outline" onClick={() => setShowFilters((value) => !value)} className="gap-2 font-bold h-11 rounded-2xl">
               <Filter size={14} /> Filters
             </Button>
           </div>
 
           {showFilters && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 rounded-xl border border-border bg-card p-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 rounded-2xl border border-warm-200/80 bg-card p-4 shadow-2xs">
               <Select
                 label="Region"
                 value={region}
@@ -301,13 +312,13 @@ export default function SuperAdminSchools() {
         {/* Directory Table */}
         <div className="relative overflow-x-auto">
           {loading && (
-            <div className="flex h-64 items-center justify-center gap-2 text-xs font-semibold text-muted-foreground">
+            <div className="flex h-64 items-center justify-center gap-2 text-xs font-bold text-muted-foreground">
               <Loader2 className="animate-spin text-forest-700" size={24} /> Loading school registry…
             </div>
           )}
 
           {!loading && (
-            <table className="min-w-full divide-y divide-border/60">
+            <table className="min-w-full divide-y divide-warm-200/60">
               <thead className="bg-muted/30">
                 <tr>
                   <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">School Identity</th>
@@ -318,19 +329,19 @@ export default function SuperAdminSchools() {
                   <th className="px-5 py-4 text-right text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/40">
+              <tbody className="divide-y divide-warm-200/40">
                 {data.items.map((school) => (
                   <tr key={school.id} className="hover:bg-muted/20 transition-colors">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-forest-700 flex items-center justify-center font-black text-white text-xs shrink-0">
+                        <div className="w-10 h-10 rounded-2xl bg-forest-700 flex items-center justify-center font-black text-white text-xs shrink-0 shadow-2xs">
                           {school.name[0]}
                         </div>
                         <div className="min-w-0">
                           <Link href={`/super-admin/schools/${school.id}`} className="text-xs font-bold text-foreground hover:text-forest-700 truncate block">
                             {school.name}
                           </Link>
-                          <p className="text-[10px] font-semibold text-muted-foreground uppercase mt-0.5 truncate">
+                          <p className="text-[10px] font-bold text-muted-foreground uppercase mt-0.5 truncate">
                             {school.code} &bull; {school.slug}
                           </p>
                         </div>
@@ -338,7 +349,7 @@ export default function SuperAdminSchools() {
                     </td>
                     <td className="px-5 py-4">
                       <p className="text-xs font-bold text-foreground">{school.region || 'Ghana'}</p>
-                      <p className="text-[10px] font-medium text-muted-foreground uppercase">{school.schoolType || 'Basic School'}</p>
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase">{school.schoolType || 'Basic School'}</p>
                     </td>
                     <td className="px-5 py-4"><StatusBadge status={school.status} /></td>
                     <td className="px-5 py-4">
@@ -346,10 +357,9 @@ export default function SuperAdminSchools() {
                       <p className="text-[10px] font-semibold text-muted-foreground uppercase">{school.subscription?.status || 'INACTIVE'}</p>
                     </td>
                     <td className="px-5 py-4">
-                      <div className="flex items-center gap-3 text-xs font-bold text-foreground">
-                        <span>{school._count?.students || 0} Students</span>
-                        <span>&bull;</span>
-                        <span>{school._count?.teachers || 0} Teachers</span>
+                      <div className="flex items-center gap-2 text-xs font-bold text-foreground">
+                        <span className="bg-muted px-2 py-0.5 rounded-lg border border-warm-200/60">{school._count?.students || 0} Students</span>
+                        <span className="bg-muted px-2 py-0.5 rounded-lg border border-warm-200/60">{school._count?.teachers || 0} Staff</span>
                       </div>
                     </td>
                     <td className="px-5 py-4 text-right">
@@ -366,7 +376,7 @@ export default function SuperAdminSchools() {
                         {['SUSPENDED', 'EXPIRED', 'REJECTED', 'DEACTIVATED', 'MAINTENANCE'].includes(school.status) && (
                           <ActionButton title="Reactivate" onClick={() => changeStatus(school, 'ACTIVE')} busy={actionBusy === school.id} icon={<RotateCcw size={15} />} tone="success" />
                         )}
-                        <Link href={`/super-admin/schools/${school.id}`} className="p-1.5 text-muted-foreground hover:text-forest-700 transition-colors" title="Manage school">
+                        <Link href={`/super-admin/schools/${school.id}`} className="p-2 text-muted-foreground hover:text-forest-700 hover:bg-muted/60 rounded-xl transition-colors" title="Manage school">
                           <ExternalLink size={16} />
                         </Link>
                       </div>
@@ -386,13 +396,13 @@ export default function SuperAdminSchools() {
         </div>
 
         {/* Footer Pagination */}
-        <div className="p-4 bg-muted/20 border-t border-border flex items-center justify-between">
+        <div className="p-4 bg-muted/20 border-t border-warm-200/80 flex items-center justify-between">
           <p className="text-xs font-bold text-muted-foreground">Showing {data.items.length} of {data.total} schools</p>
           <div className="flex gap-2">
-            <button onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page === 1} className="p-2 bg-card border border-border rounded-xl disabled:opacity-30 shadow-2xs hover:bg-muted/40">
+            <button onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={page === 1} className="p-2 bg-card border border-warm-200/80 rounded-xl disabled:opacity-30 shadow-2xs hover:bg-muted/40 transition-colors">
               <ChevronLeft size={16} />
             </button>
-            <button onClick={() => setPage((value) => value + 1)} disabled={page * take >= data.total} className="p-2 bg-card border border-border rounded-xl disabled:opacity-30 shadow-2xs hover:bg-muted/40">
+            <button onClick={() => setPage((value) => value + 1)} disabled={page * take >= data.total} className="p-2 bg-card border border-warm-200/80 rounded-xl disabled:opacity-30 shadow-2xs hover:bg-muted/40 transition-colors">
               <ChevronRight size={16} />
             </button>
           </div>
@@ -420,10 +430,23 @@ export default function SuperAdminSchools() {
           }
         >
           {tempPassword ? (
-            <div className="space-y-3">
-              <p className="text-sm font-bold text-foreground">School created successfully.</p>
-              <p className="text-xs text-muted-foreground">Share this temporary administrator password securely. It will not be shown again.</p>
-              <div className="rounded-xl border border-forest-200 bg-forest-50 p-4 font-mono text-base font-bold text-forest-800">{tempPassword}</div>
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
+                <p className="text-sm font-bold text-emerald-900 flex items-center gap-2">
+                  <CheckCircle className="w-5 h-5 text-emerald-600" /> School Provisioned Successfully!
+                </p>
+                <p className="text-xs text-emerald-800">
+                  Share this temporary administrator password securely with the school administrator.
+                </p>
+              </div>
+
+              <div className="relative rounded-2xl border border-warm-200 bg-card p-4 font-mono text-base font-bold text-foreground flex items-center justify-between">
+                <span>{tempPassword}</span>
+                <Button size="sm" variant="outline" onClick={copyPassword} className="gap-1.5 font-sans font-bold">
+                  {copied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
+                  {copied ? 'Copied' : 'Copy'}
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="space-y-4">
@@ -437,8 +460,8 @@ export default function SuperAdminSchools() {
                 <Input label="City" value={provision.city} onChange={(e) => setProvision({ ...provision, city: e.target.value })} />
                 <Input label="School Type" value={provision.schoolType} onChange={(e) => setProvision({ ...provision, schoolType: e.target.value })} />
               </div>
-              <div className="border-t border-border pt-3 space-y-3">
-                <p className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">School Administrator Account</p>
+              <div className="border-t border-warm-200/80 pt-4 space-y-3">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">Initial Administrator Account</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Input label="First Name *" value={provision.adminFirstName} onChange={(e) => setProvision({ ...provision, adminFirstName: e.target.value })} />
                   <Input label="Last Name *" value={provision.adminLastName} onChange={(e) => setProvision({ ...provision, adminLastName: e.target.value })} />
@@ -482,11 +505,11 @@ export default function SuperAdminSchools() {
             </p>
 
             {reconcile?.committed ? (
-              <div className="rounded-xl border border-forest-200 bg-forest-50 px-4 py-3 text-xs font-bold text-forest-800">
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-900">
                 {reconcile.granted} created, {reconcile.skipped} skipped.
               </div>
             ) : (
-              <div className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-xs font-bold text-foreground">
+              <div className="rounded-2xl border border-warm-200 bg-muted/30 px-4 py-3 text-xs font-bold text-foreground">
                 {reconcile?.candidates ?? 0} school(s) pending a subscription
               </div>
             )}
@@ -503,7 +526,7 @@ function ActionButton({ title, onClick, busy, icon, tone }: any) {
       title={title}
       onClick={onClick}
       disabled={busy}
-      className={`p-1.5 rounded-lg transition-colors disabled:opacity-40 ${tone === 'danger' ? 'text-danger-600 hover:bg-danger-50' : 'text-success-700 hover:bg-success-50'}`}
+      className={`p-2 rounded-xl transition-colors disabled:opacity-40 ${tone === 'danger' ? 'text-danger-600 hover:bg-danger-50' : 'text-emerald-700 hover:bg-emerald-50'}`}
     >
       {busy ? <Loader2 size={15} className="animate-spin" /> : icon}
     </button>
@@ -513,13 +536,13 @@ function ActionButton({ title, onClick, busy, icon, tone }: any) {
 function StatusBadge({ status }: any) {
   const styles: any = {
     PENDING: 'bg-amber-50 text-amber-800 border-amber-200',
-    ACTIVE: 'bg-success-50 text-success-800 border-success-200',
+    ACTIVE: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     TRIAL: 'bg-forest-50 text-forest-800 border-forest-200',
     SUSPENDED: 'bg-terracotta-50 text-terracotta-800 border-terracotta-200',
     EXPIRED: 'bg-danger-50 text-danger-800 border-danger-200',
     MAINTENANCE: 'bg-amber-50 text-amber-800 border-amber-200',
     REJECTED: 'bg-danger-50 text-danger-800 border-danger-200',
-    DEACTIVATED: 'bg-muted text-muted-foreground border-border',
+    DEACTIVATED: 'bg-muted text-muted-foreground border-warm-200',
   };
   return (
     <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${styles[status] || 'bg-muted text-muted-foreground'}`}>

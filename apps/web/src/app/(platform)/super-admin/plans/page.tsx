@@ -11,6 +11,9 @@ import {
   Plus,
   ShieldCheck,
   Trash2,
+  PiggyBank,
+  CheckCircle2,
+  Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -139,71 +142,95 @@ export default function SuperAdminPlans() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-charcoal-900 tracking-tight flex items-center gap-3">
-            <Layers className="text-forest-700" /> Platform Plans
+          <div className="flex items-center gap-2 mb-1">
+            <PiggyBank className="w-4 h-4 text-forest-700" />
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
+              Commercial Tier Catalogue
+            </span>
+          </div>
+          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+            Subscription Plans & Pricing Tiers
           </h1>
-          <p className="text-warm-500 font-medium mt-1">Configure SaaS tiers, features, and real subscription pricing.</p>
+          <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+            Configure multi-tenant SaaS tiers, feature access matrix, trial windows, and billing intervals.
+          </p>
         </div>
-        <Button onClick={openCreate} leftIcon={<Plus size={18} />}>Create New Plan</Button>
+        <Button onClick={openCreate} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm shrink-0">
+          <Plus size={16} /> Create Plan
+        </Button>
       </div>
 
-      {error && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}
+      {error && <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">{error}</div>}
 
       {loading ? (
-        <div className="py-20 text-center"><Loader2 size={36} className="animate-spin mx-auto text-forest-700" /></div>
+        <div className="flex h-64 items-center justify-center gap-2 text-xs font-bold text-muted-foreground">
+          <Loader2 size={24} className="animate-spin text-forest-700" /> Loading subscription plans…
+        </div>
       ) : plans.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-warm-200 bg-card p-16 text-center">
-          <Layers className="mx-auto text-warm-200 mb-4" size={56} />
-          <p className="font-bold text-warm-500">No subscription plans configured</p>
-          <p className="mt-1 text-sm text-warm-400">Create the first plan to make subscriptions assignable.</p>
+        <div className="rounded-3xl border-2 border-dashed border-warm-200/80 bg-card p-16 text-center shadow-xs">
+          <Layers className="mx-auto text-muted-foreground/40 mb-3" size={48} />
+          <p className="font-bold text-foreground text-sm uppercase tracking-wider">No subscription plans configured</p>
+          <p className="mt-1 text-xs text-muted-foreground font-medium">Create your first subscription plan to allow school onboarding.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           {plans.map((plan) => (
-            <div key={plan.id} className={`bg-card border rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow relative ${plan.status === 'ARCHIVED' ? 'border-warm-100 opacity-75' : 'border-warm-200'}`}>
-              <div className="p-6 border-b border-warm-100">
-                <div className="flex justify-between items-start mb-4">
-                  <div className="p-2.5 bg-sage-50 rounded-xl text-forest-700"><ShieldCheck size={22} /></div>
+            <div key={plan.id} className={`bg-card border rounded-3xl overflow-hidden shadow-xs hover:shadow-md transition-all relative flex flex-col ${plan.status === 'ARCHIVED' ? 'border-warm-200 opacity-75' : 'border-warm-200/80'}`}>
+              <div className="p-6 border-b border-warm-200/60 bg-muted/10 space-y-3">
+                <div className="flex justify-between items-start">
+                  <div className="p-3 bg-forest-50 text-forest-800 rounded-2xl border border-forest-200/60 shadow-2xs">
+                    <ShieldCheck size={20} />
+                  </div>
                   <div className="flex items-center gap-2">
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${plan.status === 'ACTIVE' ? 'bg-success-100 text-success-700' : plan.status === 'DRAFT' ? 'bg-warning-100 text-warning-700' : 'bg-warm-100 text-warm-600'}`}>{plan.status}</span>
-                    <span className="text-[10px] font-bold uppercase text-warm-400">{plan._count?.subscriptions || 0} schools</span>
+                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase border ${
+                      plan.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : plan.status === 'DRAFT' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-muted text-muted-foreground border-warm-200'
+                    }`}>{plan.status}</span>
+                    <span className="text-[10px] font-bold uppercase text-muted-foreground bg-muted px-2 py-0.5 rounded-full border border-warm-200/60">{plan._count?.subscriptions || 0} schools</span>
                   </div>
                 </div>
-                <h3 className="text-xl font-semibold text-charcoal-900">{plan.name}</h3>
-                <p className="text-[11px] font-semibold text-forest-500 uppercase tracking-wide mt-1">{plan.code}</p>
-                <p className="text-warm-500 text-sm mt-3 font-medium leading-relaxed line-clamp-3">{plan.description || 'No description provided.'}</p>
+
+                <div>
+                  <h3 className="text-xl font-black tracking-tight text-foreground">{plan.name}</h3>
+                  <p className="text-[11px] font-extrabold text-forest-700 uppercase tracking-wider mt-0.5">{plan.code}</p>
+                </div>
+                <p className="text-muted-foreground text-xs font-medium leading-relaxed line-clamp-3">{plan.description || 'No description provided.'}</p>
               </div>
 
-              <div className="p-6 bg-ivory-50/50">
-                <p className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide mb-3">Features</p>
-                <ul className="space-y-2 min-h-[70px]">
-                  {Object.entries(plan.features || {}).slice(0, 5).map(([key, value]: any) => (
-                    <li key={key} className="flex items-center gap-2 text-xs font-bold text-warm-700">
-                      <CheckCircle size={13} className="text-success-500 shrink-0" />
-                      <span className="capitalize">{key.replace(/_/g, ' ')}: {String(value)}</span>
-                    </li>
-                  ))}
-                  {Object.keys(plan.features || {}).length === 0 && <li className="text-xs text-warm-400 italic">No features defined</li>}
-                </ul>
+              <div className="p-6 space-y-4 flex-1 bg-card">
+                <div>
+                  <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wider mb-2.5">Feature Matrix</p>
+                  <ul className="space-y-2 min-h-[70px]">
+                    {Object.entries(plan.features || {}).slice(0, 5).map(([key, value]: any) => (
+                      <li key={key} className="flex items-center gap-2 text-xs font-bold text-foreground">
+                        <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                        <span className="capitalize">{key.replace(/_/g, ' ')}: <span className="text-muted-foreground">{String(value)}</span></span>
+                      </li>
+                    ))}
+                    {Object.keys(plan.features || {}).length === 0 && <li className="text-xs text-muted-foreground italic font-medium">No features defined</li>}
+                  </ul>
+                </div>
 
-                <div className="mt-5 pt-4 border-t border-warm-100">
-                  <p className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide mb-3">Pricing</p>
-                  {plan.pricing.filter((pricing: any) => pricing.isActive).map((pricing: any) => (
-                    <div key={pricing.id} className="flex justify-between items-center mb-1.5">
-                      <span className="text-xs font-semibold text-warm-600">{pricing.interval.replace(/_/g, ' ')}</span>
-                      <span className="text-sm font-semibold text-charcoal-900">{pricing.currency} {Number(pricing.amount).toLocaleString()}</span>
-                    </div>
-                  ))}
-                  {plan.pricing.filter((pricing: any) => pricing.isActive).length === 0 && <p className="text-xs text-warning-600">No active pricing</p>}
+                <div className="pt-3 border-t border-warm-200/60">
+                  <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wider mb-2.5">Pricing Tiers</p>
+                  <div className="space-y-1.5">
+                    {plan.pricing.filter((pricing: any) => pricing.isActive).map((pricing: any) => (
+                      <div key={pricing.id} className="flex justify-between items-center p-2 rounded-xl bg-muted/30 border border-warm-200/40 text-xs font-bold">
+                        <span className="text-muted-foreground uppercase text-[10px]">{pricing.interval.replace(/_/g, ' ')}</span>
+                        <span className="text-foreground font-black">{pricing.currency} {Number(pricing.amount).toLocaleString()}</span>
+                      </div>
+                    ))}
+                    {plan.pricing.filter((pricing: any) => pricing.isActive).length === 0 && <p className="text-xs text-amber-700 font-bold">No active pricing tier</p>}
+                  </div>
                 </div>
               </div>
 
-              <div className="p-3 bg-card border-t border-warm-100 flex gap-2">
-                <Button variant="outline" size="sm" className="flex-1" onClick={() => openEdit(plan)} leftIcon={<Edit3 size={14} />}>Edit Plan</Button>
+              <div className="p-3 bg-muted/20 border-t border-warm-200/60 flex gap-2">
+                <Button variant="outline" size="sm" className="flex-1 font-bold rounded-xl" onClick={() => openEdit(plan)} leftIcon={<Edit3 size={14} />}>Edit Plan</Button>
                 {plan.status !== 'ARCHIVED' && (
-                  <Button variant="ghost" size="sm" onClick={() => archivePlan(plan)} isLoading={busy === plan.id} title="Archive plan">
+                  <Button variant="ghost" size="sm" className="rounded-xl" onClick={() => archivePlan(plan)} isLoading={busy === plan.id} title="Archive plan">
                     <Archive size={16} />
                   </Button>
                 )}
@@ -213,6 +240,7 @@ export default function SuperAdminPlans() {
         </div>
       )}
 
+      {/* Plan Edit Modal */}
       <Modal
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
@@ -221,14 +249,14 @@ export default function SuperAdminPlans() {
         footerActions={
           <>
             <Button variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
-            <Button onClick={savePlan} isLoading={saving} disabled={!form.name || !form.code}>Save plan</Button>
+            <Button onClick={savePlan} isLoading={saving} disabled={!form.name || !form.code} className="bg-forest-700 text-white font-bold">Save plan</Button>
           </>
         }
       >
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Input label="Plan name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            <Input label="Plan code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} />
+            <Input label="Plan name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <Input label="Plan code *" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} />
             <Input label="Trial days" type="number" min={0} value={form.trialDays} onChange={(e) => setForm({ ...form, trialDays: e.target.value })} />
             <Input label="Display order" type="number" value={form.displayOrder} onChange={(e) => setForm({ ...form, displayOrder: e.target.value })} />
             <Select label="Status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
@@ -240,23 +268,23 @@ export default function SuperAdminPlans() {
           </div>
 
           <div>
-            <label className="ml-0.5 text-[11px] font-semibold text-warm-600 sm:text-xs">Features (JSON)</label>
+            <label className="ml-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Features (JSON)</label>
             <textarea
               value={form.features}
               onChange={(e) => setForm({ ...form, features: e.target.value })}
               rows={4}
-              className="mt-1.5 w-full rounded-lg border border-warm-300 bg-card p-3 font-mono text-xs text-charcoal-900 outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15"
+              className="mt-1.5 w-full rounded-2xl border border-warm-200/80 bg-card p-3 font-mono text-xs text-foreground outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15"
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-[11px] font-semibold text-warm-600 sm:text-xs">Pricing tiers</label>
+              <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Pricing Tiers</label>
               <Button size="xs" variant="outline" onClick={() => setForm({ ...form, pricing: [...form.pricing, { amount: 0, currency: 'GHS', interval: 'MONTHLY', isActive: true }] })} leftIcon={<Plus size={13} />}>Add tier</Button>
             </div>
             <div className="space-y-2">
               {form.pricing.map((pricing: any, index: number) => (
-                <div key={index} className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-end rounded-xl border border-warm-100 p-3">
+                <div key={index} className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-end rounded-2xl border border-warm-200/80 p-3 bg-muted/20">
                   <Input label="Amount" type="number" min={0} value={pricing.amount} onChange={(e) => updatePricing(index, { amount: e.target.value })} />
                   <Input label="Currency" value={pricing.currency} onChange={(e) => updatePricing(index, { currency: e.target.value.toUpperCase() })} />
                   <Select label="Interval" value={pricing.interval} onChange={(e) => updatePricing(index, { interval: e.target.value })}>
@@ -268,7 +296,7 @@ export default function SuperAdminPlans() {
                   <button
                     type="button"
                     onClick={() => setForm({ ...form, pricing: form.pricing.filter((_: any, itemIndex: number) => itemIndex !== index) })}
-                    className="flex h-11 items-center justify-center rounded-lg border border-warm-200 text-danger-500 hover:bg-danger-50 disabled:opacity-30"
+                    className="flex h-10 items-center justify-center rounded-xl border border-warm-200 text-danger-600 hover:bg-danger-50 disabled:opacity-30"
                     disabled={form.pricing.length === 1}
                     title="Remove tier"
                   >

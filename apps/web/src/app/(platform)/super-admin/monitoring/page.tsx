@@ -16,7 +16,11 @@ import {
   Server,
   ShieldCheck,
   Zap,
+  Radio,
+  CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 export default function PlatformMonitoring() {
   const [health, setHealth] = useState<any>(null);
@@ -51,77 +55,137 @@ export default function PlatformMonitoring() {
   }
 
   const serviceCards = [
-    { key: 'api', label: 'API Gateway', icon: <Zap /> },
+    { key: 'api', label: 'API Gateway Cluster', icon: <Zap /> },
     { key: 'database', label: 'PostgreSQL Primary', icon: <Database /> },
-    { key: 'redis', label: 'Redis Cluster', icon: <Activity /> },
-    { key: 'storage', label: 'Object Storage', icon: <Globe /> },
-    { key: 'email', label: 'Email Delivery', icon: <Server /> },
-    { key: 'sms', label: 'SMS Provider', icon: <Activity /> },
-    { key: 'payments', label: 'Payment Provider', icon: <ShieldCheck /> },
+    { key: 'redis', label: 'Redis Cache Layer', icon: <Activity /> },
+    { key: 'storage', label: 'Object Storage S3', icon: <Globe /> },
+    { key: 'email', label: 'Email SMTP Engine', icon: <Server /> },
+    { key: 'sms', label: 'SMS Gateway Hubtel', icon: <Radio /> },
+    { key: 'payments', label: 'Payment Merchant API', icon: <ShieldCheck /> },
   ];
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-charcoal-900 tracking-tight">System Observability</h1>
-          <p className="text-warm-500 font-medium mt-1">Real-time infrastructure, queue, and delivery monitoring.</p>
+          <div className="flex items-center gap-2 mb-1">
+            <Activity className="w-4 h-4 text-forest-700" />
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
+              Platform Observability
+            </span>
+          </div>
+          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+            System Observability & Monitoring
+          </h1>
+          <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+            Real-time infrastructure health, database latency, notification queues, and security events.
+          </p>
         </div>
+
         <div className="flex items-center gap-3">
-          <span className="text-xs font-bold text-warm-400 uppercase tracking-wide">
-            Last checked: {health ? new Date(health.timestamp).toLocaleTimeString() : 'N/A'}
+          <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider bg-muted/60 px-3 py-1.5 rounded-full border border-warm-200/80">
+            Checked: {health ? new Date(health.timestamp).toLocaleTimeString() : 'N/A'}
           </span>
-          <button onClick={loadAll} disabled={loading} className="rounded-xl border border-warm-200 bg-card p-3 text-warm-500 shadow-sm transition hover:text-forest-700">
-            <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
-          </button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={loadAll}
+            disabled={loading}
+            className="gap-2 font-bold shadow-2xs"
+          >
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+            Refresh Status
+          </Button>
         </div>
       </div>
 
-      {error && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}
-
-      {health && (
-        <div className={`rounded-2xl border px-4 py-3 text-sm font-semibold ${health.status === 'ok' ? 'border-success-200 bg-success-50 text-success-800' : health.status === 'degraded' ? 'border-warning-200 bg-warning-50 text-warning-800' : 'border-danger-200 bg-danger-50 text-danger-800'}`}>
-          Overall platform status: {health.status.toUpperCase()} · Database latency {health.databaseLatencyMs}ms
+      {error && (
+        <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 flex items-center justify-between shadow-2xs">
+          <span className="flex items-center gap-2">
+            <AlertTriangle size={16} /> {error}
+          </span>
+          <Button variant="outline" size="sm" onClick={loadAll}>Retry</Button>
         </div>
       )}
 
+      {health && (
+        <div className={`rounded-2xl border p-4 text-xs sm:text-sm font-bold flex items-center justify-between shadow-2xs ${
+          health.status === 'ok'
+            ? 'border-emerald-200 bg-emerald-50/80 text-emerald-900'
+            : health.status === 'degraded'
+            ? 'border-amber-200 bg-amber-50/80 text-amber-900'
+            : 'border-danger-200 bg-danger-50/80 text-danger-900'
+        }`}>
+          <div className="flex items-center gap-2.5">
+            <div className={`w-3 h-3 rounded-full ${health.status === 'ok' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+            <span>Platform Status: <span className="uppercase font-black">{health.status}</span></span>
+          </div>
+          <span className="font-extrabold text-xs uppercase bg-white/60 px-3 py-1 rounded-full border border-black/5">
+            Database Latency: {health.databaseLatencyMs}ms
+          </span>
+        </div>
+      )}
+
+      {/* Services Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {serviceCards.map((service) => (
-          <HealthCard key={service.key} label={service.label} status={health?.services?.[service.key] || 'unknown'} icon={service.icon} />
+          <HealthCard
+            key={service.key}
+            label={service.label}
+            status={health?.services?.[service.key] || 'unknown'}
+            icon={service.icon}
+          />
         ))}
       </div>
 
+      {/* Infrastructure & Queues Split */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <div className="rounded-2xl border border-warm-200 bg-card p-6 shadow-sm">
-          <h3 className="mb-5 flex items-center gap-2 text-lg font-semibold text-charcoal-900"><Cpu className="text-forest-700" size={20} /> Backend Resources</h3>
-          <div className="grid grid-cols-2 gap-5">
+        <div className="rounded-3xl border border-warm-200/80 bg-card p-6 shadow-xs space-y-4">
+          <h3 className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-muted-foreground">
+            <Cpu className="text-forest-700" size={18} /> Backend Compute & Memory
+          </h3>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
             <Metric label="Memory (RSS)" value={health ? `${Math.round(health.infrastructure.memory.rss / 1024 / 1024)} MB` : '...'} />
-            <Metric label="Heap used" value={health ? `${Math.round(health.infrastructure.memory.heapUsed / 1024 / 1024)} MB` : '...'} />
+            <Metric label="Heap Used" value={health ? `${Math.round(health.infrastructure.memory.heapUsed / 1024 / 1024)} MB` : '...'} />
             <Metric label="Uptime" value={health ? `${Math.floor(health.infrastructure.uptime / 3600)}h ${Math.floor((health.infrastructure.uptime % 3600) / 60)}m` : '...'} />
             <Metric label="Node / Env" value={health ? `${health.infrastructure.nodeVersion} · ${health.infrastructure.environment}` : '...'} />
           </div>
-          <div className="mt-5 rounded-xl border border-warm-100 bg-ivory-50 p-4">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-warm-400">Integration readiness</p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
+
+          <div className="mt-4 rounded-2xl border border-warm-200/60 bg-muted/20 p-4">
+            <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-3">
+              Integration Gateway Status
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
               {health?.integrations && Object.entries(health.integrations).map(([key, value]: any) => (
-                <div key={key} className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-                  <span className="text-warm-600">{key}</span>
-                  <span className={value.configured ? 'text-success-700' : 'text-warning-700'}>{value.configured ? 'Configured' : 'Not configured'}</span>
+                <div key={key} className="flex items-center justify-between p-2.5 rounded-xl border border-warm-200/40 bg-card text-xs font-bold">
+                  <span className="text-foreground capitalize">{key}</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${value.configured ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
+                    {value.configured ? 'Configured' : 'Not Set'}
+                  </span>
                 </div>
               ))}
             </div>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-warm-200 bg-card p-6 shadow-sm">
-          <div className="mb-5 flex items-center justify-between">
-            <h3 className="flex items-center gap-2 text-lg font-semibold text-charcoal-900"><Server className="text-forest-700" size={20} /> Notification Queue</h3>
-            <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${queues?.available ? 'bg-success-100 text-success-700' : 'bg-warning-100 text-warning-700'}`}>
-              {queues?.available ? 'Live' : 'Degraded'}
+        <div className="rounded-3xl border border-warm-200/80 bg-card p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-muted-foreground">
+              <Server className="text-forest-700" size={18} /> Notification Queue Engine
+            </h3>
+            <span className={`rounded-full px-3 py-1 text-[10px] font-extrabold uppercase border ${queues?.available ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+              {queues?.available ? 'Live Redis' : 'DB Fallback'}
             </span>
           </div>
-          {queues?.reason && <p className="mb-4 rounded-lg bg-warning-50 px-3 py-2 text-xs font-semibold text-warning-700">{queues.reason}</p>}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+
+          {queues?.reason && (
+            <p className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs font-bold text-amber-800">
+              {queues.reason}
+            </p>
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2">
             <QueueMetric label="Waiting" value={queues?.notifications?.waiting} />
             <QueueMetric label="Active" value={queues?.notifications?.active} />
             <QueueMetric label="Delayed" value={queues?.notifications?.delayed} />
@@ -132,37 +196,38 @@ export default function PlatformMonitoring() {
         </div>
       </div>
 
+      {/* Observability Logs Panels */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <ActivityPanel title="Failed Deliveries" icon={<AlertCircle size={18} />} empty="No failed notification deliveries.">
+        <ActivityPanel title="Failed Deliveries" icon={<AlertCircle size={18} className="text-danger-600" />} empty="No failed notification deliveries.">
           {activity?.failedDeliveries?.map((delivery: any) => (
-            <div key={delivery.id} className="rounded-xl border border-warm-100 p-3">
-              <p className="text-xs font-semibold text-charcoal-900">{delivery.notification?.title || delivery.channel}</p>
-              <p className="mt-1 text-[11px] text-warm-500">{delivery.notification?.school?.name || 'Platform'} · {delivery.channel}</p>
-              <p className="mt-1 text-[10px] font-semibold text-danger-600">{delivery.error || 'Delivery failed'}</p>
-              <p className="mt-1 text-[10px] text-warm-400">{delivery.lastAttemptAt ? new Date(delivery.lastAttemptAt).toLocaleString() : ''}</p>
+            <div key={delivery.id} className="rounded-2xl border border-warm-200/60 bg-muted/20 p-3.5 space-y-1">
+              <p className="text-xs font-bold text-foreground">{delivery.notification?.title || delivery.channel}</p>
+              <p className="text-[11px] font-semibold text-muted-foreground">{delivery.notification?.school?.name || 'Platform'} &bull; {delivery.channel}</p>
+              <p className="text-[10px] font-extrabold text-danger-600">{delivery.error || 'Delivery failed'}</p>
+              <p className="text-[10px] font-medium text-muted-foreground">{delivery.lastAttemptAt ? new Date(delivery.lastAttemptAt).toLocaleString() : ''}</p>
             </div>
           ))}
         </ActivityPanel>
 
-        <ActivityPanel title="Recent Security Events" icon={<ShieldCheck size={18} />} empty="No recent security events.">
+        <ActivityPanel title="Recent Security Events" icon={<ShieldCheck size={18} className="text-amber-600" />} empty="No recent security events.">
           {activity?.recentSecurity?.map((event: any) => (
-            <div key={event.id} className="rounded-xl border border-warm-100 p-3">
+            <div key={event.id} className="rounded-2xl border border-warm-200/60 bg-muted/20 p-3.5 space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-charcoal-900">{event.eventType}</p>
-                <span className="text-[10px] font-bold uppercase text-warm-400">{event.severity}</span>
+                <p className="text-xs font-bold text-foreground">{event.eventType?.replace(/_/g, ' ')}</p>
+                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">{event.severity}</span>
               </div>
-              <p className="mt-1 text-[11px] text-warm-500">{event.user?.email || event.ipAddress || 'Unknown actor'}</p>
-              <p className="mt-1 text-[10px] text-warm-400">{new Date(event.createdAt).toLocaleString()}</p>
+              <p className="text-[11px] font-semibold text-muted-foreground">{event.user?.email || event.ipAddress || 'Unknown actor'}</p>
+              <p className="text-[10px] font-medium text-muted-foreground">{new Date(event.createdAt).toLocaleString()}</p>
             </div>
           ))}
         </ActivityPanel>
 
-        <ActivityPanel title="Recent Audit Entries" icon={<Clock size={18} />} empty="No recent audit entries.">
+        <ActivityPanel title="Recent Audit Log Entries" icon={<Clock size={18} className="text-forest-700" />} empty="No recent audit entries.">
           {activity?.recentAudit?.map((log: any) => (
-            <div key={log.id} className="rounded-xl border border-warm-100 p-3">
-              <p className="text-xs font-semibold text-charcoal-900">{log.action}</p>
-              <p className="mt-1 text-[11px] text-warm-500">{log.module} · {log.userId || 'SYSTEM'}</p>
-              <p className="mt-1 text-[10px] text-warm-400">{new Date(log.createdAt).toLocaleString()}</p>
+            <div key={log.id} className="rounded-2xl border border-warm-200/60 bg-muted/20 p-3.5 space-y-1">
+              <p className="text-xs font-bold text-foreground">{log.action}</p>
+              <p className="text-[11px] font-semibold text-muted-foreground">{log.module} &bull; {log.userId || 'SYSTEM'}</p>
+              <p className="text-[10px] font-medium text-muted-foreground">{new Date(log.createdAt).toLocaleString()}</p>
             </div>
           ))}
         </ActivityPanel>
@@ -172,20 +237,26 @@ export default function PlatformMonitoring() {
 }
 
 function HealthCard({ label, status, icon }: any) {
-  const isUp = status === 'operational';
+  const isUp = ['operational', 'ok', 'up'].includes(String(status).toLowerCase());
   const isUnconfigured = status === 'unconfigured';
   return (
-    <div className="flex items-center justify-between rounded-2xl border border-warm-200 bg-card p-5 shadow-sm">
-      <div className="flex items-center gap-3">
-        <div className={`rounded-xl p-3 ${isUp ? 'bg-success-50 text-success-600' : isUnconfigured ? 'bg-warm-100 text-warm-500' : 'bg-danger-50 text-danger-600'}`}>
-          {React.cloneElement(icon, { size: 22 })}
+    <div className="flex items-center justify-between rounded-3xl border border-warm-200/80 bg-card p-5 shadow-xs transition-all hover:border-forest-500/40 hover:shadow-md">
+      <div className="flex items-center gap-3.5">
+        <div className={`rounded-2xl p-3 border ${
+          isUp ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : isUnconfigured ? 'bg-muted text-muted-foreground border-warm-200' : 'bg-danger-50 text-danger-700 border-danger-200'
+        }`}>
+          {React.cloneElement(icon, { size: 20 })}
         </div>
         <div>
-          <p className="text-sm font-semibold text-charcoal-900">{label}</p>
-          <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wide text-warm-400">{isUp ? 'Operational' : isUnconfigured ? 'Optional integration' : 'Unavailable'}</p>
+          <p className="text-xs font-bold text-foreground">{label}</p>
+          <p className="mt-0.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+            {isUp ? 'Operational' : isUnconfigured ? 'Optional Integration' : 'Unavailable'}
+          </p>
         </div>
       </div>
-      <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${isUp ? 'bg-success-100 text-success-700' : isUnconfigured ? 'bg-warm-100 text-warm-600' : 'bg-danger-100 text-danger-700'}`}>
+      <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase border ${
+        isUp ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : isUnconfigured ? 'bg-muted text-muted-foreground border-warm-200' : 'bg-danger-50 text-danger-800 border-danger-200'
+      }`}>
         {status}
       </span>
     </div>
@@ -194,18 +265,18 @@ function HealthCard({ label, status, icon }: any) {
 
 function Metric({ label, value }: any) {
   return (
-    <div>
-      <p className="text-[10px] font-bold uppercase tracking-wide text-warm-400">{label}</p>
-      <p className="mt-1 text-sm font-semibold text-charcoal-900">{value}</p>
+    <div className="p-3 rounded-2xl border border-warm-200/60 bg-muted/20">
+      <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className="mt-1 text-sm font-black text-foreground">{value}</p>
     </div>
   );
 }
 
 function QueueMetric({ label, value, danger }: any) {
   return (
-    <div className="rounded-xl border border-warm-100 bg-ivory-50 p-3">
-      <p className="text-[10px] font-bold uppercase tracking-wide text-warm-400">{label}</p>
-      <p className={`mt-1 text-lg font-semibold ${danger && Number(value) > 0 ? 'text-danger-600' : 'text-charcoal-900'}`}>{value ?? '-'}</p>
+    <div className="rounded-2xl border border-warm-200/60 bg-muted/20 p-3.5">
+      <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className={`mt-1 text-lg font-black ${danger && Number(value) > 0 ? 'text-danger-600' : 'text-foreground'}`}>{value ?? '-'}</p>
     </div>
   );
 }
@@ -213,10 +284,15 @@ function QueueMetric({ label, value, danger }: any) {
 function ActivityPanel({ title, icon, empty, children }: any) {
   const items = React.Children.toArray(children).filter(Boolean);
   return (
-    <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm">
-      <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-charcoal-900">{icon} {title}</h3>
-      <div className="space-y-2 max-h-[360px] overflow-y-auto">
-        {items.length ? items : <div className="py-10 text-center"><CheckCircle className="mx-auto mb-2 text-success-300" size={28} /><p className="text-xs font-semibold text-warm-400">{empty}</p></div>}
+    <div className="rounded-3xl border border-warm-200/80 bg-card p-6 shadow-xs space-y-4">
+      <h3 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">{icon} {title}</h3>
+      <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+        {items.length ? items : (
+          <div className="py-12 text-center">
+            <CheckCircle2 className="mx-auto mb-2 text-emerald-500" size={32} />
+            <p className="text-xs font-bold text-muted-foreground">{empty}</p>
+          </div>
+        )}
       </div>
     </div>
   );

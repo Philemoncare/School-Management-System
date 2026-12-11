@@ -25,6 +25,7 @@ import {
   BarChart3,
   FileText,
   Filter,
+  Plus,
 } from 'lucide-react';
 
 export default function AdmissionsDashboard() {

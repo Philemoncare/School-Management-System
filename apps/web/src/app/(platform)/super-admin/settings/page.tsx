@@ -11,6 +11,8 @@ import {
   Settings,
   ToggleLeft,
   ToggleRight,
+  Sliders,
+  Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -168,122 +170,181 @@ export default function PlatformSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-3 text-2xl sm:text-3xl font-semibold tracking-tight text-charcoal-900">
-            <Settings className="text-forest-700" /> Platform Settings
+          <div className="flex items-center gap-2 mb-1">
+            <Sliders className="w-4 h-4 text-forest-700" />
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
+              Platform Configuration Engine
+            </span>
+          </div>
+          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+            Platform Settings & Feature Flags
           </h1>
-          <p className="mt-1 font-medium text-warm-500">Manage platform defaults, versioned configuration, and feature rollouts.</p>
+          <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+            Versioned system parameters, tenant feature flags, and global platform toggles.
+          </p>
         </div>
-        <Button onClick={() => tab === 'settings' ? openSetting() : openFeature()} leftIcon={<Plus size={16} />}>
-          {tab === 'settings' ? 'Add setting' : 'Create feature flag'}
+        <Button onClick={() => tab === 'settings' ? openSetting() : openFeature()} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm shrink-0">
+          <Plus size={16} /> {tab === 'settings' ? 'Add Setting' : 'Create Feature Flag'}
         </Button>
       </div>
 
-      {error && !settingModal && !featureModal && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}
+      {error && !settingModal && !featureModal && <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">{error}</div>}
 
-      <div className="flex w-fit gap-1 rounded-2xl border border-warm-200 bg-card p-1.5 shadow-sm">
-        <button onClick={() => setTab('settings')} className={`rounded-xl px-4 py-2 text-xs font-bold uppercase tracking-wide ${tab === 'settings' ? 'bg-forest-700 text-white' : 'text-warm-500'}`}>Platform settings</button>
-        <button onClick={() => setTab('features')} className={`rounded-xl px-4 py-2 text-xs font-bold uppercase tracking-wide ${tab === 'features' ? 'bg-forest-700 text-white' : 'text-warm-500'}`}>Feature flags</button>
+      {/* Tabs */}
+      <div className="flex w-fit gap-1 rounded-2xl border border-warm-200/80 bg-card p-1.5 shadow-2xs">
+        <button onClick={() => setTab('settings')} className={`rounded-xl px-4 py-2 text-xs font-extrabold uppercase tracking-wider transition-colors ${tab === 'settings' ? 'bg-forest-700 text-white shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}>
+          Platform Settings
+        </button>
+        <button onClick={() => setTab('features')} className={`rounded-xl px-4 py-2 text-xs font-extrabold uppercase tracking-wider transition-colors ${tab === 'features' ? 'bg-forest-700 text-white shadow-2xs' : 'text-muted-foreground hover:text-foreground'}`}>
+          Feature Flags
+        </button>
       </div>
 
       {loading ? (
-        <div className="py-20 text-center"><Loader2 className="mx-auto animate-spin text-forest-700" size={34} /></div>
+        <div className="flex h-64 items-center justify-center gap-2 text-xs font-bold text-muted-foreground">
+          <Loader2 className="animate-spin text-forest-700" size={24} /> Loading configuration…
+        </div>
       ) : tab === 'settings' ? (
-        <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
-          <table className="min-w-full divide-y divide-warm-200">
-            <thead className="bg-ivory-50">
-              <tr>{['Key', 'Value', 'Updated', 'Actions'].map((label) => <th key={label} className="px-5 py-3 text-left text-[11px] font-semibold uppercase text-warm-400">{label}</th>)}</tr>
+        <div className="overflow-hidden rounded-3xl border border-warm-200/80 bg-card shadow-xs">
+          <table className="min-w-full divide-y divide-warm-200/60">
+            <thead className="bg-muted/30">
+              <tr>
+                <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Setting Key</th>
+                <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">JSON Value</th>
+                <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Last Updated</th>
+                <th className="px-5 py-4 text-right text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Action</th>
+              </tr>
             </thead>
-            <tbody className="divide-y divide-warm-100">
+            <tbody className="divide-y divide-warm-200/40">
               {settings.map((setting) => (
-                <tr key={setting.key} className="hover:bg-ivory-50">
-                  <td className="px-5 py-4 font-mono text-xs font-semibold text-charcoal-900">{setting.key}</td>
-                  <td className="px-5 py-4"><pre className="max-w-md overflow-x-auto rounded-lg bg-warm-50 px-3 py-2 font-mono text-[11px] text-warm-700">{JSON.stringify(setting.value)}</pre></td>
-                  <td className="px-5 py-4 text-[11px] font-semibold text-warm-500">{new Date(setting.updatedAt).toLocaleString()}</td>
-                  <td className="px-5 py-4 text-right"><Button variant="ghost" size="sm" onClick={() => openSetting(setting)}><Pencil size={15} /></Button></td>
+                <tr key={setting.key} className="hover:bg-muted/20 transition-colors">
+                  <td className="px-5 py-4 font-mono text-xs font-black text-foreground">{setting.key}</td>
+                  <td className="px-5 py-4">
+                    <pre className="max-w-md overflow-x-auto rounded-2xl bg-muted/40 p-3 font-mono text-[11px] font-bold text-foreground border border-warm-200/40">
+                      {JSON.stringify(setting.value, null, 2)}
+                    </pre>
+                  </td>
+                  <td className="px-5 py-4 text-xs font-semibold text-muted-foreground">{new Date(setting.updatedAt).toLocaleString()}</td>
+                  <td className="px-5 py-4 text-right">
+                    <Button variant="ghost" size="sm" onClick={() => openSetting(setting)} className="p-2 rounded-xl text-muted-foreground hover:text-forest-700">
+                      <Pencil size={15} />
+                    </Button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {settings.length === 0 && <p className="p-12 text-center text-xs font-semibold text-warm-400">No platform settings stored yet. Add one to establish a default.</p>}
+          {settings.length === 0 && <p className="p-16 text-center text-xs font-bold text-muted-foreground uppercase tracking-wider">No platform settings stored yet.</p>}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           {features.map((feature) => (
-            <div key={feature.id} className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm">
+            <div key={feature.id} className="rounded-3xl border border-warm-200/80 bg-card p-6 shadow-xs space-y-4">
               <div className="flex items-start justify-between gap-3">
-                <div className="rounded-xl bg-sage-50 p-2 text-forest-700"><Flag size={18} /></div>
-                <button onClick={() => toggleFeature(feature)} disabled={busy === feature.id} className={`transition disabled:opacity-40 ${feature.isEnabled ? 'text-success-600' : 'text-warm-300'}`} title="Toggle feature">
-                  {busy === feature.id ? <Loader2 size={22} className="animate-spin" /> : feature.isEnabled ? <ToggleRight size={28} /> : <ToggleLeft size={28} />}
+                <div className="rounded-2xl bg-forest-50 p-3 text-forest-800 border border-forest-200/60 shadow-2xs">
+                  <Flag size={20} />
+                </div>
+                <button onClick={() => toggleFeature(feature)} disabled={busy === feature.id} className={`transition disabled:opacity-40 ${feature.isEnabled ? 'text-emerald-600' : 'text-muted-foreground/40'}`} title="Toggle feature">
+                  {busy === feature.id ? <Loader2 size={24} className="animate-spin text-forest-700" /> : feature.isEnabled ? <ToggleRight size={32} /> : <ToggleLeft size={32} />}
                 </button>
               </div>
-              <p className="mt-3 font-mono text-xs font-semibold text-charcoal-900">{feature.name}</p>
-              <p className="mt-1 text-[11px] font-medium text-warm-500 min-h-[32px]">{feature.description || 'No description.'}</p>
-              <div className="mt-3 flex items-center justify-between border-t border-warm-100 pt-3">
-                <span className="text-[10px] font-bold uppercase text-warm-400">
-                  {feature.allSchools ? 'All schools' : feature.schoolIds?.length ? `${feature.schoolIds.length} targeted` : 'No schools'}
-                </span>
-                <span className={`text-[10px] font-bold uppercase ${feature.isEnabled ? 'text-success-600' : 'text-warm-400'}`}>{feature.isEnabled ? 'Enabled' : 'Disabled'}</span>
+
+              <div>
+                <p className="font-mono text-xs font-black text-foreground">{feature.name}</p>
+                <p className="mt-1 text-xs font-medium text-muted-foreground min-h-[32px] leading-relaxed">{feature.description || 'No description provided.'}</p>
               </div>
-              <Button variant="outline" size="sm" className="mt-3 w-full" onClick={() => openFeature(feature)} leftIcon={<Pencil size={13} />}>Edit rollout</Button>
+
+              <div className="pt-3 border-t border-warm-200/60 flex items-center justify-between">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                  {feature.allSchools ? 'All schools' : feature.schoolIds?.length ? `${feature.schoolIds.length} schools targeted` : 'No schools'}
+                </span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${
+                  feature.isEnabled ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-muted text-muted-foreground border-warm-200'
+                }`}>
+                  {feature.isEnabled ? 'Active' : 'Disabled'}
+                </span>
+              </div>
+
+              <Button variant="outline" size="sm" className="w-full font-bold rounded-xl" onClick={() => openFeature(feature)} leftIcon={<Pencil size={13} />}>
+                Edit Rollout Target
+              </Button>
             </div>
           ))}
-          {features.length === 0 && <div className="md:col-span-2 xl:col-span-3 rounded-2xl border-2 border-dashed border-warm-200 bg-card p-12 text-center text-xs font-semibold text-warm-400">No feature flags configured.</div>}
+          {features.length === 0 && (
+            <div className="md:col-span-2 xl:col-span-3 rounded-3xl border-2 border-dashed border-warm-200/80 bg-card p-16 text-center text-xs font-bold text-muted-foreground uppercase tracking-wider">
+              No feature flags configured.
+            </div>
+          )}
         </div>
       )}
 
+      {/* Setting Modal */}
       <Modal
         isOpen={settingModal}
         onClose={() => setSettingModal(false)}
         title={editingSetting ? `Edit ${editingSetting.key}` : 'Add Platform Setting'}
-        footerActions={<><Button variant="outline" onClick={() => setSettingModal(false)}>Cancel</Button><Button onClick={saveSetting} isLoading={busy === 'setting'} leftIcon={<Save size={15} />}>Save setting</Button></>}
+        footerActions={
+          <>
+            <Button variant="outline" onClick={() => setSettingModal(false)}>Cancel</Button>
+            <Button onClick={saveSetting} isLoading={busy === 'setting'} className="bg-forest-700 text-white font-bold" leftIcon={<Save size={15} />}>
+              Save Setting
+            </Button>
+          </>
+        }
       >
         <div className="space-y-4">
-          {error && <div className="rounded-lg border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-semibold text-danger-700">{error}</div>}
-          <Input label="Setting key" value={settingForm.key} disabled={!!editingSetting} onChange={(e) => setSettingForm({ ...settingForm, key: e.target.value })} placeholder="e.g. platform.branding" />
+          <Input label="Setting key *" value={settingForm.key} disabled={!!editingSetting} onChange={(e) => setSettingForm({ ...settingForm, key: e.target.value })} placeholder="e.g. platform.branding" />
           <div>
-            <label className="ml-0.5 text-[11px] font-semibold text-warm-600 sm:text-xs">Value (JSON)</label>
-            <textarea value={settingForm.value} onChange={(e) => setSettingForm({ ...settingForm, value: e.target.value })} rows={8} className="mt-1.5 w-full rounded-lg border border-warm-300 bg-card p-3 font-mono text-xs outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15" />
+            <label className="ml-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Value (JSON) *</label>
+            <textarea value={settingForm.value} onChange={(e) => setSettingForm({ ...settingForm, value: e.target.value })} rows={8} className="mt-1.5 w-full rounded-2xl border border-warm-200/80 bg-card p-3 font-mono text-xs text-foreground outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15" />
           </div>
-          <Input label="Change reason (audited)" value={settingForm.reason} onChange={(e) => setSettingForm({ ...settingForm, reason: e.target.value })} placeholder="Why is this changing?" />
+          <Input label="Change reason (audited)" value={settingForm.reason} onChange={(e) => setSettingForm({ ...settingForm, reason: e.target.value })} placeholder="Why is this setting changing?" />
         </div>
       </Modal>
 
+      {/* Feature Modal */}
       <Modal
         isOpen={featureModal}
         onClose={() => setFeatureModal(false)}
         title={editingFeature ? `Edit ${editingFeature.name}` : 'Create Feature Flag'}
         size="lg"
-        footerActions={<><Button variant="outline" onClick={() => setFeatureModal(false)}>Cancel</Button><Button onClick={saveFeature} isLoading={busy === 'feature'}>{editingFeature ? 'Save rollout' : 'Create flag'}</Button></>}
+        footerActions={
+          <>
+            <Button variant="outline" onClick={() => setFeatureModal(false)}>Cancel</Button>
+            <Button onClick={saveFeature} isLoading={busy === 'feature'} className="bg-forest-700 text-white font-bold">
+              {editingFeature ? 'Save Rollout' : 'Create Flag'}
+            </Button>
+          </>
+        }
       >
         <div className="space-y-4">
-          {error && <div className="rounded-lg border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-semibold text-danger-700">{error}</div>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Input label="Feature name" value={featureForm.name} disabled={!!editingFeature} onChange={(e) => setFeatureForm({ ...featureForm, name: e.target.value.toUpperCase() })} placeholder="NEW_FEATURE" />
+            <Input label="Feature name *" value={featureForm.name} disabled={!!editingFeature} onChange={(e) => setFeatureForm({ ...featureForm, name: e.target.value.toUpperCase() })} placeholder="NEW_FEATURE" />
             <Input label="Description" value={featureForm.description} onChange={(e) => setFeatureForm({ ...featureForm, description: e.target.value })} />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
-              <input type="checkbox" checked={featureForm.isEnabled} onChange={(e) => setFeatureForm({ ...featureForm, isEnabled: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
-              <span className="text-xs font-semibold text-warm-700">Feature enabled</span>
+            <label className="flex items-center gap-2 rounded-2xl border border-warm-200/80 p-3 bg-muted/20">
+              <input type="checkbox" checked={featureForm.isEnabled} onChange={(e) => setFeatureForm({ ...featureForm, isEnabled: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600" />
+              <span className="text-xs font-bold text-foreground">Feature Enabled</span>
             </label>
-            <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
-              <input type="checkbox" checked={featureForm.allSchools} onChange={(e) => setFeatureForm({ ...featureForm, allSchools: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
-              <span className="text-xs font-semibold text-warm-700">Roll out to all schools</span>
+            <label className="flex items-center gap-2 rounded-2xl border border-warm-200/80 p-3 bg-muted/20">
+              <input type="checkbox" checked={featureForm.allSchools} onChange={(e) => setFeatureForm({ ...featureForm, allSchools: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600" />
+              <span className="text-xs font-bold text-foreground">Roll out to All Schools</span>
             </label>
           </div>
           {!featureForm.allSchools && (
             <div>
-              <p className="mb-2 text-xs font-semibold text-warm-600">Targeted schools ({featureForm.schoolIds.length})</p>
-              <div className="grid max-h-52 grid-cols-1 gap-1 overflow-y-auto rounded-xl border border-warm-200 p-2 sm:grid-cols-2">
+              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Targeted Schools ({featureForm.schoolIds.length})</p>
+              <div className="grid max-h-52 grid-cols-1 sm:grid-cols-2 gap-1.5 overflow-y-auto rounded-2xl border border-warm-200/80 p-2.5 bg-muted/20">
                 {schools.map((school) => (
-                  <label key={school.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-ivory-50">
-                    <input type="checkbox" checked={featureForm.schoolIds.includes(school.id)} onChange={() => toggleSchool(school.id)} className="h-4 w-4 rounded border-warm-300 text-forest-700" />
-                    <span className="truncate text-xs font-semibold text-warm-700">{school.name}</span>
+                  <label key={school.id} className="flex cursor-pointer items-center gap-2 rounded-xl p-2 bg-card hover:bg-muted/60 transition-colors">
+                    <input type="checkbox" checked={featureForm.schoolIds.includes(school.id)} onChange={() => toggleSchool(school.id)} className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600" />
+                    <span className="truncate text-xs font-bold text-foreground">{school.name}</span>
                   </label>
                 ))}
-                {schools.length === 0 && <p className="p-2 text-xs text-warm-400">No schools available.</p>}
               </div>
             </div>
           )}

@@ -334,7 +334,7 @@ export default function NewStaffPage() {
         noValidate
       >
         <FormSection title="Personal Information" icon={<Users size={16} />}>
-          <FormGrid colSpan={3}>
+          <FormGrid columns={3}>
             <Input
               label="First Name *"
               required
@@ -358,7 +358,7 @@ export default function NewStaffPage() {
               onChange={(event) => set('lastName', event.target.value)}
             />
           </FormGrid>
-          <FormGrid colSpan={3}>
+          <FormGrid columns={3}>
             <Select
               label="Gender"
               value={form.gender}
@@ -524,7 +524,7 @@ export default function NewStaffPage() {
           description="Contact person in case of medical or urgent workplace emergencies."
           icon={<Phone size={16} />}
         >
-          <FormGrid colSpan={3}>
+          <FormGrid columns={3}>
             <Input
               label="Contact Full Name"
               placeholder="e.g. Mary Appiah"

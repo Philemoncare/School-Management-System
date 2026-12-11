@@ -88,42 +88,52 @@ export default function PlatformLayout({ children }: PlatformLayoutProps) {
 
       {/* Platform Sidebar - Desktop */}
       <aside
-        className="group/sidebar relative z-40 hidden shrink-0 flex-col border-r border-warm-200 bg-ivory-50 transition-[width] duration-200 ease-out md:flex w-[272px]"
+        className="group/sidebar relative z-40 hidden shrink-0 flex-col border-r border-warm-200/80 bg-ivory-50 transition-[width] duration-200 ease-out md:flex w-[272px] shadow-xs"
       >
         <Sidebar />
       </aside>
 
       {/* Main Layout Area */}
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden relative">
-        {/* Mobile Header for Super Admin */}
-        <header className="sticky top-0 z-30 flex h-16 select-none items-center justify-between gap-2 border-b border-warm-200 bg-ivory-50 px-3 sm:px-6 md:hidden">
-          <div className="flex items-center gap-2">
+        {/* Top Desktop & Mobile Command Header */}
+        <header className="sticky top-0 z-30 flex h-16 select-none items-center justify-between gap-4 border-b border-warm-200/80 bg-card/80 backdrop-blur-md px-4 sm:px-6">
+          <div className="flex items-center gap-3">
             <button
               onClick={() => setIsMobileMenuOpen(true)}
-              className="p-2 text-warm-600 hover:text-forest-900 hover:bg-sage-100 rounded-xl transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center shrink-0"
+              className="md:hidden p-2 text-warm-600 hover:text-forest-900 hover:bg-sage-100 rounded-xl transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center shrink-0"
               aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <BrandMark size={30} />
-            <span className="text-xs font-bold text-forest-800 uppercase tracking-wide ml-1">Platform Admin</span>
+            <div className="md:hidden flex items-center gap-2">
+              <BrandMark size={28} />
+            </div>
+
+            <div className="hidden md:flex items-center gap-2.5">
+              <span className="flex items-center gap-1.5 rounded-full border border-forest-200 bg-forest-50 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-forest-800 shadow-2xs">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                Super Admin Console
+              </span>
+              <span className="text-xs font-semibold text-muted-foreground">
+                Multi-Tenant SaaS Governance
+              </span>
+            </div>
           </div>
-          <UserMenu />
+
+          <div className="flex items-center gap-3">
+            <div className="hidden sm:flex items-center gap-2 rounded-xl border border-warm-200/80 bg-muted/40 px-3 py-1.5 text-xs font-bold text-foreground">
+              <span className="h-2 w-2 rounded-full bg-success-500 animate-pulse" />
+              <span>Platform Health: Operational</span>
+            </div>
+            <UserMenu />
+          </div>
         </header>
 
         <main
           id="main-content"
           className="relative flex-1 overflow-y-auto overflow-x-hidden scroll-smooth bg-background"
         >
-          <div className="mx-auto max-w-[1440px] p-3 sm:p-6 lg:p-8">
-            <div className="mb-3 sm:mb-6">
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wide text-warm-500">
-                  Platform
-                </span>
-              </div>
-            </div>
-
+          <div className="mx-auto max-w-[1536px] p-4 sm:p-6 lg:p-8">
             <div className="animate-slide-up">{children}</div>
           </div>
         </main>

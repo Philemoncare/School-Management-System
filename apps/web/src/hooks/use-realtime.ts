@@ -14,12 +14,14 @@ export function useRealtime() {
   const { user } = useAuth();
   const socketRef = useRef<Socket | null>(null);
   const [socket, setSocket] = useState<Socket | null>(null);
+  const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
     if (!user) {
       socketRef.current?.disconnect();
       socketRef.current = null;
       setSocket(null);
+      setIsConnected(false);
       return;
     }
 
@@ -32,11 +34,13 @@ export function useRealtime() {
     });
 
     client.on('connect', () => {
+      setIsConnected(true);
       const schoolId = localStorage.getItem('schoolId');
       if (schoolId) {
         client.emit('join-school', schoolId);
       }
     });
+    client.on('disconnect', () => setIsConnected(false));
 
     socketRef.current = client;
     setSocket(client);
@@ -45,10 +49,11 @@ export function useRealtime() {
       client.disconnect();
       socketRef.current = null;
       setSocket(null);
+      setIsConnected(false);
     };
   }, [user]);
 
-  return { socket };
+  return { socket, isConnected };
 }
 
 export function useRealtimeEvent(

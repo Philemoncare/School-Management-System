@@ -16,6 +16,7 @@ import {
   Search,
   Users,
   XCircle,
+  CheckCircle2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -38,12 +39,12 @@ const INTERVAL_LABELS: Record<string, string> = {
 };
 
 const STATUS_STYLES: Record<string, string> = {
-  ACTIVE: 'bg-success-100 text-success-700',
-  TRIALING: 'bg-sage-100 text-forest-800',
-  PAST_DUE: 'bg-warning-100 text-warning-700',
-  SUSPENDED: 'bg-terracotta-100 text-terracotta-700',
-  CANCELLED: 'bg-warm-100 text-warm-700',
-  EXPIRED: 'bg-danger-100 text-danger-700',
+  ACTIVE: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  TRIALING: 'bg-forest-50 text-forest-800 border-forest-200',
+  PAST_DUE: 'bg-amber-50 text-amber-800 border-amber-200',
+  SUSPENDED: 'bg-terracotta-50 text-terracotta-800 border-terracotta-200',
+  CANCELLED: 'bg-muted text-muted-foreground border-warm-200',
+  EXPIRED: 'bg-danger-50 text-danger-800 border-danger-200',
 };
 
 function formatAmount(amount: unknown, currency: unknown) {
@@ -91,7 +92,7 @@ export default function SuperAdminSubscriptionsPage() {
 
   const [planOpen, setPlanOpen] = useState(false);
   const [planTarget, setPlanTarget] = useState<any>(null);
-  const [planForm, setPlanForm] = useState({ planId: '', status: 'ACTIVE' });
+  const [planForm, setPlanForm] = useState({ planId: '', pricingId: '', status: 'ACTIVE' });
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [statusTarget, setStatusTarget] = useState<any>(null);
@@ -138,12 +139,22 @@ export default function SuperAdminSubscriptionsPage() {
 
   function openPlanModal(subscription: any) {
     setPlanTarget(subscription);
+    const planId = subscription.planId ?? subscription.plan?.id ?? '';
+    const plan = plans.find((item: any) => item.id === planId);
     setPlanForm({
-      planId: subscription.planId ?? subscription.plan?.id ?? '',
+      planId,
+      pricingId: subscription.pricingId ?? subscription.pricing?.id ?? plan?.pricing?.find((item: any) => item.isActive)?.id ?? '',
       status: subscription.status || 'ACTIVE',
     });
     setMessage('');
     setPlanOpen(true);
+  }
+
+  function selectPlan(planId: string) {
+    const plan = plans.find((item: any) => item.id === planId);
+    const pricing =
+      plan?.pricing?.find((item: any) => item.isActive) ?? plan?.pricing?.[0];
+    setPlanForm((current) => ({ ...current, planId, pricingId: pricing?.id ?? '' }));
   }
 
   async function savePlan() {
@@ -196,96 +207,107 @@ export default function SuperAdminSubscriptionsPage() {
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
-            <CreditCard className="text-forest-700" /> School Subscriptions
+          <div className="flex items-center gap-2 mb-1">
+            <CreditCard className="w-4 h-4 text-forest-700" />
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
+              School Subscription Ledger
+            </span>
+          </div>
+          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+            Multi-Tenant School Subscriptions
           </h1>
-          <p className="mt-1 font-medium text-warm-500">
-            One ledger for every school&apos;s plan, renewal date, and access state.
+          <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+            Centralized register of every school institution&apos;s plan tier, renewal schedule, and access state.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href="/super-admin/plans"
-            className="inline-flex items-center gap-2 rounded-xl border border-warm-200 px-4 py-2 text-xs font-bold uppercase tracking-wide text-warm-500 transition-colors hover:bg-ivory-50"
-          >
-            <Layers size={16} /> Manage plans
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/super-admin/plans">
+            <Button variant="outline" size="sm" className="gap-2 font-bold shadow-2xs">
+              <Layers size={16} /> Subscription Plans
+            </Button>
           </Link>
-          <Button variant="outline" onClick={loadSubscriptions} leftIcon={<RefreshCw size={16} />}>
-            Refresh
+          <Button variant="outline" size="sm" onClick={loadSubscriptions} className="gap-2 font-bold shadow-2xs">
+            <RefreshCw size={14} /> Refresh
           </Button>
         </div>
       </div>
 
       {message && (
-        <div className="rounded-xl border border-success-200 bg-success-50 px-4 py-3 text-sm font-semibold text-success-700">
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-bold text-emerald-900 shadow-2xs">
           {message}
         </div>
       )}
       {error && (
-        <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">
+        <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">
           {error}
         </div>
       )}
 
+      {/* Summary Stat Pill Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-        <SummaryCard label="Active" value={summary.active} tone="success" icon={<CheckCircle size={16} />} />
+        <SummaryCard label="Active" value={summary.active} tone="success" icon={<CheckCircle2 size={16} />} />
         <SummaryCard label="Trialing" value={summary.trialing} tone="sage" icon={<Clock size={16} />} />
-        <SummaryCard label="Past due" value={summary.pastDue} tone="warning" icon={<AlertCircle size={16} />} />
-        <SummaryCard label="Renewing ≤ 30 days" value={summary.expiringSoon} tone="neutral" icon={<Calendar size={16} />} />
-        <SummaryCard label="No subscription" value={summary.withoutSubscription} tone="danger" icon={<XCircle size={16} />} />
+        <SummaryCard label="Past Due" value={summary.pastDue} tone="warning" icon={<AlertCircle size={16} />} />
+        <SummaryCard label="Renewing ≤ 30 Days" value={summary.expiringSoon} tone="neutral" icon={<Calendar size={16} />} />
+        <SummaryCard label="No Subscription" value={summary.withoutSubscription} tone="danger" icon={<XCircle size={16} />} />
       </div>
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-warm-200 bg-card p-4 shadow-sm sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-warm-400" />
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search school name, code, or email"
-            className="h-10 w-full rounded-lg border border-warm-300 bg-card pl-9 pr-3 text-sm font-medium text-charcoal-900 outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15"
-          />
+      {/* Directory Box */}
+      <div className="bg-card border border-warm-200/80 rounded-3xl overflow-hidden shadow-xs">
+        <div className="p-4 sm:p-5 border-b border-warm-200/60 flex flex-col md:flex-row items-stretch md:items-center gap-3 bg-muted/20">
+          <div className="flex-1 bg-card border border-warm-200/80 px-4 py-2.5 rounded-2xl flex items-center shadow-2xs">
+            <Search size={16} className="text-muted-foreground mr-2.5 shrink-0" />
+            <input
+              type="text"
+              placeholder="Search by school name, code, or email..."
+              className="bg-transparent border-none w-full focus:ring-0 text-xs font-bold outline-none text-foreground"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="w-full md:w-52">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="w-full h-11 rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-forest-600 shadow-2xs"
+            >
+              <option value="">All Statuses</option>
+              {SUBSCRIPTION_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {status.replace(/_/g, ' ')}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-        <Select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="sm:w-52">
-          <option value="">All statuses</option>
-          {SUBSCRIPTION_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {status.replace(/_/g, ' ')}
-            </option>
-          ))}
-        </Select>
-      </div>
 
-      <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-warm-200">
-            <thead className="bg-ivory-50">
+        <div className="relative overflow-x-auto">
+          <table className="min-w-full divide-y divide-warm-200/60">
+            <thead className="bg-muted/30">
               <tr>
-                <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase text-warm-400">School</th>
-                <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase text-warm-400">Plan</th>
-                <th className="px-5 py-3 text-center text-[11px] font-semibold uppercase text-warm-400">Status</th>
-                <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase text-warm-400">Billing cycle</th>
-                <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase text-warm-400">Actions</th>
+                <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">School Institution</th>
+                <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Subscription Plan</th>
+                <th className="px-5 py-4 text-center text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Status</th>
+                <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Billing Schedule</th>
+                <th className="px-5 py-4 text-right text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-warm-100">
+            <tbody className="divide-y divide-warm-200/40">
               {loading && (
                 <tr>
-                  <td colSpan={5} className="px-5 py-16 text-center">
-                    <Loader2 className="mx-auto animate-spin text-forest-700" size={28} />
+                  <td colSpan={5} className="px-5 py-12 text-center text-xs font-bold text-muted-foreground">
+                    <Loader2 className="animate-spin text-forest-700 mx-auto" size={24} /> Loading subscriptions…
                   </td>
                 </tr>
               )}
 
               {!loading && data.items.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-5 py-16 text-center">
-                    <CreditCard className="mx-auto mb-2 text-warm-200" size={36} />
-                    <p className="text-sm font-semibold text-warm-500">No subscriptions match this view.</p>
-                    <p className="mt-1 text-xs text-warm-400">
-                      Assign a plan from a school&apos;s detail page to get started.
-                    </p>
+                  <td colSpan={5} className="px-5 py-12 text-center text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                    No subscriptions match this view.
                   </td>
                 </tr>
               )}
@@ -295,28 +317,28 @@ export default function SuperAdminSubscriptionsPage() {
                   const renewal = renewalLabel(subscription);
                   const remaining = daysUntil(renewal.value);
                   return (
-                    <tr key={subscription.id} className="hover:bg-ivory-50">
+                    <tr key={subscription.id} className="hover:bg-muted/20 transition-colors">
                       <td className="px-5 py-4">
                         <Link
                           href={`/super-admin/schools/${subscription.school.id}`}
-                          className="text-sm font-semibold text-charcoal-900 hover:text-forest-700"
+                          className="text-xs font-bold text-foreground hover:text-forest-700"
                         >
                           {subscription.school.name}
                         </Link>
-                        <div className="mt-0.5 text-[10px] font-mono uppercase text-warm-500">
-                          {subscription.school.code} · school {String(subscription.school.status).toLowerCase()}
+                        <div className="mt-0.5 text-[10px] font-mono font-bold uppercase text-muted-foreground">
+                          {subscription.school.code} &bull; {String(subscription.school.status).toLowerCase()}
                         </div>
                       </td>
                       <td className="px-5 py-4">
-                        <p className="text-sm font-semibold text-charcoal-900">{subscription.plan?.name}</p>
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-forest-500">
+                        <p className="text-xs font-bold text-foreground">{subscription.plan?.name}</p>
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-forest-700">
                           {subscription.plan?.code}
                         </p>
                       </td>
                       <td className="px-5 py-4 text-center">
                         <span
-                          className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
-                            STATUS_STYLES[subscription.status] || 'bg-warm-100 text-warm-700'
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase border ${
+                            STATUS_STYLES[subscription.status] || 'bg-muted text-muted-foreground'
                           }`}
                         >
                           {String(subscription.status).replace(/_/g, ' ')}
@@ -324,51 +346,53 @@ export default function SuperAdminSubscriptionsPage() {
                       </td>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-2">
-                          <Calendar size={14} className="text-warm-400" />
+                          <Calendar size={14} className="text-muted-foreground" />
                           <div>
-                            <p className="text-xs font-semibold text-charcoal-900">
+                            <p className="text-xs font-bold text-foreground">
                               {renewal.value ? new Date(renewal.value).toLocaleDateString() : '—'}
                             </p>
-                            <p className="text-[10px] font-medium text-warm-500">
+                            <p className="text-[10px] font-medium text-muted-foreground">
                               {renewal.label}
                               {typeof remaining === 'number' && (
-                                <span className={remaining <= 7 ? ' text-warning-600' : ''}>
+                                <span className={remaining <= 7 ? ' text-amber-700 font-bold' : ''}>
                                   {' '}
-                                  · {remaining < 0 ? `${Math.abs(remaining)}d overdue` : `${remaining}d left`}
+                                  &bull; {remaining < 0 ? `${Math.abs(remaining)}d overdue` : `${remaining}d left`}
                                 </span>
                               )}
                             </p>
                           </div>
                         </div>
-                        <p className="mt-1.5 text-[11px] font-semibold text-warm-600">
+                        <p className="mt-1 text-[11px] font-extrabold text-foreground">
                           {formatAmount(subscription.pricing?.amount, subscription.pricing?.currency)}
-                          <span className="ml-1 text-[10px] uppercase text-warm-400">
+                          <span className="ml-1 text-[10px] uppercase text-muted-foreground font-semibold">
                             {INTERVAL_LABELS[subscription.pricing?.interval] ?? ''}
                           </span>
                         </p>
                       </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center justify-end gap-2">
+                      <td className="px-5 py-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
                           <Button
                             size="xs"
                             variant="outline"
                             onClick={() => openPlanModal(subscription)}
                             isLoading={busy === `plan-${subscription.id}`}
+                            className="font-bold rounded-xl"
                           >
-                            Change plan
+                            Change Plan
                           </Button>
                           <Button
                             size="xs"
                             variant="ghost"
                             onClick={() => openStatusModal(subscription)}
                             isLoading={busy === `status-${subscription.id}`}
+                            className="font-bold rounded-xl"
                           >
                             Status
                           </Button>
                           <Link
                             href={`/super-admin/schools/${subscription.school.id}`}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-warm-500 hover:bg-ivory-100 hover:text-charcoal-900"
-                            title="Open school"
+                            className="p-2 text-muted-foreground hover:text-forest-700 hover:bg-muted/60 rounded-xl transition-colors"
+                            title="Open school details"
                           >
                             <ExternalLink size={15} />
                           </Link>
@@ -381,17 +405,17 @@ export default function SuperAdminSubscriptionsPage() {
           </table>
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-warm-200 bg-ivory-50 px-5 py-3 text-xs font-semibold text-warm-500 sm:flex-row sm:items-center sm:justify-between">
-          <span>
-            {data.total ?? 0} subscription{(data.total ?? 0) === 1 ? '' : 's'}
-            {statusFilter ? ` · ${statusFilter.replace(/_/g, ' ').toLowerCase()}` : ''}
-          </span>
+        {/* Footer */}
+        <div className="p-4 bg-muted/20 border-t border-warm-200/80 flex items-center justify-between">
+          <p className="text-xs font-bold text-muted-foreground">
+            {data.total ?? 0} subscription{(data.total ?? 0) === 1 ? '' : 's'} total
+          </p>
           <div className="flex items-center gap-2">
             <Button variant="outline" size="xs" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>
-              Previous
+              Prev
             </Button>
-            <span>
-              Page {page} of {totalPages}
+            <span className="text-xs font-bold text-muted-foreground">
+              {page} / {totalPages}
             </span>
             <Button
               variant="outline"
@@ -405,45 +429,24 @@ export default function SuperAdminSubscriptionsPage() {
         </div>
       </div>
 
-      {summary.withoutSubscription > 0 && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-warning-200 bg-warning-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <Users className="mt-0.5 shrink-0 text-warning-700" size={18} />
-            <div>
-              <p className="text-sm font-semibold text-warning-800">
-                {summary.withoutSubscription} school{summary.withoutSubscription === 1 ? '' : 's'} have no subscription
-              </p>
-              <p className="text-xs font-medium text-warning-700">
-                They cannot use gated features such as guardian messaging until a plan is assigned.
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/super-admin/schools?status=ACTIVE"
-            className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-warning-800 hover:underline"
-          >
-            Review schools <ExternalLink size={12} />
-          </Link>
-        </div>
-      )}
-
+      {/* Plan Modal */}
       <Modal
         isOpen={planOpen}
         onClose={() => setPlanOpen(false)}
-        title={planTarget ? `Change plan — ${planTarget.school.name}` : 'Change plan'}
+        title={planTarget ? `Change Plan — ${planTarget.school.name}` : 'Change Plan'}
         footerActions={
           <>
             <Button variant="outline" onClick={() => setPlanOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={savePlan} isLoading={busy === `plan-${planTarget?.id}`} disabled={!planForm.planId}>
-              Save changes
+            <Button onClick={savePlan} isLoading={busy === `plan-${planTarget?.id}`} disabled={!planForm.planId} className="bg-forest-700 text-white font-bold">
+              Save Plan
             </Button>
           </>
         }
       >
         <div className="space-y-3">
-          <Select label="Plan" value={planForm.planId} onChange={(event) => setPlanForm({ ...planForm, planId: event.target.value })}>
+          <Select label="Select Subscription Plan" value={planForm.planId} onChange={(event) => selectPlan(event.target.value)}>
             <option value="">Select a plan</option>
             {plans.map((plan) => {
               const pricing = plan.pricing?.find((item: any) => item.isActive) || plan.pricing?.[0];
@@ -455,31 +458,46 @@ export default function SuperAdminSubscriptionsPage() {
               );
             })}
           </Select>
-          <Select label="Status" value={planForm.status} onChange={(event) => setPlanForm({ ...planForm, status: event.target.value })}>
+          {(() => {
+            const selected = plans.find((plan: any) => plan.id === planForm.planId);
+            const tiers = (selected?.pricing || []).filter((pricing: any) => pricing.isActive);
+            if (tiers.length <= 1) return null;
+            return (
+              <Select
+                label="Billing Interval Tier"
+                value={planForm.pricingId}
+                onChange={(event) => setPlanForm({ ...planForm, pricingId: event.target.value })}
+              >
+                {tiers.map((pricing: any) => (
+                  <option key={pricing.id} value={pricing.id}>
+                    {pricing.interval.replace(/_/g, ' ')} — {formatAmount(pricing.amount, pricing.currency)}
+                  </option>
+                ))}
+              </Select>
+            );
+          })()}
+          <Select label="Access Status" value={planForm.status} onChange={(event) => setPlanForm({ ...planForm, status: event.target.value })}>
             {SUBSCRIPTION_STATUSES.map((status) => (
               <option key={status} value={status}>
                 {status.replace(/_/g, ' ')}
               </option>
             ))}
           </Select>
-          <p className="text-xs font-medium text-warm-500">
-            Saving a plan starts a fresh billing period from today. Use <strong>Status</strong> instead when you only need
-            to suspend, reactivate, or cancel access.
-          </p>
         </div>
       </Modal>
 
+      {/* Status Modal */}
       <Modal
         isOpen={statusOpen}
         onClose={() => setStatusOpen(false)}
-        title={statusTarget ? `Subscription status — ${statusTarget.school.name}` : 'Subscription status'}
+        title={statusTarget ? `Subscription Status — ${statusTarget.school.name}` : 'Subscription Status'}
         footerActions={
           <>
             <Button variant="outline" onClick={() => setStatusOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={saveStatus} isLoading={busy === `status-${statusTarget?.id}`}>
-              Update status
+            <Button onClick={saveStatus} isLoading={busy === `status-${statusTarget?.id}`} className="bg-forest-700 text-white font-bold">
+              Update Status
             </Button>
           </>
         }
@@ -496,12 +514,8 @@ export default function SuperAdminSubscriptionsPage() {
             label="Reason (optional)"
             value={statusForm.reason}
             onChange={(event) => setStatusForm({ ...statusForm, reason: event.target.value })}
-            placeholder="e.g. Payment failed, parent notice pending"
+            placeholder="e.g. Payment overdue, parent notice pending"
           />
-          <p className="text-xs font-medium text-warm-500">
-            Suspended, cancelled, and expired states block gated features immediately. Trialing always receives a bounded
-            end date.
-          </p>
         </div>
       </Modal>
     </div>
@@ -520,19 +534,19 @@ function SummaryCard({
   icon: React.ReactNode;
 }) {
   const tones: Record<string, string> = {
-    success: 'text-success-700 bg-success-50',
-    sage: 'text-forest-700 bg-sage-50',
-    warning: 'text-warning-700 bg-warning-50',
-    neutral: 'text-charcoal-900 bg-ivory-50',
-    danger: 'text-danger-700 bg-danger-50',
+    success: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+    sage: 'text-forest-700 bg-forest-50 border-forest-200',
+    warning: 'text-amber-700 bg-amber-50 border-amber-200',
+    neutral: 'text-foreground bg-muted border-warm-200',
+    danger: 'text-danger-700 bg-danger-50 border-danger-200',
   };
   return (
-    <div className="rounded-2xl border border-warm-200 bg-card p-4 shadow-sm">
+    <div className="rounded-3xl border border-warm-200/80 bg-card p-4 shadow-xs">
       <div className="flex items-center justify-between">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">{label}</p>
-        <span className={`rounded-lg p-1.5 ${tones[tone]}`}>{icon}</span>
+        <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">{label}</p>
+        <span className={`rounded-xl p-1.5 border ${tones[tone]}`}>{icon}</span>
       </div>
-      <p className="mt-2 text-2xl font-semibold text-charcoal-900">{value ?? 0}</p>
+      <p className="mt-2 text-2xl font-black text-foreground">{value ?? 0}</p>
     </div>
   );
 }

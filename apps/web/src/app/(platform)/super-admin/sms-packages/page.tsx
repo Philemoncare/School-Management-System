@@ -14,9 +14,9 @@ import {
   CheckCircle2,
   AlertCircle,
   Wallet,
+  Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
@@ -37,10 +37,6 @@ interface SmsPackage {
   _count?: { purchases: number };
 }
 
-/**
- * The platform's own credit wallet at the SMS gateway. Distinct from a school's
- * `smsCreditBalance`, which is what schools spend when they send messages.
- */
 interface GatewayBalance {
   configured: boolean;
   balance?: number;
@@ -50,7 +46,6 @@ interface GatewayBalance {
   error?: string;
 }
 
-/** Below this the platform cannot honour school sends, so warn early. */
 const LOW_GATEWAY_CREDITS = 100;
 
 export default function SmsPackagesPage() {
@@ -68,7 +63,7 @@ export default function SmsPackagesPage() {
     description: '',
     credits: 0,
     price: 0,
-    currency: 'USD',
+    currency: 'GHS',
     status: 'ACTIVE' as const,
     isFeatured: false,
     displayOrder: 0,
@@ -84,7 +79,6 @@ export default function SmsPackagesPage() {
     try {
       const [pkgs, gw] = await Promise.all([
         apiFetch('/super-admin/sms-packages'),
-        // Supplementary: an unreachable gateway must not blank the whole page.
         apiFetch('/super-admin/sms-packages/provider-balance').catch(() => null),
       ]);
       setPackages(pkgs || []);
@@ -104,7 +98,7 @@ export default function SmsPackagesPage() {
       description: pkg?.description || '',
       credits: pkg?.credits ?? 0,
       price: pkg ? Number(pkg.price) : 0,
-      currency: pkg?.currency || 'USD',
+      currency: pkg?.currency || 'GHS',
       status: (pkg?.status as any) || 'ACTIVE',
       isFeatured: pkg?.isFeatured || false,
       displayOrder: pkg?.displayOrder ?? 0,
@@ -193,179 +187,149 @@ export default function SmsPackagesPage() {
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center bg-ivory-50">
-        <Loader2 className="mx-auto animate-spin text-forest-700" size={34} />
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-6 sm:space-y-8">
+    <div className="space-y-6">
+      {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-charcoal-900">
-            SMS Packages
+          <div className="flex items-center gap-2 mb-1">
+            <Smartphone className="w-4 h-4 text-forest-700" />
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
+              Commercial SMS Catalogue
+            </span>
+          </div>
+          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+            SMS Packages & Credit Bundles
           </h1>
-          <p className="mt-1 text-warm-500 font-medium">
-            Manage the platform-wide SMS package catalogue. School balances and
-            top-ups live in the SMS credit ledger.
+          <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+            Configure broadcast SMS package bundles, pricing per credit, and active catalogue status.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href="/super-admin/sms-credits"
-            className="inline-flex items-center gap-2 rounded-xl border border-warm-200 px-4 py-2 text-xs font-bold uppercase tracking-wide text-warm-500 transition-colors hover:bg-ivory-50"
-          >
-            <Wallet size={16} /> School credit ledger
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/super-admin/sms-credits">
+            <Button variant="outline" size="sm" className="gap-2 font-bold shadow-2xs">
+              <Wallet size={16} /> Credit Ledger
+            </Button>
           </Link>
-          <Button onClick={() => openModal()} leftIcon={<Plus size={16} />}>
-            Add Package
+          <Button onClick={() => openModal()} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
+            <Plus size={16} /> Add Package
           </Button>
         </div>
       </div>
 
-      {error && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}
+      {error && <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">{error}</div>}
 
+      {/* Gateway Balance Banner */}
       {gateway && (
         <div
-          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border px-5 py-4 ${
+          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-3xl border p-5 shadow-xs ${
             !gateway.configured || gateway.error
-              ? 'border-danger-200 bg-danger-50'
+              ? 'border-danger-200 bg-danger-50/80 text-danger-900'
               : (gateway.balance ?? 0) <= LOW_GATEWAY_CREDITS
-                ? 'border-warm-300 bg-ivory-50'
-                : 'border-forest-200 bg-forest-50'
+                ? 'border-amber-200 bg-amber-50/80 text-amber-900'
+                : 'border-emerald-200 bg-emerald-50/80 text-emerald-900'
           }`}
         >
           <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-charcoal-900">
-              <Smartphone size={14} className={gateway.configured && !gateway.error ? 'text-forest-700' : 'text-danger-600'} />
-              Gateway wallet
+            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider">
+              <Smartphone size={16} /> Provider SMS Gateway Wallet
             </div>
             {!gateway.configured ? (
-              <p className="mt-1 text-xs font-semibold text-danger-700">
-                No SMS gateway is configured, so school messages will fail rather than send.
+              <p className="mt-1 text-xs font-bold text-danger-800">
+                No SMS gateway provider is configured. Messages cannot be dispatched to school recipients.
               </p>
             ) : gateway.error ? (
-              <p className="mt-1 text-xs font-semibold text-danger-700">{gateway.error}</p>
+              <p className="mt-1 text-xs font-bold text-danger-800">{gateway.error}</p>
             ) : (
-              <p className="mt-1 text-xs text-warm-600">
-                {(gateway.balance ?? 0).toLocaleString()} credits remain at the provider
+              <p className="mt-1 text-xs font-semibold text-emerald-800">
+                {(gateway.balance ?? 0).toLocaleString()} credits available at gateway hub
                 {gateway.accountName ? ` (${gateway.accountName}${gateway.country ? `, ${gateway.country}` : ''})` : ''}.
-                Schools spend their own credit balance; this pool is what the platform pays the provider with.
               </p>
             )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {gateway.keySource === 'sandbox' && (
-              <Badge variant="warning" className="text-[10px] font-semibold">
-                Sandbox credentials
-              </Badge>
-            )}
-            {gateway.configured && !gateway.error && (gateway.balance ?? 0) <= LOW_GATEWAY_CREDITS && (
-              <Badge variant="error" className="text-[10px] font-semibold">
-                Top up required
-              </Badge>
-            )}
-            <Button variant="ghost" size="sm" onClick={loadData} disabled={loading}>
-              Refresh
+            <Button variant="outline" size="sm" onClick={loadData} disabled={loading} className="bg-white/80 font-bold">
+              Refresh Balance
             </Button>
           </div>
         </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
-          <table className="min-w-full divide-y divide-warm-200">
-            <thead className="bg-ivory-50">
+      {/* Table */}
+      <div className="overflow-hidden rounded-3xl border border-warm-200/80 bg-card shadow-xs">
+        {loading ? (
+          <div className="flex h-64 items-center justify-center gap-2 text-xs font-bold text-muted-foreground">
+            <Loader2 size={24} className="animate-spin text-forest-700" /> Loading SMS package catalogue…
+          </div>
+        ) : (
+          <table className="min-w-full divide-y divide-warm-200/60">
+            <thead className="bg-muted/30">
               <tr>
-                <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase text-warm-400">Package</th>
-                <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase text-warm-400">Credits</th>
-                <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase text-warm-400">Price</th>
-                <th className="px-5 py-3 text-center text-[11px] font-semibold uppercase text-warm-400">Status</th>
-                <th className="px-5 py-3 text-center text-[11px] font-semibold uppercase text-warm-400">Featured</th>
-                <th className="px-5 py-3 text-center text-[11px] font-semibold uppercase text-warm-400">Purchases</th>
-                <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase text-warm-400">Actions</th>
+                <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Package</th>
+                <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Credits</th>
+                <th className="px-5 py-4 text-right text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Price</th>
+                <th className="px-5 py-4 text-center text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Status</th>
+                <th className="px-5 py-4 text-center text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Featured</th>
+                <th className="px-5 py-4 text-center text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Purchases</th>
+                <th className="px-5 py-4 text-right text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-warm-100">
+            <tbody className="divide-y divide-warm-200/40">
               {packages.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-5 py-12 text-center text-xs font-semibold text-warm-400">
-                    No SMS packages configured. Add one to make it available for schools to purchase.
+                  <td colSpan={7} className="px-5 py-16 text-center text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                    No SMS packages configured. Add one to make it available for purchase.
                   </td>
                 </tr>
               )}
               {packages.map((pkg) => (
-                <tr key={pkg.id} className="hover:bg-ivory-50">
+                <tr key={pkg.id} className="hover:bg-muted/20 transition-colors">
                   <td className="px-5 py-4">
-                    <div className="text-xs font-semibold text-charcoal-900">{pkg.name}</div>
-                    <div className="text-[10px] text-warm-500 font-mono">{pkg.code}</div>
+                    <div className="text-xs font-bold text-foreground">{pkg.name}</div>
+                    <div className="text-[10px] text-muted-foreground font-mono font-bold mt-0.5">{pkg.code}</div>
                     {pkg.description && (
-                      <div className="text-[10px] text-warm-400 truncate max-w-xs">{pkg.description}</div>
+                      <div className="text-[10px] text-muted-foreground truncate max-w-xs mt-0.5">{pkg.description}</div>
                     )}
                   </td>
-                  <td className="px-5 py-4 text-xs font-semibold text-charcoal-900">{pkg.credits}</td>
-                  <td className="px-5 py-4 text-xs font-semibold text-charcoal-900 text-right">
-                    {pkg.currency} {pkg.price}
+                  <td className="px-5 py-4 text-xs font-black text-foreground">{pkg.credits.toLocaleString()}</td>
+                  <td className="px-5 py-4 text-xs font-black text-foreground text-right">
+                    {pkg.currency} {Number(pkg.price).toLocaleString()}
                   </td>
                   <td className="px-5 py-4 text-center">
-                    <Badge
-                      variant={pkg.status === 'ACTIVE' ? 'success' : 'secondary'}
-                      className="text-[10px] font-semibold"
-                    >
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${
+                      pkg.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-muted text-muted-foreground border-warm-200'
+                    }`}>
                       {pkg.status}
-                    </Badge>
+                    </span>
                   </td>
                   <td className="px-5 py-4 text-center">
-                    <Badge variant={pkg.isFeatured ? 'neutral' : 'secondary'} className="text-[10px]">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${
+                      pkg.isFeatured ? 'bg-forest-50 text-forest-800 border-forest-200' : 'bg-muted text-muted-foreground border-warm-200'
+                    }`}>
                       {pkg.isFeatured ? 'Yes' : 'No'}
-                    </Badge>
+                    </span>
                   </td>
-                  <td className="px-5 py-4 text-xs font-semibold text-charcoal-900 text-right">
+                  <td className="px-5 py-4 text-xs font-bold text-foreground text-center">
                     {pkg._count?.purchases || 0}
                   </td>
-                  <td className="px-5 py-4 text-right text-[10px]">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => openModal(pkg)}
-                      disabled={busy === pkg.id}
-                    >
-                      <Edit className="w-4 h-4" />
-                    </Button>
-                    {pkg.status === 'ACTIVE' ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => toggleStatus(pkg)}
-                        disabled={busy === pkg.id}
-                      >
-                        Deactivate
+                  <td className="px-5 py-4 text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <Button variant="ghost" size="sm" onClick={() => openModal(pkg)} disabled={busy === pkg.id} className="p-2 rounded-xl text-muted-foreground hover:text-forest-700">
+                        <Edit className="w-4 h-4" />
                       </Button>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => toggleStatus(pkg)}
-                        disabled={busy === pkg.id}
-                      >
-                        Activate
+                      <Button variant="ghost" size="sm" onClick={() => toggleStatus(pkg)} disabled={busy === pkg.id} className="text-xs font-bold">
+                        {pkg.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
                       </Button>
-                    )}
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => archivePackage(pkg)}
-                      disabled={busy === pkg.id}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
+                      <Button variant="ghost" size="sm" onClick={() => archivePackage(pkg)} disabled={busy === pkg.id} className="p-2 rounded-xl text-danger-600 hover:bg-danger-50">
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        )}
       </div>
 
       <Modal
@@ -377,29 +341,24 @@ export default function SmsPackagesPage() {
             <Button variant="outline" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={savePackage} isLoading={busy === 'save'} leftIcon={<Save size={15} />}>
+            <Button onClick={savePackage} isLoading={busy === 'save'} className="bg-forest-700 text-white font-bold" leftIcon={<Save size={15} />}>
               Save Package
             </Button>
           </>
         }
       >
         <div className="space-y-4">
-          {error && (
-            <div className="rounded-lg border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-semibold text-danger-700">
-              {error}
-            </div>
-          )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
-              label="Package name"
+              label="Package name *"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               placeholder="e.g. Starter Pack"
             />
             <Input
-              label="Package code"
+              label="Package code *"
               value={form.code}
-              onChange={(e) => setForm({ ...form, code: e.target.value })}
+              onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
               placeholder="e.g. STARTER"
             />
           </div>
@@ -409,55 +368,51 @@ export default function SmsPackagesPage() {
             onChange={(e) => setForm({ ...form, description: e.target.value })}
             placeholder="Optional description"
           />
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Input
               type="number"
-              label="Credits"
+              label="Credits *"
               value={form.credits}
               onChange={(e) => setForm({ ...form, credits: Number(e.target.value) || 0 })}
-              placeholder="e.g. 1000"
             />
             <Input
               type="number"
-              label="Price"
+              label="Price *"
               value={form.price}
               onChange={(e) => setForm({ ...form, price: Number(e.target.value) || 0 })}
-              placeholder="e.g. 49.99"
             />
             <Input
               label="Currency"
               value={form.currency}
-              onChange={(e) => setForm({ ...form, currency: e.target.value || 'USD' })}
-              placeholder="USD"
+              onChange={(e) => setForm({ ...form, currency: e.target.value || 'GHS' })}
             />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+            <label className="flex items-center gap-2 rounded-2xl border border-warm-200/80 p-3 bg-muted/20">
               <input
                 type="checkbox"
                 checked={form.status === 'ACTIVE'}
                 onChange={(e) =>
                   setForm({ ...form, status: (e.target.checked ? 'ACTIVE' : 'INACTIVE') as any })
                 }
-                className="h-4 w-4 rounded border-warm-300 text-forest-700"
+                className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600"
               />
-              <span className="text-xs font-semibold text-warm-700">Active</span>
+              <span className="text-xs font-bold text-foreground">Active</span>
             </label>
-            <label className="flex items-center gap-2 rounded-xl border border-warm-200 p-3">
+            <label className="flex items-center gap-2 rounded-2xl border border-warm-200/80 p-3 bg-muted/20">
               <input
                 type="checkbox"
                 checked={form.isFeatured}
                 onChange={(e) => setForm({ ...form, isFeatured: e.target.checked })}
-                className="h-4 w-4 rounded border-warm-300 text-forest-700"
+                className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600"
               />
-              <span className="text-xs font-semibold text-warm-700">Featured</span>
+              <span className="text-xs font-bold text-foreground">Featured</span>
             </label>
             <Input
               type="number"
               label="Display order"
               value={form.displayOrder}
               onChange={(e) => setForm({ ...form, displayOrder: Number(e.target.value) || 0 })}
-              placeholder="0"
             />
           </div>
         </div>
