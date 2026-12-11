@@ -29,13 +29,54 @@ import { Modal } from '@/components/ui/modal';
 
 const STATUSES = ['PENDING', 'ACTIVE', 'TRIAL', 'SUSPENDED', 'MAINTENANCE', 'EXPIRED', 'REJECTED', 'DEACTIVATED'];
 
+const GHANA_REGIONS = [
+  'Greater Accra',
+  'Ashanti',
+  'Central',
+  'Eastern',
+  'Western',
+  'Western North',
+  'Volta',
+  'Oti',
+  'Northern',
+  'Savannah',
+  'North East',
+  'Upper East',
+  'Upper West',
+  'Bono',
+  'Bono East',
+  'Ahafo',
+];
+
+const SCHOOL_TYPE_OPTIONS = [
+  'Basic School',
+  'Primary School',
+  'Junior High School',
+  'Senior High School',
+  'Creche & Nursery',
+  'International School',
+  'Combined / K-12',
+  'Tertiary / Technical',
+];
+
+function generateAutoCode(name: string): string {
+  if (!name.trim()) return '';
+  const clean = name.trim().replace(/[^a-zA-Z0-9\s]/g, '');
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    const initials = words.map((w) => w[0]).join('').toUpperCase();
+    return initials.length >= 3 ? initials : clean.slice(0, 4).toUpperCase();
+  }
+  return clean.slice(0, 6).toUpperCase();
+}
+
 const emptyProvision = {
   name: '',
   code: '',
   email: '',
   phone: '',
   address: '',
-  region: '',
+  region: 'Greater Accra',
   district: '',
   city: '',
   schoolType: 'Basic School',
@@ -54,6 +95,7 @@ export default function SuperAdminSchools() {
   const [plans, setPlans] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -65,6 +107,9 @@ export default function SuperAdminSchools() {
   const [page, setPage] = useState(1);
   const [provisionOpen, setProvisionOpen] = useState(false);
   const [provision, setProvision] = useState<any>(emptyProvision);
+  const [isCodeTouched, setIsCodeTouched] = useState(false);
+  const [isAdminEmailTouched, setIsAdminEmailTouched] = useState(false);
+  const [modalError, setModalError] = useState('');
   const [saving, setSaving] = useState(false);
   const [tempPassword, setTempPassword] = useState('');
   const [copied, setCopied] = useState(false);
@@ -77,7 +122,7 @@ export default function SuperAdminSchools() {
     const params = new URLSearchParams(window.location.search);
     const initialStatus = params.get('status');
     if (initialStatus && STATUSES.includes(initialStatus)) setStatusFilter(initialStatus);
-    if (params.get('action') === 'provision') setProvisionOpen(true);
+    if (params.get('action') === 'provision') openProvisionModal();
   }, []);
 
   useEffect(() => {
@@ -100,6 +145,41 @@ export default function SuperAdminSchools() {
       })
       .catch(console.error);
   }, []);
+
+  const openProvisionModal = () => {
+    setProvision(emptyProvision);
+    setIsCodeTouched(false);
+    setIsAdminEmailTouched(false);
+    setTempPassword('');
+    setModalError('');
+    setProvisionOpen(true);
+  };
+
+  const handleNameChange = (name: string) => {
+    setProvision((prev: any) => ({
+      ...prev,
+      name,
+      code: isCodeTouched ? prev.code : generateAutoCode(name),
+    }));
+  };
+
+  const handleCodeChange = (code: string) => {
+    setIsCodeTouched(true);
+    setProvision((prev: any) => ({ ...prev, code: code.toUpperCase() }));
+  };
+
+  const handleSchoolEmailChange = (email: string) => {
+    setProvision((prev: any) => ({
+      ...prev,
+      email,
+      adminEmail: isAdminEmailTouched ? prev.adminEmail : email,
+    }));
+  };
+
+  const handleAdminEmailChange = (adminEmail: string) => {
+    setIsAdminEmailTouched(true);
+    setProvision((prev: any) => ({ ...prev, adminEmail }));
+  };
 
   async function loadSchools() {
     setLoading(true);
@@ -125,7 +205,7 @@ export default function SuperAdminSchools() {
 
   async function provisionSchool() {
     setSaving(true);
-    setError('');
+    setModalError('');
     try {
       const result = await apiFetch('/super-admin/schools', {
         method: 'POST',
@@ -145,29 +225,58 @@ export default function SuperAdminSchools() {
       setPage(1);
       await loadSchools();
     } catch (err: any) {
-      setError(err.message || 'Unable to provision school');
+      setModalError(err.message || 'Unable to provision school');
     } finally {
       setSaving(false);
     }
   }
 
   async function changeStatus(school: any, status: string) {
+    const isApproval = status === 'ACTIVE' && (school.status === 'PENDING' || school.status === 'REJECTED');
     let reason = '';
     if (status === 'SUSPENDED' || status === 'REJECTED') {
       const input = window.prompt(`Reason for marking ${school.name} as ${status}:`);
       if (!input) return;
       reason = input;
-    } else if (!window.confirm(`Change ${school.name} status to ${status}?`)) {
+    } else if (
+      !window.confirm(
+        isApproval
+          ? `Approve ${school.name}? The school admin will be notified by email and SMS.`
+          : `Change ${school.name} status to ${status}?`,
+      )
+    ) {
       return;
     }
 
     setActionBusy(school.id);
     setError('');
+    setNotice('');
     try {
-      await apiFetch(`/super-admin/schools/${school.id}/status`, {
+      const result: any = await apiFetch(`/super-admin/schools/${school.id}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ status, reason: reason || undefined }),
       });
+      if (isApproval && result?.approvalNotification) {
+        const delivery = result.approvalNotification;
+        const parts: string[] = [];
+        if (delivery.emailSent) {
+          parts.push(`email sent to ${delivery.emailSent} admin${delivery.emailSent === 1 ? '' : 's'}`);
+        } else if (delivery.emailSkipped) {
+          parts.push('no email address on file');
+        } else {
+          parts.push('email delivery failed');
+        }
+        if (delivery.smsSent) {
+          parts.push(`SMS sent to ${delivery.smsSent} admin${delivery.smsSent === 1 ? '' : 's'}`);
+        } else if (delivery.smsSkipped) {
+          parts.push('no phone number on file for SMS');
+        } else {
+          parts.push('SMS delivery failed');
+        }
+        setNotice(`${school.name} is approved — ${parts.join('; ')}.`);
+      } else {
+        setNotice(`${school.name} status changed to ${status}.`);
+      }
       await loadSchools();
     } catch (err: any) {
       setError(err.message || 'Unable to update school status');
@@ -243,13 +352,22 @@ export default function SuperAdminSchools() {
           <Button variant="outline" size="sm" onClick={previewReconciliation} disabled={reconcileBusy} className="gap-2 font-bold shadow-2xs">
             <RotateCcw size={14} /> Reconcile Trials
           </Button>
-          <Button onClick={() => { setProvisionOpen(true); setTempPassword(''); }} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
+          <Button onClick={openProvisionModal} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
             <Plus size={16} /> Provision School
           </Button>
         </div>
       </div>
 
       {error && <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">{error}</div>}
+      {notice && (
+        <div className="flex items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-bold text-emerald-800 shadow-2xs">
+          <CheckCircle size={16} className="mt-0.5 shrink-0 text-emerald-600" />
+          <span>{notice}</span>
+          <button onClick={() => setNotice('')} className="ml-auto text-emerald-700/60 hover:text-emerald-900" aria-label="Dismiss">
+            <XCircle size={15} />
+          </button>
+        </div>
+      )}
 
       <div className="bg-card border border-warm-200/80 rounded-3xl shadow-xs overflow-hidden">
         {/* Search & Filter Control Bar */}
@@ -418,29 +536,35 @@ export default function SuperAdminSchools() {
           size="xl"
           footerActions={
             tempPassword ? (
-              <Button onClick={() => { setProvisionOpen(false); setTempPassword(''); }} className="bg-forest-700 text-white font-bold">Done</Button>
+              <Button onClick={() => { setProvisionOpen(false); setTempPassword(''); }} className="bg-forest-700 hover:bg-forest-800 text-white font-bold">Done</Button>
             ) : (
               <>
                 <Button variant="outline" onClick={() => setProvisionOpen(false)}>Cancel</Button>
-                <Button onClick={provisionSchool} isLoading={saving} disabled={!provision.name || !provision.code || !provision.adminEmail || !provision.adminFirstName || !provision.adminLastName} className="bg-forest-700 text-white font-bold">
-                  Create School Workspace
+                <Button
+                  onClick={provisionSchool}
+                  isLoading={saving}
+                  disabled={!provision.name || !provision.code || !provision.adminEmail || !provision.adminFirstName || !provision.adminLastName}
+                  className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm"
+                >
+                  <Plus size={16} /> Create School Workspace
                 </Button>
               </>
             )
           }
         >
           {tempPassword ? (
-            <div className="space-y-4">
+            <div className="space-y-4 py-2">
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 space-y-2">
                 <p className="text-sm font-bold text-emerald-900 flex items-center gap-2">
-                  <CheckCircle className="w-5 h-5 text-emerald-600" /> School Provisioned Successfully!
+                  <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" /> School Workspace Provisioned Successfully!
                 </p>
-                <p className="text-xs text-emerald-800">
-                  Share this temporary administrator password securely with the school administrator.
+                <p className="text-xs text-emerald-800 leading-relaxed">
+                  The initial administrator account has been created for <strong>{provision.adminFirstName} {provision.adminLastName}</strong> ({provision.adminEmail}).
+                  Share this temporary administrator password securely with the administrator.
                 </p>
               </div>
 
-              <div className="relative rounded-2xl border border-warm-200 bg-card p-4 font-mono text-base font-bold text-foreground flex items-center justify-between">
+              <div className="relative rounded-2xl border border-warm-200 bg-card p-4 font-mono text-base font-bold text-foreground flex items-center justify-between shadow-2xs">
                 <span>{tempPassword}</span>
                 <Button size="sm" variant="outline" onClick={copyPassword} className="gap-1.5 font-sans font-bold">
                   {copied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
@@ -449,32 +573,137 @@ export default function SuperAdminSchools() {
               </div>
             </div>
           ) : (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Input label="School Name *" value={provision.name} onChange={(e) => setProvision({ ...provision, name: e.target.value })} />
-                <Input label="School Code *" value={provision.code} onChange={(e) => setProvision({ ...provision, code: e.target.value })} />
-                <Input label="School Email" type="email" value={provision.email} onChange={(e) => setProvision({ ...provision, email: e.target.value })} />
-                <Input label="Phone" value={provision.phone} onChange={(e) => setProvision({ ...provision, phone: e.target.value })} />
-                <Input label="Region" value={provision.region} onChange={(e) => setProvision({ ...provision, region: e.target.value })} />
-                <Input label="District" value={provision.district} onChange={(e) => setProvision({ ...provision, district: e.target.value })} />
-                <Input label="City" value={provision.city} onChange={(e) => setProvision({ ...provision, city: e.target.value })} />
-                <Input label="School Type" value={provision.schoolType} onChange={(e) => setProvision({ ...provision, schoolType: e.target.value })} />
-              </div>
-              <div className="border-t border-warm-200/80 pt-4 space-y-3">
-                <p className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">Initial Administrator Account</p>
+            <div className="space-y-5 py-1">
+              {modalError && (
+                <div className="rounded-2xl border border-danger-200 bg-danger-50 p-3.5 text-xs font-bold text-danger-700 flex items-center gap-2 shadow-2xs">
+                  <ShieldAlert className="w-4 h-4 shrink-0 text-danger-600" />
+                  <span>{modalError}</span>
+                </div>
+              )}
+
+              {/* Section 1: Institution Details */}
+              <div className="rounded-2xl border border-warm-200/80 bg-muted/20 p-4 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-forest-700" />
+                  <h4 className="text-xs font-black uppercase tracking-wider text-foreground">1. Institution Profile</h4>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <Input label="First Name *" value={provision.adminFirstName} onChange={(e) => setProvision({ ...provision, adminFirstName: e.target.value })} />
-                  <Input label="Last Name *" value={provision.adminLastName} onChange={(e) => setProvision({ ...provision, adminLastName: e.target.value })} />
-                  <Input label="Admin Email *" type="email" value={provision.adminEmail} onChange={(e) => setProvision({ ...provision, adminEmail: e.target.value })} />
-                  <Input label="Admin Password (optional)" type="password" value={provision.adminPassword} onChange={(e) => setProvision({ ...provision, adminPassword: e.target.value })} helperText="Leave blank for one-time temporary password." />
-                  <Select
-                    label="Initial Plan (optional)"
-                    value={provision.planId}
-                    placeholder="No plan"
-                    onChange={(e) => setProvision({ ...provision, planId: e.target.value })}
-                    options={[{ value: '', label: 'No plan' }].concat(plans.filter((plan) => plan.status !== 'ARCHIVED').map((plan) => ({ value: plan.id, label: plan.name })))}
+                  <Input
+                    label="School Name *"
+                    value={provision.name}
+                    placeholder="e.g. Achimota Senior High"
+                    onChange={(e) => handleNameChange(e.target.value)}
+                  />
+                  <Input
+                    label="School Code *"
+                    value={provision.code}
+                    placeholder="e.g. ACHIMOTA"
+                    helperText="Auto-suggested or custom code"
+                    onChange={(e) => handleCodeChange(e.target.value)}
+                  />
+                  <Input
+                    label="School Email"
+                    type="email"
+                    value={provision.email}
+                    placeholder="info@achimota.edu.gh"
+                    onChange={(e) => handleSchoolEmailChange(e.target.value)}
+                  />
+                  <Input
+                    label="Phone Number"
+                    value={provision.phone}
+                    placeholder="+233 24 000 0000"
+                    onChange={(e) => setProvision({ ...provision, phone: e.target.value })}
                   />
                 </div>
+              </div>
+
+              {/* Section 2: Location & School Type */}
+              <div className="rounded-2xl border border-warm-200/80 bg-muted/20 p-4 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-forest-700" />
+                  <h4 className="text-xs font-black uppercase tracking-wider text-foreground">2. Location & School Type</h4>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Select
+                    label="Region"
+                    value={provision.region}
+                    onChange={(e) => setProvision({ ...provision, region: e.target.value })}
+                    options={GHANA_REGIONS.map((r) => ({ value: r, label: r }))}
+                  />
+                  <Input
+                    label="District"
+                    value={provision.district}
+                    placeholder="e.g. Ayawaso West"
+                    onChange={(e) => setProvision({ ...provision, district: e.target.value })}
+                  />
+                  <Input
+                    label="City / Town"
+                    value={provision.city}
+                    placeholder="e.g. Accra"
+                    onChange={(e) => setProvision({ ...provision, city: e.target.value })}
+                  />
+                  <Select
+                    label="School Type"
+                    value={provision.schoolType}
+                    onChange={(e) => setProvision({ ...provision, schoolType: e.target.value })}
+                    options={SCHOOL_TYPE_OPTIONS.map((t) => ({ value: t, label: t }))}
+                  />
+                </div>
+              </div>
+
+              {/* Section 3: Initial Administrator Account */}
+              <div className="rounded-2xl border border-warm-200/80 bg-muted/20 p-4 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-forest-700" />
+                  <h4 className="text-xs font-black uppercase tracking-wider text-foreground">3. Initial Administrator Account</h4>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Input
+                    label="First Name *"
+                    value={provision.adminFirstName}
+                    placeholder="e.g. Kwame"
+                    onChange={(e) => setProvision({ ...provision, adminFirstName: e.target.value })}
+                  />
+                  <Input
+                    label="Last Name *"
+                    value={provision.adminLastName}
+                    placeholder="e.g. Appiah"
+                    onChange={(e) => setProvision({ ...provision, adminLastName: e.target.value })}
+                  />
+                  <Input
+                    label="Admin Email *"
+                    type="email"
+                    value={provision.adminEmail}
+                    placeholder="admin@achimota.edu.gh"
+                    helperText="Auto-filled from school email"
+                    onChange={(e) => handleAdminEmailChange(e.target.value)}
+                  />
+                  <Input
+                    label="Admin Password (optional)"
+                    type="password"
+                    value={provision.adminPassword}
+                    placeholder="Leave blank for auto-generated password"
+                    helperText="Leave blank for one-time temporary password."
+                    onChange={(e) => setProvision({ ...provision, adminPassword: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              {/* Section 4: Initial Plan */}
+              <div className="rounded-2xl border border-warm-200/80 bg-muted/20 p-4 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-forest-700" />
+                  <h4 className="text-xs font-black uppercase tracking-wider text-foreground">4. Commercial Plan Entitlement</h4>
+                </div>
+                <Select
+                  label="Initial Subscription Plan (optional)"
+                  value={provision.planId}
+                  placeholder="No plan (assign later)"
+                  onChange={(e) => setProvision({ ...provision, planId: e.target.value })}
+                  options={[{ value: '', label: 'No plan (assign later)' }].concat(
+                    plans.filter((plan) => plan.status !== 'ARCHIVED').map((plan) => ({ value: plan.id, label: plan.name }))
+                  )}
+                />
               </div>
             </div>
           )}

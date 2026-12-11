@@ -775,7 +775,7 @@ export class SuperAdminService {
 
     const isApproval = actionMap[status] === 'SCHOOL_APPROVED';
 
-    return this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.school.update({ where: { id: schoolId }, data: { status } });
       await this.audit.log(
         {
@@ -788,14 +788,242 @@ export class SuperAdminService {
         },
         tx,
       );
-      if (!isApproval) return updated;
+      if (!isApproval) return { school: updated, trialGrant: null as TrialGrantOutcome | null };
 
       // Approval is also the point where a tenant enters billing. Without this
       // the subscription table never fills and the whole billing pipeline reads
       // as broken even though every endpoint answered correctly.
       const trialGrant = await this.grantTrialSubscription(tx, schoolId, actorId);
-      return { ...updated, trialGrant };
+      return { school: updated, trialGrant };
     });
+
+    if (!isApproval) return outcome.school;
+
+    // Delivery happens after the transaction commits. SMTP or an SMS gateway
+    // must never hold a tenant write open, and a provider outage must not roll
+    // back an approval that already succeeded.
+    const approvalNotification = await this.notifySchoolApproval(
+      outcome.school,
+      outcome.trialGrant,
+    );
+
+    return {
+      ...outcome.school,
+      trialGrant: outcome.trialGrant,
+      approvalNotification,
+    };
+  }
+
+  /**
+   * Tells a newly approved school's administrators that they can sign in.
+   *
+   * Approval is the first moment a tenant can use the workspace, so this has
+   * to reach the people who registered even if they never open the app:
+   * - Email goes to the admin, falling back to the school's contact address.
+   * - SMS goes to the admin's phone, falling back to the school's phone.
+   * - An in-app notification preserves the message for later reading.
+   *
+   * Delivery failures are reported in the response, never thrown. The status
+   * change has already committed and must not be replayed just because SMTP
+   * or the SMS gateway was briefly unavailable.
+   */
+  private async notifySchoolApproval(
+    school: {
+      id: string;
+      name: string;
+      code: string;
+      email: string | null;
+      phone: string | null;
+    },
+    trialGrant: TrialGrantOutcome | null,
+  ) {
+    const admins = await this.prisma.userRole.findMany({
+      where: { schoolId: school.id, role: { name: 'SCHOOL_ADMIN' } },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            phone: true,
+            firstName: true,
+            lastName: true,
+            isActive: true,
+          },
+        },
+      },
+    });
+
+    const trialEnd =
+      trialGrant?.kind === 'granted' ? trialGrant.subscription?.trialEnd ?? null : null;
+    const appUrl = (
+      process.env.APP_URL ||
+      process.env.FRONTEND_URL ||
+      'http://localhost:3000'
+    ).replace(/\/$/, '');
+    const loginUrl = `${appUrl}/login`;
+    const trialLine = trialEnd
+      ? ` Your free trial runs until ${new Date(trialEnd).toLocaleDateString('en-GB', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        })}.`
+      : '';
+
+    const title = `${school.name} is approved`;
+    const content =
+      `Good news — ${school.name} (${school.code}) has been approved on SchooMA.` +
+      `${trialLine} Sign in with your admin email to add classes, staff, students and start messaging guardians.`;
+    const emailBody =
+      `Hello,\n\n${content}\n\nSign in: ${loginUrl}\n\n` +
+      `If you did not register this school, you can ignore this message.\n\n— The SchooMA team`;
+    const smsBody =
+      `SchooMA: ${school.name} (${school.code}) is approved.${trialLine} Sign in: ${loginUrl}`;
+
+    type ApprovalRecipient = {
+      userId: string | null;
+      email: string | null;
+      phone: string | null;
+    };
+
+    // A pending school always has an admin from registration, but fall back to
+    // the school's own contact details so an approval is never silent.
+    const recipients: ApprovalRecipient[] = admins
+      .filter((admin) => admin.user?.isActive)
+      .map((admin) => ({
+        userId: admin.user.id,
+        email: admin.user.email || school.email,
+        phone: admin.user.phone || school.phone,
+      }));
+    if (!recipients.length && (school.email || school.phone)) {
+      recipients.push({ userId: null, email: school.email, phone: school.phone });
+    }
+
+    let emailSent = 0;
+    let emailFailed = 0;
+    let emailSkipped = 0;
+    let smsSent = 0;
+    let smsFailed = 0;
+    let smsSkipped = 0;
+
+    for (const recipient of recipients) {
+      const email = recipient.email?.trim();
+      const phone = recipient.phone?.trim();
+
+      let emailDelivery:
+        | { status: DeliveryStatus; providerRef?: string; error?: string }
+        | null = null;
+      if (email) {
+        try {
+          const result = await this.emailProvider.send({
+            to: email,
+            subject: `[SchooMA] ${title}`,
+            body: emailBody,
+          });
+          emailDelivery = result.success
+            ? { status: DeliveryStatus.SENT, providerRef: result.reference }
+            : { status: DeliveryStatus.FAILED, error: result.error };
+          if (result.success) emailSent += 1;
+          else emailFailed += 1;
+        } catch (error: any) {
+          emailDelivery = {
+            status: DeliveryStatus.FAILED,
+            error: error?.message || 'Email delivery failed unexpectedly',
+          };
+          emailFailed += 1;
+        }
+      } else {
+        emailSkipped += 1;
+      }
+
+      let smsDelivery:
+        | { status: DeliveryStatus; providerRef?: string; error?: string }
+        | null = null;
+      if (phone) {
+        try {
+          const result = await this.smsProvider.send({ to: phone, message: smsBody });
+          smsDelivery = result.success
+            ? { status: DeliveryStatus.SENT, providerRef: result.reference }
+            : { status: DeliveryStatus.FAILED, error: result.error };
+          if (result.success) smsSent += 1;
+          else smsFailed += 1;
+        } catch (error: any) {
+          smsDelivery = {
+            status: DeliveryStatus.FAILED,
+            error: error?.message || 'SMS delivery failed unexpectedly',
+          };
+          smsFailed += 1;
+        }
+      } else {
+        smsSkipped += 1;
+      }
+
+      // Without a recipient account there is nowhere to store the in-app copy;
+      // the email/SMS just sent still carries the message.
+      if (!recipient.userId) continue;
+
+      await this.prisma.notification.create({
+        data: {
+          schoolId: school.id,
+          userId: recipient.userId,
+          notificationType: 'SCHOOL_APPROVAL',
+          title,
+          content,
+          priority: NotificationPriority.HIGH,
+          status: NotificationStatus.SENT,
+          deliveries: {
+            create: [
+              {
+                channel: CommunicationChannel.IN_APP,
+                status: DeliveryStatus.DELIVERED,
+                deliveredAt: new Date(),
+                attemptCount: 1,
+                lastAttemptAt: new Date(),
+              },
+              ...(emailDelivery
+                ? [
+                    {
+                      channel: CommunicationChannel.EMAIL,
+                      provider: 'SMTP',
+                      status: emailDelivery.status,
+                      providerRef: emailDelivery.providerRef,
+                      errorMessage: emailDelivery.error,
+                      attemptCount: 1,
+                      lastAttemptAt: new Date(),
+                      sentAt: emailDelivery.status === DeliveryStatus.SENT ? new Date() : null,
+                      failedAt: emailDelivery.status === DeliveryStatus.FAILED ? new Date() : null,
+                    },
+                  ]
+                : []),
+              ...(smsDelivery
+                ? [
+                    {
+                      channel: CommunicationChannel.SMS,
+                      provider: 'Arkesel',
+                      status: smsDelivery.status,
+                      providerRef: smsDelivery.providerRef,
+                      errorMessage: smsDelivery.error,
+                      attemptCount: 1,
+                      lastAttemptAt: new Date(),
+                      sentAt: smsDelivery.status === DeliveryStatus.SENT ? new Date() : null,
+                      failedAt: smsDelivery.status === DeliveryStatus.FAILED ? new Date() : null,
+                    },
+                  ]
+                : []),
+            ],
+          },
+        },
+      });
+    }
+
+    return {
+      recipients: recipients.length,
+      emailSent,
+      emailFailed,
+      emailSkipped,
+      smsSent,
+      smsFailed,
+      smsSkipped,
+    };
   }
 
   /**
