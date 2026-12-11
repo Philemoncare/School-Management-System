@@ -26,6 +26,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { showFeedback } from '@/components/layout/global-feedback';
 
 export default function SchoolDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -168,7 +169,9 @@ export default function SchoolDetailPage() {
         body: JSON.stringify(editForm),
       });
       setEditOpen(false);
-      setMessage('School details updated.');
+      showFeedback('SUCCESS', 'School details updated.', {
+        title: 'School profile saved',
+      });
       await loadDetail();
     } catch (err: any) {
       setError(err.message || 'Unable to update school');
@@ -187,7 +190,9 @@ export default function SchoolDetailPage() {
         body: JSON.stringify(planForm),
       });
       setPlanOpen(false);
-      setMessage('Subscription updated.');
+      showFeedback('SUCCESS', 'Subscription updated.', {
+        title: 'Plan assigned',
+      });
       await loadDetail();
     } catch (err: any) {
       setError(err.message || 'Unable to assign subscription');
@@ -215,8 +220,10 @@ export default function SchoolDetailPage() {
       });
       setSmsTopUpOpen(false);
       setSmsTopUp({ packageId: '', reason: '' });
-      setMessage(
+      showFeedback(
+        'SUCCESS',
         `Granted ${result?.creditsAdded ?? 0} credits. New SMS balance: ${result?.newBalance ?? 0}.`,
+        { title: 'SMS credits granted' },
       );
       await loadDetail();
     } catch (err: any) {
@@ -263,7 +270,9 @@ export default function SchoolDetailPage() {
     setError('');
     try {
       const result = await apiFetch(`/super-admin/users/${userId}/send-password-reset`, { method: 'POST' });
-      setMessage(result.message || `Reset instructions sent to ${email}.`);
+      showFeedback('SUCCESS', result.message || `Reset instructions sent to ${email}.`, {
+        title: 'Password reset sent',
+      });
     } catch (err: any) {
       setError(err.message || 'Unable to send reset email');
     } finally {
@@ -276,7 +285,7 @@ export default function SchoolDetailPage() {
     setBusy(`invoice-${invoiceId}`);
     try {
       await apiFetch(`/super-admin/billing/invoices/${invoiceId}/void`, { method: 'POST' });
-      setMessage('Invoice voided.');
+      showFeedback('SUCCESS', 'Invoice voided.', { title: 'Invoice voided' });
       await loadDetail();
     } catch (err: any) {
       setError(err.message || 'Unable to void invoice');
@@ -330,8 +339,34 @@ export default function SchoolDetailPage() {
         </div>
       </div>
 
-      {message && <div className="rounded-xl border border-success-200 bg-success-50 px-4 py-3 text-sm font-semibold text-success-700">{message}</div>}
-      {error && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}
+      {message && (
+        <div className="flex items-start gap-3 rounded-2xl border border-success-200 bg-success-50 p-4 text-xs font-bold text-success-800 shadow-2xs">
+          <CheckCircle size={16} className="mt-0.5 shrink-0 text-success-600" />
+          <span className="min-w-0 flex-1">{message}</span>
+          <button
+            type="button"
+            onClick={() => setMessage('')}
+            className="-mr-1 -mt-1 shrink-0 rounded-lg p-1 text-success-600 transition-colors hover:bg-success-100 hover:text-success-800"
+            aria-label="Dismiss notice"
+          >
+            <XCircle size={15} />
+          </button>
+        </div>
+      )}
+      {error && (
+        <div className="flex items-start gap-3 rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">
+          <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+          <span className="min-w-0 flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={() => setError('')}
+            className="-mr-1 -mt-1 shrink-0 rounded-lg p-1 text-danger-600 transition-colors hover:bg-danger-100 hover:text-danger-800"
+            aria-label="Dismiss error"
+          >
+            <XCircle size={15} />
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
 import { showFeedback } from '@/components/layout/global-feedback';
 import {
+  AlertCircle,
   ChevronLeft,
   ChevronRight,
   CircleSlash,
@@ -58,7 +59,6 @@ export default function SuperAdminSupportTickets() {
   const [agents, setAgents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -271,8 +271,19 @@ export default function SuperAdminSupportTickets() {
         </div>
       )}
 
-      {error && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}
-      {notice && <div className="rounded-xl border border-success-200 bg-success-50 px-4 py-3 text-sm font-semibold text-success-700">{notice}</div>}
+      {error && (
+        <div className="flex items-start gap-3 rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span className="min-w-0 flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={() => setError('')}
+            className="shrink-0 text-[10px] font-extrabold uppercase tracking-wide hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <div className="bg-card border border-warm-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="p-4 sm:p-6 border-b border-warm-100 space-y-4 bg-ivory-50/50">

@@ -26,6 +26,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { showFeedback } from '@/components/layout/global-feedback';
 
 const STATUSES = ['PENDING', 'ACTIVE', 'TRIAL', 'SUSPENDED', 'MAINTENANCE', 'EXPIRED', 'REJECTED', 'DEACTIVATED'];
 
@@ -562,7 +563,9 @@ export default function SuperAdminSchools() {
         }
         setNotice(`${school.name} is approved — ${parts.join('; ')}.`);
       } else {
-        setNotice(`${school.name} status changed to ${status}.`);
+        showFeedback('SUCCESS', `${school.name} status changed to ${status}.`, {
+          title: 'School status updated',
+        });
       }
       await loadSchools();
     } catch (err: any) {
@@ -711,12 +714,30 @@ export default function SuperAdminSchools() {
         </div>
       </div>
 
-      {error && <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">{error}</div>}
+      {error && (
+        <div className="flex items-start gap-3 rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">
+          <ShieldAlert size={16} className="mt-0.5 shrink-0" />
+          <span className="min-w-0 flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={() => setError('')}
+            className="-mr-1 -mt-1 shrink-0 rounded-lg p-1 text-danger-600 transition-colors hover:bg-danger-100 hover:text-danger-800"
+            aria-label="Dismiss error"
+          >
+            <XCircle size={15} />
+          </button>
+        </div>
+      )}
       {notice && (
-        <div className="flex items-start gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-bold text-emerald-800 shadow-2xs">
-          <CheckCircle size={16} className="mt-0.5 shrink-0 text-emerald-600" />
-          <span>{notice}</span>
-          <button onClick={() => setNotice('')} className="ml-auto text-emerald-700/60 hover:text-emerald-900" aria-label="Dismiss">
+        <div className="flex items-start gap-3 rounded-2xl border border-success-200 bg-success-50 p-4 text-xs font-bold text-success-800 shadow-2xs">
+          <CheckCircle size={16} className="mt-0.5 shrink-0 text-success-600" />
+          <span className="min-w-0 flex-1">{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice('')}
+            className="-mr-1 -mt-1 shrink-0 rounded-lg p-1 text-success-600 transition-colors hover:bg-success-100 hover:text-success-800"
+            aria-label="Dismiss notice"
+          >
             <XCircle size={15} />
           </button>
         </div>

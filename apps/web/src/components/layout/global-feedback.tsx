@@ -186,7 +186,7 @@ export function GlobalFeedback() {
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-3 bottom-20 z-[120] flex flex-col items-stretch gap-2.5 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[380px]"
+      className="pointer-events-none fixed inset-x-3 bottom-20 z-[100000] flex flex-col items-stretch gap-2.5 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[380px]"
       aria-live="polite"
       aria-atomic="false"
     >
