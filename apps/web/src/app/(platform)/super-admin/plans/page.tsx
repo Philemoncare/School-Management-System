@@ -258,45 +258,57 @@ export default function SuperAdminPlans() {
             <Input label="Plan name *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             <Input label="Plan code *" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} />
             <Input label="Trial days" type="number" min={0} value={form.trialDays} onChange={(e) => setForm({ ...form, trialDays: e.target.value })} />
-            <Input label="Display order" type="number" value={form.displayOrder} onChange={(e) => setForm({ ...form, displayOrder: e.target.value })} />
-            <Select label="Status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-              <option value="ACTIVE">Active</option>
-              <option value="DRAFT">Draft</option>
-              <option value="ARCHIVED">Archived</option>
-            </Select>
+            <Input label="Display Order" type="number" value={form.displayOrder} onChange={(e) => setForm({ ...form, displayOrder: e.target.value })} />
+            <Select
+              label="Status"
+              value={form.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value })}
+              options={[
+                { value: 'ACTIVE', label: 'Active' },
+                { value: 'DRAFT', label: 'Draft' },
+                { value: 'ARCHIVED', label: 'Archived' },
+              ]}
+            />
             <Input label="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </div>
 
           <div>
-            <label className="ml-0.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Features (JSON)</label>
+            <label className="ml-0.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Features (JSON Matrix)</label>
             <textarea
               value={form.features}
               onChange={(e) => setForm({ ...form, features: e.target.value })}
               rows={4}
-              className="mt-1.5 w-full rounded-2xl border border-warm-200/80 bg-card p-3 font-mono text-xs text-foreground outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15"
+              className="mt-1.5 w-full rounded-2xl border border-warm-200/80 bg-card p-3 font-mono text-xs text-foreground outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15 shadow-2xs"
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Pricing Tiers</label>
+              <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Pricing Tiers</label>
               <Button size="xs" variant="outline" onClick={() => setForm({ ...form, pricing: [...form.pricing, { amount: 0, currency: 'GHS', interval: 'MONTHLY', isActive: true }] })} leftIcon={<Plus size={13} />}>Add tier</Button>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {form.pricing.map((pricing: any, index: number) => (
-                <div key={index} className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-end rounded-2xl border border-warm-200/80 p-3 bg-muted/20">
-                  <Input label="Amount" type="number" min={0} value={pricing.amount} onChange={(e) => updatePricing(index, { amount: e.target.value })} />
-                  <Input label="Currency" value={pricing.currency} onChange={(e) => updatePricing(index, { currency: e.target.value.toUpperCase() })} />
-                  <Select label="Interval" value={pricing.interval} onChange={(e) => updatePricing(index, { interval: e.target.value })}>
-                    <option value="MONTHLY">Monthly</option>
-                    <option value="QUARTERLY">Quarterly</option>
-                    <option value="SEMI_ANNUAL">Semi annual</option>
-                    <option value="ANNUAL">Annual</option>
-                  </Select>
+                <div key={index} className="flex items-end gap-3 rounded-2xl border border-warm-200/80 p-3.5 bg-muted/20">
+                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <Input label="Amount *" type="number" min={0} value={pricing.amount} onChange={(e) => updatePricing(index, { amount: e.target.value })} />
+                    <Input label="Currency *" value={pricing.currency} onChange={(e) => updatePricing(index, { currency: e.target.value.toUpperCase() })} />
+                    <Select
+                      label="Interval *"
+                      value={pricing.interval}
+                      onChange={(e) => updatePricing(index, { interval: e.target.value })}
+                      options={[
+                        { value: 'MONTHLY', label: 'Monthly' },
+                        { value: 'QUARTERLY', label: 'Quarterly' },
+                        { value: 'SEMI_ANNUAL', label: 'Semi-Annual' },
+                        { value: 'ANNUAL', label: 'Annual' },
+                      ]}
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={() => setForm({ ...form, pricing: form.pricing.filter((_: any, itemIndex: number) => itemIndex !== index) })}
-                    className="flex h-10 items-center justify-center rounded-xl border border-warm-200 text-danger-600 hover:bg-danger-50 disabled:opacity-30"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-danger-200 bg-danger-50 text-danger-600 hover:bg-danger-100 disabled:opacity-30 transition-colors shadow-2xs"
                     disabled={form.pricing.length === 1}
                     title="Remove tier"
                   >

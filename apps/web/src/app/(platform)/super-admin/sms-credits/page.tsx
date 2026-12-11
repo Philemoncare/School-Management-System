@@ -21,6 +21,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { showFeedback } from '@/components/layout/global-feedback';
 
 interface SchoolSmsCredit {
   schoolId: string;
@@ -64,7 +65,6 @@ export default function SuperAdminSmsCredits() {
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const [topUpOpen, setTopUpOpen] = useState(false);
   const [topUp, setTopUp] = useState({ schoolId: '', packageId: '', reason: '' });
   const [saving, setSaving] = useState(false);
@@ -120,8 +120,10 @@ export default function SuperAdminSmsCredits() {
       });
       setTopUpOpen(false);
       setTopUp({ schoolId: '', packageId: '', reason: '' });
-      setNotice(
+      showFeedback(
+        'SUCCESS',
         `Granted ${result?.creditsAdded ?? 0} credits to ${result?.schoolName || 'the school'}. New balance: ${result?.newBalance ?? 0}.`,
+        { title: 'SMS credits granted' },
       );
       await loadCredits();
     } catch (err: any) {
@@ -147,8 +149,10 @@ export default function SuperAdminSmsCredits() {
         method: 'POST',
         body: JSON.stringify({ reference }),
       });
-      setNotice(
+      showFeedback(
+        'SUCCESS',
         `Confirmed payment for ${transaction.schoolName}; ${transaction.credits.toLocaleString()} credits delivered.`,
+        { title: 'Payment confirmed' },
       );
       setConfirmTarget(null);
       setConfirmReference('');
@@ -204,15 +208,14 @@ export default function SuperAdminSmsCredits() {
       </div>
 
       {error && (
-        <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">
-          {error}
-        </div>
-      )}
-
-      {notice && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-bold text-emerald-900 shadow-2xs">
-          <span>{notice}</span>
-          <button type="button" onClick={() => setNotice('')} className="text-xs font-black uppercase text-emerald-700 hover:underline">
+        <div className="flex items-start gap-3 rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">
+          <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+          <span className="min-w-0 flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={() => setError('')}
+            className="shrink-0 text-[10px] font-black uppercase tracking-wide text-danger-700 hover:underline"
+          >
             Dismiss
           </button>
         </div>

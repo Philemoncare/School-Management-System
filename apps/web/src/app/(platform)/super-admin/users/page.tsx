@@ -382,14 +382,8 @@ function PlatformRoleModal({
           label="Platform role"
           value={form.role}
           onChange={(e) => setForm({ ...form, role: e.target.value })}
-        >
-          <option value="">Select a role</option>
-          {PLATFORM_ROLE_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </Select>
+          options={[{ value: '', label: 'Select a role' }].concat(PLATFORM_ROLE_OPTIONS)}
+        />
         <Input
           label="Reason (required for audit)"
           value={form.reason}

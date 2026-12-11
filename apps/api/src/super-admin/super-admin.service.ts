@@ -817,10 +817,26 @@ export class SuperAdminService {
     // Delivery happens after the transaction commits. SMTP or an SMS gateway
     // must never hold a tenant write open, and a provider outage must not roll
     // back an approval that already succeeded.
-    const approvalNotification = await this.notifySchoolApproval(
-      outcome.school,
-      outcome.trialGrant,
-    );
+    let approvalNotification: any;
+    try {
+      approvalNotification = await this.notifySchoolApproval(
+        outcome.school,
+        outcome.trialGrant,
+      );
+    } catch (error: any) {
+      // Even an unexpected failure while resolving recipients must not turn a
+      // successful approval into an error response. Report it instead.
+      approvalNotification = {
+        recipients: 0,
+        emailSent: 0,
+        emailFailed: 0,
+        emailSkipped: 0,
+        smsSent: 0,
+        smsFailed: 0,
+        smsSkipped: 0,
+        error: error?.message || 'Approval notice delivery failed',
+      };
+    }
 
     return {
       ...outcome.school,
@@ -1011,7 +1027,8 @@ export class SuperAdminService {
       // the email/SMS just sent still carries the message.
       if (!recipient.userId) continue;
 
-      await this.prisma.notification.create({
+      try {
+        await this.prisma.notification.create({
         data: {
           schoolId: school.id,
           userId: recipient.userId,
@@ -1062,7 +1079,11 @@ export class SuperAdminService {
             ],
           },
         },
-      });
+        });
+      } catch {
+        // Keep the approval even if the in-app copy cannot be stored. The
+        // email/SMS just sent is the durable channel.
+      }
     }
 
     return {

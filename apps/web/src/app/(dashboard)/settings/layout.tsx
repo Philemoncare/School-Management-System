@@ -66,10 +66,22 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   // so a user never sees a settings area whose page cannot load their data.
   const { roles } = useSettingsAccess();
 
+  const isPlatformAdmin = roles.some((r) => r.startsWith('PLATFORM_'));
+
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => !item.roles || item.roles.some((r) => roles.includes(r))),
+    items: group.items.filter((item) => !item.roles || isPlatformAdmin || item.roles.some((r) => roles.includes(r))),
   })).filter((group) => group.items.length > 0);
+
+  if (isPlatformAdmin) {
+    visibleGroups.unshift({
+      group: 'Platform Governance',
+      items: [
+        { label: 'Platform Settings', href: '/super-admin/settings', icon: Settings },
+        { label: 'Registered Schools', href: '/super-admin/schools', icon: School },
+      ],
+    });
+  }
 
   return (
     <div className="max-w-7xl mx-auto">

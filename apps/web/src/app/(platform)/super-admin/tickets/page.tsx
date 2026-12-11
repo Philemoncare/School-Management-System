@@ -158,10 +158,9 @@ export default function SuperAdminSupportTickets() {
   async function act(fn: () => Promise<any>, success: string) {
     setBusy(true);
     setError('');
-    setNotice('');
     try {
       await fn();
-      setNotice(success);
+      showFeedback('SUCCESS', success);
       if (openTicket) await loadThread(openTicket.id);
       await loadList();
       apiFetch('/super-admin/tickets/metrics').then(setMetrics).catch(console.error);

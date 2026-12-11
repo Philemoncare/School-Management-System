@@ -48,7 +48,7 @@ export function Modal({
   }[size];
 
   const modalContent = (
-    <div className="fixed inset-0 z-[99999] grid place-items-center p-3 sm:p-4 md:p-6 overflow-hidden bg-charcoal-950/65 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[99999] grid place-items-center p-3 sm:p-4 md:p-6 overflow-hidden bg-charcoal-950/60 backdrop-blur-md animate-in fade-in duration-200">
       {/* Backdrop click target */}
       <div
         className="fixed inset-0"
@@ -58,17 +58,17 @@ export function Modal({
 
       {/* Centered Modal Container */}
       <div
-        className={`relative z-10 flex flex-col w-full ${sizeClasses} max-h-[85vh] min-h-0 overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-2xl animate-in fade-in zoom-in-95 duration-200`}
+        className={`relative z-10 flex flex-col w-full ${sizeClasses} max-h-[88vh] min-h-0 overflow-hidden rounded-3xl border border-warm-200/80 bg-card text-card-foreground shadow-2xl animate-in fade-in zoom-in-95 duration-200`}
         role="dialog"
         aria-modal="true"
       >
         {/* Fixed Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-border/80 bg-card px-5 py-3.5 select-none">
-          <h3 className="text-sm sm:text-base font-bold text-foreground tracking-tight truncate pr-2">{title}</h3>
+        <div className="flex shrink-0 items-center justify-between border-b border-warm-200/80 bg-card px-6 py-4 select-none">
+          <h3 className="text-sm sm:text-base font-black text-foreground tracking-tight truncate pr-2">{title}</h3>
           <button
             onClick={onClose}
             type="button"
-            className="flex h-8 w-8 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground shrink-0"
+            className="flex h-8 w-8 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground shrink-0"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />
@@ -76,13 +76,13 @@ export function Modal({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 text-sm text-foreground/90 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 text-xs font-medium text-foreground space-y-4 scrollbar-thin">
           {children}
         </div>
 
         {/* Fixed Footer */}
         {footerActions && (
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 px-5 py-3.5 bg-muted/30 border-t border-border/80">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 px-6 py-4 bg-muted/20 border-t border-warm-200/80">
             {footerActions}
           </div>
         )}

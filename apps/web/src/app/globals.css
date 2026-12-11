@@ -209,3 +209,12 @@
     transform: translateX(0);
   }
 }
+
+@keyframes schoolma-toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
 import { Sidebar } from "@/components/layout/sidebar";
 import { UserMenu } from "@/components/layout/user-menu";
+import { GlobalFeedback } from "@/components/layout/global-feedback";
+import { NotificationCenter } from "@/components/notifications/notification-center";
 import { BrandMark } from "@/components/brand/schoolma-logo";
 import { useRealtime, useRealtimeEvent } from "@/hooks/use-realtime";
 import { collectUserRoles, isPlatformSuperAdmin } from "@/lib/auth/roles";
@@ -120,11 +122,12 @@ export default function PlatformLayout({ children }: PlatformLayoutProps) {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-2 rounded-xl border border-warm-200/80 bg-muted/40 px-3 py-1.5 text-xs font-bold text-foreground">
+          <div className="flex items-center gap-1.5 sm:gap-3">
+            <div className="hidden items-center gap-2 rounded-xl border border-warm-200/80 bg-muted/40 px-3 py-1.5 text-xs font-bold text-foreground lg:flex">
               <span className="h-2 w-2 rounded-full bg-success-500 animate-pulse" />
               <span>Platform Health: Operational</span>
             </div>
+            <NotificationCenter viewAllHref={null} />
             <UserMenu />
           </div>
         </header>
@@ -159,6 +162,9 @@ export default function PlatformLayout({ children }: PlatformLayoutProps) {
           </div>
         </div>
       )}
+
+      {/* Portal-wide toast host: every page can call showFeedback(). */}
+      <GlobalFeedback />
     </div>
   );
 }

@@ -189,4 +189,54 @@ describe('SuperAdminService school approval notification', () => {
       data: { status: SchoolStatus.ACTIVE },
     });
   });
+
+  it('saves a phone supplied at approval time so the SMS can go out', async () => {
+    const adminWithoutPhone = {
+      ...admin,
+      user: { ...admin.user, phone: null },
+    };
+    const { service, prisma, smsProvider } = build({
+      admins: [adminWithoutPhone],
+      school: { ...school, phone: null },
+    });
+
+    const result: any = await service.updateSchoolStatus(
+      school.id,
+      SchoolStatus.ACTIVE,
+      'operator-1',
+      undefined,
+      '0244000111',
+    );
+
+    expect(prisma.school.update).toHaveBeenCalledWith({
+      where: { id: school.id },
+      data: { status: SchoolStatus.ACTIVE, phone: '0244000111' },
+    });
+    expect(smsProvider.send).toHaveBeenCalledWith(
+      expect.objectContaining({ to: '0244000111' }),
+    );
+    expect(result.approvalNotification.smsSent).toBe(1);
+  });
+
+  it('resends the notice for an active school without touching billing', async () => {
+    const { service, prisma, smsProvider, emailProvider, audit } = build({
+      school: { ...school, status: SchoolStatus.ACTIVE },
+    });
+    prisma.schoolSubscription.findUnique.mockResolvedValue({
+      trialEnd: new Date('2027-01-15T00:00:00.000Z'),
+    });
+
+    const result: any = await service.resendApprovalNotification(
+      school.id,
+      'operator-1',
+    );
+
+    expect(result).toMatchObject({ emailSent: 1, smsSent: 1 });
+    expect(emailProvider.send).toHaveBeenCalled();
+    expect(smsProvider.send).toHaveBeenCalled();
+    expect(prisma.school.update).not.toHaveBeenCalled();
+    expect(audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'SCHOOL_APPROVAL_NOTICE_RESENT' }),
+    );
+  });
 });

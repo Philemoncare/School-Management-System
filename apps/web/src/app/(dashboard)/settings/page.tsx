@@ -147,8 +147,40 @@ export default function SettingsCenter() {
   }, [load]);
 
   if (loading) return <SettingsLoading label="Loading settings center" />;
-  if (error)
+  if (error) {
+    if (error.includes('No active school context') || roles.some((r) => r.startsWith('PLATFORM_'))) {
+      return (
+        <div className="max-w-2xl mx-auto p-4 sm:p-8">
+          <div className="rounded-3xl border border-warm-200/80 bg-card p-8 text-center shadow-xs space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-forest-50 border border-forest-200 text-forest-700 flex items-center justify-center mx-auto shadow-2xs">
+              <Settings size={28} />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-xl font-black tracking-tight text-foreground">
+                Platform Admin Console
+              </h2>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto leading-relaxed font-semibold">
+                You are currently signed in as a Platform Super Admin without an active school workspace selected. School settings govern individual onboarded institutions.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <Link href="/super-admin/settings">
+                <Button className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
+                  Go to Platform Settings
+                </Button>
+              </Link>
+              <Link href="/super-admin/schools">
+                <Button variant="outline" className="font-bold gap-2 shadow-2xs">
+                  <Building2 size={16} /> Manage Registered Schools
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </div>
+      );
+    }
     return <SettingsError title="Unable to load settings" message={error} onRetry={load} />;
+  }
 
   const visibleGroups = SETTINGS_GROUPS.filter((g) =>
     g.roles.some((r) => roles.includes(r)),

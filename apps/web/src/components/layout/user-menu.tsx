@@ -13,15 +13,25 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+import { collectUserRoles, isPlatformSuperAdmin } from "@/lib/auth/roles";
+
 export function UserMenu() {
-  const { user, logout } = useAuth();
+  const { user, activeSchoolId, logout } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
 
   if (!user) return null;
 
+  const userRoles = collectUserRoles(user, activeSchoolId);
+  const isSuperAdmin = isPlatformSuperAdmin(userRoles);
+
+  const settingsHref = isSuperAdmin ? "/super-admin/settings" : "/settings";
+  const securityHref = isSuperAdmin ? "/super-admin/security" : "/settings/security";
+  const announcementsHref = isSuperAdmin ? "/super-admin/announcements" : "/dashboard/announcements";
+
   const fullName =
     user.name || `${user.firstName || ""} ${user.lastName || ""}`.trim() || "User";
   const role =
+    userRoles[0]?.replace("_", " ") ||
     (user.userRoles?.[0]?.role?.name || user.userRoles?.[0]?.role)?.replace("_", " ") ||
     user.roles?.[0]?.replace("_", " ") ||
     "Member";
@@ -73,10 +83,9 @@ export function UserMenu() {
 
             <div className="p-1.5 space-y-0.5">
               <MenuLink href="/profile" icon={User} label="My profile" onClick={() => setIsOpen(false)} />
-              <MenuLink href="/settings" icon={Settings} label="Settings" onClick={() => setIsOpen(false)} />
-              <MenuLink href="/settings/security" icon={Shield} label="Security & sessions" onClick={() => setIsOpen(false)} />
-              <MenuLink href="/dashboard/announcements" icon={Bell} label="Announcements" onClick={() => setIsOpen(false)} />
-              <MenuLink href="/settings" icon={HelpCircle} label="Help & documentation" onClick={() => setIsOpen(false)} />
+              <MenuLink href={settingsHref} icon={Settings} label={isSuperAdmin ? "Platform settings" : "School settings"} onClick={() => setIsOpen(false)} />
+              <MenuLink href={securityHref} icon={Shield} label="Security & sessions" onClick={() => setIsOpen(false)} />
+              <MenuLink href={announcementsHref} icon={Bell} label="Announcements" onClick={() => setIsOpen(false)} />
             </div>
 
             <div className="border-t border-warm-200/80 bg-ivory-100/60 p-1.5">

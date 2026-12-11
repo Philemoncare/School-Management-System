@@ -21,6 +21,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { showFeedback } from '@/components/layout/global-feedback';
 
 const SUBSCRIPTION_STATUSES = [
   'ACTIVE',
@@ -83,7 +84,6 @@ export default function SuperAdminSubscriptionsPage() {
   const [plans, setPlans] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -146,7 +146,6 @@ export default function SuperAdminSubscriptionsPage() {
       pricingId: subscription.pricingId ?? subscription.pricing?.id ?? plan?.pricing?.find((item: any) => item.isActive)?.id ?? '',
       status: subscription.status || 'ACTIVE',
     });
-    setMessage('');
     setPlanOpen(true);
   }
 
@@ -167,7 +166,9 @@ export default function SuperAdminSubscriptionsPage() {
         body: JSON.stringify(planForm),
       });
       setPlanOpen(false);
-      setMessage(`Plan updated for ${planTarget.school.name}.`);
+      showFeedback('SUCCESS', `Plan updated for ${planTarget.school.name}.`, {
+        title: 'Subscription plan updated',
+      });
       await loadSubscriptions();
     } catch (err: any) {
       setError(err.message || 'Unable to update the plan');
@@ -179,7 +180,6 @@ export default function SuperAdminSubscriptionsPage() {
   function openStatusModal(subscription: any) {
     setStatusTarget(subscription);
     setStatusForm({ status: subscription.status || 'ACTIVE', reason: '' });
-    setMessage('');
     setStatusOpen(true);
   }
 
@@ -193,7 +193,11 @@ export default function SuperAdminSubscriptionsPage() {
         body: JSON.stringify(statusForm),
       });
       setStatusOpen(false);
-      setMessage(`Subscription for ${statusTarget.school.name} set to ${statusForm.status}.`);
+      showFeedback(
+        'SUCCESS',
+        `Subscription for ${statusTarget.school.name} set to ${statusForm.status}.`,
+        { title: 'Subscription status updated' },
+      );
       await loadSubscriptions();
     } catch (err: any) {
       setError(err.message || 'Unable to update the subscription status');
@@ -235,14 +239,17 @@ export default function SuperAdminSubscriptionsPage() {
         </div>
       </div>
 
-      {message && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-bold text-emerald-900 shadow-2xs">
-          {message}
-        </div>
-      )}
       {error && (
-        <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">
-          {error}
+        <div className="flex items-start gap-3 rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">
+          <AlertCircle size={16} className="mt-0.5 shrink-0" />
+          <span className="min-w-0 flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={() => setError('')}
+            className="shrink-0 text-[10px] font-black uppercase tracking-wide text-danger-700 hover:underline"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -446,18 +453,20 @@ export default function SuperAdminSubscriptionsPage() {
         }
       >
         <div className="space-y-3">
-          <Select label="Select Subscription Plan" value={planForm.planId} onChange={(event) => selectPlan(event.target.value)}>
-            <option value="">Select a plan</option>
-            {plans.map((plan) => {
-              const pricing = plan.pricing?.find((item: any) => item.isActive) || plan.pricing?.[0];
-              return (
-                <option key={plan.id} value={plan.id}>
-                  {plan.name}
-                  {pricing ? ` — ${formatAmount(pricing.amount, pricing.currency)}${INTERVAL_LABELS[pricing.interval] ?? ''}` : ''}
-                </option>
-              );
-            })}
-          </Select>
+          <Select
+            label="Select Subscription Plan"
+            value={planForm.planId}
+            onChange={(event) => selectPlan(event.target.value)}
+            options={[{ value: '', label: 'Select a plan' }].concat(
+              plans.map((plan) => {
+                const pricing = plan.pricing?.find((item: any) => item.isActive) || plan.pricing?.[0];
+                return {
+                  value: plan.id,
+                  label: `${plan.name}${pricing ? ` — ${formatAmount(pricing.amount, pricing.currency)}${INTERVAL_LABELS[pricing.interval] ?? ''}` : ''}`,
+                };
+              })
+            )}
+          />
           {(() => {
             const selected = plans.find((plan: any) => plan.id === planForm.planId);
             const tiers = (selected?.pricing || []).filter((pricing: any) => pricing.isActive);
@@ -467,22 +476,22 @@ export default function SuperAdminSubscriptionsPage() {
                 label="Billing Interval Tier"
                 value={planForm.pricingId}
                 onChange={(event) => setPlanForm({ ...planForm, pricingId: event.target.value })}
-              >
-                {tiers.map((pricing: any) => (
-                  <option key={pricing.id} value={pricing.id}>
-                    {pricing.interval.replace(/_/g, ' ')} — {formatAmount(pricing.amount, pricing.currency)}
-                  </option>
-                ))}
-              </Select>
+                options={tiers.map((pricing: any) => ({
+                  value: pricing.id,
+                  label: `${pricing.interval.replace(/_/g, ' ')} — ${formatAmount(pricing.amount, pricing.currency)}`,
+                }))}
+              />
             );
           })()}
-          <Select label="Access Status" value={planForm.status} onChange={(event) => setPlanForm({ ...planForm, status: event.target.value })}>
-            {SUBSCRIPTION_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {status.replace(/_/g, ' ')}
-              </option>
-            ))}
-          </Select>
+          <Select
+            label="Access Status"
+            value={planForm.status}
+            onChange={(event) => setPlanForm({ ...planForm, status: event.target.value })}
+            options={SUBSCRIPTION_STATUSES.map((status) => ({
+              value: status,
+              label: status.replace(/_/g, ' '),
+            }))}
+          />
         </div>
       </Modal>
 
@@ -503,13 +512,15 @@ export default function SuperAdminSubscriptionsPage() {
         }
       >
         <div className="space-y-3">
-          <Select label="Status" value={statusForm.status} onChange={(event) => setStatusForm({ ...statusForm, status: event.target.value })}>
-            {SUBSCRIPTION_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {status.replace(/_/g, ' ')}
-              </option>
-            ))}
-          </Select>
+          <Select
+            label="Status"
+            value={statusForm.status}
+            onChange={(event) => setStatusForm({ ...statusForm, status: event.target.value })}
+            options={SUBSCRIPTION_STATUSES.map((status) => ({
+              value: status,
+              label: status.replace(/_/g, ' '),
+            }))}
+          />
           <Input
             label="Reason (optional)"
             value={statusForm.reason}
