@@ -230,7 +230,9 @@ export default function SuperAdminSupportTickets() {
       });
       setCreateOpen(false);
       setCreate({ schoolId: '', subject: '', description: '', category: 'OTHER', priority: 'MEDIUM', notifySchoolAdmins: true });
-      setNotice(`Ticket ${ticket.reference} created.`);
+      showFeedback('SUCCESS', `Ticket ${ticket.reference} created.`, {
+        title: 'Support ticket created',
+      });
       await loadList();
       apiFetch('/super-admin/tickets/metrics').then(setMetrics).catch(console.error);
     } catch (err: any) {
