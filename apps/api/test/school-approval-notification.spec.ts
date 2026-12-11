@@ -31,11 +31,14 @@ describe('SuperAdminService school approval notification', () => {
     },
   };
 
-  function build(overrides: { admins?: any[]; email?: any; sms?: any } = {}) {
+  function build(
+    overrides: { admins?: any[]; email?: any; sms?: any; school?: any } = {},
+  ) {
+    const record = overrides.school ?? school;
     const prisma: any = {
       school: {
-        findUnique: jest.fn(async () => school),
-        update: jest.fn(async ({ data }: any) => ({ ...school, ...data })),
+        findUnique: jest.fn(async () => record),
+        update: jest.fn(async ({ data }: any) => ({ ...record, ...data })),
       },
       userRole: {
         findMany: jest.fn(async () => overrides.admins ?? [admin]),
@@ -120,9 +123,8 @@ describe('SuperAdminService school approval notification', () => {
     };
     const { service, smsProvider } = build({
       admins: [adminWithoutPhone],
+      school: { ...school, phone: '+233240000000' },
     });
-    const schoolWithPhone = { ...school, phone: '+233240000000' };
-    (service as any).prisma.school.findUnique.mockResolvedValue(schoolWithPhone);
 
     const result: any = await service.updateSchoolStatus(
       school.id,
@@ -143,11 +145,7 @@ describe('SuperAdminService school approval notification', () => {
     };
     const { service, prisma, emailProvider, smsProvider } = build({
       admins: [adminWithoutContact],
-    });
-    (service as any).prisma.school.findUnique.mockResolvedValue({
-      ...school,
-      email: null,
-      phone: null,
+      school: { ...school, email: null, phone: null },
     });
 
     const result: any = await service.updateSchoolStatus(

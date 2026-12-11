@@ -10,6 +10,7 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
   MinLength,
   ValidateNested,
@@ -162,6 +163,16 @@ export class UpdateSchoolStatusDto {
   @IsOptional()
   @IsString()
   reason?: string;
+
+  /**
+   * Optional contact number saved as part of the transition. Approval sends an
+   * SMS, so an operator approving a school with no phone on file can supply
+   * one in the same request instead of editing the school first.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  phone?: string;
 }
 
 export class AssignSubscriptionDto {

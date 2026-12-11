@@ -748,7 +748,13 @@ export class SuperAdminService {
     return { kind: 'granted', subscription };
   }
 
-  async updateSchoolStatus(schoolId: string, status: SchoolStatus, actorId: string, reason?: string) {
+  async updateSchoolStatus(
+    schoolId: string,
+    status: SchoolStatus,
+    actorId: string,
+    reason?: string,
+    phone?: string,
+  ) {
     const school = await this.prisma.school.findUnique({ where: { id: schoolId } });
     if (!school) throw new NotFoundException('School not found');
     if (school.status === status) throw new BadRequestException(`School is already ${status}`);
@@ -774,9 +780,13 @@ export class SuperAdminService {
     };
 
     const isApproval = actionMap[status] === 'SCHOOL_APPROVED';
+    const nextPhone = phone?.trim();
 
     const outcome = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.school.update({ where: { id: schoolId }, data: { status } });
+      const updated = await tx.school.update({
+        where: { id: schoolId },
+        data: { status, ...(nextPhone ? { phone: nextPhone } : {}) },
+      });
       await this.audit.log(
         {
           userId: actorId,
@@ -784,7 +794,12 @@ export class SuperAdminService {
           action: actionMap[status] || 'SCHOOL_STATUS_UPDATED',
           module: 'SCHOOLS',
           resourceId: schoolId,
-          metadata: { previousStatus: school.status, newStatus: status, reason: reason || null },
+          metadata: {
+            previousStatus: school.status,
+            newStatus: status,
+            reason: reason || null,
+            ...(nextPhone ? { phoneUpdated: true } : {}),
+          },
         },
         tx,
       );
@@ -812,6 +827,41 @@ export class SuperAdminService {
       trialGrant: outcome.trialGrant,
       approvalNotification,
     };
+  }
+
+  /**
+   * Re-sends the approval notice, for operators who corrected the school's
+   * contact details after the first attempt had no phone or bounced. The
+   * approval itself already committed, so this only touches delivery.
+   */
+  async resendApprovalNotification(schoolId: string, actorId: string) {
+    const school = await this.prisma.school.findUnique({ where: { id: schoolId } });
+    if (!school) throw new NotFoundException('School not found');
+    if (school.status !== SchoolStatus.ACTIVE && school.status !== SchoolStatus.TRIAL) {
+      throw new BadRequestException('Approval notices can only be sent to an active school');
+    }
+
+    const subscription = await this.prisma.schoolSubscription.findUnique({
+      where: { schoolId },
+      select: { trialEnd: true },
+    });
+    const delivery = await this.notifySchoolApproval(
+      school,
+      subscription?.trialEnd
+        ? ({ kind: 'granted', subscription } as TrialGrantOutcome)
+        : null,
+    );
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'SCHOOL_APPROVAL_NOTICE_RESENT',
+      module: 'SCHOOLS',
+      resourceId: schoolId,
+      metadata: delivery,
+    });
+
+    return delivery;
   }
 
   /**

@@ -114,6 +114,11 @@ export default function SuperAdminSchools() {
   const [tempPassword, setTempPassword] = useState('');
   const [copied, setCopied] = useState(false);
   const [actionBusy, setActionBusy] = useState('');
+  const [approvalTarget, setApprovalTarget] = useState<any>(null);
+  const [approvalPhone, setApprovalPhone] = useState('');
+  const [approvalEmail, setApprovalEmail] = useState('');
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [approvalError, setApprovalError] = useState('');
   const [reconcile, setReconcile] = useState<any>(null);
   const [reconcileBusy, setReconcileBusy] = useState(false);
   const take = 10;
@@ -282,6 +287,72 @@ export default function SuperAdminSchools() {
       setError(err.message || 'Unable to update school status');
     } finally {
       setActionBusy('');
+    }
+  }
+
+  async function openApproval(school: any) {
+    setApprovalTarget(school);
+    setApprovalPhone(school.phone || '');
+    setApprovalEmail(school.email || '');
+    setApprovalError('');
+    try {
+      const detail: any = await apiFetch(`/super-admin/schools/${school.id}`);
+      const admin = (detail.memberships || []).find(
+        (membership: any) => membership.status === 'ACTIVE' && membership.user?.isActive,
+      );
+      setApprovalEmail(admin?.user?.email || detail.email || '');
+      setApprovalPhone(admin?.user?.phone || detail.phone || '');
+    } catch {
+      // The registry row already carries the school contact; keep it if the
+      // detail request fails instead of blocking approval.
+    }
+  }
+
+  async function approveSchool() {
+    if (!approvalTarget) return;
+    setApprovalBusy(true);
+    setApprovalError('');
+    setNotice('');
+    try {
+      const result: any = await apiFetch(
+        `/super-admin/schools/${approvalTarget.id}/status`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            status: 'ACTIVE',
+            phone: approvalPhone.trim() || undefined,
+          }),
+        },
+      );
+
+      const delivery = result?.approvalNotification;
+      const parts: string[] = [];
+      if (delivery) {
+        parts.push(
+          delivery.emailSent
+            ? `email sent to ${delivery.emailSent} admin${delivery.emailSent === 1 ? '' : 's'}`
+            : delivery.emailSkipped
+              ? 'no email on file'
+              : 'email delivery failed',
+        );
+        parts.push(
+          delivery.smsSent
+            ? `SMS sent to ${delivery.smsSent} admin${delivery.smsSent === 1 ? '' : 's'}`
+            : delivery.smsSkipped
+              ? 'no phone on file for SMS'
+              : 'SMS delivery failed',
+        );
+      }
+
+      setNotice(
+        `${approvalTarget.name} is approved${parts.length ? ` — ${parts.join('; ')}` : ''}.`,
+      );
+      setApprovalTarget(null);
+      await loadSchools();
+    } catch (err: any) {
+      setApprovalError(err.message || 'Unable to approve school');
+    } finally {
+      setApprovalBusy(false);
     }
   }
 
@@ -484,7 +555,7 @@ export default function SuperAdminSchools() {
                       <div className="flex items-center justify-end gap-1.5">
                         {school.status === 'PENDING' && (
                           <>
-                            <ActionButton title="Approve" onClick={() => changeStatus(school, 'ACTIVE')} busy={actionBusy === school.id} icon={<CheckCircle size={15} />} tone="success" />
+                            <ActionButton title="Approve" onClick={() => openApproval(school)} busy={actionBusy === school.id} icon={<CheckCircle size={15} />} tone="success" />
                             <ActionButton title="Reject" onClick={() => changeStatus(school, 'REJECTED')} busy={actionBusy === school.id} icon={<XCircle size={15} />} tone="danger" />
                           </>
                         )}
@@ -492,7 +563,17 @@ export default function SuperAdminSchools() {
                           <ActionButton title="Suspend" onClick={() => changeStatus(school, 'SUSPENDED')} busy={actionBusy === school.id} icon={<Ban size={15} />} tone="danger" />
                         )}
                         {['SUSPENDED', 'EXPIRED', 'REJECTED', 'DEACTIVATED', 'MAINTENANCE'].includes(school.status) && (
-                          <ActionButton title="Reactivate" onClick={() => changeStatus(school, 'ACTIVE')} busy={actionBusy === school.id} icon={<RotateCcw size={15} />} tone="success" />
+                          <ActionButton
+                            title="Reactivate"
+                            onClick={() =>
+                              school.status === 'REJECTED'
+                                ? openApproval(school)
+                                : changeStatus(school, 'ACTIVE')
+                            }
+                            busy={actionBusy === school.id}
+                            icon={<RotateCcw size={15} />}
+                            tone="success"
+                          />
                         )}
                         <Link href={`/super-admin/schools/${school.id}`} className="p-2 text-muted-foreground hover:text-forest-700 hover:bg-muted/60 rounded-xl transition-colors" title="Manage school">
                           <ExternalLink size={16} />
@@ -741,6 +822,71 @@ export default function SuperAdminSchools() {
               <div className="rounded-2xl border border-warm-200 bg-muted/30 px-4 py-3 text-xs font-bold text-foreground">
                 {reconcile?.candidates ?? 0} school(s) pending a subscription
               </div>
+            )}
+          </div>
+        </Modal>
+      )}
+      {/* Approval Modal */}
+      {approvalTarget && (
+        <Modal
+          isOpen={Boolean(approvalTarget)}
+          onClose={() => setApprovalTarget(null)}
+          title={`Approve ${approvalTarget.name}`}
+          size="md"
+          footerActions={
+            <>
+              <Button variant="outline" onClick={() => setApprovalTarget(null)}>Cancel</Button>
+              <Button
+                variant="success"
+                onClick={approveSchool}
+                isLoading={approvalBusy}
+                leftIcon={<CheckCircle size={16} />}
+              >
+                Approve &amp; notify
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            {approvalError && (
+              <div className="rounded-2xl border border-danger-200 bg-danger-50 p-3.5 text-xs font-bold text-danger-700">
+                {approvalError}
+              </div>
+            )}
+
+            <p className="text-xs font-medium text-muted-foreground">
+              Approval activates {approvalTarget.name}, starts the trial subscription, and
+              notifies the school administrator by email and SMS.
+            </p>
+
+            <div className="space-y-2 rounded-2xl border border-warm-200/80 bg-muted/20 p-4 text-xs font-semibold">
+              <div className="flex items-start justify-between gap-3">
+                <span className="text-muted-foreground">Email</span>
+                <span className={`text-right ${approvalEmail ? 'text-foreground' : 'text-amber-600'}`}>
+                  {approvalEmail || 'No email on file'}
+                </span>
+              </div>
+              <div className="flex items-start justify-between gap-3">
+                <span className="text-muted-foreground">SMS</span>
+                <span className={`text-right ${approvalPhone.trim() ? 'text-foreground' : 'text-amber-600'}`}>
+                  {approvalPhone.trim() || 'No phone on file'}
+                </span>
+              </div>
+            </div>
+
+            <Input
+              label="Phone number for SMS"
+              value={approvalPhone}
+              onChange={(e) => setApprovalPhone(e.target.value)}
+              placeholder="+233 24 000 0000"
+              helperText="Used for the approval SMS and saved to the school when changed."
+            />
+
+            {!approvalEmail && (
+              <p className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800">
+                No email address is on file. Add one under Manage school if the administrator
+                should receive the approval by email.
+              </p>
             )}
           </div>
         </Modal>

@@ -18,6 +18,7 @@ import {
   Loader2,
   Mail,
   MapPin,
+  Send,
   ShieldCheck,
   Users,
   XCircle,
@@ -225,8 +226,39 @@ export default function SchoolDetailPage() {
     }
   }
 
-  async function sendReset(userId: string, email: string) {
-    if (!window.confirm(`Send a secure password reset email to ${email}?`)) return;
+  async function resendApprovalNotice() {
+    if (!window.confirm(`Resend the approval notice to ${school.name}'s admin by email and SMS?`)) return;
+    setBusy('approval-notice');
+    setError('');
+    try {
+      const delivery: any = await apiFetch(
+        `/super-admin/schools/${id}/approval-notification`,
+        { method: 'POST' },
+      );
+      const notes: string[] = [];
+      notes.push(
+        delivery.emailSent
+          ? `email sent to ${delivery.emailSent} admin${delivery.emailSent === 1 ? '' : 's'}`
+          : delivery.emailSkipped
+            ? 'no admin email on file'
+            : 'email delivery failed',
+      );
+      notes.push(
+        delivery.smsSent
+          ? `SMS sent to ${delivery.smsSent} admin${delivery.smsSent === 1 ? '' : 's'}`
+          : delivery.smsSkipped
+            ? 'no admin phone on file for SMS'
+            : 'SMS delivery failed',
+      );
+      setMessage(`Approval notice resent: ${notes.join('; ')}.`);
+    } catch (err: any) {
+      setError(err.message || 'Unable to resend the approval notice');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function sendReset(userId: string, email: string) {    if (!window.confirm(`Send a secure password reset email to ${email}?`)) return;
     setBusy(`reset-${userId}`);
     setError('');
     try {
@@ -284,6 +316,7 @@ export default function SchoolDetailPage() {
           )}
           {['ACTIVE', 'TRIAL'].includes(school.status) && (
             <>
+              <Button variant="outline" onClick={resendApprovalNotice} isLoading={busy === 'approval-notice'} leftIcon={<Send size={16} />}>Resend notice</Button>
               <Button variant="danger" onClick={() => changeStatus('SUSPENDED')} isLoading={busy === 'status-SUSPENDED'} leftIcon={<AlertTriangle size={16} />}>Suspend</Button>
               <Button variant="outline" onClick={() => changeStatus('MAINTENANCE')} isLoading={busy === 'status-MAINTENANCE'}>Maintenance mode</Button>
             </>

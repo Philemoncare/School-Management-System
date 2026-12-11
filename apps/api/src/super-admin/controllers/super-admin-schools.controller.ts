@@ -101,7 +101,27 @@ export class SuperAdminSchoolsController {
     @Body() dto: UpdateSchoolStatusDto,
     @CurrentUser() user: any,
   ) {
-    return this.superAdminService.updateSchoolStatus(id, dto.status, user.id, dto.reason);
+    return this.superAdminService.updateSchoolStatus(
+      id,
+      dto.status,
+      user.id,
+      dto.reason,
+      dto.phone,
+    );
+  }
+
+  /**
+   * Delivery-only retry: approval already changed the school's status, so an
+   * operator who fixed a missing phone or bounced email can send the same
+   * notice again without touching billing or the status machine.
+   */
+  @Post(':id/approval-notification')
+  @Roles(...PLATFORM_OPERATOR_ROLES)
+  resendApprovalNotification(
+    @Param('id') id: string,
+    @CurrentUser() user: any,
+  ) {
+    return this.superAdminService.resendApprovalNotification(id, user.id);
   }
 
   @Post(':id/subscription')
