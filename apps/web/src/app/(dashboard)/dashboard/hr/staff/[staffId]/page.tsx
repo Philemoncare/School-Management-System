@@ -27,6 +27,7 @@ import {
   Plus,
   ExternalLink,
   PencilLine,
+  ClipboardCheck,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -59,6 +60,9 @@ export default function StaffProfilePage() {
   const { user, activeSchoolId } = useAuth();
   const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
   const canManage = roles.some((role) => ['HR_OFFICER', 'SCHOOL_ADMIN'].includes(role));
+  const canAssignDuties = roles.some((role) =>
+    ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR', 'HR_OFFICER', 'ACADEMIC_COORDINATOR'].includes(role),
+  );
 
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -66,6 +70,11 @@ export default function StaffProfilePage() {
   const [activeTab, setActiveTab] = useState<TabId>('employment');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+
+  const [dutyCatalog, setDutyCatalog] = useState<any[]>([]);
+  const [teacherDuties, setTeacherDuties] = useState<string[]>([]);
+  const [savingDuties, setSavingDuties] = useState(false);
+  const [workSummary, setWorkSummary] = useState<any>(null);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -84,6 +93,46 @@ export default function StaffProfilePage() {
   useEffect(() => {
     loadProfile();
   }, [loadProfile]);
+
+  const teacherId = data?.entityType === 'TEACHER' ? data?.profile?.id : null;
+
+  useEffect(() => {
+    if (!teacherId || !canAssignDuties) return;
+    apiFetch(`/teachers/${teacherId}/duties`)
+      .then((result: any) => {
+        setDutyCatalog(Array.isArray(result?.available) ? result.available : []);
+        setTeacherDuties((result?.duties || []).map((item: any) => item.duty));
+      })
+      .catch(() => {
+        setDutyCatalog([]);
+      });
+    apiFetch(`/teachers/${teacherId}/work-summary`)
+      .then(setWorkSummary)
+      .catch(() => setWorkSummary(null));
+  }, [teacherId, canAssignDuties]);
+
+  async function toggleDuty(key: string) {
+    if (!teacherId || savingDuties) return;
+    const next = teacherDuties.includes(key)
+      ? teacherDuties.filter((item) => item !== key)
+      : [...teacherDuties, key];
+    const previous = teacherDuties;
+    setTeacherDuties(next);
+    setSavingDuties(true);
+    try {
+      const result = await apiFetch(`/teachers/${teacherId}/duties`, {
+        method: 'POST',
+        body: JSON.stringify({ duties: next }),
+      });
+      setTeacherDuties((result?.duties || []).map((item: any) => item.duty));
+      showFeedback('SUCCESS', next.length === 0 ? 'Duties cleared.' : 'Duties updated.');
+    } catch (err: any) {
+      setTeacherDuties(previous);
+      showFeedback('ERROR', err?.message || 'Could not save duties.');
+    } finally {
+      setSavingDuties(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -210,6 +259,53 @@ export default function StaffProfilePage() {
               </div>
             </div>
           </section>
+
+          {data.entityType === 'TEACHER' && canAssignDuties && (
+            <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-charcoal-900">
+                  Work score
+                </h2>
+                {workSummary && (
+                  <span className="rounded-full bg-forest-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-forest-800">
+                    {String(workSummary.band).replace(/_/g, ' ')}
+                  </span>
+                )}
+              </div>
+              {workSummary ? (
+                <>
+                  <p className="text-3xl font-bold text-charcoal-900">
+                    {workSummary.score === null ? '—' : workSummary.score}
+                    <span className="ml-1 text-xs font-semibold uppercase tracking-wide text-warm-400">
+                      / 100
+                    </span>
+                  </p>
+                  <div className="mt-4 space-y-2.5">
+                    {(workSummary.components || []).map((component: any) => (
+                      <div key={component.key}>
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-charcoal-900">{component.label}</span>
+                          <span className="font-bold text-warm-500">
+                            {component.value === null ? '—' : `${component.value}%`}
+                          </span>
+                        </div>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-warm-100">
+                          <div
+                            className="h-full rounded-full bg-forest-600"
+                            style={{ width: `${component.value ?? 0}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-warm-500">
+                  Activity will appear here once attendance, tasks or reviews are recorded.
+                </p>
+              )}
+            </section>
+          )}
         </div>
 
         <div className="lg:col-span-2">
@@ -284,6 +380,70 @@ export default function StaffProfilePage() {
                     }
                   />
                 </div>
+                {data.entityType === 'TEACHER' && canAssignDuties && (
+                  <div className="rounded-2xl border border-warm-200 bg-card p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="flex items-center gap-2 text-sm font-bold text-charcoal-900">
+                          <ClipboardCheck size={16} className="text-forest-700" /> Daily duties
+                        </h3>
+                        <p className="mt-1 text-xs text-warm-500">
+                          Let this teacher handle extra school work such as attendance, results or
+                          the library. Duties add shortcuts to their account; their base teacher
+                          role stays the same.
+                        </p>
+                      </div>
+                      {savingDuties && (
+                        <span className="flex items-center gap-1.5 text-[11px] font-semibold text-warm-400">
+                          <Loader2 size={12} className="animate-spin" /> Saving
+                        </span>
+                      )}
+                    </div>
+
+                    {dutyCatalog.length === 0 ? (
+                      <p className="mt-4 rounded-xl bg-ivory-50 px-3 py-3 text-xs font-medium text-warm-500">
+                        Duty options are unavailable right now. Refresh the page to try again.
+                      </p>
+                    ) : (
+                      <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {dutyCatalog.map((definition: any) => {
+                          const active = teacherDuties.includes(definition.key);
+                          return (
+                            <button
+                              key={definition.key}
+                              type="button"
+                              onClick={() => toggleDuty(definition.key)}
+                              disabled={!canAssignDuties || savingDuties}
+                              className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
+                                active
+                                  ? 'border-forest-200 bg-forest-50/70'
+                                  : 'border-warm-100 bg-ivory-50 hover:border-warm-200'
+                              } ${!canAssignDuties ? 'cursor-default opacity-70' : ''}`}
+                            >
+                              <span
+                                className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                                  active
+                                    ? 'border-forest-600 bg-forest-600 text-white'
+                                    : 'border-warm-300 bg-card'
+                                }`}
+                              >
+                                {active && <CheckCircle size={12} />}
+                              </span>
+                              <span className="min-w-0">
+                                <span className="block text-sm font-semibold text-charcoal-900">
+                                  {definition.label}
+                                </span>
+                                <span className="block text-[11px] leading-snug text-warm-500">
+                                  {definition.description}
+                                </span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 

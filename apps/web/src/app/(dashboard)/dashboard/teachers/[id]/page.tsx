@@ -23,13 +23,11 @@ import {
   ShieldCheck,
   Save,
   User,
-  Users,
   FileText,
   GraduationCap,
   Award,
   Trash2,
   CheckCircle2,
-  Clock as ClockIcon,
   Target,
   ClipboardCheck,
   Sparkles,
@@ -119,7 +117,7 @@ export default function TeacherProfilePage() {
   const { user, activeSchoolId } = useAuth();
   const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
   const canManage = roles.some((role) =>
-    ['SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'RECEPTIONIST'].includes(role),
+    ['SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER'].includes(role),
   );
   const canAssignDuties = roles.some((role) =>
     ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR', 'HR_OFFICER', 'ACADEMIC_COORDINATOR'].includes(role),

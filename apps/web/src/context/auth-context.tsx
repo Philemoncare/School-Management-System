@@ -13,6 +13,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   activeSchoolId: string | null;
   selectSchool: (schoolId: string) => void;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -158,6 +159,7 @@ export function AuthProvider({
         isAuthenticated: !!user,
         activeSchoolId,
         selectSchool,
+        refreshUser: loadUser,
       }}
     >
       {children}

@@ -21,6 +21,7 @@ import Link from 'next/link';
 export default function TeacherDashboard() {
   const { user } = useAuth();
   const [data, setData] = useState<any>(null);
+  const [workspace, setWorkspace] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -28,6 +29,9 @@ export default function TeacherDashboard() {
       .then(setData)
       .catch(console.error)
       .finally(() => setLoading(false));
+    apiFetch('/teacher-portal/workspace')
+      .then(setWorkspace)
+      .catch(() => setWorkspace(null));
   }, []);
 
   return (
@@ -55,6 +59,8 @@ export default function TeacherDashboard() {
         <StatCard title="Pending Scores" value={loading ? '...' : data?.stats?.pendingAssessments} icon={<FileSpreadsheet className="text-terracotta-600"/>} color="bg-terracotta-50" />
         <StatCard title="Today's Load" value={loading ? '...' : `${data?.stats?.todayClasses} Classes`} icon={<Clock className="text-success-600"/>} color="bg-success-50" />
       </div>
+
+      <DutiesStrip workspace={workspace} />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Today's Schedule */}
@@ -100,6 +106,62 @@ export default function TeacherDashboard() {
            <RecentMessagesCard count={data?.stats?.unreadMessages} />
         </div>
       </div>
+    </div>
+  );
+}
+
+function DutiesStrip({ workspace }: { workspace: any }) {
+  if (!workspace) return null;
+  const duties = Array.isArray(workspace.duties) ? workspace.duties : [];
+  const score = workspace.summary?.score;
+
+  return (
+    <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-forest-50 text-forest-700">
+            <ClipboardCheck size={16} />
+          </span>
+          <div>
+            <h3 className="text-sm font-semibold text-charcoal-900">My duties today</h3>
+            <p className="text-[11px] font-medium text-warm-400">
+              Extra tasks assigned to your teacher account
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          {typeof score === 'number' && (
+            <span className="rounded-full bg-forest-50 px-2.5 py-1 text-[11px] font-bold text-forest-800">
+              Work score {score}/100
+            </span>
+          )}
+          <Link
+            href="/teacher/duties"
+            className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-forest-700 hover:underline"
+          >
+            All duties <ChevronRight size={14} />
+          </Link>
+        </div>
+      </div>
+
+      {duties.length ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {duties.map((duty: any) => (
+            <Link
+              key={duty.duty}
+              href={duty.href || '/teacher/duties'}
+              className="inline-flex items-center gap-2 rounded-full border border-warm-200 bg-ivory-50 px-3 py-1.5 text-xs font-semibold text-charcoal-800 transition hover:border-forest-200 hover:bg-forest-50"
+            >
+              {duty.label || String(duty.duty).replace(/_/g, ' ')}
+              <ChevronRight size={13} className="text-warm-400" />
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-3 text-xs text-warm-500">
+          No extra duties assigned yet. Your school admin or HR can add them.
+        </p>
+      )}
     </div>
   );
 }

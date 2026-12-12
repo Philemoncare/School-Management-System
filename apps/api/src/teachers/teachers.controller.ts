@@ -34,7 +34,7 @@ export class TeachersController {
     return this.teachersService.findAll(schoolId, pagination);
   }
 
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER', 'HR_OFFICER', 'ACADEMIC_COORDINATOR')
   @Get(':id')
   findOne(
     @ActiveSchool() schoolId: string,

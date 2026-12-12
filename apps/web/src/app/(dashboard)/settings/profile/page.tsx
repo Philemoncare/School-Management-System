@@ -15,6 +15,7 @@ import {
 } from '@/components/settings/settings-ui';
 import { Building2, Mail, Globe, ShieldCheck, ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import { fileToDataUrl, initialsOf } from '@/lib/image';
+import { useAuth } from '@/context/auth-context';
 
 /** Keys persisted in the SchoolSetting table (PATCH /schools/me stores extras as KV). */
 const EXTRA_KEYS = ['schoolType', 'schoolCategory', 'headteacherName', 'website'] as const;
@@ -45,6 +46,7 @@ const EMPTY_FORM: Record<string, string> = EXTRA_KEYS.reduce(
 
 export default function SchoolProfilePage() {
   const { canManage } = useSettingsAccess(['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL']);
+  const { refreshUser } = useAuth();
 
   const [school, setSchool] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -141,6 +143,9 @@ export default function SchoolProfilePage() {
         })),
       }));
       setMessage('School profile saved successfully.');
+      // Refresh auth memberships so the sidebar shows the new name or logo
+      // without a full reload.
+      refreshUser().catch(() => undefined);
     } catch (err: any) {
       setError(err.message || 'Unable to save school profile');
     } finally {

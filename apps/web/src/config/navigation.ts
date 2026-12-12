@@ -25,6 +25,7 @@ import {
   TrendingUp,
   MessageSquare,
   ClipboardList,
+  ClipboardCheck,
   UserCheck,
   Briefcase,
   FolderOpen,
@@ -198,6 +199,7 @@ export const TEACHER_NAV: NavigationSection[] = [
     title: 'Workspace',
     items: [
       { label: 'Dashboard', href: '/teacher/dashboard', icon: LayoutDashboard },
+      { label: 'My Duties', href: '/teacher/duties', icon: ClipboardCheck },
       { label: 'My Tasks', href: '/teacher/tasks', icon: ClipboardList },
       { label: 'My Classes', href: '/teacher/classes', icon: BookMarked },
       { label: 'My Students', href: '/teacher/students', icon: GraduationCap },

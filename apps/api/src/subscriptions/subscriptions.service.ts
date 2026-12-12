@@ -484,16 +484,18 @@ export class SubscriptionsService {
   // --- 5. SUPER ADMIN METHODS ---
 
   async createPlan(dto: CreatePlanDto, actorId: string) {
-    const { price, interval, ...data } = dto as any;
+    const { price, interval, isActive, ...data } = dto as any;
     const plan = await this.prisma.subscriptionPlan.create({
       data: {
         ...data,
+        ...(isActive === false ? { status: 'DRAFT' } : {}),
         ...(price !== undefined ? {
           pricing: {
             create: {
-              price,
+              amount: price,
               currency: 'USD',
               interval: (interval as BillingInterval) || BillingInterval.MONTHLY,
+              isActive: true,
             }
           }
         } : {})
@@ -513,21 +515,49 @@ export class SubscriptionsService {
   }
 
   async updatePlan(id: string, dto: UpdatePlanDto, actorId: string) {
-    const { price, ...data } = dto as any;
+    const { price, isActive, ...data } = dto as any;
 
-    const plan = await this.prisma.subscriptionPlan.update({
-      where: { id },
-      data: {
-        ...data,
-      },
-      include: { pricing: true }
+    const plan = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.subscriptionPlan.update({
+        where: { id },
+        data: {
+          ...data,
+          ...(isActive !== undefined ? { status: isActive ? 'ACTIVE' : 'DRAFT' } : {}),
+        },
+        include: { pricing: true },
+      });
+
+      if (price !== undefined) {
+        const active = updated.pricing.find((pricing) => pricing.isActive);
+        if (active) {
+          await tx.subscriptionPricing.update({
+            where: { id: active.id },
+            data: { amount: price },
+          });
+        } else {
+          await tx.subscriptionPricing.create({
+            data: {
+              planId: id,
+              amount: price,
+              currency: 'USD',
+              interval: BillingInterval.MONTHLY,
+              isActive: true,
+            },
+          });
+        }
+      }
+
+      return tx.subscriptionPlan.findUnique({
+        where: { id },
+        include: { pricing: true },
+      });
     });
 
     await this.audit.log({
       userId: actorId,
       action: 'PLAN_UPDATED',
       module: 'SUBSCRIPTIONS',
-      resourceId: plan.id,
+      resourceId: id,
     });
 
     return plan;

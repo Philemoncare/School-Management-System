@@ -38,9 +38,10 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
 
   const userRoles = collectUserRoles(user, activeSchoolId);
   const isSuperAdmin = isPlatformSuperAdmin(userRoles);
-  const activeSchool = user?.memberships?.find(
-    (membership: any) => membership.schoolId === activeSchoolId,
-  )?.school;
+  const activeMembership =
+    user?.memberships?.find((membership: any) => membership.schoolId === activeSchoolId) ||
+    user?.memberships?.[0];
+  const activeSchool = activeMembership?.school;
   const showSchoolBrand = !isSuperAdmin && Boolean(activeSchool);
 
   const getNavSections = (): NavigationSection[] => {
