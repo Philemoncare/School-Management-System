@@ -68,6 +68,15 @@ export class ParentPortalService {
   }
 
   private async getAnnouncements(schoolId: string, studentIds: string[]) {
+    let classIds: string[] = [];
+    if (studentIds.length > 0) {
+      const enrollments = await this.prisma.studentEnrollment.findMany({
+        where: { studentId: { in: studentIds } },
+        select: { classId: true },
+      });
+      classIds = enrollments.map((e) => e.classId).filter(Boolean);
+    }
+
     return this.prisma.announcement.findMany({
       where: {
         schoolId,
@@ -76,6 +85,7 @@ export class ParentPortalService {
           { audiences: { some: { audienceType: 'ALL' } } },
           { audiences: { some: { audienceType: 'PARENTS' } } },
           { audiences: { some: { studentId: { in: studentIds } } } },
+          ...(classIds.length ? [{ audiences: { some: { classId: { in: classIds } } } }] : []),
         ],
       },
       orderBy: { createdAt: 'desc' },

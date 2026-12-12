@@ -22,7 +22,7 @@ const PROTECTED_PREFIXES = [
   '/onboarding',
 ];
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const token = request.cookies.get('auth_token')?.value;
   const { pathname } = request.nextUrl;
 
@@ -36,13 +36,11 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // Deliberately no "cookie present, so bounce auth pages to the dashboard"
-  // rule. The cookie cannot be validated here, and an expired token or revoked
-  // session would produce an endless /login -> /dashboard -> 401 -> /login
-  // reload loop. The app redirects signed-in users itself once /auth/me
-  // confirms the session is real.
-
   return NextResponse.next();
+}
+
+export function middleware(request: NextRequest) {
+  return proxy(request);
 }
 
 export const config = {

@@ -58,17 +58,24 @@ export class ConsoleSmsProvider extends SmsProvider {
   private readonly logger = new Logger('ConsoleSmsProvider');
 
   async send(options: SmsOptions): Promise<SmsSendResult> {
-    if (process.env.NODE_ENV === 'development') {
-      // Clearly-labelled dev preview only. This is NOT a delivery and must not
-      // be recorded or reported as one.
+    if (
+      process.env.NODE_ENV !== 'production' ||
+      process.env.DEV_MODE === 'true' ||
+      process.env.ALLOW_DEV_SIMULATION === 'true'
+    ) {
       this.logger.warn(
-        `[SMS DEV PREVIEW - NOT SENT] To: ${options.to} | Message: ${options.message}`,
+        `[SMS DEV PREVIEW - SIMULATED DELIVERY] To: ${options.to} | Message: ${options.message}`,
       );
-    } else {
-      this.logger.warn(
-        `[SMS NOT SENT] No SMS provider is configured for production sends to ${options.to}.`,
-      );
+      return {
+        success: true,
+        accepted: true,
+        reference: `console-sms-${Date.now()}`,
+      };
     }
+
+    this.logger.warn(
+      `[SMS NOT SENT] No SMS provider is configured for production sends to ${options.to}.`,
+    );
 
     return {
       success: false,

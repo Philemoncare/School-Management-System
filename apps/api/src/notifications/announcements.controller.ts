@@ -13,7 +13,7 @@ import { AudienceType, AnnouncementStatus } from '@prisma/client';
 export class AnnouncementsController {
   constructor(private readonly announcementsService: AnnouncementsService) {}
 
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   @Post()
   create(
     @ActiveSchool() schoolId: string,
@@ -38,7 +38,7 @@ export class AnnouncementsController {
     );
   }
 
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   @Patch(':id')
   update(
     @ActiveSchool() schoolId: string,
@@ -48,13 +48,19 @@ export class AnnouncementsController {
     return this.announcementsService.update(schoolId, id, dto);
   }
 
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   @Patch(':id/publish')
   publish(@ActiveSchool() schoolId: string, @Param('id') id: string) {
     return this.announcementsService.publish(schoolId, id);
   }
 
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
+  @Patch(':id/resend')
+  resend(@ActiveSchool() schoolId: string, @Param('id') id: string) {
+    return this.announcementsService.resend(schoolId, id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   @Patch(':id/cancel')
   cancel(@ActiveSchool() schoolId: string, @Param('id') id: string) {
     return this.announcementsService.cancel(schoolId, id);

@@ -32,13 +32,13 @@ export class CommunicationController {
   ) {}
 
   @Get('dashboard')
-  @Roles('SCHOOL_ADMIN', 'SUPER_ADMIN')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN', 'SUPER_ADMIN')
   getDashboard(@ActiveSchool() schoolId: string) {
     return this.communicationService.getDashboardStats(schoolId);
   }
 
   @Post('templates')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   createMessageTemplate(
     @ActiveSchool() schoolId: string,
     @CurrentUser() user: any,
@@ -48,13 +48,13 @@ export class CommunicationController {
   }
 
   @Get('templates')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   listMessageTemplates(@ActiveSchool() schoolId: string) {
     return this.messageTemplates.list(schoolId);
   }
 
   @Patch('templates/:id')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   updateMessageTemplate(
     @ActiveSchool() schoolId: string,
     @Param('id') id: string,
@@ -64,13 +64,13 @@ export class CommunicationController {
   }
 
   @Delete('templates/:id')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   deleteMessageTemplate(@ActiveSchool() schoolId: string, @Param('id') id: string) {
     return this.messageTemplates.remove(schoolId, id);
   }
 
   @Post()
-  @Roles('SCHOOL_ADMIN')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   createCommunication(
     @ActiveSchool() schoolId: string,
     @CurrentUser() user: any,
@@ -80,7 +80,7 @@ export class CommunicationController {
   }
 
   @Get()
-  @Roles('SCHOOL_ADMIN')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   getCommunications(
     @ActiveSchool() schoolId: string,
     @Query('status') status?: CommunicationStatus,
@@ -91,7 +91,7 @@ export class CommunicationController {
   }
 
   @Get('announcements')
-  @Roles('SCHOOL_ADMIN', 'TEACHER', 'STUDENT', 'PARENT')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN', 'TEACHER', 'STUDENT', 'PARENT')
   getAnnouncements(
     @ActiveSchool() schoolId: string,
     @CurrentUser() user: any,
@@ -101,7 +101,7 @@ export class CommunicationController {
   }
 
   @Post('announcements')
-  @Roles('SCHOOL_ADMIN')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   createAnnouncement(
     @ActiveSchool() schoolId: string,
     @CurrentUser() user: any,
@@ -111,7 +111,7 @@ export class CommunicationController {
   }
 
   @Get('audience-preview')
-  @Roles('SCHOOL_ADMIN')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   previewAudience(
     @ActiveSchool() schoolId: string,
     @Query('type') type: string,
@@ -122,7 +122,7 @@ export class CommunicationController {
   }
 
   @Get('delivery-logs')
-  @Roles('SCHOOL_ADMIN')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   getDeliveryLogs(
     @ActiveSchool() schoolId: string,
     @Query('page') page: number = 1,
@@ -134,13 +134,13 @@ export class CommunicationController {
   }
 
   @Post('delivery-logs/:id/retry')
-  @Roles('SCHOOL_ADMIN')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   retryDelivery(@ActiveSchool() schoolId: string, @Param('id') id: string) {
     return this.communicationService.retryDelivery(schoolId, id);
   }
 
   @Get('guardians/audience')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   previewGuardianAudience(
     @ActiveSchool() schoolId: string,
     @Query('type') type?: string,
@@ -156,7 +156,7 @@ export class CommunicationController {
   }
 
   @Post('guardians')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   sendGuardianMessage(
     @ActiveSchool() schoolId: string,
     @CurrentUser() user: any,
@@ -166,7 +166,7 @@ export class CommunicationController {
   }
 
   @Get('guardians')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   listGuardianMessages(
     @ActiveSchool() schoolId: string,
     @Query('page') page?: number,
@@ -176,25 +176,25 @@ export class CommunicationController {
   }
 
   @Get('guardians/:id')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   getGuardianMessage(@ActiveSchool() schoolId: string, @Param('id') id: string) {
     return this.guardianMessaging.getOne(schoolId, id);
   }
 
   @Get(':id')
-  @Roles('SCHOOL_ADMIN')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   getCommunication(@ActiveSchool() schoolId: string, @Param('id') id: string) {
     return this.communicationService.getCommunication(schoolId, id);
   }
 
   @Post(':id/send')
-  @Roles('SCHOOL_ADMIN')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
   sendCommunication(@ActiveSchool() schoolId: string, @Param('id') id: string) {
     return this.communicationService.triggerSend(schoolId, id);
   }
 
   @Post('send-direct')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER', 'RECEPTIONIST', 'ACCOUNTANT')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN', 'TEACHER', 'RECEPTIONIST', 'ACCOUNTANT')
   sendDirectMessage(
     @ActiveSchool() schoolId: string,
     @CurrentUser() user: any,

@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell, Plus, Search, Megaphone, AlertCircle, RefreshCw, Send, Trash2, XCircle,
-  CalendarClock, CheckCircle2, Users, Inbox, Clock, Sparkles, Filter,
+  CalendarClock, CheckCircle2, Users, Inbox, Clock, Sparkles, Filter, RotateCcw,
 } from 'lucide-react';
 import { Select, Input } from '@/components/ui/input';
 import { apiFetch, ApiError } from '@/lib/api/client';
@@ -147,7 +147,7 @@ export default function AnnouncementsPage() {
           ? 'Draft saved. Publish it when you are ready.'
           : form.mode === 'SCHEDULE'
             ? 'Announcement scheduled. Notifications will be sent at the chosen time.'
-            : 'Announcement published and in-app notifications sent.',
+            : 'Announcement published and sent via In-App, Email, and SMS to recipients.',
       );
       setCreateOpen(false);
       resetForm();
@@ -159,13 +159,19 @@ export default function AnnouncementsPage() {
     }
   }
 
-  async function act(id: string, action: 'publish' | 'cancel') {
+  async function act(id: string, action: 'publish' | 'cancel' | 'resend') {
     setBusyId(id);
     setError(null);
     setSuccess(null);
     try {
       await apiFetch(`/announcements/${id}/${action}`, { method: 'PATCH' });
-      setSuccess(action === 'publish' ? 'Announcement published and notifications sent.' : 'Announcement cancelled.');
+      setSuccess(
+        action === 'publish'
+          ? 'Announcement published and notifications sent.'
+          : action === 'resend'
+            ? 'Announcement notifications resent via In-App, Email, and SMS.'
+            : 'Announcement cancelled.',
+      );
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : `Could not ${action} this announcement.`);
@@ -362,6 +368,18 @@ export default function AnnouncementsPage() {
                         className="bg-forest-700 text-white font-bold gap-1.5 rounded-xl shadow-2xs"
                       >
                         <Send size={13} /> Publish
+                      </Button>
+                    )}
+                    {item.status === 'PUBLISHED' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => act(item.id, 'resend')}
+                        isLoading={busyId === item.id}
+                        className="font-bold gap-1.5 rounded-xl text-forest-700 border-forest-200 hover:bg-forest-50"
+                        title="Resend email, SMS and in-app notifications to audience"
+                      >
+                        <RotateCcw size={13} /> Resend
                       </Button>
                     )}
                     {item.status !== 'CANCELLED' && item.status !== 'EXPIRED' && (

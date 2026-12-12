@@ -28,6 +28,8 @@ import {
   ExternalLink,
   PencilLine,
   ClipboardCheck,
+  Camera,
+  Upload,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -55,11 +57,55 @@ function formatTime(value: unknown) {
     : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+function resizeImageToDataUrl(file: File, maxDimension = 600): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDimension || height > maxDimension) {
+          if (width > height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        } else {
+          resolve(String(e.target?.result));
+        }
+      };
+      img.onerror = () => resolve(String(e.target?.result));
+      img.src = String(e.target?.result);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function StaffProfilePage() {
   const { staffId } = useParams<{ staffId: string }>();
   const { user, activeSchoolId } = useAuth();
   const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
-  const canManage = roles.some((role) => ['HR_OFFICER', 'SCHOOL_ADMIN'].includes(role));
+  const canManage = roles.some((role) => ['HR_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN'].includes(role));
   const canAssignDuties = roles.some((role) =>
     ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR', 'HR_OFFICER', 'ACADEMIC_COORDINATOR'].includes(role),
   );
@@ -70,6 +116,7 @@ export default function StaffProfilePage() {
   const [activeTab, setActiveTab] = useState<TabId>('employment');
   const [uploadOpen, setUploadOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const [dutyCatalog, setDutyCatalog] = useState<any[]>([]);
   const [teacherDuties, setTeacherDuties] = useState<string[]>([]);
@@ -131,6 +178,30 @@ export default function StaffProfilePage() {
       showFeedback('ERROR', err?.message || 'Could not save duties.');
     } finally {
       setSavingDuties(false);
+    }
+  }
+
+  async function handleDirectPhotoUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showFeedback('WARNING', 'Please select a valid image file (JPG, PNG, WEBP).');
+      return;
+    }
+    setUploadingPhoto(true);
+    try {
+      const dataUrl = await resizeImageToDataUrl(file, 600);
+      const endpoint = data?.entityType === 'TEACHER' ? `/teachers/${data.profile.id}` : `/staff/${data.profile.id}`;
+      await apiFetch(endpoint, {
+        method: 'PATCH',
+        body: JSON.stringify({ photoUrl: dataUrl }),
+      });
+      showFeedback('SUCCESS', 'Profile photo updated successfully.');
+      loadProfile();
+    } catch (err: any) {
+      showFeedback('ERROR', err?.message || 'Could not update profile photo.');
+    } finally {
+      setUploadingPhoto(false);
     }
   }
 
@@ -201,11 +272,33 @@ export default function StaffProfilePage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6">
           <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
-            <div className="mb-6 flex h-20 w-20 items-center justify-center overflow-hidden rounded-3xl border-4 border-white bg-ivory-50 text-warm-200 shadow-xs">
+            <div className="group relative mb-6 flex h-24 w-24 items-center justify-center overflow-hidden rounded-3xl border-4 border-white bg-ivory-50 text-warm-200 shadow-sm">
               {profile?.photoUrl ? (
                 <img src={profile.photoUrl} alt={displayName || 'Staff photo'} className="h-full w-full object-cover" />
               ) : (
                 <User size={56} />
+              )}
+              {canManage && (
+                <label
+                  title="Upload profile photo"
+                  className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center bg-charcoal-900/60 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                >
+                  {uploadingPhoto ? (
+                    <Loader2 size={22} className="animate-spin" />
+                  ) : (
+                    <>
+                      <Camera size={22} />
+                      <span className="mt-1 text-[9px] font-bold uppercase tracking-wider">Upload</span>
+                    </>
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingPhoto}
+                    className="sr-only"
+                    onChange={handleDirectPhotoUpload}
+                  />
+                </label>
               )}
             </div>
             {data.completion && (
@@ -547,7 +640,7 @@ export default function StaffProfilePage() {
                   <EmptyState
                     icon={<FileText className="h-7 w-7" />}
                     title="No documents uploaded"
-                    description="Add links to contracts, certificates and other staff documents."
+                    description="Add contracts, certificates and other staff documents."
                   />
                 )}
               </div>
@@ -866,16 +959,14 @@ function EditEmploymentModal({
       };
       if (form.middleName.trim()) payload.middleName = form.middleName.trim();
       if (form.employeeId.trim()) payload.employeeId = form.employeeId.trim();
+      if (form.photoUrl.trim()) payload.photoUrl = form.photoUrl.trim();
       if (entityType === 'TEACHER') {
         payload.specialization = form.title.trim();
       } else {
         payload.designation = form.title.trim();
-        // Staff-only contact & employment completion fields. Empty values are
-        // omitted so we never send an empty string to a validated email field.
         if (form.email.trim()) payload.email = form.email.trim();
         if (form.phone.trim()) payload.phone = form.phone.trim();
         if (form.employmentType) payload.employmentType = form.employmentType;
-        if (form.photoUrl.trim()) payload.photoUrl = form.photoUrl.trim();
         if (form.commencementDate)
           payload.commencementDate = new Date(`${form.commencementDate}T00:00:00`).toISOString();
       }
@@ -1005,6 +1096,57 @@ function EditEmploymentModal({
             helperText="Only active employees can be assigned to classes or timetables."
             onChange={(event) => setForm({ ...form, status: event.target.value })}
           />
+
+          <div className="space-y-2 sm:col-span-2">
+            <label className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">
+              Profile photo
+            </label>
+            <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-warm-100 bg-ivory-50 p-4">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-white bg-card text-warm-300 shadow-sm">
+                {form.photoUrl ? (
+                  <img src={form.photoUrl} alt="Preview" className="h-full w-full object-cover" />
+                ) : (
+                  <User size={36} />
+                )}
+              </div>
+              <div className="flex-1 space-y-2">
+                <div className="flex flex-wrap gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-forest-700 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-white transition-colors hover:bg-forest-800">
+                    <Upload size={14} /> Upload image file
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          if (!file.type.startsWith('image/')) {
+                            showFeedback('WARNING', 'Select an image file (JPG, PNG, WEBP).');
+                            return;
+                          }
+                          const dataUrl = await resizeImageToDataUrl(file, 600);
+                          setForm({ ...form, photoUrl: dataUrl });
+                        }
+                      }}
+                    />
+                  </label>
+                  {form.photoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, photoUrl: '' })}
+                      className="rounded-xl border border-danger-200 bg-card px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-danger-700 hover:bg-danger-50"
+                    >
+                      Remove photo
+                    </button>
+                  )}
+                </div>
+                <p className="text-[10px] text-warm-400">
+                  Select a JPG, PNG, or WEBP image file from your device.
+                </p>
+              </div>
+            </div>
+          </div>
+
           {entityType === 'STAFF' && (
             <>
               <Input
@@ -1032,13 +1174,6 @@ function EditEmploymentModal({
                 type="date"
                 value={form.commencementDate}
                 onChange={(event) => setForm({ ...form, commencementDate: event.target.value })}
-              />
-              <Input
-                label="Profile photo URL"
-                type="url"
-                placeholder="https://…"
-                value={form.photoUrl}
-                onChange={(event) => setForm({ ...form, photoUrl: event.target.value })}
               />
             </>
           )}
@@ -1075,6 +1210,7 @@ function UploadDocumentModal({
     fileUrl: '',
     expiryDate: '',
   });
+  const [selectedFileName, setSelectedFileName] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -1082,7 +1218,7 @@ function UploadDocumentModal({
     event.preventDefault();
     if (saving) return;
     if (!form.title.trim() || !form.fileUrl.trim()) {
-      setError('Enter a document title and a link to the stored file.');
+      setError('Enter a document title and upload a document file.');
       return;
     }
     setSaving(true);
@@ -1133,9 +1269,7 @@ function UploadDocumentModal({
             {error}
           </p>
         )}
-        <p className="rounded-lg bg-ivory-50 p-3 text-[11px] font-medium text-warm-500">
-          Documents are stored in your school&apos;s file store. Paste the link to the uploaded file.
-        </p>
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
             label="Title *"
@@ -1150,14 +1284,56 @@ function UploadDocumentModal({
             onChange={(event) => setForm({ ...form, documentType: event.target.value })}
           />
         </div>
-        <Input
-          label="File link *"
-          type="url"
-          required
-          placeholder="https://…"
-          value={form.fileUrl}
-          onChange={(event) => setForm({ ...form, fileUrl: event.target.value })}
-        />
+
+        <div className="space-y-2">
+          <label className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">
+            Document file *
+          </label>
+          <div className="rounded-2xl border border-warm-100 bg-ivory-50 p-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-forest-700 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-white transition-colors hover:bg-forest-800">
+                <Upload size={15} /> Select file from computer
+                <input
+                  type="file"
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      if (file.size > 10 * 1024 * 1024) {
+                        setError('File size must be under 10 MB.');
+                        return;
+                      }
+                      const dataUrl = await fileToDataUrl(file);
+                      setForm((prev) => ({
+                        ...prev,
+                        title: prev.title.trim() || file.name,
+                        fileUrl: dataUrl,
+                      }));
+                      setSelectedFileName(file.name);
+                      setError('');
+                    }
+                  }}
+                />
+              </label>
+              {selectedFileName && (
+                <span className="text-xs font-semibold text-forest-700 flex items-center gap-1">
+                  <CheckCircle size={14} /> {selectedFileName}
+                </span>
+              )}
+            </div>
+            <div className="space-y-1">
+              <p className="text-[10px] font-medium text-warm-400">Or paste an external web link:</p>
+              <input
+                type="url"
+                placeholder="https://…"
+                value={form.fileUrl}
+                onChange={(event) => setForm({ ...form, fileUrl: event.target.value })}
+                className="w-full rounded-xl border border-warm-200 bg-card px-3 py-2 text-xs font-medium text-charcoal-900 outline-none focus:border-forest-600"
+              />
+            </div>
+          </div>
+        </div>
+
         <Input
           label="Expiry date"
           type="date"

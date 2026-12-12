@@ -33,6 +33,8 @@ export type ArkeselTemplate =
   | 'PAYMENT_NOTIFICATION'
   | 'SCHOOL_ANNOUNCEMENT';
 
+import { NotificationProcessor } from './processors/notification.processor';
+
 @Injectable()
 export class CommunicationService {
   private readonly logger = new Logger(CommunicationService.name);
@@ -46,6 +48,7 @@ export class CommunicationService {
     private emailProvider: EmailProvider,
     private smsProvider: SmsProvider,
     private smsService: SmsService,
+    private notificationProcessor: NotificationProcessor,
   ) {}
 
   async getDashboardStats(schoolId: string) {
@@ -243,19 +246,38 @@ export class CommunicationService {
         }
       }
     } catch (error) {
-      this.logger.warn(
-        `Unable to queue communication ${communicationId}: ${(error as Error).message}`,
-      );
-      await this.prisma.communication.update({
-        where: { id: communicationId },
-        data: { status: CommunicationStatus.FAILED },
-      });
-      if (isRedisUnavailableError(error)) {
-        throw new ServiceUnavailableException(
-          'Notification delivery is temporarily unavailable because the background queue is offline. The communication was not sent.',
-        );
+      if (!isRedisUnavailableError(error)) {
+        await this.prisma.communication.update({
+          where: { id: communicationId },
+          data: { status: CommunicationStatus.FAILED },
+        });
+        throw error;
       }
-      throw error;
+
+      this.logger.warn(
+        `Messaging queue unavailable; delivering broadcast ${communicationId} inline to ${userIds.length} recipient(s).`,
+      );
+
+      for (const userId of userIds) {
+        for (const channel of comm.channels) {
+          try {
+            await this.notificationProcessor.handleProcessCommunication({
+              communicationId,
+              userId,
+              channel,
+              data: {
+                title: comm.title,
+                subject: comm.subject,
+                content: comm.content,
+              },
+            });
+          } catch (inlineErr: any) {
+            this.logger.error(
+              `Inline broadcast delivery failed for user ${userId} channel ${channel}: ${inlineErr?.message}`,
+            );
+          }
+        }
+      }
     }
 
     // Edge case: nothing to send. Finalize as SENT immediately (zero jobs).
@@ -341,7 +363,7 @@ export class CommunicationService {
   }
 
   async getAnnouncements(schoolId: string, user: any, category?: string) {
-    const isAdmin = user.roles?.some((r: string) => ['ADMIN', 'SUPER_ADMIN', 'PRINCIPAL'].includes(r));
+    const isAdmin = user.roles?.some((r: string) => ['ADMIN', 'SUPER_ADMIN', 'PRINCIPAL', 'SCHOOL_ADMIN'].includes(r));
 
     const where: any = {
       schoolId,
@@ -354,14 +376,51 @@ export class CommunicationService {
     };
 
     if (!isAdmin) {
-      // Filter by audience
+      const userRoles: string[] = Array.isArray(user?.roles) ? user.roles : [];
+      const audienceTypes: AudienceType[] = [AudienceType.ALL];
+
+      if (userRoles.some((r: string) => ['TEACHER', 'ACADEMIC_COORDINATOR', 'INSTRUCTOR'].includes(r))) {
+        audienceTypes.push(AudienceType.TEACHERS, AudienceType.STAFF);
+      }
+      if (userRoles.some((r: string) => ['STAFF', 'HR', 'HR_OFFICER', 'ACCOUNTANT', 'RECEPTIONIST', 'LIBRARIAN', 'FINANCE'].includes(r))) {
+        audienceTypes.push(AudienceType.STAFF);
+      }
+      if (userRoles.some((r: string) => ['PARENT', 'GUARDIAN'].includes(r))) {
+        audienceTypes.push(AudienceType.PARENTS);
+      }
+      if (userRoles.some((r: string) => ['STUDENT'].includes(r))) {
+        audienceTypes.push(AudienceType.STUDENTS);
+      }
+
+      let studentClassIds: string[] = [];
+      let studentSectionIds: string[] = [];
+      if (userRoles.includes('STUDENT') && user?.id) {
+        const student = await this.prisma.student.findFirst({
+          where: { userId: user.id, schoolId },
+          select: {
+            enrollments: {
+              select: { classId: true, sectionId: true },
+              take: 1,
+              orderBy: { createdAt: 'desc' },
+            },
+          },
+        });
+        if (student?.enrollments?.[0]) {
+          studentClassIds.push(student.enrollments[0].classId);
+          if (student.enrollments[0].sectionId) {
+            studentSectionIds.push(student.enrollments[0].sectionId);
+          }
+        }
+      }
+
       where.audiences = {
         some: {
           OR: [
-            { audienceType: 'ALL' },
-            { userId: user.id },
-            { role: { name: { in: user.roles } } },
-            // Add class/section logic here if user is a student
+            { audienceType: { in: audienceTypes } },
+            { userId: user?.id },
+            { role: { name: { in: userRoles } } },
+            ...(studentClassIds.length ? [{ classId: { in: studentClassIds } }] : []),
+            ...(studentSectionIds.length ? [{ sectionId: { in: studentSectionIds } }] : []),
           ]
         }
       };

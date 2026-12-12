@@ -88,11 +88,20 @@ export function toMsisdn(input: string, countryCode: string): string | null {
 
   if (isInternationalStyled) return digits;
   if (digits.startsWith('00')) return digits.slice(2);
+
+  const cleanCc = countryCode ? countryCode.replace(/\D/g, '') : '';
+
   if (digits.startsWith('0')) {
-    if (!countryCode) return null;
+    if (!cleanCc) return null;
     const national = digits.slice(1);
     if (national.length < 6) return null;
-    return `${countryCode.replace(/\D/g, '')}${national}`;
+    return `${cleanCc}${national}`;
   }
+
+  // Handle national numbers entered without a leading zero (e.g. 241234567 when countryCode is 233)
+  if (cleanCc && !digits.startsWith(cleanCc) && digits.length >= 7 && digits.length <= 10) {
+    return `${cleanCc}${digits}`;
+  }
+
   return digits;
 }

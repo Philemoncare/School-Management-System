@@ -12,7 +12,10 @@ import {
   AudienceType,
   NotificationPriority,
   NotificationStatus,
+  CommunicationChannel,
 } from '@prisma/client';
+import { EmailProvider } from '../communication/providers/email.provider';
+import { SmsProvider } from '../communication/providers/sms.provider';
 
 interface AnnouncementInput {
   title?: string;
@@ -34,13 +37,13 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AnnouncementsService.name);
   private timer?: NodeJS.Timeout;
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private emailProvider: EmailProvider,
+    private smsProvider: SmsProvider,
+  ) {}
 
   onModuleInit() {
-    // Redis is optional in this deployment, so scheduled publishing cannot rely
-    // on the BullMQ queue. A lightweight in-process sweeper keeps scheduled
-    // announcements honest even in degraded mode. The atomic status update below
-    // prevents duplicate notifications when several API instances are running.
     this.timer = setInterval(() => {
       this.processDueAnnouncements().catch((error) =>
         this.logger.warn(`Announcement scheduler failed: ${error?.message || error}`),
@@ -219,6 +222,20 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
     return { ...announcement, deliveredCount: delivered };
   }
 
+  async resend(schoolId: string, id: string) {
+    const announcement = await this.prisma.announcement.findFirst({
+      where: { id, schoolId },
+      include: { audiences: true, author: { select: { id: true, firstName: true, lastName: true, email: true } } },
+    });
+    if (!announcement) throw new NotFoundException('Announcement not found');
+    if (announcement.status !== AnnouncementStatus.PUBLISHED) {
+      throw new BadRequestException('Only published announcements can be resent.');
+    }
+
+    const delivered = await this.triggerNotifications(announcement);
+    return { ...announcement, deliveredCount: delivered, statusMessage: `Resent to ${delivered} recipient(s).` };
+  }
+
   async cancel(schoolId: string, id: string) {
     const existing = await this.prisma.announcement.findFirst({ where: { id, schoolId } });
     if (!existing) throw new NotFoundException('Announcement not found');
@@ -262,13 +279,14 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Resolve the audience rows to real user ids and create in-app notifications.
-   * Returns the number of users notified. No queue is required, so publishing
-   * works in the same degraded-mode environments as the rest of the app.
+   * Resolve the audience rows to real user ids and guardian contact details,
+   * creating in-app notifications and dispatching Email and SMS dispatches.
+   * Returns the number of users/contacts notified.
    */
   private async triggerNotifications(announcement: any): Promise<number> {
     const audiences: any[] = Array.isArray(announcement.audiences) ? announcement.audiences : [];
     const userIds = new Set<string>();
+    const guardianContacts = new Map<string, { name: string; phone?: string | null; email?: string | null }>();
 
     const add = (id?: string | null) => {
       if (id) userIds.add(id);
@@ -282,6 +300,21 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
             select: { userId: true },
           });
           members.forEach((member) => add(member.userId));
+
+          const allGuardians = await this.prisma.studentGuardian.findMany({
+            where: { student: { schoolId: announcement.schoolId, status: 'ACTIVE' } },
+            select: { guardian: { select: { id: true, firstName: true, lastName: true, phone: true, email: true } } },
+          });
+          allGuardians.forEach((link) => {
+            if (link.guardian) {
+              const g = link.guardian;
+              guardianContacts.set(g.id, {
+                name: `${g.firstName ?? ''} ${g.lastName ?? ''}`.trim() || 'Guardian',
+                phone: g.phone,
+                email: g.email,
+              });
+            }
+          });
           break;
         }
         case AudienceType.TEACHERS:
@@ -321,9 +354,18 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
         case AudienceType.PARENTS: {
           const links = await this.prisma.studentGuardian.findMany({
             where: { student: { schoolId: announcement.schoolId, status: 'ACTIVE' } },
-            select: { guardian: { select: { userId: true } } },
+            select: { guardian: { select: { id: true, userId: true, firstName: true, lastName: true, phone: true, email: true } } },
           });
-          links.forEach((link) => add(link.guardian?.userId));
+          links.forEach((link) => {
+            if (link.guardian) {
+              add(link.guardian.userId);
+              guardianContacts.set(link.guardian.id, {
+                name: `${link.guardian.firstName ?? ''} ${link.guardian.lastName ?? ''}`.trim() || 'Guardian',
+                phone: link.guardian.phone,
+                email: link.guardian.email,
+              });
+            }
+          });
           break;
         }
         case AudienceType.CLASS:
@@ -339,14 +381,27 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
               student: {
                 select: {
                   userId: true,
-                  guardians: { select: { guardian: { select: { userId: true } } } },
+                  guardians: {
+                    select: {
+                      guardian: { select: { id: true, userId: true, firstName: true, lastName: true, phone: true, email: true } },
+                    },
+                  },
                 },
               },
             },
           });
           for (const enrollment of enrollments) {
             add(enrollment.student?.userId);
-            (enrollment.student?.guardians || []).forEach((link) => add(link.guardian?.userId));
+            (enrollment.student?.guardians || []).forEach((link) => {
+              if (link.guardian) {
+                add(link.guardian.userId);
+                guardianContacts.set(link.guardian.id, {
+                  name: `${link.guardian.firstName ?? ''} ${link.guardian.lastName ?? ''}`.trim() || 'Guardian',
+                  phone: link.guardian.phone,
+                  email: link.guardian.email,
+                });
+              }
+            });
           }
           break;
         }
@@ -377,25 +432,105 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
       userIds.size > 0
         ? await this.prisma.user.findMany({
             where: { id: { in: Array.from(userIds) }, isActive: true },
-            select: { id: true },
+            select: { id: true, email: true, phone: true, firstName: true, lastName: true },
           })
         : [];
 
-    if (activeUsers.length === 0) return 0;
+    let notifiedCount = 0;
 
-    await this.prisma.notification.createMany({
-      data: activeUsers.map((user) => ({
-        schoolId: announcement.schoolId,
-        userId: user.id,
-        notificationType: 'ANNOUNCEMENT',
-        announcementId: announcement.id,
-        title: announcement.title,
-        content: announcement.content,
-        priority: announcement.priority || NotificationPriority.NORMAL,
-        status: NotificationStatus.SENT,
-      })),
-    });
+    // 1. In-app notifications & email/SMS for registered users
+    for (const user of activeUsers) {
+      try {
+        const notification = await this.prisma.notification.create({
+          data: {
+            schoolId: announcement.schoolId,
+            userId: user.id,
+            notificationType: 'ANNOUNCEMENT',
+            announcementId: announcement.id,
+            title: announcement.title,
+            content: announcement.content,
+            priority: announcement.priority || NotificationPriority.NORMAL,
+            status: NotificationStatus.SENT,
+          },
+        });
+        notifiedCount += 1;
 
-    return activeUsers.length;
+        // Deliver Email to user if email is present
+        if (user.email) {
+          try {
+            const emailResult = await this.emailProvider.send({
+              to: user.email,
+              subject: `[Announcement] ${announcement.title}`,
+              body: announcement.content,
+            });
+            await this.prisma.notificationDelivery.create({
+              data: {
+                notificationId: notification.id,
+                channel: CommunicationChannel.EMAIL,
+                status: emailResult.success ? 'SENT' : 'FAILED',
+                providerRef: emailResult.reference,
+                errorMessage: emailResult.error,
+                sentAt: emailResult.success ? new Date() : null,
+                failedAt: !emailResult.success ? new Date() : null,
+              },
+            });
+          } catch (e: any) {
+            this.logger.error(`Failed email announcement to user ${user.id}: ${e?.message}`);
+          }
+        }
+
+        // Deliver SMS to user if phone is present
+        if (user.phone) {
+          try {
+            const smsResult = await this.smsProvider.send({
+              to: user.phone,
+              message: `[Announcement] ${announcement.title}\n${announcement.content}`,
+            });
+            await this.prisma.notificationDelivery.create({
+              data: {
+                notificationId: notification.id,
+                channel: CommunicationChannel.SMS,
+                status: smsResult.success ? 'SENT' : 'FAILED',
+                providerRef: smsResult.reference,
+                errorMessage: smsResult.error,
+                sentAt: smsResult.success ? new Date() : null,
+                failedAt: !smsResult.success ? new Date() : null,
+              },
+            });
+          } catch (e: any) {
+            this.logger.error(`Failed SMS announcement to user ${user.id}: ${e?.message}`);
+          }
+        }
+      } catch (err: any) {
+        this.logger.error(`Error notifying user ${user.id} for announcement ${announcement.id}: ${err?.message}`);
+      }
+    }
+
+    // 2. Deliver Email & SMS for guardian contacts without user accounts
+    for (const [guardianId, contact] of guardianContacts.entries()) {
+      if (contact.email) {
+        try {
+          await this.emailProvider.send({
+            to: contact.email,
+            subject: `[Announcement] ${announcement.title}`,
+            body: announcement.content,
+          });
+        } catch (e: any) {
+          this.logger.error(`Failed email announcement to guardian ${guardianId}: ${e?.message}`);
+        }
+      }
+      if (contact.phone) {
+        try {
+          await this.smsProvider.send({
+            to: contact.phone,
+            message: `[Announcement] ${announcement.title}\n${announcement.content}`,
+          });
+        } catch (e: any) {
+          this.logger.error(`Failed SMS announcement to guardian ${guardianId}: ${e?.message}`);
+        }
+      }
+    }
+
+    return notifiedCount;
   }
 }

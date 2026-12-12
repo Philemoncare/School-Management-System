@@ -37,7 +37,7 @@ export class NotificationProcessor extends WorkerHost {
     }
   }
 
-  private async handleProcessCommunication(data: any) {
+  async handleProcessCommunication(data: any) {
     const { communicationId, userId, channel, data: variables } = data;
 
     const comm = await this.prisma.communication.findUnique({

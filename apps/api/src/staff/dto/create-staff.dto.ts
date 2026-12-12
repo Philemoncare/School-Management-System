@@ -45,7 +45,7 @@ class StaffDetailsDto {
 
   @IsString()
   @IsOptional()
-  @MaxLength(500)
+  @MaxLength(2500000)
   photoUrl?: string;
 
   @IsString()

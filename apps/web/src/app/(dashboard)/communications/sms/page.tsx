@@ -96,7 +96,7 @@ export default function SmsPage() {
         }),
       });
       setSuccess('SMS accepted and queued. Its status (sent → delivered) is tracked in Message History.');
-      setForm({ ...form, message: '' });
+      setForm({ recipientType: 'INDIVIDUAL', recipient: '', message: '' });
     } catch (err: any) {
       if (err instanceof ApiError) {
         if (err.isServiceUnconfigured()) {

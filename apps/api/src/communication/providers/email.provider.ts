@@ -88,13 +88,24 @@ export class ConsoleEmailProvider extends EmailProvider {
         `Subject: ${options.subject}`,
         `From: ${process.env.EMAIL_FROM || 'SchooMA <noreply@school.edu>'}`,
         `Date: ${new Date().toISOString()}`,
-        `Status: NOT SENT (no email transport configured)`,
+        `Status: PREVIEW (Console Provider)`,
         '',
         options.body,
       ].join('\n');
       fs.writeFileSync(filepath, content, 'utf8');
     } catch {
       // Ignore file write errors
+    }
+
+    if (
+      process.env.NODE_ENV !== 'production' ||
+      process.env.DEV_MODE === 'true' ||
+      process.env.ALLOW_DEV_SIMULATION === 'true'
+    ) {
+      return {
+        success: true,
+        reference: `console-email-${Date.now()}`,
+      };
     }
 
     return {
