@@ -395,6 +395,38 @@ async function main() {
     },
   });
 
+  // A teacher signs in to the same school workspace as staff, so the linked
+  // user needs an active membership and the TEACHER role for that school.
+  const teacherRole = await prisma.role.findFirst({
+    where: { name: 'TEACHER', schoolId: demoSchool.id },
+  });
+  await prisma.schoolMembership.upsert({
+    where: { schoolId_userId: { schoolId: demoSchool.id, userId: teacherUser.id } },
+    update: { status: MembershipStatus.ACTIVE },
+    create: {
+      schoolId: demoSchool.id,
+      userId: teacherUser.id,
+      status: MembershipStatus.ACTIVE,
+    },
+  });
+  if (teacherRole) {
+    await prisma.userRole.upsert({
+      where: {
+        userId_roleId_schoolId: {
+          userId: teacherUser.id,
+          roleId: teacherRole.id,
+          schoolId: demoSchool.id,
+        },
+      },
+      update: {},
+      create: {
+        userId: teacherUser.id,
+        roleId: teacherRole.id,
+        schoolId: demoSchool.id,
+      },
+    });
+  }
+
   const studentUser = await prisma.user.create({
     data: {
       email: 'student@example.com',
