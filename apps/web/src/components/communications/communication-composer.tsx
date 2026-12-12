@@ -1,7 +1,7 @@
 'use client';
 
 import { Select } from '@/components/ui/input';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Send,
   Users,
@@ -19,9 +19,12 @@ import {
   BookmarkPlus,
   Sparkles,
   Check,
+  Search,
+  RefreshCw,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api/client';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { renderTemplateText } from '@/lib/message-templates';
 
 const AUDIENCE_LABELS: Record<string, string> = {
   ALL: 'All community',
@@ -92,6 +95,9 @@ export function CommunicationComposer({
   const [templateCategories, setTemplateCategories] = useState<Array<{ id: string; label: string }>>([]);
   const [schoolName, setSchoolName] = useState('');
   const [templateFilter, setTemplateFilter] = useState('ALL');
+  const [templateSearch, setTemplateSearch] = useState('');
+  const [templatesLoading, setTemplatesLoading] = useState(true);
+  const [templatesError, setTemplatesError] = useState('');
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [showSaveTemplate, setShowSaveTemplate] = useState(false);
   const [templateName, setTemplateName] = useState('');
@@ -118,23 +124,30 @@ export function CommunicationComposer({
       .catch(() => setClasses([]));
   }, []);
 
-  useEffect(() => {
-    apiFetch('/communications/templates')
-      .then((data) => {
-        setSchoolName(data?.schoolName ?? '');
-        setTemplateCategories(
-          Array.isArray(data?.categories) ? data.categories : [],
-        );
-        setTemplates([
-          ...(Array.isArray(data?.custom) ? data.custom : []),
-          ...(Array.isArray(data?.system) ? data.system : []),
-        ]);
-      })
-      .catch(() => {
-        // Templates are a convenience; messaging still works without them.
-        setTemplates([]);
-      });
+  const loadTemplates = useCallback(async () => {
+    setTemplatesLoading(true);
+    setTemplatesError('');
+    try {
+      const data = await apiFetch('/communications/templates');
+      setSchoolName(data?.schoolName ?? '');
+      setTemplateCategories(
+        Array.isArray(data?.categories) ? data.categories : [],
+      );
+      setTemplates([
+        ...(Array.isArray(data?.custom) ? data.custom : []),
+        ...(Array.isArray(data?.system) ? data.system : []),
+      ]);
+    } catch (err: any) {
+      setTemplates([]);
+      setTemplatesError(err?.message || 'Templates could not be loaded.');
+    } finally {
+      setTemplatesLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadTemplates();
+  }, [loadTemplates]);
 
   useEffect(() => {
     if (!formData.audienceConfig.classId) {
@@ -196,24 +209,22 @@ export function CommunicationComposer({
     formData.channels,
   ]);
 
-  const visibleTemplates = useMemo(
-    () =>
-      templateFilter === 'ALL'
-        ? templates
-        : templates.filter((template) => template.category === templateFilter),
-    [templates, templateFilter],
-  );
+  const visibleTemplates = useMemo(() => {
+    const term = templateSearch.trim().toLowerCase();
+    return templates.filter((template) => {
+      if (templateFilter !== 'ALL' && template.category !== templateFilter) return false;
+      if (!term) return true;
+      return `${template.name} ${template.description || ''} ${template.content}`
+        .toLowerCase()
+        .includes(term);
+    });
+  }, [templates, templateFilter, templateSearch]);
 
   const smsSegments = useMemo(() => estimateSegments(formData.content), [formData.content]);
 
   function applyTemplate(template: any) {
-    const rendered = String(template?.content ?? '')
-      .replace(/\{\{\s*school_name\s*\}\}/gi, schoolName || 'our school')
-      .replace(/\{\{\s*date\s*\}\}/gi, new Date().toLocaleDateString());
-    const renderedSubject = String(template?.subject ?? '').replace(
-      /\{\{\s*school_name\s*\}\}/gi,
-      schoolName || 'our school',
-    );
+    const rendered = renderTemplateText(template?.content, { schoolName });
+    const renderedSubject = renderTemplateText(template?.subject, { schoolName });
     setFormData((previous) => ({
       ...previous,
       title: previous.title || template.name,
@@ -510,18 +521,44 @@ export function CommunicationComposer({
                   <div>
                     <p className="text-sm font-semibold text-forest-950">School message templates</p>
                     <p className="text-[11px] font-bold text-forest-800/60">
-                      Pick a proven message, then make it yours.
+                      {templatesLoading
+                        ? 'Loading your template library…'
+                        : `${templates.length} ready-to-use message${templates.length === 1 ? '' : 's'}`}
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowSaveTemplate((previous) => !previous)}
-                  className="flex items-center gap-1.5 rounded-xl border border-forest-200 bg-card px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-forest-800 transition-colors hover:bg-sage-50"
-                >
-                  <BookmarkPlus size={14} />
-                  Save current
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {templatesError && (
+                    <button
+                      type="button"
+                      onClick={loadTemplates}
+                      className="flex items-center gap-1.5 rounded-xl border border-warm-200 bg-card px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-warm-600 transition-colors hover:border-sage-300"
+                    >
+                      <RefreshCw size={13} /> Retry
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowSaveTemplate((previous) => !previous)}
+                    className="flex items-center gap-1.5 rounded-xl border border-forest-200 bg-card px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-forest-800 transition-colors hover:bg-sage-50"
+                  >
+                    <BookmarkPlus size={14} />
+                    Save current
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative">
+                <Search
+                  size={14}
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-warm-400"
+                />
+                <input
+                  value={templateSearch}
+                  onChange={(event) => setTemplateSearch(event.target.value)}
+                  placeholder="Search templates by name or message…"
+                  className="w-full rounded-xl border border-warm-200 bg-card py-2 pl-9 pr-3 text-xs font-medium text-charcoal-900 placeholder:text-warm-400 outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/20"
+                />
               </div>
 
               <div className="flex flex-wrap gap-1.5">
@@ -541,41 +578,62 @@ export function CommunicationComposer({
                 ))}
               </div>
 
-              <div className="grid max-h-64 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
-                {visibleTemplates.map((template) => {
-                  const active = activeTemplateId === template.id;
-                  return (
-                    <button
-                      key={template.id}
-                      type="button"
-                      onClick={() => applyTemplate(template)}
-                      className={`rounded-2xl border p-3 text-left transition-all ${
-                        active
-                          ? 'border-forest-600 bg-card shadow-sm'
-                          : 'border-warm-100 bg-card/70 hover:border-sage-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[9px] font-bold uppercase tracking-wider text-forest-700">
-                          {CATEGORY_LABELS[template.category] ?? template.category}
-                        </span>
-                        {active && <Check size={13} className="text-forest-700" />}
-                      </div>
-                      <p className="mt-1 text-xs font-bold leading-snug text-charcoal-900">
-                        {template.name}
-                      </p>
-                      <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-warm-500">
-                        {template.description || template.content}
-                      </p>
-                    </button>
-                  );
-                })}
-                {visibleTemplates.length === 0 && (
-                  <p className="col-span-full rounded-xl bg-card/70 p-4 text-center text-xs text-warm-500">
-                    No templates in this category yet. Write a message and use “Save current”.
-                  </p>
-                )}
-              </div>
+              {templatesLoading ? (
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {Array.from({ length: 6 }).map((_, index) => (
+                    <div
+                      key={index}
+                      className="h-[82px] animate-pulse rounded-2xl border border-warm-100 bg-card/70"
+                    />
+                  ))}
+                </div>
+              ) : templatesError ? (
+                <p className="rounded-xl border border-danger-200 bg-danger-50 px-3 py-3 text-xs font-semibold text-danger-700">
+                  {templatesError}
+                </p>
+              ) : (
+                <div className="grid max-h-64 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+                  {visibleTemplates.map((template) => {
+                    const active = activeTemplateId === template.id;
+                    return (
+                      <button
+                        key={template.id}
+                        type="button"
+                        onClick={() => applyTemplate(template)}
+                        className={`rounded-2xl border p-3 text-left transition-all ${
+                          active
+                            ? 'border-forest-600 bg-card shadow-sm ring-1 ring-forest-200'
+                            : 'border-warm-100 bg-card/70 hover:border-sage-200'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[9px] font-bold uppercase tracking-wider text-forest-700">
+                            {CATEGORY_LABELS[template.category] ?? template.category}
+                          </span>
+                          {active ? (
+                            <Check size={13} className="text-forest-700" />
+                          ) : template.system ? (
+                            <Sparkles size={12} className="text-warm-300" />
+                          ) : null}
+                        </div>
+                        <p className="mt-1 text-xs font-bold leading-snug text-charcoal-900">
+                          {template.name}
+                        </p>
+                        <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-warm-500">
+                          {template.description || template.content}
+                        </p>
+                      </button>
+                    );
+                  })}
+                  {visibleTemplates.length === 0 && (
+                    <p className="col-span-full rounded-xl bg-card/70 p-4 text-center text-xs text-warm-500">
+                      {templateSearch.trim()
+                        ? 'No template matches that search.'
+                        : 'No templates in this category yet. Write a message and use “Save current”.'}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {showSaveTemplate && (
                 <div className="flex flex-wrap items-end gap-2 rounded-xl border border-warm-200 bg-card p-3">
@@ -607,8 +665,8 @@ export function CommunicationComposer({
               )}
 
               <p className="text-[10px] font-medium text-warm-400">
-                Placeholders such as {'{{amount}}'} and {'{{due_date}}'} stay in the text so you can
-                fill them in for this send.
+                Placeholders are filled where possible; anything like [amount] or [due date] is
+                left as an editing prompt for this send.
               </p>
             </div>
 

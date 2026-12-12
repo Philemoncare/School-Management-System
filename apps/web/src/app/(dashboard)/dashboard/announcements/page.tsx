@@ -12,6 +12,7 @@ import { collectUserRoles } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { EmptyState } from '@/components/ui/empty-state';
+import { MessageTemplateGallery } from '@/components/communications/template-gallery';
 
 const AUDIENCE_OPTIONS = [
   { value: 'ALL', label: 'Everyone' },
@@ -61,6 +62,7 @@ export default function AnnouncementsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(DEFAULT_FORM);
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<any>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -111,6 +113,7 @@ export default function AnnouncementsPage() {
 
   function resetForm() {
     setForm(DEFAULT_FORM);
+    setActiveTemplateId(null);
   }
 
   async function createAnnouncement(event: React.FormEvent) {
@@ -425,10 +428,23 @@ export default function AnnouncementsPage() {
         }
       >
         <form onSubmit={createAnnouncement} className="space-y-4">
+          <MessageTemplateGallery
+            activeId={activeTemplateId}
+            maxHeightClass="max-h-56"
+            onSelect={(template) => {
+              setForm((previous) => ({
+                ...previous,
+                title: previous.title.trim() ? previous.title : template.name,
+                content: template.renderedContent,
+              }));
+              setActiveTemplateId(template.id);
+            }}
+          />
+
           <Input
             label="Title *"
             value={form.title}
-            onChange={(event) => setForm({ ...event.target.value ? { ...form, title: event.target.value } : { ...form, title: '' } })}
+            onChange={(event) => setForm({ ...form, title: event.target.value })}
             placeholder="e.g. Mid-Term Break Notice"
             maxLength={160}
             required
