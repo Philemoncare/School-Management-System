@@ -48,7 +48,15 @@ export class CommunicationController {
   }
 
   @Get('templates')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
+  @Roles(
+    'SCHOOL_ADMIN',
+    'PRINCIPAL',
+    'ADMIN',
+    'TEACHER',
+    'ACADEMIC_COORDINATOR',
+    'HR',
+    'HR_OFFICER',
+  )
   listMessageTemplates(@ActiveSchool() schoolId: string) {
     return this.messageTemplates.list(schoolId);
   }
@@ -70,24 +78,50 @@ export class CommunicationController {
   }
 
   @Post()
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
+  @Roles(
+    'SCHOOL_ADMIN',
+    'PRINCIPAL',
+    'ADMIN',
+    'TEACHER',
+    'ACADEMIC_COORDINATOR',
+    'HR',
+    'HR_OFFICER',
+  )
   createCommunication(
     @ActiveSchool() schoolId: string,
     @CurrentUser() user: any,
     @Body() dto: any,
   ) {
-    return this.communicationService.createCommunication(schoolId, user.id, dto);
+    return this.communicationService.createCommunication(
+      schoolId,
+      user.id,
+      dto,
+      user,
+    );
   }
 
   @Get()
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
+  @Roles(
+    'SCHOOL_ADMIN',
+    'PRINCIPAL',
+    'ADMIN',
+    'TEACHER',
+    'ACADEMIC_COORDINATOR',
+    'HR',
+    'HR_OFFICER',
+  )
   getCommunications(
     @ActiveSchool() schoolId: string,
+    @CurrentUser() user: any,
     @Query('status') status?: CommunicationStatus,
     @Query('page') page: number = 1,
     @Query('limit') limit: number = 10,
   ) {
-    return this.communicationService.getCommunications(schoolId, { status, page, limit });
+    return this.communicationService.getCommunications(
+      schoolId,
+      { status, page, limit },
+      user,
+    );
   }
 
   @Get('announcements')
@@ -111,14 +145,39 @@ export class CommunicationController {
   }
 
   @Get('audience-preview')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
+  @Roles(
+    'SCHOOL_ADMIN',
+    'PRINCIPAL',
+    'ADMIN',
+    'TEACHER',
+    'ACADEMIC_COORDINATOR',
+    'HR',
+    'HR_OFFICER',
+  )
   previewAudience(
     @ActiveSchool() schoolId: string,
+    @CurrentUser() user: any,
     @Query('type') type: string,
     @Query('classId') classId?: string,
+    @Query('classIds') classIds?: string,
     @Query('sectionId') sectionId?: string,
+    @Query('departmentId') departmentId?: string,
+    @Query('roleId') roleId?: string,
   ) {
-    return this.communicationService.previewAudience(schoolId, { type, classId, sectionId });
+    return this.communicationService.previewAudience(
+      schoolId,
+      {
+        type,
+        classId,
+        classIds: classIds
+          ? classIds.split(',').map((value) => value.trim()).filter(Boolean)
+          : undefined,
+        sectionId,
+        departmentId,
+        roleId,
+      },
+      user,
+    );
   }
 
   @Get('delivery-logs')
@@ -140,57 +199,116 @@ export class CommunicationController {
   }
 
   @Get('guardians/audience')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN', 'TEACHER', 'ACADEMIC_COORDINATOR')
   previewGuardianAudience(
     @ActiveSchool() schoolId: string,
+    @CurrentUser() user: any,
     @Query('type') type?: string,
     @Query('classId') classId?: string,
+    @Query('classIds') classIds?: string,
     @Query('sectionId') sectionId?: string,
     @Query('studentId') studentId?: string,
     @Query('channels') channels?: string,
   ) {
-    return this.guardianMessaging.preview(schoolId, {
-      audience: { type, classId, sectionId, studentId },
-      channels: channels ? channels.split(',') : ['SMS', 'EMAIL', 'IN_APP'],
-    });
+    return this.guardianMessaging.preview(
+      schoolId,
+      {
+        audience: {
+          type,
+          classId,
+          classIds: classIds
+            ? classIds.split(',').map((value) => value.trim()).filter(Boolean)
+            : undefined,
+          sectionId,
+          studentId,
+        },
+        channels: channels ? channels.split(',') : ['SMS', 'EMAIL', 'IN_APP'],
+      },
+      user,
+    );
   }
 
   @Post('guardians')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN', 'TEACHER', 'ACADEMIC_COORDINATOR')
   sendGuardianMessage(
     @ActiveSchool() schoolId: string,
     @CurrentUser() user: any,
     @Body() dto: any,
   ) {
-    return this.guardianMessaging.send(schoolId, user.id, dto);
+    return this.guardianMessaging.send(schoolId, user.id, dto, user);
   }
 
   @Get('guardians')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
+  @Roles(
+    'SCHOOL_ADMIN',
+    'PRINCIPAL',
+    'ADMIN',
+    'TEACHER',
+    'ACADEMIC_COORDINATOR',
+    'HR',
+    'HR_OFFICER',
+  )
   listGuardianMessages(
     @ActiveSchool() schoolId: string,
+    @CurrentUser() user: any,
     @Query('page') page?: number,
     @Query('limit') limit?: number,
   ) {
-    return this.guardianMessaging.list(schoolId, { page, limit });
+    return this.guardianMessaging.list(schoolId, { page, limit }, user);
   }
 
   @Get('guardians/:id')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
-  getGuardianMessage(@ActiveSchool() schoolId: string, @Param('id') id: string) {
-    return this.guardianMessaging.getOne(schoolId, id);
+  @Roles(
+    'SCHOOL_ADMIN',
+    'PRINCIPAL',
+    'ADMIN',
+    'TEACHER',
+    'ACADEMIC_COORDINATOR',
+    'HR',
+    'HR_OFFICER',
+  )
+  getGuardianMessage(
+    @ActiveSchool() schoolId: string,
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+  ) {
+    return this.guardianMessaging.getOne(schoolId, id, user);
   }
 
   @Get(':id')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
-  getCommunication(@ActiveSchool() schoolId: string, @Param('id') id: string) {
-    return this.communicationService.getCommunication(schoolId, id);
+  @Roles(
+    'SCHOOL_ADMIN',
+    'PRINCIPAL',
+    'ADMIN',
+    'TEACHER',
+    'ACADEMIC_COORDINATOR',
+    'HR',
+    'HR_OFFICER',
+  )
+  getCommunication(
+    @ActiveSchool() schoolId: string,
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+  ) {
+    return this.communicationService.getCommunication(schoolId, id, user);
   }
 
   @Post(':id/send')
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN')
-  sendCommunication(@ActiveSchool() schoolId: string, @Param('id') id: string) {
-    return this.communicationService.triggerSend(schoolId, id);
+  @Roles(
+    'SCHOOL_ADMIN',
+    'PRINCIPAL',
+    'ADMIN',
+    'TEACHER',
+    'ACADEMIC_COORDINATOR',
+    'HR',
+    'HR_OFFICER',
+  )
+  sendCommunication(
+    @ActiveSchool() schoolId: string,
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+  ) {
+    return this.communicationService.triggerSend(schoolId, id, user);
   }
 
   @Post('send-direct')

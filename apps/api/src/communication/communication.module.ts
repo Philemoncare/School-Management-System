@@ -24,6 +24,7 @@ import { SmsModule } from '../sms/sms.module';
 import { GuardianMessagingService } from './guardian-messaging.service';
 import { GuardianDeliveryService } from './guardian-delivery.service';
 import { MessageTemplateService } from './message-template.service';
+import { ScheduledCommunicationService } from './scheduled-communication.service';
 
 @Global()
 @Module({
@@ -48,6 +49,7 @@ import { MessageTemplateService } from './message-template.service';
     GuardianMessagingService,
     GuardianDeliveryService,
     MessageTemplateService,
+    ScheduledCommunicationService,
     {
       provide: EmailProvider,
       useClass: {
@@ -58,10 +60,7 @@ import { MessageTemplateService } from './message-template.service';
     },
     {
       provide: SmsProvider,
-      // Selecting on the key alone lets the provider itself report precisely
-      // what is still missing (e.g. a sender ID) instead of silently falling
-      // back to a console preview that would never send.
-      useClass: resolveArkeselConfig().apiKey ? ArkeselSmsProvider : ConsoleSmsProvider,
+      useClass: ArkeselSmsProvider,
     },
   ],
   exports: [CommunicationService, CommunicationGateway, EmailProvider, SmsProvider, GuardianMessagingService],

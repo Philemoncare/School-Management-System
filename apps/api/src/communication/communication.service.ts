@@ -1,11 +1,22 @@
-import { Injectable, Logger, NotFoundException, BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { TemplateService } from './template.service';
 import { CommunicationGateway } from './gateways/communication.gateway';
 import { AudienceResolverService, AudienceConfig } from './audience-resolver.service';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
-import { isRedisUnavailableError } from '../redis/redis-connection';
+import {
+  isQueueReady,
+  isRedisUnavailableError,
+  queueUnavailableError,
+} from '../redis/redis-connection';
 import { EmailProvider } from './providers/email.provider';
 import { SmsProvider } from './providers/sms.provider';
 import { SmsService } from '../sms/sms.service';
@@ -34,6 +45,15 @@ export type ArkeselTemplate =
   | 'SCHOOL_ANNOUNCEMENT';
 
 import { NotificationProcessor } from './processors/notification.processor';
+
+const ADMIN_ROLES = [
+  'SCHOOL_ADMIN',
+  'ADMIN',
+  'PRINCIPAL',
+  'SUPER_ADMIN',
+  'PLATFORM_SUPER_ADMIN',
+];
+const HR_ROLES = ['HR', 'HR_OFFICER'];
 
 @Injectable()
 export class CommunicationService {
@@ -80,44 +100,207 @@ export class CommunicationService {
     };
   }
 
+  /**
+   * School administrators and HR may address the whole school. Teachers are
+   * limited to the classes/sections they are actually assigned to, and every
+   * group endpoint re-checks that scope server-side instead of trusting the
+   * options the UI happened to display.
+   */
+  private async resolveMessagingScope(
+    schoolId: string,
+    user?: { id: string; roles?: string[] },
+  ) {
+    if (!user) {
+      return {
+        privileged: true,
+        teacher: false,
+        classIds: new Set<string>(),
+        sectionIds: new Set<string>(),
+      };
+    }
+
+    const roles = new Set(
+      (user.roles ?? []).map((role) => String(role).toUpperCase()),
+    );
+    const privileged = [...ADMIN_ROLES, ...HR_ROLES].some((role) =>
+      roles.has(role),
+    );
+    if (privileged) {
+      return {
+        privileged: true,
+        teacher: false,
+        classIds: new Set<string>(),
+        sectionIds: new Set<string>(),
+      };
+    }
+
+    const teacher = await this.prisma.teacher.findFirst({
+      where: { schoolId, userId: user.id },
+      select: {
+        assignments: {
+          where: { status: 'ACTIVE' },
+          select: { sectionId: true, section: { select: { classId: true } } },
+        },
+      },
+    });
+
+    return {
+      privileged: false,
+      teacher: Boolean(teacher),
+      classIds: new Set(
+        (teacher?.assignments ?? []).map(
+          (assignment) => assignment.section.classId,
+        ),
+      ),
+      sectionIds: new Set(
+        (teacher?.assignments ?? []).map((assignment) => assignment.sectionId),
+      ),
+    };
+  }
+
+  private async assertAudienceAllowed(
+    schoolId: string,
+    user: { id: string; roles?: string[] } | undefined,
+    audience: {
+      type: string;
+      classIds: string[];
+      sectionId?: string;
+      departmentId?: string;
+      roleId?: string;
+    },
+  ) {
+    const scope = await this.resolveMessagingScope(schoolId, user);
+    if (scope.privileged) return scope;
+
+    if (!scope.teacher) {
+      throw new ForbiddenException(
+        'You do not have permission to send group messages. Ask a school administrator.',
+      );
+    }
+
+    if (!['CLASS', 'STUDENTS'].includes(audience.type)) {
+      throw new ForbiddenException(
+        'Teachers can message students in the classes they teach. Use Guardian Messages for parents.',
+      );
+    }
+    if (audience.classIds.length === 0) {
+      throw new BadRequestException(
+        'Select one of the classes you teach before sending.',
+      );
+    }
+    if (audience.classIds.some((classId) => !scope.classIds.has(classId))) {
+      throw new ForbiddenException(
+        'You can only message classes you are assigned to teach.',
+      );
+    }
+    if (
+      audience.sectionId &&
+      !scope.sectionIds.has(audience.sectionId)
+    ) {
+      throw new ForbiddenException(
+        'You can only message sections you are assigned to teach.',
+      );
+    }
+
+    return scope;
+  }
+
+  private audienceClassIds(config: any): string[] {
+    return Array.from(
+      new Set(
+        [
+          ...(Array.isArray(config?.classIds) ? config.classIds : []),
+          config?.classId,
+        ].filter((value): value is string => Boolean(value)),
+      ),
+    );
+  }
+
   async previewAudience(
     schoolId: string,
-    input: { type?: string; classId?: string; sectionId?: string },
+    input: {
+      type?: string;
+      classId?: string;
+      classIds?: string[];
+      sectionId?: string;
+      departmentId?: string;
+      roleId?: string;
+    },
+    user?: { id: string; roles?: string[] },
   ) {
-    const allowed = ['ALL', 'STUDENTS', 'PARENTS', 'TEACHERS', 'STAFF', 'CLASS'];
+    const allowed = [
+      'ALL',
+      'STUDENTS',
+      'PARENTS',
+      'TEACHERS',
+      'STAFF',
+      'CLASS',
+      'DEPARTMENT',
+      'ROLE',
+    ];
     const type = String(input.type ?? '').toUpperCase();
     if (!allowed.includes(type)) {
       throw new BadRequestException('Select a supported audience type.');
     }
-    if (type === 'CLASS') {
-      if (!input.classId) {
-        throw new BadRequestException('Select a class to preview the audience.');
-      }
-      const clazz = await this.prisma.class.findFirst({
-        where: { id: input.classId, schoolId },
+    const classIds = Array.from(
+      new Set(
+        [...(input.classIds ?? []), input.classId].filter(
+          (value): value is string => Boolean(value),
+        ),
+      ),
+    );
+    if (classIds.length > 0) {
+      const found = await this.prisma.class.findMany({
+        where: { id: { in: classIds }, schoolId },
         select: { id: true },
       });
-      if (!clazz) throw new BadRequestException('Select a class from this school.');
+      if (found.length !== classIds.length) {
+        throw new BadRequestException('Select classes from this school.');
+      }
       if (input.sectionId) {
+        if (classIds.length !== 1) {
+          throw new BadRequestException('Choose one class before selecting a section.');
+        }
         const section = await this.prisma.section.findFirst({
-          where: { id: input.sectionId, classId: input.classId },
+          where: { id: input.sectionId, classId: classIds[0] },
           select: { id: true },
         });
         if (!section) throw new BadRequestException('Select a section that belongs to the class.');
       }
     }
+    if (type === 'CLASS' && classIds.length === 0) {
+      throw new BadRequestException('Select at least one class to preview the audience.');
+    }
+    if (type === 'DEPARTMENT' && !input.departmentId) {
+      throw new BadRequestException('Select a department to preview the audience.');
+    }
+
+    await this.assertAudienceAllowed(schoolId, user, {
+      type,
+      classIds,
+      sectionId: input.sectionId,
+      departmentId: input.departmentId,
+      roleId: input.roleId,
+    });
 
     const config: AudienceConfig = {
       type: type as AudienceType,
-      ...(input.classId ? { classId: input.classId } : {}),
+      ...(classIds.length > 0 ? { classIds, classId: classIds[0] } : {}),
       ...(input.sectionId ? { sectionId: input.sectionId } : {}),
+      ...(input.departmentId ? { departmentId: input.departmentId } : {}),
+      ...(input.roleId ? { roleId: input.roleId } : {}),
     } as AudienceConfig;
 
     const userIds = await this.audienceResolver.resolve(schoolId, config);
     return { count: userIds.length };
   }
 
-  async createCommunication(schoolId: string, authorId: string, dto: any) {
+  async createCommunication(
+    schoolId: string,
+    authorId: string,
+    dto: any,
+    user?: { id: string; roles?: string[] },
+  ) {
     const title = typeof dto?.title === 'string' ? dto.title.trim() : '';
     const content = typeof dto?.content === 'string' ? dto.content.trim() : '';
     if (!title) throw new BadRequestException('A communication title is required.');
@@ -132,26 +315,73 @@ export class CommunicationService {
     }
 
     const audienceType = String(dto?.audienceConfig?.type ?? '').toUpperCase();
-    const validAudiences = ['ALL', 'STUDENTS', 'PARENTS', 'TEACHERS', 'STAFF', 'CLASS'];
+    const validAudiences = [
+      'ALL',
+      'STUDENTS',
+      'PARENTS',
+      'TEACHERS',
+      'STAFF',
+      'CLASS',
+      'DEPARTMENT',
+      'ROLE',
+    ];
     if (!validAudiences.includes(audienceType)) {
       throw new BadRequestException('Select a valid audience.');
     }
-    if (audienceType === 'CLASS') {
-      if (!dto?.audienceConfig?.classId) {
-        throw new BadRequestException('Select the class that should receive this message.');
-      }
-      const clazz = await this.prisma.class.findFirst({
-        where: { id: dto.audienceConfig.classId, schoolId },
+
+    const classIds = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(dto?.audienceConfig?.classIds)
+            ? dto.audienceConfig.classIds
+            : []),
+          dto?.audienceConfig?.classId,
+        ].filter((value): value is string => Boolean(value)),
+      ),
+    );
+    if (audienceType === 'CLASS' && classIds.length === 0) {
+      throw new BadRequestException('Select at least one class to receive this message.');
+    }
+    if (classIds.length > 0) {
+      const found = await this.prisma.class.findMany({
+        where: { id: { in: classIds }, schoolId },
         select: { id: true },
       });
-      if (!clazz) throw new BadRequestException('Select a class from this school.');
+      if (found.length !== classIds.length) {
+        throw new BadRequestException('Select classes from this school.');
+      }
       if (dto.audienceConfig.sectionId) {
+        if (classIds.length !== 1) {
+          throw new BadRequestException('Choose one class before selecting a section.');
+        }
         const section = await this.prisma.section.findFirst({
-          where: { id: dto.audienceConfig.sectionId, classId: dto.audienceConfig.classId },
+          where: { id: dto.audienceConfig.sectionId, classId: classIds[0] },
           select: { id: true },
         });
         if (!section) throw new BadRequestException('Select a section that belongs to the class.');
       }
+    }
+    if (audienceType === 'DEPARTMENT' && !dto?.audienceConfig?.departmentId) {
+      throw new BadRequestException('Select the department that should receive this message.');
+    }
+    if (audienceType === 'ROLE' && !dto?.audienceConfig?.roleId) {
+      throw new BadRequestException('Select the role that should receive this message.');
+    }
+
+    const scope = await this.assertAudienceAllowed(schoolId, user, {
+      type: audienceType,
+      classIds,
+      sectionId: dto?.audienceConfig?.sectionId,
+      departmentId: dto?.audienceConfig?.departmentId,
+      roleId: dto?.audienceConfig?.roleId,
+    });
+    if (
+      !scope.privileged &&
+      channels.some((channel) => channel === 'SMS' || channel === 'WHATSAPP')
+    ) {
+      throw new ForbiddenException(
+        'Teachers can send class announcements in-app or by email. Use Guardian Messages to reach parents by SMS.',
+      );
     }
 
     let scheduledFor: Date | null = null;
@@ -166,34 +396,68 @@ export class CommunicationService {
       scheduledFor = parsed;
     }
 
-    return this.prisma.communication.create({
-      data: {
-        schoolId,
-        authorId,
-        title,
-        subject: typeof dto?.subject === 'string' && dto.subject.trim() ? dto.subject.trim() : null,
-        content,
-        priority: dto?.priority || NotificationPriority.NORMAL,
-        channels: channels as CommunicationChannel[],
-        audienceConfig: {
-          ...dto.audienceConfig,
-          type: audienceType,
+    return this.prisma.$transaction(async (tx) => {
+      const communication = await tx.communication.create({
+        data: {
+          schoolId,
+          authorId,
+          title,
+          subject:
+            typeof dto?.subject === 'string' && dto.subject.trim()
+              ? dto.subject.trim()
+              : null,
+          content,
+          priority: dto?.priority || NotificationPriority.NORMAL,
+          channels: channels as CommunicationChannel[],
+          audienceConfig: {
+            ...dto.audienceConfig,
+            type: audienceType,
+            ...(classIds.length > 0 ? { classIds, classId: classIds[0] } : {}),
+          },
+          templateId: dto?.templateId,
+          templateVersionId: dto?.templateVersionId,
+          scheduledFor,
+          status: scheduledFor ? CommunicationStatus.SCHEDULED : CommunicationStatus.DRAFT,
         },
-        templateId: dto?.templateId,
-        templateVersionId: dto?.templateVersionId,
-        scheduledFor,
-        status: scheduledFor ? CommunicationStatus.SCHEDULED : CommunicationStatus.DRAFT,
+      });
+
+      if (scheduledFor) {
+        await tx.scheduledCommunication.create({
+          data: {
+            communicationId: communication.id,
+            scheduledAt: scheduledFor,
+          },
+        });
       }
+
+      return communication;
     });
   }
 
-  async triggerSend(schoolId: string, communicationId: string) {
+  async triggerSend(
+    schoolId: string,
+    communicationId: string,
+    user?: { id: string; roles?: string[] },
+  ) {
     const comm = await this.prisma.communication.findUnique({
       where: { id: communicationId },
     });
 
     if (!comm || comm.schoolId !== schoolId) {
       throw new NotFoundException('Communication not found');
+    }
+
+    const scope = await this.assertAudienceAllowed(schoolId, user, {
+      type: String((comm.audienceConfig as any)?.type ?? '').toUpperCase(),
+      classIds: this.audienceClassIds(comm.audienceConfig),
+      sectionId: (comm.audienceConfig as any)?.sectionId,
+      departmentId: (comm.audienceConfig as any)?.departmentId,
+      roleId: (comm.audienceConfig as any)?.roleId,
+    });
+    if (!scope.privileged && comm.authorId !== user?.id) {
+      throw new ForbiddenException(
+        'You can only send group messages that you created.',
+      );
     }
 
     if (comm.status === CommunicationStatus.SENDING || comm.status === CommunicationStatus.SENT) {
@@ -225,11 +489,38 @@ export class CommunicationService {
     // SENDING; the NotificationProcessor advances it to SENT / PARTIALLY_SENT /
     // FAILED once every job has actually settled with a provider.
     const totalJobs = userIds.length * comm.channels.length;
+    const deliverInline = async () => {
+      for (const userId of userIds) {
+        for (const channel of comm.channels) {
+          try {
+            await this.notificationProcessor.handleProcessCommunication({
+              communicationId,
+              userId,
+              channel,
+              data: {
+                title: comm.title,
+                subject: comm.subject,
+                content: comm.content,
+              },
+            });
+          } catch (inlineErr: any) {
+            this.logger.error(
+              `Inline broadcast delivery failed for user ${userId} channel ${channel}: ${inlineErr?.message}`,
+            );
+          }
+        }
+      }
+    };
+
     try {
       await this.prisma.communication.update({
         where: { id: communicationId },
         data: { totalJobs, status: CommunicationStatus.SENDING },
       });
+
+      if (!(await isQueueReady(this.notificationQueue))) {
+        throw queueUnavailableError();
+      }
 
       for (const userId of userIds) {
         for (const channel of comm.channels) {
@@ -258,26 +549,7 @@ export class CommunicationService {
         `Messaging queue unavailable; delivering broadcast ${communicationId} inline to ${userIds.length} recipient(s).`,
       );
 
-      for (const userId of userIds) {
-        for (const channel of comm.channels) {
-          try {
-            await this.notificationProcessor.handleProcessCommunication({
-              communicationId,
-              userId,
-              channel,
-              data: {
-                title: comm.title,
-                subject: comm.subject,
-                content: comm.content,
-              },
-            });
-          } catch (inlineErr: any) {
-            this.logger.error(
-              `Inline broadcast delivery failed for user ${userId} channel ${channel}: ${inlineErr?.message}`,
-            );
-          }
-        }
-      }
+      await deliverInline();
     }
 
     // Edge case: nothing to send. Finalize as SENT immediately (zero jobs).
@@ -291,14 +563,24 @@ export class CommunicationService {
     return { recipientCount: userIds.length, totalJobs };
   }
 
-  async getCommunications(schoolId: string, options: any) {
+  async getCommunications(
+    schoolId: string,
+    options: any,
+    user?: { id: string; roles?: string[] },
+  ) {
     const { status } = options;
     const page = Math.max(1, Number(options.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(options.limit) || 10));
     const skip = (page - 1) * limit;
 
+    const scope = await this.resolveMessagingScope(schoolId, user);
     const where: any = { schoolId };
     if (status) where.status = status;
+    if (!scope.privileged) {
+      // Teachers see the history of the messages they sent, not the entire
+      // school's private communication log.
+      where.authorId = user?.id;
+    }
 
     const [items, total] = await Promise.all([
       this.prisma.communication.findMany({
@@ -306,7 +588,10 @@ export class CommunicationService {
         orderBy: { createdAt: 'desc' },
         skip,
         take: limit,
-        include: { author: { select: { firstName: true, lastName: true } } }
+        include: {
+          author: { select: { firstName: true, lastName: true } },
+          _count: { select: { recipients: true } },
+        }
       }),
       this.prisma.communication.count({ where })
     ]);
@@ -314,7 +599,11 @@ export class CommunicationService {
     return { items, total, page, limit };
   }
 
-  async getCommunication(schoolId: string, id: string) {
+  async getCommunication(
+    schoolId: string,
+    id: string,
+    user?: { id: string; roles?: string[] },
+  ) {
     const item = await this.prisma.communication.findUnique({
       where: { id },
       include: {
@@ -325,6 +614,10 @@ export class CommunicationService {
     });
 
     if (!item || item.schoolId !== schoolId) throw new NotFoundException();
+    const scope = await this.resolveMessagingScope(schoolId, user);
+    if (!scope.privileged && item.authorId !== user?.id) {
+      throw new NotFoundException();
+    }
     return item;
   }
 
@@ -495,6 +788,9 @@ export class CommunicationService {
     });
 
     try {
+      if (!(await isQueueReady(this.notificationQueue))) {
+        throw queueUnavailableError();
+      }
       await this.notificationQueue.add('send-delivery', {
         deliveryId: delivery.id,
         channel: delivery.channel,
@@ -614,6 +910,9 @@ export class CommunicationService {
       });
 
       try {
+        if (!(await isQueueReady(this.notificationQueue))) {
+          throw queueUnavailableError();
+        }
         await this.notificationQueue.add('send-delivery', {
           deliveryId: delivery.id,
           channel,
@@ -718,6 +1017,9 @@ export class CommunicationService {
     // Queue the delivery job for the notification processor to send
     // If the queue (Redis) is unavailable, send directly via the provider
     try {
+      if (!(await isQueueReady(this.notificationQueue))) {
+        throw queueUnavailableError();
+      }
       await this.notificationQueue.add('send-delivery', {
         deliveryId: delivery.id,
         channel: ch,
@@ -940,6 +1242,9 @@ export class CommunicationService {
 
     // Queue the delivery job
     try {
+      if (!(await isQueueReady(this.notificationQueue))) {
+        throw queueUnavailableError();
+      }
       await this.notificationQueue.add('send-delivery', {
         deliveryId: delivery.id,
         channel: CommunicationChannel.SMS,

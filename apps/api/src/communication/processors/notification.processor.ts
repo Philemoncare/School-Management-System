@@ -131,15 +131,22 @@ export class NotificationProcessor extends WorkerHost {
           body,
         });
       } else if (channel === CommunicationChannel.SMS) {
-        const phone = directTarget || recipient.phone;
-        if (!phone) throw new Error('Recipient has no phone number');
-        const seg = smsSegmentCount(body);
-        smsSegments = seg.segments;
-        smsCreditsCost = seg.segments; // 1 credit per segment; refine per provider rate card
-        result = await this.smsProvider.send({
-          to: phone,
-          message: body,
-        });
+        const phone = directTarget || (await this.resolveUserPhone(recipient.id, recipient.phone));
+        if (!phone) {
+          result = {
+            success: false,
+            code: 'MISSING_PHONE',
+            error: 'Recipient has no phone number on record.',
+          };
+        } else {
+          const seg = smsSegmentCount(body);
+          smsSegments = seg.segments;
+          smsCreditsCost = seg.segments; // 1 credit per segment; refine per provider rate card
+          result = await this.smsProvider.send({
+            to: phone,
+            message: body,
+          });
+        }
       } else if (channel === CommunicationChannel.WEBSOCKET) {
         // A real socket push is a genuine delivery once acknowledged by the gateway.
         result = { success: true, reference: 'ws-broadcast' };
@@ -236,6 +243,37 @@ export class NotificationProcessor extends WorkerHost {
       }
       throw error; // Let BullMQ handle retry
     }
+  }
+
+  /**
+   * Resolves a phone number for a user, checking Student, Guardian, or Staff
+   * profiles if User.phone is not populated.
+   */
+  private async resolveUserPhone(userId: string, userPhone?: string | null): Promise<string | null> {
+    if (userPhone?.trim()) return userPhone.trim();
+
+    const [student, guardian, staff] = await Promise.all([
+      this.prisma.student.findFirst({
+        where: { userId },
+        select: { guardians: { select: { guardian: { select: { phone: true } } } } },
+      }),
+      this.prisma.guardian.findFirst({
+        where: { userId },
+        select: { phone: true },
+      }),
+      this.prisma.staff.findFirst({
+        where: { userId },
+        select: { phone: true },
+      }),
+    ]);
+
+    if (student?.guardians?.[0]?.guardian?.phone?.trim()) {
+      return student.guardians[0].guardian.phone.trim();
+    }
+    if (guardian?.phone?.trim()) return guardian.phone.trim();
+    if (staff?.phone?.trim()) return staff.phone.trim();
+
+    return null;
   }
 
   /**

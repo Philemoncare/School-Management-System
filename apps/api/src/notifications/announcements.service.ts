@@ -479,11 +479,29 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
           }
         }
 
-        // Deliver SMS to user if phone is present
-        if (user.phone) {
+        // Deliver SMS to user if phone is present (or found on profile)
+        const userPhone =
+          user.phone ||
+          (await (async () => {
+            const [st, gu, sf] = await Promise.all([
+              this.prisma.student.findFirst({
+                where: { userId: user.id },
+                select: {
+                  guardians: { select: { guardian: { select: { phone: true } } } },
+                },
+              }),
+              this.prisma.guardian.findFirst({ where: { userId: user.id }, select: { phone: true } }),
+              this.prisma.staff.findFirst({ where: { userId: user.id }, select: { phone: true } }),
+            ]);
+            return (
+              st?.guardians?.[0]?.guardian?.phone || gu?.phone || sf?.phone || null
+            );
+          })());
+
+        if (userPhone) {
           try {
             const smsResult = await this.smsProvider.send({
-              to: user.phone,
+              to: userPhone,
               message: `[Announcement] ${announcement.title}\n${announcement.content}`,
             });
             await this.prisma.notificationDelivery.create({

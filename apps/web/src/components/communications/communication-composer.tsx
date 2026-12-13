@@ -32,7 +32,36 @@ const AUDIENCE_LABELS: Record<string, string> = {
   PARENTS: 'Guardians',
   TEACHERS: 'Teachers',
   STAFF: 'Staff',
+  CLASS: 'Class or classes',
+  DEPARTMENT: 'Department',
+  ROLE: 'Role',
 };
+
+export interface ComposerOptions {
+  classes?: Array<{
+    id: string;
+    name: string;
+    code?: string | null;
+    sections?: Array<{ id: string; name: string }>;
+  }>;
+  departments?: Array<{ id: string; name: string }>;
+  roles?: Array<{ id: string; name: string }>;
+  /** Internal audience names, e.g. GUARDIANS, CLASS, DEPARTMENT. */
+  audienceKinds?: string[];
+  canSchedule?: boolean;
+  canManageTemplates?: boolean;
+  teacherScoped?: boolean;
+  heading?: string;
+  initialAudience?: string;
+}
+
+interface AudienceState {
+  type: string;
+  classIds: string[];
+  sectionId?: string;
+  departmentId?: string;
+  roleId?: string;
+}
 
 const CATEGORY_LABELS: Record<string, string> = {
   ALL: 'All',
@@ -50,20 +79,36 @@ const CATEGORY_LABELS: Record<string, string> = {
   EMERGENCY: 'Emergency',
 };
 
-function audiencePayload(config: {
+function audiencePayload(config: AudienceState): {
   type: string;
   classId?: string;
+  classIds?: string[];
   sectionId?: string;
-}): { type: string; classId?: string; sectionId?: string } {
+  departmentId?: string;
+  roleId?: string;
+} {
+  const classIds = config.classIds ?? [];
+  const classes = classIds.length
+    ? { classId: classIds[0], classIds }
+    : {};
   if (config.type === 'PARENTS') {
-    return config.classId
-      ? { type: 'CLASS', classId: config.classId, sectionId: config.sectionId }
+    return classIds.length
+      ? { type: 'CLASS', ...classes, sectionId: config.sectionId }
       : { type: 'ALL' };
   }
   if (config.type === 'STUDENTS') {
-    return config.classId
-      ? { type: 'CLASS', classId: config.classId, sectionId: config.sectionId }
+    return classIds.length
+      ? { type: 'CLASS', ...classes, sectionId: config.sectionId }
       : { type: 'STUDENTS' };
+  }
+  if (config.type === 'CLASS') {
+    return { type: 'CLASS', ...classes, sectionId: config.sectionId };
+  }
+  if (config.type === 'DEPARTMENT') {
+    return { type: 'DEPARTMENT', departmentId: config.departmentId };
+  }
+  if (config.type === 'ROLE') {
+    return { type: 'ROLE', roleId: config.roleId };
   }
   return { type: config.type };
 }
@@ -78,15 +123,18 @@ function estimateSegments(content: string): number {
 export function CommunicationComposer({
   onCancel,
   onSuccess,
+  options,
 }: {
   onCancel: () => void;
   onSuccess: () => void;
+  options?: ComposerOptions;
 }) {
   const [step, setStep] = useState(1);
   const [savingDraft, setSavingDraft] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  const [classes, setClasses] = useState<any[]>([]);
+  const [classes, setClasses] = useState<any[]>(options?.classes ?? []);
+  const [remoteOptions, setRemoteOptions] = useState<ComposerOptions | null>(null);
   const [sections, setSections] = useState<any[]>([]);
   const [audienceCount, setAudienceCount] = useState<number | null>(null);
   const [guardianPreview, setGuardianPreview] = useState<any>(null);
@@ -107,9 +155,36 @@ export function CommunicationComposer({
     subject: '',
     content: '',
     priority: 'NORMAL',
+    scheduledFor: '',
     channels: ['IN_APP'] as string[],
-    audienceConfig: { type: 'PARENTS' } as { type: string; classId?: string; sectionId?: string },
+    audienceConfig: {
+      type: options?.initialAudience ?? 'PARENTS',
+      classIds: [],
+    } as AudienceState,
   });
+
+  const effectiveOptions = options ?? remoteOptions;
+  const departments = effectiveOptions?.departments ?? [];
+  const roles = effectiveOptions?.roles ?? [];
+  const teacherScoped = Boolean(effectiveOptions?.teacherScoped);
+  const canSchedule = effectiveOptions?.canSchedule ?? true;
+  const canManageTemplates = effectiveOptions?.canManageTemplates ?? true;
+  const audienceKinds = useMemo(
+    () =>
+      new Set(
+        (effectiveOptions?.audienceKinds ?? [
+          'CLASS',
+          'GUARDIANS',
+          'STUDENTS',
+          'TEACHERS',
+          'STAFF',
+          'DEPARTMENT',
+          'ROLE',
+          'ALL',
+        ]).map((kind) => (kind === 'PARENTS' ? 'GUARDIANS' : kind)),
+      ),
+    [effectiveOptions?.audienceKinds],
+  );
 
   const channels = [
     { id: 'IN_APP', label: 'In-App', icon: MessageSquare },
@@ -119,10 +194,33 @@ export function CommunicationComposer({
   ];
 
   useEffect(() => {
+    if (options) return;
+    let cancelled = false;
+    apiFetch('/messages/group-options')
+      .then((data) => {
+        if (!cancelled) setRemoteOptions(data ?? null);
+      })
+      .catch(() => {
+        // Fall back to the plain class list and default audience options.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [options]);
+
+  useEffect(() => {
+    if (options?.classes) {
+      setClasses(options.classes);
+      return;
+    }
+    if (remoteOptions?.classes) {
+      setClasses(remoteOptions.classes);
+      return;
+    }
     apiFetch('/classes')
       .then((data) => setClasses(Array.isArray(data) ? data : []))
       .catch(() => setClasses([]));
-  }, []);
+  }, [options?.classes, remoteOptions?.classes]);
 
   const loadTemplates = useCallback(async () => {
     setTemplatesLoading(true);
@@ -149,22 +247,53 @@ export function CommunicationComposer({
     loadTemplates();
   }, [loadTemplates]);
 
+  const selectedClassId =
+    formData.audienceConfig.classIds.length === 1
+      ? formData.audienceConfig.classIds[0]
+      : '';
+
   useEffect(() => {
-    if (!formData.audienceConfig.classId) {
+    if (!selectedClassId) {
       setSections([]);
       return;
     }
-    apiFetch(`/sections/by-class/${formData.audienceConfig.classId}`)
+    const selectedClass = classes.find((clazz) => clazz.id === selectedClassId);
+    if (Array.isArray(selectedClass?.sections) && selectedClass.sections.length > 0) {
+      setSections(selectedClass.sections);
+      return;
+    }
+    apiFetch(`/sections/by-class/${selectedClassId}`)
       .then((data) => setSections(Array.isArray(data) ? data : []))
       .catch(() => setSections([]));
-  }, [formData.audienceConfig.classId]);
+  }, [selectedClassId, classes]);
 
   useEffect(() => {
     let cancelled = false;
     const timeout = setTimeout(async () => {
+      const audience = audiencePayload(formData.audienceConfig);
+      // Skip the round-trip when the chosen audience still needs a selection;
+      // otherwise the preview endpoint just returns a validation error.
+      const needsClass =
+        ['CLASS'].includes(formData.audienceConfig.type) &&
+        audience.classIds.length === 0 &&
+        !audience.classId;
+      const needsDepartment =
+        formData.audienceConfig.type === 'DEPARTMENT' &&
+        !formData.audienceConfig.departmentId;
+      const needsRole =
+        formData.audienceConfig.type === 'ROLE' && !formData.audienceConfig.roleId;
+      const teacherNeedsClass =
+        teacherScoped &&
+        ['PARENTS', 'STUDENTS'].includes(formData.audienceConfig.type) &&
+        audience.classIds.length === 0;
+      if (needsClass || needsDepartment || needsRole || teacherNeedsClass) {
+        setAudienceCount(null);
+        setGuardianPreview(null);
+        setAudienceLoading(false);
+        return;
+      }
       setAudienceLoading(true);
       try {
-        const audience = audiencePayload(formData.audienceConfig);
         if (formData.audienceConfig.type === 'PARENTS') {
           // Guardians are addressed through their stored contact details, not
           // through User accounts, so this counts the real reachable people.
@@ -175,7 +304,8 @@ export function CommunicationComposer({
             type: audience.type,
             channels: activeChannels.join(','),
           });
-          if (audience.classId) params.set('classId', audience.classId);
+          if (audience.classIds?.length) params.set('classIds', audience.classIds.join(','));
+          else if (audience.classId) params.set('classId', audience.classId);
           if (audience.sectionId) params.set('sectionId', audience.sectionId);
           const result = await apiFetch(`/communications/guardians/audience?${params.toString()}`);
           if (!cancelled) {
@@ -185,15 +315,21 @@ export function CommunicationComposer({
           return;
         }
         const params = new URLSearchParams({ type: audience.type });
-        if (audience.classId) params.set('classId', audience.classId);
+        if (audience.classIds?.length) params.set('classIds', audience.classIds.join(','));
+        else if (audience.classId) params.set('classId', audience.classId);
         if (audience.sectionId) params.set('sectionId', audience.sectionId);
+        if (audience.departmentId) params.set('departmentId', audience.departmentId);
+        if (audience.roleId) params.set('roleId', audience.roleId);
         const result = await apiFetch(`/communications/audience-preview?${params.toString()}`);
         if (!cancelled) {
           setGuardianPreview(null);
           setAudienceCount(typeof result?.count === 'number' ? result.count : null);
         }
       } catch {
-        if (!cancelled) setAudienceCount(null);
+        if (!cancelled) {
+          setAudienceCount(null);
+          setGuardianPreview(null);
+        }
       } finally {
         if (!cancelled) setAudienceLoading(false);
       }
@@ -204,8 +340,10 @@ export function CommunicationComposer({
     };
   }, [
     formData.audienceConfig.type,
-    formData.audienceConfig.classId,
+    formData.audienceConfig.classIds,
     formData.audienceConfig.sectionId,
+    formData.audienceConfig.departmentId,
+    formData.audienceConfig.roleId,
     formData.channels,
   ]);
 
@@ -300,7 +438,50 @@ export function CommunicationComposer({
     if (isGuardianAudience && guardianChannels.length === 0) {
       return 'Guardians can receive SMS, Email, or In-App messages. Select at least one of those channels.';
     }
+    const audience = formData.audienceConfig;
+    if (audience.type === 'CLASS' && audience.classIds.length === 0) {
+      return 'Select at least one class to receive this message.';
+    }
+    if (
+      teacherScoped &&
+      ['CLASS', 'PARENTS', 'STUDENTS'].includes(audience.type) &&
+      audience.classIds.length === 0
+    ) {
+      return 'Select one of the classes you teach.';
+    }
+    if (audience.type === 'DEPARTMENT' && !audience.departmentId) {
+      return 'Select the staff department that should receive this message.';
+    }
+    if (audience.type === 'ROLE' && !audience.roleId) {
+      return 'Select the role that should receive this message.';
+    }
+    if (formData.scheduledFor) {
+      if (isGuardianAudience) {
+        return 'Guardian messages are delivered immediately. Clear the schedule to send it now.';
+      }
+      const when = new Date(formData.scheduledFor);
+      if (Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) {
+        return 'Choose a future date and time for the scheduled message.';
+      }
+    }
     return '';
+  }
+
+  function toggleClass(classId: string) {
+    setFormData((previous) => {
+      const selected = previous.audienceConfig.classIds.includes(classId)
+        ? previous.audienceConfig.classIds.filter((id) => id !== classId)
+        : [...previous.audienceConfig.classIds, classId];
+      return {
+        ...previous,
+        audienceConfig: {
+          ...previous.audienceConfig,
+          classIds: selected,
+          // A section only makes sense for a single class.
+          sectionId: selected.length === 1 ? previous.audienceConfig.sectionId : '',
+        },
+      };
+    });
   }
 
   async function sendGuardianMessage() {
@@ -336,6 +517,9 @@ export function CommunicationComposer({
       priority: formData.priority,
       channels: formData.channels,
       audienceConfig: audiencePayload(formData.audienceConfig),
+      scheduledFor: formData.scheduledFor
+        ? new Date(formData.scheduledFor).toISOString()
+        : undefined,
     };
   }
 
@@ -354,7 +538,12 @@ export function CommunicationComposer({
     setError('');
     try {
       await apiFetch('/communications', { method: 'POST', body: JSON.stringify(buildPayload()) });
-      showFeedback('SUCCESS', 'Broadcast saved as a draft.');
+      showFeedback(
+        'SUCCESS',
+        formData.scheduledFor
+          ? 'Broadcast scheduled. It will be sent automatically at the chosen time.'
+          : 'Broadcast saved as a draft.',
+      );
       onSuccess();
     } catch (err: any) {
       setError(err?.message || 'The draft could not be saved.');
@@ -377,6 +566,18 @@ export function CommunicationComposer({
         await sendGuardianMessage();
         return;
       }
+      if (formData.scheduledFor) {
+        await apiFetch('/communications', {
+          method: 'POST',
+          body: JSON.stringify(buildPayload()),
+        });
+        showFeedback(
+          'SUCCESS',
+          `Broadcast scheduled for ${new Date(formData.scheduledFor).toLocaleString()}. It will send automatically.`,
+        );
+        onSuccess();
+        return;
+      }
       const comm = await apiFetch('/communications', {
         method: 'POST',
         body: JSON.stringify(buildPayload()),
@@ -388,7 +589,7 @@ export function CommunicationComposer({
       if (err?.isServiceUnconfigured?.()) {
         setError('Messaging service is not configured. Please ask your administrator to set up SMS or Email provider credentials.');
       } else if (err?.isPermissionDenied?.()) {
-        setError('You do not have permission to send messages.');
+        setError(err?.message || 'You do not have permission to send messages.');
       } else if (err?.isServiceUnavailable?.()) {
         setError('Messaging service is temporarily unavailable. Please try again later.');
       } else {
@@ -400,6 +601,7 @@ export function CommunicationComposer({
   }
 
   const busy = sending || savingDraft;
+  const heading = effectiveOptions?.heading ?? 'New broadcast';
 
   return (
     <div className="mx-auto flex h-[85vh] max-w-5xl flex-col overflow-hidden rounded-3xl border border-warm-100 bg-card shadow-sm">
@@ -409,7 +611,7 @@ export function CommunicationComposer({
             <Plus size={24} />
           </div>
           <div>
-            <h2 className="text-xl font-semibold leading-tight text-charcoal-900">New broadcast</h2>
+            <h2 className="text-xl font-semibold leading-tight text-charcoal-900">{heading}</h2>
             <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">
               Step {step} of 3
             </p>
@@ -481,20 +683,26 @@ export function CommunicationComposer({
                   {channels.map((channel) => {
                     const unsupportedForGuardians =
                       isGuardianAudience && !['SMS', 'EMAIL', 'IN_APP'].includes(channel.id);
+                    const unsupportedForTeachers =
+                      teacherScoped && ['SMS'].includes(channel.id);
+                    const unsupported =
+                      unsupportedForGuardians || unsupportedForTeachers;
                     return (
                       <button
                         key={channel.id}
                         type="button"
-                        disabled={unsupportedForGuardians}
+                        disabled={unsupported}
                         title={
                           unsupportedForGuardians
                             ? 'Guardians receive SMS, Email, or In-App messages.'
-                            : undefined
+                            : unsupportedForTeachers
+                              ? 'Class announcements use in-app or email. Use Guardian Messages to reach parents by SMS.'
+                              : undefined
                         }
                         aria-pressed={formData.channels.includes(channel.id)}
                         onClick={() => handleChannelToggle(channel.id)}
                         className={`flex items-center gap-3 rounded-2xl border p-4 transition-all ${
-                          unsupportedForGuardians
+                          unsupported
                             ? 'cursor-not-allowed border-warm-100 bg-warm-50 text-warm-300 opacity-50'
                             : formData.channels.includes(channel.id)
                               ? 'border-forest-700 bg-forest-700 text-white shadow-lg shadow-sage-100'
@@ -509,6 +717,53 @@ export function CommunicationComposer({
                     );
                   })}
                 </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="broadcast-priority"
+                  className="mb-2 ml-1 block text-[11px] font-semibold uppercase tracking-wide text-warm-400"
+                >
+                  Priority
+                </label>
+                <Select
+                  id="broadcast-priority"
+                  value={formData.priority}
+                  onChange={(event) =>
+                    setFormData({ ...formData, priority: event.target.value })
+                  }
+                  options={[
+                    { value: 'NORMAL', label: 'Normal' },
+                    { value: 'HIGH', label: 'Important' },
+                    { value: 'URGENT', label: 'Urgent / emergency' },
+                  ]}
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="broadcast-schedule"
+                  className="mb-2 ml-1 block text-[11px] font-semibold uppercase tracking-wide text-warm-400"
+                >
+                  Schedule for later {canSchedule ? '(optional)' : ''}
+                </label>
+                <input
+                  id="broadcast-schedule"
+                  type="datetime-local"
+                  disabled={!canSchedule || isGuardianAudience}
+                  value={formData.scheduledFor}
+                  onChange={(event) =>
+                    setFormData({ ...formData, scheduledFor: event.target.value })
+                  }
+                  className="w-full rounded-2xl border border-warm-100 bg-ivory-50 px-5 py-3 text-sm font-semibold text-charcoal-900 outline-none transition-all focus:border-forest-500 focus:ring-4 focus:ring-sage-50 disabled:cursor-not-allowed disabled:opacity-50"
+                />
+                {isGuardianAudience && (
+                  <p className="mt-1.5 text-[10px] font-medium text-warm-400">
+                    Guardian messages are sent immediately so parents receive them through the
+                    channels they actually have.
+                  </p>
+                )}
               </div>
             </div>
 
@@ -537,14 +792,16 @@ export function CommunicationComposer({
                       <RefreshCw size={13} /> Retry
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setShowSaveTemplate((previous) => !previous)}
-                    className="flex items-center gap-1.5 rounded-xl border border-forest-200 bg-card px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-forest-800 transition-colors hover:bg-sage-50"
-                  >
-                    <BookmarkPlus size={14} />
-                    Save current
-                  </button>
+                  {canManageTemplates && (
+                    <button
+                      type="button"
+                      onClick={() => setShowSaveTemplate((previous) => !previous)}
+                      className="flex items-center gap-1.5 rounded-xl border border-forest-200 bg-card px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-forest-800 transition-colors hover:bg-sage-50"
+                    >
+                      <BookmarkPlus size={14} />
+                      Save current
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -707,107 +964,236 @@ export function CommunicationComposer({
                 <h3 className="text-lg font-semibold leading-tight text-forest-950">Audience targeting</h3>
                 <p className="mt-1 text-sm font-bold text-forest-800/60">
                   Select precisely who should receive this communication.
+                  {teacherScoped &&
+                    ' You can reach the classes and guardians you are assigned to teach.'}
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              <AudienceCard
-                title="Guardians"
-                description="Parents and guardians, including those without a portal account"
-                active={formData.audienceConfig.type === 'PARENTS'}
-                onClick={() =>
-                  setFormData({ ...formData, audienceConfig: { type: 'PARENTS' } })
-                }
-              />
-              <AudienceCard
-                title="Students"
-                description="Students with a portal account"
-                active={formData.audienceConfig.type === 'STUDENTS'}
-                onClick={() =>
-                  setFormData({ ...formData, audienceConfig: { type: 'STUDENTS' } })
-                }
-              />
-              <AudienceCard
-                title="Teachers"
-                description="Active faculty members"
-                active={formData.audienceConfig.type === 'TEACHERS'}
-                onClick={() =>
-                  setFormData({ ...formData, audienceConfig: { type: 'TEACHERS' } })
-                }
-              />
-              <AudienceCard
-                title="Staff"
-                description="Non-teaching staff members"
-                active={formData.audienceConfig.type === 'STAFF'}
-                onClick={() => setFormData({ ...formData, audienceConfig: { type: 'STAFF' } })}
-              />
-              <AudienceCard
-                title="All community"
-                description="Everyone with an active membership"
-                active={formData.audienceConfig.type === 'ALL'}
-                onClick={() => setFormData({ ...formData, audienceConfig: { type: 'ALL' } })}
-              />
+              {[
+                {
+                  kind: 'CLASS',
+                  type: 'CLASS',
+                  title: 'A class or several classes',
+                  description: 'Students enrolled in the classes you choose',
+                },
+                {
+                  kind: 'GUARDIANS',
+                  type: 'PARENTS',
+                  title: 'Guardians',
+                  description:
+                    'Parents and guardians, including those without a portal account',
+                },
+                {
+                  kind: 'STUDENTS',
+                  type: 'STUDENTS',
+                  title: 'Students',
+                  description: 'Students with a portal account',
+                },
+                {
+                  kind: 'TEACHERS',
+                  type: 'TEACHERS',
+                  title: 'Teachers',
+                  description: 'Active faculty members',
+                },
+                {
+                  kind: 'STAFF',
+                  type: 'STAFF',
+                  title: 'Staff',
+                  description: 'Non-teaching staff members',
+                },
+                {
+                  kind: 'DEPARTMENT',
+                  type: 'DEPARTMENT',
+                  title: 'Department',
+                  description: 'Everyone assigned to one staff department',
+                },
+                {
+                  kind: 'ROLE',
+                  type: 'ROLE',
+                  title: 'Role',
+                  description: 'Everyone holding a particular role',
+                },
+                {
+                  kind: 'ALL',
+                  type: 'ALL',
+                  title: 'All community',
+                  description: 'Everyone with an active membership',
+                },
+              ]
+                .filter(
+                  (card) =>
+                    audienceKinds.has(card.kind) &&
+                    (card.kind !== 'DEPARTMENT' || departments.length > 0) &&
+                    (card.kind !== 'ROLE' || roles.length > 0),
+                )
+                .map((card) => (
+                  <AudienceCard
+                    key={card.kind}
+                    title={card.title}
+                    description={card.description}
+                    active={formData.audienceConfig.type === card.type}
+                    onClick={() =>
+                      setFormData({
+                        ...formData,
+                        audienceConfig: {
+                          type: card.type,
+                          classIds: formData.audienceConfig.classIds,
+                          sectionId: formData.audienceConfig.sectionId,
+                          departmentId: formData.audienceConfig.departmentId,
+                          roleId: formData.audienceConfig.roleId,
+                        },
+                      })
+                    }
+                  />
+                ))}
             </div>
 
-            {(formData.audienceConfig.type === 'PARENTS' ||
-              formData.audienceConfig.type === 'STUDENTS') && (
+            {['CLASS', 'PARENTS', 'STUDENTS'].includes(
+              formData.audienceConfig.type,
+            ) && (
               <div className="space-y-4 rounded-3xl border border-warm-100 bg-ivory-50 p-5 sm:p-6">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Target size={15} className="text-forest-700" />
                   <p className="text-xs font-bold uppercase tracking-wide text-warm-600">
-                    Limit to one class
+                    {formData.audienceConfig.type === 'PARENTS'
+                      ? 'Guardians of which classes?'
+                      : 'Which classes?'}
                   </p>
-                  <span className="text-[11px] font-medium text-warm-400">optional</span>
+                  <span className="text-[11px] font-medium text-warm-400">
+                    {formData.audienceConfig.type === 'CLASS' || teacherScoped
+                      ? 'required'
+                      : 'optional — leave blank for the whole school'}
+                  </span>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
+
+                {classes.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-warm-200 bg-card p-4 text-center text-xs font-semibold text-warm-400">
+                    No classes are available for your account yet.
+                  </p>
+                ) : (
+                  <div className="flex max-h-56 flex-wrap gap-2 overflow-y-auto">
+                    {classes.map((clazz) => {
+                      const selected = formData.audienceConfig.classIds.includes(
+                        clazz.id,
+                      );
+                      return (
+                        <button
+                          key={clazz.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => toggleClass(clazz.id)}
+                          className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all ${
+                            selected
+                              ? 'border-forest-700 bg-forest-700 text-white'
+                              : 'border-warm-200 bg-card text-charcoal-800 hover:border-sage-300'
+                          }`}
+                        >
+                          {selected && <Check size={13} />}
+                          {clazz.name}
+                          {clazz.code ? (
+                            <span
+                              className={
+                                selected ? 'text-white/60' : 'text-warm-400'
+                              }
+                            >
+                              {clazz.code}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {formData.audienceConfig.classIds.length === 1 && (
+                  <div className="max-w-xs">
                     <Select
-                      label="Class"
-                      value={formData.audienceConfig.classId ?? ''}
+                      label="Section (optional)"
+                      value={formData.audienceConfig.sectionId ?? ''}
+                      disabled={sections.length === 0}
                       onChange={(event) =>
                         setFormData({
                           ...formData,
                           audienceConfig: {
-                            type: formData.audienceConfig.type,
-                            classId: event.target.value,
-                            sectionId: '',
+                            ...formData.audienceConfig,
+                            sectionId: event.target.value,
                           },
                         })
                       }
                       options={[
-                        { value: '', label: 'All classes' },
-                        ...classes.map((clazz) => ({
-                          value: clazz.id,
-                          label: clazz.code ? `${clazz.name} (${clazz.code})` : clazz.name,
+                        { value: '', label: sections.length ? 'Whole class' : 'No sections' },
+                        ...sections.map((section) => ({
+                          value: section.id,
+                          label: section.name,
                         })),
                       ]}
                     />
                   </div>
-                  <Select
-                    label="Section"
-                    value={formData.audienceConfig.sectionId ?? ''}
-                    disabled={!formData.audienceConfig.classId || sections.length === 0}
-                    onChange={(event) =>
-                      setFormData({
-                        ...formData,
-                        audienceConfig: {
-                          ...formData.audienceConfig,
-                          sectionId: event.target.value,
-                        },
-                      })
-                    }
-                    options={[
-                      { value: '', label: sections.length ? 'Whole class' : 'No sections' },
-                      ...sections.map((section) => ({ value: section.id, label: section.name })),
-                    ]}
-                  />
-                </div>
-                <p className="text-[11px] text-warm-500">
-                  Leave the class blank to reach every{' '}
-                  {formData.audienceConfig.type === 'PARENTS' ? 'guardian' : 'student'} in the
-                  school.
-                </p>
+                )}
+                {formData.audienceConfig.classIds.length > 1 && (
+                  <p className="text-[11px] font-medium text-warm-500">
+                    {formData.audienceConfig.classIds.length} classes selected. Choose one class
+                    to narrow the audience to a single section.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {formData.audienceConfig.type === 'DEPARTMENT' && (
+              <div className="max-w-md rounded-3xl border border-warm-100 bg-ivory-50 p-5">
+                <Select
+                  label="Staff department"
+                  value={formData.audienceConfig.departmentId ?? ''}
+                  onChange={(event) =>
+                    setFormData({
+                      ...formData,
+                      audienceConfig: {
+                        ...formData.audienceConfig,
+                        departmentId: event.target.value,
+                      },
+                    })
+                  }
+                  options={[
+                    { value: '', label: 'Select a department' },
+                    ...departments.map((department) => ({
+                      value: department.id,
+                      label: department.name,
+                    })),
+                  ]}
+                />
+              </div>
+            )}
+
+            {formData.audienceConfig.type === 'ROLE' && (
+              <div className="max-w-md rounded-3xl border border-warm-100 bg-ivory-50 p-5">
+                <Select
+                  label="Role"
+                  value={formData.audienceConfig.roleId ?? ''}
+                  onChange={(event) =>
+                    setFormData({
+                      ...formData,
+                      audienceConfig: {
+                        ...formData.audienceConfig,
+                        roleId: event.target.value,
+                      },
+                    })
+                  }
+                  options={[
+                    { value: '', label: 'Select a role' },
+                    ...roles.map((role) => ({
+                      value: role.id,
+                      label: role.name
+                        .split('_')
+                        .map(
+                          (part) =>
+                            part.charAt(0) + part.slice(1).toLowerCase(),
+                        )
+                        .join(' '),
+                    })),
+                  ]}
+                />
               </div>
             )}
 
@@ -869,15 +1255,75 @@ export function CommunicationComposer({
                     AUDIENCE_LABELS[formData.audienceConfig.type] ?? formData.audienceConfig.type
                   }
                 />
-                {formData.audienceConfig.classId && (
+                {['CLASS', 'PARENTS', 'STUDENTS'].includes(
+                  formData.audienceConfig.type,
+                ) &&
+                  formData.audienceConfig.classIds.length > 0 && (
                   <SummaryItem
-                    label="Class"
+                    label={
+                      formData.audienceConfig.classIds.length === 1 ? 'Class' : 'Classes'
+                    }
+                    value={formData.audienceConfig.classIds
+                      .map(
+                        (id) =>
+                          classes.find((clazz) => clazz.id === id)?.name ?? 'Class',
+                      )
+                      .join(', ')}
+                  />
+                )}
+                {['CLASS', 'PARENTS', 'STUDENTS'].includes(
+                  formData.audienceConfig.type,
+                ) &&
+                  formData.audienceConfig.sectionId && (
+                  <SummaryItem
+                    label="Section"
                     value={
-                      classes.find((clazz) => clazz.id === formData.audienceConfig.classId)?.name ??
-                      'Not selected'
+                      sections.find(
+                        (section) =>
+                          section.id === formData.audienceConfig.sectionId,
+                      )?.name ?? 'Selected section'
                     }
                   />
                 )}
+                {formData.audienceConfig.type === 'DEPARTMENT' && (
+                  <SummaryItem
+                    label="Department"
+                    value={
+                      departments.find(
+                        (department) =>
+                          department.id === formData.audienceConfig.departmentId,
+                      )?.name ?? 'Not selected'
+                    }
+                  />
+                )}
+                {formData.audienceConfig.type === 'ROLE' && (
+                  <SummaryItem
+                    label="Role"
+                    value={
+                      roles.find(
+                        (role) => role.id === formData.audienceConfig.roleId,
+                      )?.name ?? 'Not selected'
+                    }
+                  />
+                )}
+                <SummaryItem
+                  label="Priority"
+                  value={
+                    formData.priority === 'URGENT'
+                      ? 'Urgent'
+                      : formData.priority === 'HIGH'
+                        ? 'Important'
+                        : 'Normal'
+                  }
+                />
+                <SummaryItem
+                  label="Delivery"
+                  value={
+                    formData.scheduledFor
+                      ? `Scheduled for ${new Date(formData.scheduledFor).toLocaleString()}`
+                      : 'Send immediately after review'
+                  }
+                />
                 {formData.channels.includes('SMS') && (
                   <SummaryItem
                     label="SMS size"
@@ -966,7 +1412,8 @@ export function CommunicationComposer({
               </>
             ) : (
               <>
-                <Send size={18} /> Send broadcast now
+                <Send size={18} />{' '}
+                {formData.scheduledFor ? 'Schedule broadcast' : 'Send broadcast now'}
               </>
             )}
           </button>

@@ -148,7 +148,7 @@ export const SCHOOL_NAV: NavigationSection[] = [
       { label: 'Students', href: '/dashboard/students', icon: GraduationCap, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'TEACHER', 'ACCOUNTANT', 'HR'] },
       { label: 'Parents & Guardians', href: '/dashboard/guardians', icon: UserCircle, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'RECEPTIONIST'] },
       { label: 'Teachers & Staff', href: '/dashboard/hr/staff', icon: Briefcase, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR'] },
-      { label: 'Direct Messages', href: '/dashboard/messages', icon: MessageSquare },
+      { label: 'Messages', href: '/dashboard/messages', icon: MessageSquare },
       { label: 'Announcements', href: '/dashboard/announcements', icon: Bell },
     ],
   },

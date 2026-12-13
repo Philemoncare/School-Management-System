@@ -16,6 +16,7 @@ export type GuardianAudienceType = 'ALL' | 'CLASS' | 'STUDENT';
 export interface GuardianAudienceFilter {
   type?: GuardianAudienceType | string;
   classId?: string;
+  classIds?: string[];
   sectionId?: string;
   studentId?: string;
 }
@@ -64,17 +65,31 @@ export async function resolveGuardianAudience(
   }
 
   if (type === 'CLASS') {
-    if (!filter.classId) {
-      throw new BadRequestException('Select the class whose guardians should receive this message.');
+    const classIds = Array.from(
+      new Set(
+        [...(filter.classIds ?? []), filter.classId].filter(
+          (value): value is string => Boolean(value),
+        ),
+      ),
+    );
+    if (classIds.length === 0) {
+      throw new BadRequestException(
+        'Select at least one class whose guardians should receive this message.',
+      );
     }
-    const clazz = await prisma.class.findFirst({
-      where: { id: filter.classId, schoolId },
+    const classes = await prisma.class.findMany({
+      where: { id: { in: classIds }, schoolId },
       select: { id: true },
     });
-    if (!clazz) throw new BadRequestException('Select a class from this school.');
+    if (classes.length !== classIds.length) {
+      throw new BadRequestException('Select classes from this school.');
+    }
     if (filter.sectionId) {
+      if (classIds.length !== 1) {
+        throw new BadRequestException('Choose one class before selecting a section.');
+      }
       const section = await prisma.section.findFirst({
-        where: { id: filter.sectionId, classId: filter.classId },
+        where: { id: filter.sectionId, classId: classIds[0] },
         select: { id: true },
       });
       if (!section) throw new BadRequestException('Select a section that belongs to the class.');
@@ -82,7 +97,7 @@ export async function resolveGuardianAudience(
     studentWhere.enrollments = {
       some: {
         schoolId,
-        classId: filter.classId,
+        classId: { in: classIds },
         status: 'ACTIVE',
         ...(filter.sectionId ? { sectionId: filter.sectionId } : {}),
       },

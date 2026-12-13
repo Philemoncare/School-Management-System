@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -15,7 +16,11 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { SmsService } from '../sms/sms.service';
 import { smsSegmentCount } from '../common/utils/sms-segments';
-import { isRedisUnavailableError } from '../redis/redis-connection';
+import {
+  isQueueReady,
+  isRedisUnavailableError,
+  queueUnavailableError,
+} from '../redis/redis-connection';
 import {
   GuardianAudienceFilter,
   resolveGuardianAudience,
@@ -56,7 +61,12 @@ export class GuardianMessagingService {
    * Shows exactly how many guardians a send would reach and how much SMS the
    * campaign would cost before the school commits credits.
    */
-  async preview(schoolId: string, input: GuardianMessageInput) {
+  async preview(
+    schoolId: string,
+    input: GuardianMessageInput,
+    user?: { id: string; roles?: string[] },
+  ) {
+    await this.assertCanTargetAudience(schoolId, user, input.audience);
     const audience = await resolveGuardianAudience(this.prisma, schoolId, input.audience);
     const channels = this.normalizeChannels(input.channels);
     const content = typeof input.content === 'string' ? input.content.trim() : '';
@@ -83,7 +93,13 @@ export class GuardianMessagingService {
     };
   }
 
-  async send(schoolId: string, authorId: string, input: GuardianMessageInput) {
+  async send(
+    schoolId: string,
+    authorId: string,
+    input: GuardianMessageInput,
+    user?: { id: string; roles?: string[] },
+  ) {
+    await this.assertCanTargetAudience(schoolId, user, input.audience);
     const content = typeof input.content === 'string' ? input.content.trim() : '';
     if (!content) throw new BadRequestException('Write the message guardians should receive.');
     if (content.length > 2000) {
@@ -203,6 +219,9 @@ export class GuardianMessagingService {
     });
 
     try {
+      if (!(await isQueueReady(this.notificationQueue))) {
+        throw queueUnavailableError();
+      }
       for (const recipientId of created.recipientIds) {
         await this.notificationQueue.add(
           'guardian-message-recipient',
@@ -261,13 +280,29 @@ export class GuardianMessagingService {
     };
   }
 
-  async list(schoolId: string, options: { page?: number; limit?: number } = {}) {
+  async list(
+    schoolId: string,
+    options: { page?: number; limit?: number } = {},
+    user?: { id: string; roles?: string[] },
+  ) {
     const page = Math.max(1, Number(options.page) || 1);
     const limit = Math.min(50, Math.max(1, Number(options.limit) || 10));
+    const roles = new Set((user?.roles ?? []).map((role) => String(role).toUpperCase()));
+    const privileged = [
+      'SCHOOL_ADMIN',
+      'ADMIN',
+      'PRINCIPAL',
+      'SUPER_ADMIN',
+      'PLATFORM_SUPER_ADMIN',
+      'HR',
+      'HR_OFFICER',
+    ].some((role) => roles.has(role));
+    const where: any = { schoolId };
+    if (!privileged) where.authorId = user?.id;
 
     const [items, total] = await Promise.all([
       this.prisma.guardianMessage.findMany({
-        where: { schoolId },
+        where,
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
@@ -276,16 +311,34 @@ export class GuardianMessagingService {
           _count: { select: { recipients: true } },
         },
       }),
-      this.prisma.guardianMessage.count({ where: { schoolId } }),
+      this.prisma.guardianMessage.count({ where }),
     ]);
 
     const withStatus = await this.attachCounts(schoolId, items);
     return { items: withStatus, total, page, limit };
   }
 
-  async getOne(schoolId: string, id: string) {
+  async getOne(
+    schoolId: string,
+    id: string,
+    user?: { id: string; roles?: string[] },
+  ) {
+    const roles = new Set((user?.roles ?? []).map((role) => String(role).toUpperCase()));
+    const privileged = [
+      'SCHOOL_ADMIN',
+      'ADMIN',
+      'PRINCIPAL',
+      'SUPER_ADMIN',
+      'PLATFORM_SUPER_ADMIN',
+      'HR',
+      'HR_OFFICER',
+    ].some((role) => roles.has(role));
     const message = await this.prisma.guardianMessage.findFirst({
-      where: { id, schoolId },
+      where: {
+        id,
+        schoolId,
+        ...(privileged ? {} : { authorId: user?.id }),
+      },
       include: {
         author: { select: { id: true, firstName: true, lastName: true } },
         recipients: {
@@ -355,6 +408,113 @@ export class GuardianMessagingService {
     return 'SENT';
   }
 
+  /**
+   * Admins and HR can address the whole school. Teachers can only address
+   * guardians of the classes/sections they actually teach, so a teacher cannot
+   * use the guardian endpoint to broadcast to every parent in the school.
+   */
+  private async assertCanTargetAudience(
+    schoolId: string,
+    user: { id: string; roles?: string[] } | undefined,
+    audience: GuardianAudienceFilter | undefined,
+  ) {
+    if (!user) return;
+    const roles = new Set((user.roles ?? []).map((role) => String(role).toUpperCase()));
+    const privileged = [
+      'SCHOOL_ADMIN',
+      'ADMIN',
+      'PRINCIPAL',
+      'SUPER_ADMIN',
+      'PLATFORM_SUPER_ADMIN',
+      'HR',
+      'HR_OFFICER',
+    ].some((role) => roles.has(role));
+    if (privileged) return;
+
+    const teacher =
+      roles.has('TEACHER') || roles.has('ACADEMIC_COORDINATOR')
+        ? await this.prisma.teacher.findFirst({
+            where: { schoolId, userId: user.id },
+            select: {
+              id: true,
+              assignments: {
+                where: { status: 'ACTIVE' },
+                select: { sectionId: true, section: { select: { classId: true } } },
+              },
+            },
+          })
+        : null;
+
+    if (!teacher) {
+      throw new ForbiddenException(
+        'You do not have permission to message guardians directly. Ask a school administrator.',
+      );
+    }
+
+    const allowedClassIds = new Set(
+      teacher.assignments.map((assignment) => assignment.section.classId),
+    );
+    const allowedSectionIds = new Set(
+      teacher.assignments.map((assignment) => assignment.sectionId),
+    );
+    const type = String(audience?.type ?? 'ALL').toUpperCase();
+
+    if (type === 'ALL') {
+      throw new ForbiddenException(
+        'Teachers can message guardians of their own classes. Select a class instead of the whole school.',
+      );
+    }
+
+    if (type === 'CLASS') {
+      const classIds = Array.from(
+        new Set(
+          [...(audience?.classIds ?? []), audience?.classId].filter(
+            (value): value is string => Boolean(value),
+          ),
+        ),
+      );
+      if (classIds.length === 0) {
+        throw new BadRequestException(
+          'Select one of the classes you teach before sending.',
+        );
+      }
+      if (classIds.some((classId) => !allowedClassIds.has(classId))) {
+        throw new ForbiddenException(
+          'You can only message guardians of the classes you teach.',
+        );
+      }
+      if (audience?.sectionId && !allowedSectionIds.has(audience.sectionId)) {
+        throw new ForbiddenException(
+          'You can only message guardians of the sections you teach.',
+        );
+      }
+      return;
+    }
+
+    if (type === 'STUDENT') {
+      if (!audience?.studentId) {
+        throw new BadRequestException('Select a student from one of your classes.');
+      }
+      const enrollment = await this.prisma.enrollment.findFirst({
+        where: {
+          studentId: audience.studentId,
+          schoolId,
+          status: 'ACTIVE',
+          sectionId: { in: [...allowedSectionIds] },
+        },
+        select: { id: true },
+      });
+      if (!enrollment) {
+        throw new ForbiddenException(
+          'That student is not in one of your classes.',
+        );
+      }
+      return;
+    }
+
+    throw new ForbiddenException('Select a class you teach as the audience.');
+  }
+
   private normalizeChannels(input: unknown): GuardianMessageChannel[] {
     const allowed = new Set<string>([
       CommunicationChannel.SMS,
@@ -390,6 +550,9 @@ export class GuardianMessagingService {
     return {
       type: String(audience?.type || 'ALL').toUpperCase(),
       ...(audience?.classId ? { classId: audience.classId } : {}),
+      ...(Array.isArray(audience?.classIds) && audience.classIds.length > 0
+        ? { classIds: audience.classIds }
+        : {}),
       ...(audience?.sectionId ? { sectionId: audience.sectionId } : {}),
       ...(audience?.studentId ? { studentId: audience.studentId } : {}),
     } as Prisma.InputJsonValue;

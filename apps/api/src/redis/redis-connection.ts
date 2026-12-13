@@ -76,6 +76,43 @@ export function isRedisUnavailableError(error: unknown): boolean {
   );
 }
 
+/**
+ * BullMQ's `Queue.add()` awaits `waitUntilReady()` internally, so calling it
+ * while Redis is down leaves the HTTP request hanging forever instead of
+ * rejecting with a connection error. Callers await this first and take the
+ * inline delivery path when it resolves false.
+ */
+export async function isQueueReady(
+  queue: { waitUntilReady: () => Promise<unknown> },
+  timeoutMs = 1_000,
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      queue.waitUntilReady(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Redis queue is not ready')),
+          timeoutMs,
+        );
+        timer.unref?.();
+      }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/** Error that existing Redis fallbacks already recognise as unavailable. */
+export function queueUnavailableError(): Error {
+  return Object.assign(new Error('Redis queue is not ready'), {
+    code: 'ECONNREFUSED',
+  });
+}
+
 let lastWarningAt = 0;
 const WARNING_INTERVAL_MS = 60_000;
 

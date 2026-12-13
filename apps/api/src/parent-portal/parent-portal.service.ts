@@ -70,7 +70,7 @@ export class ParentPortalService {
   private async getAnnouncements(schoolId: string, studentIds: string[]) {
     let classIds: string[] = [];
     if (studentIds.length > 0) {
-      const enrollments = await this.prisma.studentEnrollment.findMany({
+      const enrollments = await this.prisma.enrollment.findMany({
         where: { studentId: { in: studentIds } },
         select: { classId: true },
       });
