@@ -27,6 +27,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Tooltip } from '@/components/ui/tooltip';
 
 function relativeTime(value: string) {
   if (!value) return '—';
@@ -122,6 +123,9 @@ export default function SuperAdminDashboard() {
               size="sm"
               onClick={handleRefresh}
               disabled={refreshing}
+              tooltip="Refresh platform metrics"
+              tooltipDescription="Re-fetch health telemetry, queues, and multi-tenant stats"
+              tooltipPosition="bottom"
               className="gap-2 font-bold border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white backdrop-blur-md"
             >
               <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
@@ -129,7 +133,12 @@ export default function SuperAdminDashboard() {
             </Button>
 
             <Link href="/super-admin/schools?action=provision">
-              <Button className="bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold gap-2 shadow-md hover:shadow-lg transition-all border border-terracotta-500/30">
+              <Button
+                tooltip="Provision new school"
+                tooltipDescription="Click to onboard a new tenant workspace and administrator"
+                tooltipPosition="bottom"
+                className="bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold gap-2 shadow-md hover:shadow-lg transition-all border border-terracotta-500/30"
+              >
                 <Plus size={16} /> Provision School
               </Button>
             </Link>
@@ -273,49 +282,53 @@ export default function SuperAdminDashboard() {
 
 function StatCard({ title, value, subtitle, badge, icon, colorClass, href }: any) {
   return (
-    <Link
-      href={href}
-      className="group relative overflow-hidden rounded-3xl border border-warm-200/80 bg-card p-5 shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-forest-500/40 hover:shadow-md"
-    >
-      <div className="flex items-start justify-between">
-        <div className={`rounded-2xl p-3 border ${colorClass} transition-transform duration-200 group-hover:scale-110 shadow-2xs`}>
-          {icon}
+    <Tooltip content={`Manage ${title}`} description={`Click to view details and telemetry for ${title.toLowerCase()}`} position="top" className="w-full">
+      <Link
+        href={href}
+        className="group relative overflow-hidden rounded-3xl border border-warm-200/80 bg-card p-5 shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-forest-500/40 hover:shadow-md w-full"
+      >
+        <div className="flex items-start justify-between">
+          <div className={`rounded-2xl p-3 border ${colorClass} transition-transform duration-200 group-hover:scale-110 shadow-2xs`}>
+            {icon}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="rounded-full border border-warm-200 bg-muted/60 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              {badge}
+            </span>
+            <ArrowUpRight className="w-4 h-4 text-muted-foreground opacity-0 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+          </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          <span className="rounded-full border border-warm-200 bg-muted/60 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-            {badge}
-          </span>
-          <ArrowUpRight className="w-4 h-4 text-muted-foreground opacity-0 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+        <div className="mt-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{title}</p>
+          <p className="mt-1 text-2xl sm:text-3xl font-black tracking-tight text-foreground">{value}</p>
+          {subtitle && (
+            <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
+              {subtitle}
+            </p>
+          )}
         </div>
-      </div>
-      <div className="mt-4">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{title}</p>
-        <p className="mt-1 text-2xl sm:text-3xl font-black tracking-tight text-foreground">{value}</p>
-        {subtitle && (
-          <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
-            {subtitle}
-          </p>
-        )}
-      </div>
-    </Link>
+      </Link>
+    </Tooltip>
   );
 }
 
 function QuickLink({ href, icon, label, detail }: any) {
   return (
-    <Link
-      href={href}
-      className="flex items-center gap-3.5 rounded-2xl border border-warm-200/80 bg-muted/20 p-3.5 transition-all hover:bg-forest-50/40 hover:border-forest-400/40 group"
-    >
-      <div className="rounded-xl bg-forest-50 text-forest-700 p-2.5 shrink-0 border border-forest-200/60 group-hover:bg-forest-700 group-hover:text-white transition-colors">
-        {icon}
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-bold text-foreground group-hover:text-forest-800 transition-colors">{label}</p>
-        <p className="text-[11px] text-muted-foreground font-medium truncate mt-0.5">{detail}</p>
-      </div>
-      <ArrowRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-    </Link>
+    <Tooltip content={label} description={detail} position="left" className="w-full">
+      <Link
+        href={href}
+        className="flex items-center gap-3.5 rounded-2xl border border-warm-200/80 bg-muted/20 p-3.5 transition-all hover:bg-forest-50/40 hover:border-forest-400/40 group w-full"
+      >
+        <div className="rounded-xl bg-forest-50 text-forest-700 p-2.5 shrink-0 border border-forest-200/60 group-hover:bg-forest-700 group-hover:text-white transition-colors">
+          {icon}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold text-foreground group-hover:text-forest-800 transition-colors">{label}</p>
+          <p className="text-[11px] text-muted-foreground font-medium truncate mt-0.5">{detail}</p>
+        </div>
+        <ArrowRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+      </Link>
+    </Tooltip>
   );
 }
 

@@ -2306,18 +2306,23 @@ model TransportEmergency {
 }
 
 model SubscriptionPlan {
-  id            String                @id @default(uuid())
-  name          String                @unique
-  code          String                @unique
-  description   String?
-  status        PlanStatus            @default(ACTIVE)
-  displayOrder  Int                   @default(0) @map("display_order")
-  trialDays     Int                   @default(0) @map("trial_days")
-  features      Json?
-  createdAt     DateTime              @default(now()) @map("created_at")
-  updatedAt     DateTime              @updatedAt @map("updated_at")
-  subscriptions SchoolSubscription[]
-  pricing       SubscriptionPricing[]
+  id              String                @id @default(uuid())
+  name            String                @unique
+  code            String                @unique
+  description     String?
+  status          PlanStatus            @default(ACTIVE)
+  displayOrder    Int                   @default(0) @map("display_order")
+  trialDays       Int                   @default(0) @map("trial_days")
+  durationDays    Int?                  @map("duration_days")
+  studentCapacity Int?                  @map("student_capacity")
+  staffCapacity   Int?                  @map("staff_capacity")
+  gracePeriodDays Int?                  @map("grace_period_days")
+  features        Json?
+  metadata        Json?
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  subscriptions   SchoolSubscription[]
+  pricing         SubscriptionPricing[]
 
   @@map("subscription_plans")
 }
@@ -2326,7 +2331,11 @@ model SubscriptionPricing {
   id            String               @id @default(uuid())
   planId        String               @map("plan_id")
   amount        Decimal              @db.Decimal(19, 4)
-  currency      String               @default("USD")
+  /// Canonical GHS amount in integer pesewas. `amount` is kept as a
+  /// denormalised major-unit mirror for legacy readers; all new code writes
+  /// and reads this field.
+  amountPesewas Int                  @default(0) @map("amount_pesewas")
+  currency      String               @default("GHS")
   interval      BillingInterval      @default(MONTHLY)
   isActive      Boolean              @default(true) @map("is_active")
   createdAt     DateTime             @default(now()) @map("created_at")
@@ -2353,6 +2362,9 @@ model SchoolSubscription {
   suspendedAt        DateTime?            @map("suspended_at")
   endedAt            DateTime?            @map("ended_at")
   autoRenew          Boolean              @default(true) @map("auto_renew")
+  gracePeriodDays    Int?                 @map("grace_period_days")
+  lastReminderAt     DateTime?            @map("last_reminder_at")
+  reminderStage      String?              @map("reminder_stage")
   scheduledPlanId    String?              @map("scheduled_plan_id")
   scheduledPricingId String?              @map("scheduled_pricing_id")
   createdAt          DateTime             @default(now()) @map("created_at")
@@ -2368,47 +2380,83 @@ model SchoolSubscription {
 }
 
 model PlatformInvoice {
-  id             String                @id @default(uuid())
-  schoolId       String                @map("school_id")
-  subscriptionId String                @map("subscription_id")
-  invoiceNumber  String                @unique @map("invoice_number")
-  issueDate      DateTime              @default(now()) @map("issue_date")
-  dueDate        DateTime              @map("due_date")
-  subtotal       Decimal               @db.Decimal(19, 4)
-  discount       Decimal               @default(0) @db.Decimal(19, 4)
-  tax            Decimal               @default(0) @db.Decimal(19, 4)
-  total          Decimal               @db.Decimal(19, 4)
-  currency       String
-  status         PlatformInvoiceStatus @default(DRAFT)
-  createdAt      DateTime              @default(now()) @map("created_at")
-  updatedAt      DateTime              @updatedAt @map("updated_at")
-  school         School                @relation(fields: [schoolId], references: [id])
-  subscription   SchoolSubscription    @relation(fields: [subscriptionId], references: [id])
-  payments       PlatformPayment[]
+  id                 String                @id @default(uuid())
+  schoolId           String                @map("school_id")
+  subscriptionId     String                @map("subscription_id")
+  invoiceNumber      String                @unique @map("invoice_number")
+  description        String?
+  issueDate          DateTime              @default(now()) @map("issue_date")
+  dueDate            DateTime              @map("due_date")
+  billingPeriodStart DateTime?             @map("billing_period_start")
+  billingPeriodEnd   DateTime?             @map("billing_period_end")
+  subtotal           Decimal               @db.Decimal(19, 4)
+  discount           Decimal               @default(0) @db.Decimal(19, 4)
+  tax                Decimal               @default(0) @db.Decimal(19, 4)
+  total              Decimal               @db.Decimal(19, 4)
+  subtotalPesewas    Int                   @default(0) @map("subtotal_pesewas")
+  discountPesewas    Int                   @default(0) @map("discount_pesewas")
+  taxPesewas         Int                   @default(0) @map("tax_pesewas")
+  totalPesewas       Int                   @default(0) @map("total_pesewas")
+  paidPesewas        Int                   @default(0) @map("paid_pesewas")
+  currency           String                @default("GHS")
+  status             PlatformInvoiceStatus @default(DRAFT)
+  createdAt          DateTime              @default(now()) @map("created_at")
+  updatedAt          DateTime              @updatedAt @map("updated_at")
+  school             School                @relation(fields: [schoolId], references: [id])
+  subscription       SchoolSubscription    @relation(fields: [subscriptionId], references: [id])
+  payments           PlatformPayment[]
 
   @@map("platform_invoices")
 }
 
 model PlatformPayment {
-  id                String                @id @default(uuid())
-  schoolId          String                @map("school_id")
-  subscriptionId    String                @map("subscription_id")
-  invoiceId         String                @map("invoice_id")
-  provider          String
-  paymentReference  String                @unique @map("payment_reference")
-  externalReference String?               @map("external_reference")
-  amount            Decimal               @db.Decimal(19, 4)
-  currency          String
-  status            PlatformPaymentStatus @default(PENDING)
-  paymentDate       DateTime              @default(now()) @map("payment_date")
-  verifiedAt        DateTime?             @map("verified_at")
-  createdAt         DateTime              @default(now()) @map("created_at")
-  updatedAt         DateTime              @updatedAt @map("updated_at")
-  invoice           PlatformInvoice       @relation(fields: [invoiceId], references: [id])
-  school            School                @relation(fields: [schoolId], references: [id])
-  subscription      SchoolSubscription    @relation(fields: [subscriptionId], references: [id])
+  id                     String                @id @default(uuid())
+  schoolId               String                @map("school_id")
+  subscriptionId         String                @map("subscription_id")
+  invoiceId              String                @map("invoice_id")
+  provider               String
+  paymentReference       String                @unique @map("payment_reference")
+  externalReference      String?               @map("external_reference")
+  amount                 Decimal               @db.Decimal(19, 4)
+  amountPesewas          Int                   @default(0) @map("amount_pesewas")
+  currency               String                @default("GHS")
+  status                 PlatformPaymentStatus @default(PENDING)
+  mode                   String                @default("TEST")
+  channel                String?
+  momoProvider           String?               @map("momo_provider")
+  payerEmail             String?               @map("payer_email")
+  momoNumber             String?               @map("momo_number")
+  authorizationCode      String?               @map("authorization_code")
+  gatewayResponse        Json?                 @map("gateway_response")
+  verifiedAmountPesewas  Int?                  @map("verified_amount_pesewas")
+  verifiedCurrency       String?               @map("verified_currency")
+  failureReason          String?               @map("failure_reason")
+  initiatedBy            String?               @map("initiated_by")
+  paymentDate            DateTime              @default(now()) @map("payment_date")
+  verifiedAt             DateTime?             @map("verified_at")
+  createdAt              DateTime              @default(now()) @map("created_at")
+  updatedAt              DateTime              @updatedAt @map("updated_at")
+  invoice                PlatformInvoice       @relation(fields: [invoiceId], references: [id])
+  school                 School                @relation(fields: [schoolId], references: [id])
+  subscription           SchoolSubscription    @relation(fields: [subscriptionId], references: [id])
 
   @@map("platform_payments")
+}
+
+model PaymentWebhookEvent {
+  id             String    @id @default(uuid())
+  provider       String    @default("PAYSTACK")
+  eventId        String    @unique @map("event_id")
+  eventType      String    @map("event_type")
+  reference      String?
+  payload        Json
+  signatureValid Boolean   @default(false) @map("signature_valid")
+  status         String    @default("RECEIVED")
+  error          String?
+  processedAt    DateTime? @map("processed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@map("payment_webhook_events")
 }
 
 model SubscriptionCredit {
@@ -2416,10 +2464,12 @@ model SubscriptionCredit {
   schoolId        String             @map("school_id")
   subscriptionId  String             @map("subscription_id")
   amount          Decimal            @db.Decimal(19, 4)
-  currency        String
+  amountPesewas   Int                @default(0) @map("amount_pesewas")
+  currency        String             @default("GHS")
   source          CreditSource
   reason          String?
   remainingAmount Decimal            @map("remaining_amount") @db.Decimal(19, 4)
+  remainingPesewas Int               @default(0) @map("remaining_pesewas")
   createdAt       DateTime           @default(now()) @map("created_at")
   expiresAt       DateTime?          @map("expires_at")
   subscription    SchoolSubscription @relation(fields: [subscriptionId], references: [id])
@@ -2434,7 +2484,7 @@ model SmsPackage {
   description   String?
   credits       Int      @map("credits") // Number of SMS credits included
   price         Decimal  @db.Decimal(19, 4)
-  currency      String   @default("USD")
+  currency      String   @default("GHS")
   status        SmsPackageStatus @default(ACTIVE) @map("status")
   isFeatured    Boolean  @default(false) @map("is_featured")
   displayOrder  Int      @default(0) @map("display_order")
@@ -2452,7 +2502,7 @@ model SmsCreditPurchase {
   package        SmsPackage          @relation(fields: [packageId], references: [id])
   credits        Int                 @map("credits")
   amount         Decimal             @db.Decimal(19, 4)
-  currency       String              @default("USD")
+  currency       String              @default("GHS")
   status         PurchaseStatus      @default(PENDING) @map("status")
   provider       String?             // e.g. 'platform', 'stripe'
   externalReference String?          @map("external_reference")

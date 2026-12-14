@@ -175,11 +175,14 @@ export class MessagesService {
    */
   private async buildDirectory(
     schoolId: string,
-    user: { id: string; roles?: string[] },
+    user: { id: string; roles?: string[]; role?: string },
   ): Promise<{ entries: RecipientEntry[]; allowed: Set<string>; privileged: boolean }> {
     const roles = new Set(
       (user.roles ?? []).map((role) => String(role).toUpperCase()),
     );
+    if ((user as any)?.role) {
+      roles.add(String((user as any).role).toUpperCase());
+    }
     const privileged =
       [...ADMIN_ROLES].some((role) => roles.has(role)) ||
       [...HR_ROLES].some((role) => roles.has(role));
@@ -241,6 +244,9 @@ export class MessagesService {
               where: { status: 'ACTIVE' },
               select: { sectionId: true },
             },
+            user: {
+              select: { id: true, firstName: true, lastName: true, email: true },
+            },
           },
         }),
         this.prisma.staff.findMany({
@@ -252,6 +258,9 @@ export class MessagesService {
             photoUrl: true,
             designation: true,
             department: { select: { name: true } },
+            user: {
+              select: { id: true, firstName: true, lastName: true, email: true },
+            },
           },
         }),
         this.prisma.student.findMany({
@@ -387,55 +396,55 @@ export class MessagesService {
       roleMap.set(row.userId, list);
     }
 
-    const teacherMap = new Map(
-      teachers.filter((teacher) => teacher.userId).map((teacher) => [teacher.userId!, teacher]),
-    );
-    const staffMap = new Map(
-      staffProfiles.filter((staff) => staff.userId).map((staff) => [staff.userId!, staff]),
-    );
-    const studentMap = new Map(
-      students.filter((student) => student.userId).map((student) => [student.userId!, student]),
-    );
-    const guardianMap = new Map(
-      guardians.filter((guardian) => guardian.userId).map((guardian) => [guardian.userId!, guardian]),
-    );
-
     const entries: RecipientEntry[] = [];
+    const seenUserIds = new Set<string>();
+    if (user?.id) {
+      seenUserIds.add(user.id);
+    }
 
-    for (const membership of memberships) {
-      const member = membership.user;
-      if (!member || member.id === user.id) continue;
-      if (studentMap.has(member.id) || guardianMap.has(member.id)) continue;
-
-      const teacher = teacherMap.get(member.id);
-      const staff = staffMap.get(member.id);
-      const memberRoles = roleMap.get(member.id) ?? [];
-      const primaryRole =
-        memberRoles.find((role) => TEACHER_ROLES.has(role)) ??
-        memberRoles[0] ??
-        (teacher ? 'TEACHER' : 'STAFF');
-
+    for (const teacher of teachers) {
+      const teacherUser = teacher.user;
+      if (!teacher.userId || !teacherUser || seenUserIds.has(teacher.userId)) continue;
+      seenUserIds.add(teacher.userId);
       entries.push({
-        id: member.id,
-        firstName: member.firstName || teacher?.firstName || staff?.firstName || '',
-        lastName: member.lastName || teacher?.lastName || staff?.lastName || '',
-        email: member.email ?? null,
+        id: teacher.userId,
+        firstName: teacherUser.firstName || teacher.firstName || '',
+        lastName: teacherUser.lastName || teacher.lastName || '',
+        email: teacherUser.email ?? null,
+        roleName: 'TEACHER',
+        kind: 'TEACHER',
+        subtitle: teacher.department?.name ?? 'Teacher',
+        photoUrl: teacher.photoUrl ?? null,
+        sectionIds: (teacher.assignments ?? []).map((assignment) => assignment.sectionId),
+        canChat: true,
+      });
+    }
+
+    for (const staff of staffProfiles) {
+      const staffUser = staff.user;
+      if (!staff.userId || !staffUser || seenUserIds.has(staff.userId)) continue;
+      seenUserIds.add(staff.userId);
+      const memberRoles = roleMap.get(staff.userId) ?? [];
+      const primaryRole = memberRoles[0] ?? 'STAFF';
+      const teaching = /teacher|tutor|instructor/i.test(String(staff.designation ?? ''));
+      entries.push({
+        id: staff.userId,
+        firstName: staffUser.firstName || staff.firstName || '',
+        lastName: staffUser.lastName || staff.lastName || '',
+        email: staffUser.email ?? null,
         roleName: primaryRole,
-        kind: teacher || TEACHER_ROLES.has(primaryRole) ? 'TEACHER' : 'STAFF',
-        subtitle:
-          teacher?.department?.name ??
-          staff?.department?.name ??
-          staff?.designation ??
-          null,
-        photoUrl: teacher?.photoUrl ?? staff?.photoUrl ?? null,
-        sectionIds: (teacher?.assignments ?? []).map((assignment) => assignment.sectionId),
+        kind: teaching ? 'TEACHER' : 'STAFF',
+        subtitle: staff.designation || staff.department?.name || null,
+        photoUrl: staff.photoUrl ?? null,
+        sectionIds: [],
         canChat: true,
       });
     }
 
     for (const guardian of guardians) {
       const guardianUser = guardian.user;
-      if (!guardianUser || guardianUser.id === user.id) continue;
+      if (!guardian.userId || !guardianUser || seenUserIds.has(guardian.userId)) continue;
+      seenUserIds.add(guardian.userId);
       const sectionIds = guardian.students.flatMap((link) =>
         link.student.enrollments.map((enrollment) => enrollment.sectionId),
       );
@@ -459,7 +468,8 @@ export class MessagesService {
 
     for (const student of students) {
       const studentUser = student.user;
-      if (!studentUser || studentUser.id === user.id) continue;
+      if (!student.userId || !studentUser || seenUserIds.has(student.userId)) continue;
+      seenUserIds.add(student.userId);
       const classNames = Array.from(
         new Set(
           student.enrollments
@@ -481,18 +491,33 @@ export class MessagesService {
       });
     }
 
-    // Imported people who have a real school record but no login yet. They are
-    // shown in the picker so the school can see who exists, but they cannot
-    // join a private chat until an account is created. Broadcasts reach them
-    // through their saved email/phone.
-    const seenContactKeys = new Set<string>();
     for (const membership of memberships) {
       const member = membership.user;
-      if (!member) continue;
-      seenContactKeys.add(
-        contactIdentityKey(member.email, null, `user:${member.id}`),
-      );
+      if (!member || seenUserIds.has(member.id)) continue;
+      seenUserIds.add(member.id);
+      const memberRoles = roleMap.get(member.id) ?? [];
+      const primaryRole =
+        memberRoles.find((role) => TEACHER_ROLES.has(role)) ??
+        memberRoles[0] ??
+        'STAFF';
+      const isTeacher = TEACHER_ROLES.has(primaryRole);
+
+      entries.push({
+        id: member.id,
+        firstName: member.firstName || '',
+        lastName: member.lastName || '',
+        email: member.email ?? null,
+        roleName: primaryRole,
+        kind: isTeacher ? 'TEACHER' : 'STAFF',
+        subtitle: null,
+        photoUrl: null,
+        sectionIds: [],
+        canChat: true,
+      });
     }
+
+    // Imported people who have a real school record but no login yet.
+    const seenContactKeys = new Set<string>();
     for (const entry of entries) {
       seenContactKeys.add(
         contactIdentityKey(entry.email, entry.phone, `entry:${entry.id}`),
@@ -613,14 +638,11 @@ export class MessagesService {
     }
 
     const allowed = new Set<string>();
-    // Contact-only records are shown so the school can see who exists, but a
-    // private conversation needs a real portal account on both sides.
-    const chatEntries = entries.filter((entry) => entry.canChat !== false);
 
     if (privileged) {
-      for (const entry of chatEntries) allowed.add(entry.id);
+      for (const entry of entries) allowed.add(entry.id);
     } else if (teacherContext) {
-      for (const entry of chatEntries) {
+      for (const entry of entries) {
         if (entry.kind === 'STAFF' || entry.kind === 'TEACHER') {
           allowed.add(entry.id);
         } else if (entry.sectionIds.some((sectionId) => teacherSectionIds.has(sectionId))) {
@@ -628,7 +650,7 @@ export class MessagesService {
         }
       }
     } else if (studentContext) {
-      for (const entry of chatEntries) {
+      for (const entry of entries) {
         const memberRoles = roleMap.get(entry.id) ?? [];
         if ([...ADMIN_ROLES].some((role) => memberRoles.includes(role))) {
           allowed.add(entry.id);
@@ -640,7 +662,7 @@ export class MessagesService {
         }
       }
     } else if (guardianContext) {
-      for (const entry of chatEntries) {
+      for (const entry of entries) {
         const memberRoles = roleMap.get(entry.id) ?? [];
         if ([...ADMIN_ROLES].some((role) => memberRoles.includes(role))) {
           allowed.add(entry.id);
@@ -652,13 +674,13 @@ export class MessagesService {
         }
       }
     } else if (office) {
-      for (const entry of chatEntries) {
+      for (const entry of entries) {
         if (entry.kind === 'STAFF' || entry.kind === 'TEACHER' || entry.kind === 'GUARDIAN') {
           allowed.add(entry.id);
         }
       }
     } else {
-      for (const entry of chatEntries) {
+      for (const entry of entries) {
         if (entry.kind === 'STAFF' || entry.kind === 'TEACHER') allowed.add(entry.id);
       }
     }
@@ -856,11 +878,20 @@ export class MessagesService {
       );
     }
 
-    const { allowed } = await this.buildDirectory(schoolId, user);
+    const { allowed, entries } = await this.buildDirectory(schoolId, user);
     const unauthorized = requested.filter((id) => !allowed.has(id));
     if (unauthorized.length > 0) {
       throw new ForbiddenException(
         'One or more selected people are not in a group you are allowed to message.',
+      );
+    }
+    const unchatable = requested.filter((id) => {
+      const match = entries.find((e) => e.id === id);
+      return !match || match.canChat === false;
+    });
+    if (unchatable.length > 0) {
+      throw new BadRequestException(
+        'One or more selected people do not have an active portal account to receive messages.',
       );
     }
 

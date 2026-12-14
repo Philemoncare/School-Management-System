@@ -16,6 +16,7 @@ import {
 import { useRealtime, useRealtimeEvent } from "@/hooks/use-realtime";
 import { apiFetch } from "@/lib/api/client";
 import { relativeTime } from "@/lib/format/relative-time";
+import { Tooltip } from "@/components/ui/tooltip";
 
 interface NotificationItem {
   id: string;
@@ -143,21 +144,27 @@ export function NotificationCenter({
 
   return (
     <div className="relative">
-      <button
-        type="button"
-        onClick={() => setIsOpen((open) => !open)}
-        aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
-        aria-expanded={isOpen}
-        aria-haspopup="dialog"
-        className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-transparent text-muted-foreground transition-colors hover:border-warm-200/80 hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+      <Tooltip
+        content="Notifications & Alerts"
+        description={unreadCount > 0 ? `${unreadCount} unread system notifications` : "View notifications and alerts"}
+        position="bottom"
       >
-        <Bell size={19} strokeWidth={2.1} />
-        {unreadCount > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger-600 px-1 text-[10px] font-extrabold leading-none text-white ring-2 ring-card">
-            {unreadCount > 9 ? "9+" : unreadCount}
-          </span>
-        )}
-      </button>
+        <button
+          type="button"
+          onClick={() => setIsOpen((open) => !open)}
+          aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
+          aria-expanded={isOpen}
+          aria-haspopup="dialog"
+          className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-transparent text-muted-foreground transition-colors hover:border-warm-200/80 hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+        >
+          <Bell size={19} strokeWidth={2.1} />
+          {unreadCount > 0 && (
+            <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger-600 px-1 text-[10px] font-extrabold leading-none text-white ring-2 ring-card">
+              {unreadCount > 9 ? "9+" : unreadCount}
+            </span>
+          )}
+        </button>
+      </Tooltip>
 
       {isOpen && (
         <>

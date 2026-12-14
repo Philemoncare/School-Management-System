@@ -42,11 +42,21 @@ export function resolveArkeselConfig(): ArkeselConfig {
   else if (dedicatedKey) keySource = 'production';
   else if (genericKey) keySource = 'generic';
 
+  const countryCode =
+    trim(process.env.ARKESEL_DEFAULT_COUNTRY_CODE) ||
+    trim(process.env.SMS_DEFAULT_COUNTRY_CODE) ||
+    '233';
+
+  const senderId =
+    trim(process.env.ARKESEL_SENDER_ID) ||
+    trim(process.env.SMS_SENDER_ID) ||
+    'SchooMA';
+
   return {
     baseUrl: (trim(process.env.ARKESEL_BASE_URL) || 'https://sms.arkesel.com').replace(/\/+$/, ''),
     apiKey,
-    senderId: trim(process.env.ARKESEL_SENDER_ID) || trim(process.env.SMS_SENDER_ID),
-    countryCode: trim(process.env.ARKESEL_DEFAULT_COUNTRY_CODE) || trim(process.env.SMS_DEFAULT_COUNTRY_CODE),
+    senderId,
+    countryCode,
     timeoutMs: Number(trim(process.env.SMS_TIMEOUT_MS)) || 20000,
     keySource,
   };
@@ -83,13 +93,18 @@ export function toMsisdn(input: string, countryCode: string): string | null {
   if (!raw) return null;
 
   const isInternationalStyled = raw.startsWith('+');
-  const digits = raw.replace(/\D/g, '');
+  let digits = raw.replace(/\D/g, '');
   if (digits.length < 7) return null;
+
+  const cleanCc = (countryCode || '233').replace(/\D/g, '');
+
+  // Handle +233 (0)24... format where a zero was placed after country code
+  if (cleanCc && digits.startsWith(`${cleanCc}0`)) {
+    digits = `${cleanCc}${digits.slice(cleanCc.length + 1)}`;
+  }
 
   if (isInternationalStyled) return digits;
   if (digits.startsWith('00')) return digits.slice(2);
-
-  const cleanCc = countryCode ? countryCode.replace(/\D/g, '') : '';
 
   if (digits.startsWith('0')) {
     if (!cleanCc) return null;

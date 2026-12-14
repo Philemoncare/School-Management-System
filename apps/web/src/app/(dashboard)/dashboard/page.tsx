@@ -33,6 +33,7 @@ import {
   FileText,
   UserPlus,
 } from 'lucide-react';
+import { Tooltip } from '@/components/ui/tooltip';
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -49,72 +50,79 @@ interface StatCardProps {
   icon: React.ReactNode;
   colorClass: string;
   href: string;
+  description?: string;
 }
 
-function StatCard({ title, value, subtitle, badge, icon, colorClass, href }: StatCardProps) {
+function StatCard({ title, value, subtitle, badge, icon, colorClass, href, description }: StatCardProps) {
   return (
-    <Link
-      href={href}
-      className="group relative overflow-hidden rounded-2xl border border-border/80 bg-card p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-forest-500/40 hover:shadow-md"
-    >
-      <div className="flex items-start justify-between">
-        <div className={`rounded-xl p-3 ${colorClass} transition-transform duration-200 group-hover:scale-110`}>
-          {icon}
+    <Tooltip content={title} description={description || `View details and telemetry for ${title.toLowerCase()}`} badge="ANALYTICS" position="top" className="w-full">
+      <Link
+        href={href}
+        className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border/80 bg-card p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-forest-500/40 hover:shadow-md w-full"
+      >
+        <div className="flex items-start justify-between">
+          <div className={`rounded-xl p-3 ${colorClass} transition-transform duration-200 group-hover:scale-110`}>
+            {icon}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              {badge}
+            </span>
+            <ArrowUpRight className="w-4 h-4 text-muted-foreground opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+          </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          <span className="rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-            {badge}
-          </span>
-          <ArrowUpRight className="w-4 h-4 text-muted-foreground opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+        <div className="mt-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{title}</p>
+          <p className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">{value}</p>
+          {subtitle && (
+            <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+              {subtitle}
+            </p>
+          )}
         </div>
-      </div>
-      <div className="mt-4">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{title}</p>
-        <p className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">{value}</p>
-        {subtitle && (
-          <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-            {subtitle}
-          </p>
-        )}
-      </div>
-    </Link>
+      </Link>
+    </Tooltip>
   );
 }
 
 function HubShortcut({ title, desc, icon, href, color, badge }: { title: string; desc: string; icon: React.ReactNode; href: string; color: string; badge?: string }) {
   return (
-    <Link
-      href={href}
-      className="group flex items-center gap-3.5 rounded-xl border border-border/70 bg-card p-3.5 shadow-2xs transition-all hover:border-forest-500/30 hover:bg-forest-50/20 hover:shadow-sm"
-    >
-      <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${color} text-white shadow-xs transition-transform group-hover:scale-105`}>
-        {icon}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <h4 className="truncate text-xs font-bold text-foreground group-hover:text-forest-700">{title}</h4>
-          {badge && (
-            <span className="rounded-full bg-forest-100 text-forest-800 text-[9px] font-extrabold px-1.5 py-0.2 uppercase">
-              {badge}
-            </span>
-          )}
+    <Tooltip content={title} description={desc} badge="MODULE" position="top" className="w-full">
+      <Link
+        href={href}
+        className="group flex items-center gap-3.5 rounded-xl border border-border/70 bg-card p-3.5 shadow-2xs transition-all hover:border-forest-500/30 hover:bg-forest-50/20 hover:shadow-sm w-full"
+      >
+        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${color} text-white shadow-xs transition-transform group-hover:scale-105`}>
+          {icon}
         </div>
-        <p className="truncate text-[11px] font-medium text-muted-foreground">{desc}</p>
-      </div>
-      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-forest-700" />
-    </Link>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <h4 className="truncate text-xs font-bold text-foreground group-hover:text-forest-700">{title}</h4>
+            {badge && (
+              <span className="rounded-full bg-forest-100 text-forest-800 text-[9px] font-extrabold px-1.5 py-0.2 uppercase">
+                {badge}
+              </span>
+            )}
+          </div>
+          <p className="truncate text-[11px] font-medium text-muted-foreground">{desc}</p>
+        </div>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-forest-700" />
+      </Link>
+    </Tooltip>
   );
 }
 
-function QuickActionButton({ label, icon, href, colorClass }: { label: string; icon: React.ReactNode; href: string; colorClass: string }) {
+function QuickActionButton({ label, icon, href, colorClass, description }: { label: string; icon: React.ReactNode; href: string; colorClass: string; description?: string }) {
   return (
-    <Link
-      href={href}
-      className={`flex items-center justify-center gap-2 rounded-xl p-3 text-xs font-bold transition-all shadow-2xs hover:shadow-xs ${colorClass}`}
-    >
-      {icon}
-      <span>{label}</span>
-    </Link>
+    <Tooltip content={label} description={description || `Launch workflow for ${label.toLowerCase()}`} badge="ACTION" position="top" className="w-full">
+      <Link
+        href={href}
+        className={`flex items-center justify-center gap-2 rounded-xl p-3 text-xs font-bold transition-all shadow-2xs hover:shadow-xs w-full ${colorClass}`}
+      >
+        {icon}
+        <span>{label}</span>
+      </Link>
+    </Tooltip>
   );
 }
 
@@ -279,21 +287,26 @@ export default function SchoolDashboard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground transition-all hover:bg-muted/50 disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          <Link
-            href="/dashboard/students/new"
-            className="flex items-center gap-1.5 rounded-xl bg-forest-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all hover:bg-forest-800 hover:shadow"
-          >
-            <UserPlus size={15} />
-            Register Student
-          </Link>
+          <Tooltip content="Refresh metrics" description="Click to re-fetch live system metrics and attendance" position="bottom">
+            <button
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground transition-all hover:bg-muted/50 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </Tooltip>
+
+          <Tooltip content="Register new student" description="Click to open the new student registration wizard" position="bottom">
+            <Link
+              href="/dashboard/students/new"
+              className="flex items-center gap-1.5 rounded-xl bg-forest-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all hover:bg-forest-800 hover:shadow"
+            >
+              <UserPlus size={15} />
+              Register Student
+            </Link>
+          </Tooltip>
         </div>
       </div>
 
@@ -303,6 +316,7 @@ export default function SchoolDashboard() {
           title="Total Students"
           value={data?.stats?.students || 0}
           subtitle="Enrolled active learners"
+          description="View active student directory, enrollment profiles & class rosters"
           badge="Students"
           icon={<GraduationCap className="w-5 h-5 text-forest-700" />}
           colorClass="bg-forest-50 text-forest-700"
@@ -312,6 +326,7 @@ export default function SchoolDashboard() {
           title="Teachers & Staff"
           value={(data?.stats?.teachers || 0) + (data?.stats?.staff || 0)}
           subtitle={`${data?.stats?.teachers || 0} teachers • ${data?.stats?.staff || 0} staff`}
+          description="Manage teaching directory, non-teaching personnel & staff roles"
           badge="Personnel"
           icon={<Users className="w-5 h-5 text-terracotta-700" />}
           colorClass="bg-terracotta-50 text-terracotta-700"
@@ -321,6 +336,7 @@ export default function SchoolDashboard() {
           title="Today's Attendance"
           value={attendanceValue}
           subtitle={`Roll call completion status`}
+          description="Track today's student roll call completion, daily rates & class records"
           badge="Daily Rate"
           icon={<CalendarCheck className="w-5 h-5 text-success-700" />}
           colorClass="bg-success-50 text-success-700"
@@ -330,6 +346,7 @@ export default function SchoolDashboard() {
           title="Outstanding Fees"
           value={`GH₵ ${outstandingFeesNum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
           subtitle={`Collection rate: ${feeCollectionRate}%`}
+          description="Review unpaid tuition balances, fee collections & student payment ledgers"
           badge="Receivables"
           icon={<CreditCard className="w-5 h-5 text-warning-700" />}
           colorClass="bg-warning-50 text-warning-800"

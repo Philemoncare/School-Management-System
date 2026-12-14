@@ -2,11 +2,12 @@
 
 import React, { ReactNode } from "react";
 import { Loader2 } from "lucide-react";
+import { Tooltip, TooltipPosition } from "./tooltip";
 
 type Variant = "primary" | "secondary" | "outline" | "ghost" | "danger" | "success" | "link" | "destructive";
 type Size = "xs" | "sm" | "md" | "lg" | "icon";
 
-interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   children?: ReactNode;
   variant?: Variant;
   size?: Size;
@@ -14,6 +15,10 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   leftIcon?: ReactNode;
   rightIcon?: ReactNode;
   className?: string;
+  tooltip?: string | ReactNode;
+  tooltipPosition?: TooltipPosition;
+  tooltipDescription?: string;
+  tooltipShortcut?: string;
 }
 
 export function Button({
@@ -27,12 +32,17 @@ export function Button({
   onClick,
   className = "",
   type = "button",
+  tooltip,
+  tooltipPosition = "top",
+  tooltipDescription,
+  tooltipShortcut,
+  title,
   ...props
 }: ButtonProps) {
-  const baseStyles = "inline-flex touch-manipulation select-none items-center justify-center rounded-lg font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50";
+  const baseStyles = "inline-flex touch-manipulation select-none items-center justify-center rounded-lg font-semibold transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50";
 
   const variantStyles = {
-    primary: "bg-forest-800 text-ivory-50 shadow-xs hover:bg-forest-900",
+    primary: "bg-forest-800 text-ivory-50 shadow-xs hover:bg-forest-900 hover:shadow",
     secondary: "bg-sage-100 text-forest-900 hover:bg-sage-200",
     outline: "border border-warm-300 bg-card text-charcoal-800 shadow-xs hover:border-warm-400 hover:bg-warm-50",
     ghost: "text-warm-700 hover:bg-warm-100 hover:text-forest-900",
@@ -50,7 +60,9 @@ export function Button({
     icon: "h-10 w-10 min-h-[40px] min-w-[40px]",
   }[size];
 
-  return (
+  const tooltipText = tooltip || title;
+
+  const buttonElement = (
     <button
       type={type}
       disabled={disabled || isLoading}
@@ -69,4 +81,19 @@ export function Button({
       )}
     </button>
   );
+
+  if (tooltipText) {
+    return (
+      <Tooltip
+        content={tooltipText}
+        position={tooltipPosition}
+        description={tooltipDescription}
+        shortcut={tooltipShortcut}
+      >
+        {buttonElement}
+      </Tooltip>
+    );
+  }
+
+  return buttonElement;
 }
