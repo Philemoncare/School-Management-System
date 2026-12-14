@@ -40,6 +40,18 @@ export interface GuardianAudienceSummary {
 
 const AUDIENCE_TYPES: GuardianAudienceType[] = ['ALL', 'CLASS', 'STUDENT'];
 
+/**
+ * Imported guardian rows sometimes contain placeholder values such as "17"
+ * instead of a real phone number. Only treat values with enough digits to be
+ * dialable as phones so recipient counts match what the SMS provider can send.
+ */
+function validPhone(value: unknown): string | null {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  const digits = raw.replace(/[^\d]/g, '');
+  return digits.length >= 9 ? raw : null;
+}
+
 export async function resolveGuardianAudience(
   prisma: PrismaService | any,
   schoolId: string,
@@ -132,7 +144,7 @@ export async function resolveGuardianAudience(
     name: `${guardian.firstName || ''} ${guardian.lastName || ''}`.trim() || 'Guardian',
     // The guardian's own record is authoritative; a linked account is only a
     // fallback because the school may have updated one and not the other.
-    phone: (guardian.phone || guardian.user?.phone || '').trim() || null,
+    phone: validPhone(guardian.phone || guardian.user?.phone),
     email: (guardian.email || guardian.user?.email || '').trim().toLowerCase() || null,
     studentCount: guardian._count?.students ?? 0,
   }));

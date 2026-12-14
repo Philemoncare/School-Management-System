@@ -16,6 +16,7 @@ import { ArkeselSmsProvider } from './providers/arkesel-sms.provider';
 import { resolveArkeselConfig } from '../common/utils/sms-gateway';
 import { CommunicationGateway } from './gateways/communication.gateway';
 import { AudienceResolverService } from './audience-resolver.service';
+import { AudienceDirectoryService } from './audience-directory.service';
 import { ArkeselWebhookController } from './webhooks/arkesel-webhook.controller';
 import { ArkeselWebhookService } from './webhooks/arkesel-webhook.service';
 import { JwtModule } from '@nestjs/jwt';
@@ -43,6 +44,7 @@ import { ScheduledCommunicationService } from './scheduled-communication.service
     CommunicationService,
     TemplateService,
     AudienceResolverService,
+    AudienceDirectoryService,
     NotificationProcessor,
     CommunicationGateway,
     ArkeselWebhookService,
@@ -63,6 +65,13 @@ import { ScheduledCommunicationService } from './scheduled-communication.service
       useClass: ArkeselSmsProvider,
     },
   ],
-  exports: [CommunicationService, CommunicationGateway, EmailProvider, SmsProvider, GuardianMessagingService],
+  exports: [
+    CommunicationService,
+    CommunicationGateway,
+    EmailProvider,
+    SmsProvider,
+    GuardianMessagingService,
+    AudienceDirectoryService,
+  ],
 })
 export class CommunicationModule {}

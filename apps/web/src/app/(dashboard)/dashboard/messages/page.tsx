@@ -1,25 +1,38 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { apiFetch } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { ChatPanel } from '@/components/messages/chat-panel';
-import { GroupPanel } from '@/components/messages/group-panel';
+import { BroadcastsPanel } from '@/components/messages/broadcasts-panel';
 import { Loader2, MessageSquare, Megaphone, AlertCircle } from 'lucide-react';
 
-type Tab = 'chats' | 'groups';
+type Tab = 'chats' | 'broadcasts';
 
 export default function MessagesPage() {
-  const { user } = useAuth();
+  const { user, activeSchoolId } = useAuth();
   const currentUserId = user?.id ?? '';
+  const searchParams = useSearchParams();
 
-  const [tab, setTab] = useState<Tab>('chats');
+  const initialTab = (searchParams.get('tab') as Tab) || 'chats';
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [options, setOptions] = useState<any>(null);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [optionsError, setOptionsError] = useState('');
 
   useEffect(() => {
+    const urlTab = searchParams.get('tab') as Tab;
+    if (urlTab && ['chats', 'broadcasts'].includes(urlTab)) {
+      setTab(urlTab);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!activeSchoolId) return;
     let cancelled = false;
+    setOptionsLoading(true);
+    setOptionsError('');
     apiFetch('/messages/group-options')
       .then((data) => {
         if (!cancelled) setOptions(data ?? null);
@@ -28,7 +41,7 @@ export default function MessagesPage() {
         if (!cancelled) {
           setOptions(null);
           setOptionsError(
-            err?.message || 'Group messaging options could not be loaded.',
+            err?.message || 'Messaging options could not be loaded.',
           );
         }
       })
@@ -38,59 +51,56 @@ export default function MessagesPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  const canGroup = Boolean(options?.canGroupMessage);
+    // Reload permissions, classes and departments for the newly active school.
+  }, [activeSchoolId]);
 
   return (
     <div className="flex h-[calc(100vh-64px)] flex-col overflow-hidden bg-ivory-50">
       <header className="shrink-0 border-b border-warm-200 bg-card px-4 py-3 sm:px-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight text-charcoal-900">
-              Messages
+            <h1 className="text-xl font-bold tracking-tight text-charcoal-900">
+              Messages & Announcements
             </h1>
-            <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-warm-400">
+            <p className="truncate text-xs font-semibold text-warm-500 mt-0.5">
               {tab === 'chats'
-                ? 'Private conversations with people you are allowed to reach'
-                : 'Class, guardian, and staff announcements'}
+                ? 'Direct 1-on-1 private messaging with teachers, staff, guardians, and students'
+                : 'School announcements, class messaging, guardian broadcasts, and delivery logs'}
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 rounded-2xl bg-warm-100 p-1">
+          <div className="flex shrink-0 items-center gap-1 rounded-2xl bg-warm-100/90 p-1 border border-warm-200/60 shadow-2xs">
             <button
               type="button"
               onClick={() => setTab('chats')}
               aria-pressed={tab === 'chats'}
-              className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-[11px] font-bold uppercase tracking-wide transition-all ${
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
                 tab === 'chats'
-                  ? 'bg-card text-forest-800 shadow-sm'
+                  ? 'bg-card text-forest-800 shadow-xs'
                   : 'text-warm-500 hover:text-charcoal-800'
               }`}
             >
-              <MessageSquare size={14} /> Individual
+              <MessageSquare size={14} /> Direct Messages
             </button>
-            {canGroup && (
-              <button
-                type="button"
-                onClick={() => setTab('groups')}
-                aria-pressed={tab === 'groups'}
-                className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-[11px] font-bold uppercase tracking-wide transition-all ${
-                  tab === 'groups'
-                    ? 'bg-card text-forest-800 shadow-sm'
-                    : 'text-warm-500 hover:text-charcoal-800'
-                }`}
-              >
-                <Megaphone size={14} /> Class / Group
-              </button>
-            )}
+
+            <button
+              type="button"
+              onClick={() => setTab('broadcasts')}
+              aria-pressed={tab === 'broadcasts'}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
+                tab === 'broadcasts'
+                  ? 'bg-card text-forest-800 shadow-xs'
+                  : 'text-warm-500 hover:text-charcoal-800'
+              }`}
+            >
+              <Megaphone size={14} /> Broadcasts & Announcements
+            </button>
           </div>
         </div>
 
         {optionsLoading && (
           <div className="mt-2 flex items-center gap-2 text-[11px] font-semibold text-warm-400">
-            <Loader2 size={12} className="animate-spin" /> Checking your messaging
-            permissions…
+            <Loader2 size={12} className="animate-spin" /> Checking messaging permissions…
           </div>
         )}
         {!optionsLoading && optionsError && (
@@ -101,10 +111,7 @@ export default function MessagesPage() {
             <AlertCircle size={13} />
             <span className="flex-1">{optionsError}</span>
             {optionsError.toLowerCase().includes('subscription') && (
-              <a
-                href="/dashboard/settings"
-                className="font-bold underline hover:text-danger-900"
-              >
+              <a href="/dashboard/settings" className="font-bold underline hover:text-danger-900">
                 Upgrade plan &rarr;
               </a>
             )}
@@ -114,9 +121,9 @@ export default function MessagesPage() {
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {tab === 'chats' ? (
-          <ChatPanel currentUserId={currentUserId} />
+          <ChatPanel key={activeSchoolId ?? 'default'} currentUserId={currentUserId} />
         ) : (
-          <GroupPanel options={options} />
+          <BroadcastsPanel options={options} />
         )}
       </div>
     </div>

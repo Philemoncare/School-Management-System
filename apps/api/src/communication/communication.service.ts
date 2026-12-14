@@ -9,7 +9,9 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { TemplateService } from './template.service';
 import { CommunicationGateway } from './gateways/communication.gateway';
-import { AudienceResolverService, AudienceConfig } from './audience-resolver.service';
+import { AudienceConfig } from './audience-resolver.service';
+import { AudienceDirectoryService } from './audience-directory.service';
+import { GuardianMessagingService } from './guardian-messaging.service';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import {
@@ -62,7 +64,8 @@ export class CommunicationService {
   constructor(
     private prisma: PrismaService,
     private templateService: TemplateService,
-    private audienceResolver: AudienceResolverService,
+    private audienceDirectory: AudienceDirectoryService,
+    private guardianMessaging: GuardianMessagingService,
     private gateway: CommunicationGateway,
     @InjectQueue('notifications') private notificationQueue: Queue,
     private emailProvider: EmailProvider,
@@ -225,6 +228,7 @@ export class CommunicationService {
       sectionId?: string;
       departmentId?: string;
       roleId?: string;
+      channels?: string[];
     },
     user?: { id: string; roles?: string[] },
   ) {
@@ -291,8 +295,28 @@ export class CommunicationService {
       ...(input.roleId ? { roleId: input.roleId } : {}),
     } as AudienceConfig;
 
-    const userIds = await this.audienceResolver.resolve(schoolId, config);
-    return { count: userIds.length };
+    const channels = Array.isArray(input.channels)
+      ? input.channels
+          .map((channel) => String(channel).trim().toUpperCase())
+          .filter(Boolean)
+      : [];
+
+    const directory = await this.audienceDirectory.resolve(schoolId, config, {
+      channels: channels.length ? channels : undefined,
+    });
+
+    return {
+      // `count` is the number of real people in the audience (portal accounts
+      // plus contact-only staff/guardians/students with saved contact details).
+      count: directory.count,
+      recipients: directory.count,
+      portalUsers: directory.portalUsers,
+      contactOnly: directory.contactOnly,
+      byChannel: directory.byChannel,
+      deliverable: directory.deliverable,
+      notes: directory.notes,
+      channels: directory.requestedChannels,
+    };
   }
 
   async createCommunication(
@@ -464,16 +488,64 @@ export class CommunicationService {
       throw new BadRequestException('Communication already processed or in progress');
     }
 
-    // Update status to sending
-    await this.prisma.communication.update({
-      where: { id: communicationId },
-      data: { status: CommunicationStatus.SENDING }
-    });
+    // 1. Resolve audience into portal accounts and contact-only records.
+    // Imported staff, students and guardians often have no login yet; they are
+    // still real recipients and are reached through their saved email/phone.
+    const directory = await this.audienceDirectory.resolve(
+      schoolId,
+      comm.audienceConfig as any,
+      { channels: comm.channels },
+    );
+    const userIds = directory.userIds;
+    const contactRows = this.audienceDirectory.contactRows(
+      directory,
+      comm.channels,
+    );
 
-    // 1. Resolve audience
-    const userIds = await this.audienceResolver.resolve(schoolId, comm.audienceConfig as any);
+    if (userIds.length === 0 && contactRows.length === 0) {
+      throw new BadRequestException(
+        directory.count === 0
+          ? 'No people match this audience yet. Add students, staff or guardians first.'
+          : 'No one in this audience can be reached on the selected channels. Choose Email or SMS, or add contact details / portal accounts.',
+      );
+    }
 
-    // 2. Create recipient records
+    // Send contact-only recipients through the guardian/contact rail. This is
+    // done before the communication is marked SENDING so a validation failure
+    // (for example insufficient SMS credits) leaves the draft untouched.
+    let contactResult: { id: string; recipients: number } | null = null;
+    if (contactRows.length > 0) {
+      contactResult = await this.guardianMessaging.sendContactCampaign(
+        schoolId,
+        comm.authorId,
+        {
+          subject: comm.subject || comm.title,
+          content: comm.content,
+          audienceType: String(
+            (comm.audienceConfig as any)?.type ?? 'ALL',
+          ).toUpperCase(),
+          audienceMeta: {
+            ...(comm.audienceConfig as any),
+            communicationId,
+            title: comm.title,
+          },
+          rows: contactRows,
+        },
+      );
+      if (contactResult?.id) {
+        await this.prisma.communication.update({
+          where: { id: communicationId },
+          data: {
+            audienceConfig: {
+              ...(comm.audienceConfig as any),
+              contactMessageId: contactResult.id,
+            },
+          },
+        });
+      }
+    }
+
+    // 2. Create recipient records for portal users
     await this.prisma.communicationRecipient.createMany({
       data: userIds.map(userId => ({
         communicationId,
@@ -552,7 +624,8 @@ export class CommunicationService {
       await deliverInline();
     }
 
-    // Edge case: nothing to send. Finalize as SENT immediately (zero jobs).
+    // Edge case: no portal jobs (contact-only audience). The contact campaign
+    // has already been dispatched, so finalize the communication as SENT.
     if (totalJobs === 0) {
       await this.prisma.communication.update({
         where: { id: communicationId },
@@ -560,7 +633,12 @@ export class CommunicationService {
       });
     }
 
-    return { recipientCount: userIds.length, totalJobs };
+    return {
+      recipientCount: userIds.length,
+      contactRecipients: contactResult?.recipients ?? 0,
+      totalJobs,
+      contactMessageId: contactResult?.id ?? null,
+    };
   }
 
   async getCommunications(
@@ -596,7 +674,26 @@ export class CommunicationService {
       this.prisma.communication.count({ where })
     ]);
 
-    return { items, total, page, limit };
+    const contactMessageIds = items
+      .map((item) => (item.audienceConfig as any)?.contactMessageId)
+      .filter((value): value is string => typeof value === 'string' && value.length > 0);
+    const contactCounts = new Map<string, number>();
+    if (contactMessageIds.length > 0) {
+      const campaigns = await this.prisma.guardianMessage.findMany({
+        where: { id: { in: contactMessageIds }, schoolId },
+        select: { id: true, _count: { select: { recipients: true } } },
+      });
+      for (const campaign of campaigns) {
+        contactCounts.set(campaign.id, campaign._count.recipients);
+      }
+    }
+    const enriched = items.map((item) => ({
+      ...item,
+      contactRecipientCount:
+        contactCounts.get((item.audienceConfig as any)?.contactMessageId) ?? 0,
+    }));
+
+    return { items: enriched, total, page, limit };
   }
 
   async getCommunication(
@@ -618,7 +715,16 @@ export class CommunicationService {
     if (!scope.privileged && item.authorId !== user?.id) {
       throw new NotFoundException();
     }
-    return item;
+
+    const contactMessageId = (item.audienceConfig as any)?.contactMessageId;
+    const contactRecipientCount =
+      typeof contactMessageId === 'string'
+        ? await this.prisma.guardianMessageRecipient.count({
+            where: { messageId: contactMessageId },
+          })
+        : 0;
+
+    return { ...item, contactRecipientCount };
   }
 
   async createAnnouncement(schoolId: string, authorId: string, dto: any) {

@@ -280,6 +280,157 @@ export class GuardianMessagingService {
     };
   }
 
+  /**
+   * Sends a campaign to contact records that have no portal account.
+   *
+   * The standard Communication rail is keyed on `User`, so imported staff,
+   * students and guardians without logins used to disappear from a broadcast.
+   * This method stores those recipients in the guardian-message tables, which
+   * already model a name plus a phone/email, and reuses the same provider,
+   * credit and retry handling. `guardianId` stays null for staff/student rows.
+   */
+  async sendContactCampaign(
+    schoolId: string,
+    authorId: string,
+    input: {
+      subject?: string;
+      content: string;
+      audienceType?: string;
+      audienceMeta?: Record<string, any>;
+      rows: Array<{
+        name: string;
+        email: string | null;
+        phone: string | null;
+        channel: 'EMAIL' | 'SMS' | string;
+        guardianId?: string | null;
+      }>;
+    },
+  ) {
+    const content = typeof input.content === 'string' ? input.content.trim() : '';
+    if (!content) {
+      throw new BadRequestException('Message content is required.');
+    }
+    if (content.length > 2000) {
+      throw new BadRequestException('Keep the message under 2000 characters.');
+    }
+    const subject = typeof input.subject === 'string' ? input.subject.trim() : '';
+
+    const rows = (Array.isArray(input.rows) ? input.rows : [])
+      .map((row) => {
+        const channel = String(row.channel).toUpperCase();
+        if (channel === CommunicationChannel.EMAIL && row.email) {
+          return {
+            guardianId: row.guardianId ?? null,
+            userId: null,
+            recipientName: String(row.name || row.email).trim(),
+            phone: null,
+            email: String(row.email).trim(),
+            channel: CommunicationChannel.EMAIL,
+          };
+        }
+        if (channel === CommunicationChannel.SMS && row.phone) {
+          return {
+            guardianId: row.guardianId ?? null,
+            userId: null,
+            recipientName: String(row.name || row.phone).trim(),
+            phone: String(row.phone).trim(),
+            email: null,
+            channel: CommunicationChannel.SMS,
+          };
+        }
+        return null;
+      })
+      .filter((row): row is NonNullable<typeof row> => Boolean(row));
+
+    if (rows.length === 0) return null;
+
+    const segments = smsSegmentCount(content).segments;
+    const smsRows = rows.filter(
+      (row) => row.channel === CommunicationChannel.SMS,
+    ).length;
+    const smsCreditsRequired = smsRows * segments;
+    if (smsCreditsRequired > 0) {
+      await this.assertSmsCredits(schoolId, smsCreditsRequired);
+    }
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const message = await tx.guardianMessage.create({
+        data: {
+          schoolId,
+          authorId,
+          subject: subject || null,
+          content,
+          audienceType: String(input.audienceType || 'CONTACT').toUpperCase(),
+          audienceMeta: {
+            ...(input.audienceMeta ?? {}),
+            source: 'COMMUNICATION_CONTACTS',
+          },
+          totalJobs: rows.length,
+        },
+      });
+
+      const recipients = await tx.guardianMessageRecipient.createManyAndReturn({
+        data: rows.map((row) => ({
+          messageId: message.id,
+          guardianId: row.guardianId,
+          userId: row.userId,
+          recipientName: row.recipientName,
+          phone: row.phone,
+          email: row.email,
+          channel: row.channel,
+          status: DeliveryStatus.PENDING,
+        })),
+        select: { id: true },
+      });
+
+      return { message, recipientIds: recipients.map((row) => row.id) };
+    });
+
+    try {
+      if (!(await isQueueReady(this.notificationQueue))) {
+        throw queueUnavailableError();
+      }
+      for (const recipientId of created.recipientIds) {
+        await this.notificationQueue.add(
+          'guardian-message-recipient',
+          { recipientId },
+          { attempts: 3, backoff: { type: 'exponential', delay: 5000 } },
+        );
+      }
+    } catch (error) {
+      if (!isRedisUnavailableError(error)) {
+        await this.prisma.guardianMessage.update({
+          where: { id: created.message.id },
+          data: { processedJobs: rows.length, failedJobs: rows.length },
+        });
+        throw new ServiceUnavailableException(
+          'The messaging queue is unavailable. Nothing was charged; try again when the queue is back.',
+        );
+      }
+
+      this.logger.warn(
+        `Queue unavailable; sending contact campaign ${created.message.id} inline to ${rows.length} recipient(s).`,
+      );
+      for (const recipientId of created.recipientIds) {
+        try {
+          await this.delivery.deliver(recipientId);
+        } catch (deliveryError: any) {
+          this.logger.error(
+            `Inline contact delivery ${recipientId} failed: ${deliveryError?.message}`,
+          );
+        }
+      }
+    }
+
+    return {
+      id: created.message.id,
+      recipients: rows.length,
+      smsRecipients: smsRows,
+      smsSegments: segments,
+      smsCreditsRequired,
+    };
+  }
+
   async list(
     schoolId: string,
     options: { page?: number; limit?: number } = {},

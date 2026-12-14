@@ -8,6 +8,7 @@ import { randomUUID } from 'crypto';
 import { NotificationStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CommunicationGateway } from '../communication/gateways/communication.gateway';
+import { AudienceDirectoryService } from '../communication/audience-directory.service';
 
 /**
  * Direct messaging is deliberately separate from broadcasts:
@@ -29,11 +30,14 @@ interface RecipientEntry {
   firstName: string;
   lastName: string;
   email: string | null;
+  phone?: string | null;
   roleName: string;
   kind: RecipientKind;
   subtitle: string | null;
   photoUrl: string | null;
   sectionIds: string[];
+  /** False for imported people who have a record but no login yet. */
+  canChat?: boolean;
 }
 
 interface AttachmentInput {
@@ -65,6 +69,18 @@ const MAX_ATTACHMENTS = 3;
 const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
 const MAX_ATTACHMENTS_TOTAL_BYTES = 5 * 1024 * 1024;
 
+const contactIdentityKey = (
+  email: string | null | undefined,
+  phone: string | null | undefined,
+  fallback: string,
+): string => {
+  const digits = String(phone ?? '').replace(/[^\d]/g, '');
+  if (digits.length >= 5) return `phone:${digits}`;
+  const normalizedEmail = String(email ?? '').trim().toLowerCase();
+  if (normalizedEmail.includes('@')) return `email:${normalizedEmail}`;
+  return fallback;
+};
+
 const ALLOWED_ATTACHMENT_TYPES = new Set([
   'image/png',
   'image/jpeg',
@@ -87,6 +103,7 @@ export class MessagesService {
   constructor(
     private prisma: PrismaService,
     private gateway: CommunicationGateway,
+    private audienceDirectory: AudienceDirectoryService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -187,8 +204,18 @@ export class MessagesService {
       ),
     );
 
-    const [memberships, userRoles, teachers, staffProfiles, students, guardians] =
-      await Promise.all([
+    const [
+      memberships,
+      userRoles,
+      teachers,
+      staffProfiles,
+      students,
+      guardians,
+      contactTeachers,
+      contactStaff,
+      contactStudents,
+      contactGuardians,
+    ] = await Promise.all([
         this.prisma.schoolMembership.findMany({
           where: { schoolId, status: 'ACTIVE' },
           select: {
@@ -278,6 +305,78 @@ export class MessagesService {
             },
           },
         }),
+        this.prisma.teacher.findMany({
+          where: { schoolId, userId: null, status: 'ACTIVE' },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            phone: true,
+            department: { select: { name: true } },
+            assignments: {
+              where: { status: 'ACTIVE' },
+              select: { sectionId: true },
+            },
+          },
+        }),
+        this.prisma.staff.findMany({
+          where: { schoolId, userId: null, status: 'ACTIVE' },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            phone: true,
+            designation: true,
+            department: { select: { name: true } },
+          },
+        }),
+        this.prisma.student.findMany({
+          where: { schoolId, userId: null, status: 'ACTIVE' },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            enrollments: {
+              where: { schoolId, status: 'ACTIVE' },
+              select: {
+                sectionId: true,
+                class: { select: { name: true } },
+              },
+            },
+          },
+        }),
+        this.prisma.guardian.findMany({
+          where: {
+            userId: null,
+            students: { some: { student: { schoolId } } },
+          },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            phone: true,
+            students: {
+              select: {
+                student: {
+                  select: {
+                    firstName: true,
+                    lastName: true,
+                    enrollments: {
+                      where: { schoolId, status: 'ACTIVE' },
+                      select: {
+                        sectionId: true,
+                        class: { select: { name: true } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        }),
       ]);
 
     const roleMap = new Map<string, string[]>();
@@ -330,6 +429,7 @@ export class MessagesService {
           null,
         photoUrl: teacher?.photoUrl ?? staff?.photoUrl ?? null,
         sectionIds: (teacher?.assignments ?? []).map((assignment) => assignment.sectionId),
+        canChat: true,
       });
     }
 
@@ -353,6 +453,7 @@ export class MessagesService {
         subtitle: children.length ? `Parent of ${children.join(', ')}` : 'Guardian',
         photoUrl: null,
         sectionIds,
+        canChat: true,
       });
     }
 
@@ -376,15 +477,150 @@ export class MessagesService {
         subtitle: classNames.length ? classNames.join(', ') : 'Student',
         photoUrl: null,
         sectionIds: student.enrollments.map((enrollment) => enrollment.sectionId),
+        canChat: true,
+      });
+    }
+
+    // Imported people who have a real school record but no login yet. They are
+    // shown in the picker so the school can see who exists, but they cannot
+    // join a private chat until an account is created. Broadcasts reach them
+    // through their saved email/phone.
+    const seenContactKeys = new Set<string>();
+    for (const membership of memberships) {
+      const member = membership.user;
+      if (!member) continue;
+      seenContactKeys.add(
+        contactIdentityKey(member.email, null, `user:${member.id}`),
+      );
+    }
+    for (const entry of entries) {
+      seenContactKeys.add(
+        contactIdentityKey(entry.email, entry.phone, `entry:${entry.id}`),
+      );
+    }
+
+    for (const teacher of contactTeachers) {
+      const identity = contactIdentityKey(
+        teacher.email,
+        teacher.phone,
+        `contact:teacher:${teacher.id}`,
+      );
+      if (seenContactKeys.has(identity)) continue;
+      seenContactKeys.add(identity);
+      entries.push({
+        id: `contact:teacher:${teacher.id}`,
+        firstName: teacher.firstName ?? '',
+        lastName: teacher.lastName ?? '',
+        email: teacher.email ?? null,
+        phone: teacher.phone ?? null,
+        roleName: 'TEACHER',
+        kind: 'TEACHER',
+        subtitle: teacher.department?.name || 'Teacher · no portal account',
+        photoUrl: null,
+        sectionIds: teacher.assignments.map((assignment) => assignment.sectionId),
+        canChat: false,
+      });
+    }
+
+    for (const staff of contactStaff) {
+      const identity = contactIdentityKey(
+        staff.email,
+        staff.phone,
+        `contact:staff:${staff.id}`,
+      );
+      if (seenContactKeys.has(identity)) continue;
+      seenContactKeys.add(identity);
+      const teaching = /teacher|tutor|instructor/i.test(
+        String(staff.designation ?? ''),
+      );
+      entries.push({
+        id: `contact:staff:${staff.id}`,
+        firstName: staff.firstName ?? '',
+        lastName: staff.lastName ?? '',
+        email: staff.email ?? null,
+        phone: staff.phone ?? null,
+        roleName: teaching ? 'TEACHER' : 'STAFF',
+        kind: teaching ? 'TEACHER' : 'STAFF',
+        subtitle: staff.designation || staff.department?.name || 'Staff · no portal account',
+        photoUrl: null,
+        sectionIds: [],
+        canChat: false,
+      });
+    }
+
+    for (const student of contactStudents) {
+      const identity = contactIdentityKey(
+        null,
+        null,
+        `contact:student:${student.id}`,
+      );
+      if (seenContactKeys.has(identity)) continue;
+      seenContactKeys.add(identity);
+      const classNames = Array.from(
+        new Set(
+          student.enrollments
+            .map((enrollment) => enrollment.class?.name)
+            .filter(Boolean) as string[],
+        ),
+      );
+      entries.push({
+        id: `contact:student:${student.id}`,
+        firstName: student.firstName ?? '',
+        lastName: student.lastName ?? '',
+        email: null,
+        phone: null,
+        roleName: 'STUDENT',
+        kind: 'STUDENT',
+        subtitle: classNames.length
+          ? `${classNames.join(', ')} · no portal account`
+          : 'Student · no portal account',
+        photoUrl: null,
+        sectionIds: student.enrollments.map((enrollment) => enrollment.sectionId),
+        canChat: false,
+      });
+    }
+
+    for (const guardian of contactGuardians) {
+      const identity = contactIdentityKey(
+        guardian.email,
+        guardian.phone,
+        `contact:guardian:${guardian.id}`,
+      );
+      if (seenContactKeys.has(identity)) continue;
+      seenContactKeys.add(identity);
+      const sectionIds = guardian.students.flatMap((link) =>
+        link.student.enrollments.map((enrollment) => enrollment.sectionId),
+      );
+      const children = guardian.students
+        .map((link) => `${link.student.firstName} ${link.student.lastName}`.trim())
+        .filter(Boolean)
+        .slice(0, 3);
+      entries.push({
+        id: `contact:guardian:${guardian.id}`,
+        firstName: guardian.firstName ?? '',
+        lastName: guardian.lastName ?? '',
+        email: guardian.email ?? null,
+        phone: guardian.phone ?? null,
+        roleName: 'GUARDIAN',
+        kind: 'GUARDIAN',
+        subtitle: children.length
+          ? `Parent of ${children.join(', ')} · no portal account`
+          : 'Guardian · no portal account',
+        photoUrl: null,
+        sectionIds,
+        canChat: false,
       });
     }
 
     const allowed = new Set<string>();
+    // Contact-only records are shown so the school can see who exists, but a
+    // private conversation needs a real portal account on both sides.
+    const chatEntries = entries.filter((entry) => entry.canChat !== false);
 
     if (privileged) {
-      for (const entry of entries) allowed.add(entry.id);
+      for (const entry of chatEntries) allowed.add(entry.id);
     } else if (teacherContext) {
-      for (const entry of entries) {
+      for (const entry of chatEntries) {
         if (entry.kind === 'STAFF' || entry.kind === 'TEACHER') {
           allowed.add(entry.id);
         } else if (entry.sectionIds.some((sectionId) => teacherSectionIds.has(sectionId))) {
@@ -392,7 +628,7 @@ export class MessagesService {
         }
       }
     } else if (studentContext) {
-      for (const entry of entries) {
+      for (const entry of chatEntries) {
         const memberRoles = roleMap.get(entry.id) ?? [];
         if ([...ADMIN_ROLES].some((role) => memberRoles.includes(role))) {
           allowed.add(entry.id);
@@ -404,7 +640,7 @@ export class MessagesService {
         }
       }
     } else if (guardianContext) {
-      for (const entry of entries) {
+      for (const entry of chatEntries) {
         const memberRoles = roleMap.get(entry.id) ?? [];
         if ([...ADMIN_ROLES].some((role) => memberRoles.includes(role))) {
           allowed.add(entry.id);
@@ -416,13 +652,13 @@ export class MessagesService {
         }
       }
     } else if (office) {
-      for (const entry of entries) {
+      for (const entry of chatEntries) {
         if (entry.kind === 'STAFF' || entry.kind === 'TEACHER' || entry.kind === 'GUARDIAN') {
           allowed.add(entry.id);
         }
       }
     } else {
-      for (const entry of entries) {
+      for (const entry of chatEntries) {
         if (entry.kind === 'STAFF' || entry.kind === 'TEACHER') allowed.add(entry.id);
       }
     }
@@ -481,25 +717,76 @@ export class MessagesService {
       ? teacherContext.assignments.map((assignment) => assignment.sectionId)
       : null;
 
-    const classes = await this.prisma.class.findMany({
-      where: {
-        schoolId,
-        ...(sections
-          ? { sections: { some: { id: { in: sections } } } }
-          : {}),
-      },
-      select: {
-        id: true,
-        name: true,
-        code: true,
-        sections: {
-          where: sections ? { id: { in: sections } } : undefined,
-          select: { id: true, name: true },
-          orderBy: { name: 'asc' },
+    const [rawClasses, enrollmentCounts] = await Promise.all([
+      this.prisma.class.findMany({
+        where: {
+          schoolId,
+          ...(sections
+            ? { sections: { some: { id: { in: sections } } } }
+            : {}),
         },
-      },
-      orderBy: [{ level: 'asc' }, { name: 'asc' }],
-    });
+        select: {
+          id: true,
+          name: true,
+          code: true,
+          sections: {
+            where: sections ? { id: { in: sections } } : undefined,
+            select: { id: true, name: true },
+            orderBy: { name: 'asc' },
+          },
+        },
+        orderBy: [{ level: 'asc' }, { name: 'asc' }],
+      }),
+      this.prisma.enrollment.groupBy({
+        // Teachers may only be assigned to one section of a class, so count
+        // their section(s) instead of every enrollment in the class.
+        by: sections ? ['classId', 'sectionId'] : ['classId'],
+        where: {
+          schoolId,
+          status: 'ACTIVE',
+          ...(sections ? { sectionId: { in: sections } } : {}),
+        },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const countByClass = new Map<string, number>();
+    for (const row of enrollmentCounts as Array<{
+      classId: string;
+      _count: { _all: number };
+    }>) {
+      countByClass.set(
+        row.classId,
+        (countByClass.get(row.classId) ?? 0) + row._count._all,
+      );
+    }
+    const classes = rawClasses.map((clazz) => ({
+      ...clazz,
+      studentCount: countByClass.get(clazz.id) ?? 0,
+    }));
+
+    const counts: Record<
+      string,
+      { count: number; portalUsers: number; contactOnly: number; byChannel: any }
+    > = {};
+    if (capabilities.schoolWideBroadcast) {
+      const kinds = ['ALL', 'STUDENTS', 'PARENTS', 'TEACHERS', 'STAFF'];
+      const results = await Promise.allSettled(
+        kinds.map((kind) =>
+          this.audienceDirectory.resolve(schoolId, { type: kind } as any),
+        ),
+      );
+      results.forEach((result, index) => {
+        if (result.status !== 'fulfilled') return;
+        const directory = result.value;
+        counts[kinds[index]] = {
+          count: directory.count,
+          portalUsers: directory.portalUsers,
+          contactOnly: directory.contactOnly,
+          byChannel: directory.byChannel,
+        };
+      });
+    }
 
     const departments = capabilities.schoolWideBroadcast
       ? await this.prisma.department.findMany({
@@ -520,7 +807,7 @@ export class MessagesService {
         })
       : [];
 
-    return { ...capabilities, classes, departments, roles };
+    return { ...capabilities, classes, departments, roles, counts };
   }
 
   async findRecipients(

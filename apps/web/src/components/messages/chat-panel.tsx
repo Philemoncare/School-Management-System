@@ -274,13 +274,6 @@ export function ChatPanel({ currentUserId }: { currentUserId: string }) {
               {conversations.length} conversation{conversations.length === 1 ? '' : 's'}
             </p>
           </div>
-          <Button
-            onClick={() => setComposerOpen(true)}
-            size="icon"
-            aria-label="New conversation"
-          >
-            <Plus size={18} />
-          </Button>
         </div>
         <div className="border-b border-warm-100 bg-card p-4">
           <div className="flex items-center rounded-xl bg-warm-100 px-3 py-2">
@@ -409,6 +402,15 @@ export function ChatPanel({ currentUserId }: { currentUserId: string }) {
                   </p>
                 </div>
               </div>
+              <Button
+                onClick={() => setComposerOpen(true)}
+                size="sm"
+                variant="outline"
+                leftIcon={<Plus size={14} />}
+                className="font-bold border-warm-200 text-forest-800 text-xs"
+              >
+                New Chat
+              </Button>
             </header>
 
             <div ref={scrollRef} className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
@@ -612,24 +614,63 @@ export function ChatPanel({ currentUserId }: { currentUserId: string }) {
             </div>
           </>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-            <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full border border-warm-100 bg-card shadow-sm">
-              <Users size={36} className="text-forest-700" />
+          <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto p-6 sm:p-10 bg-ivory-50/60">
+            <div className="w-full max-w-xl text-center space-y-6">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-forest-700 text-white shadow-lg shadow-sage-200">
+                <MessageSquare size={30} />
+              </div>
+
+              <div>
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-charcoal-900">
+                  Direct Messaging Hub
+                </h2>
+                <p className="mt-2 text-xs font-medium text-warm-500 max-w-md mx-auto leading-relaxed">
+                  Select a conversation from the left sidebar or start a new private 1-on-1 chat with a colleague, guardian, teacher, or student.
+                </p>
+              </div>
+
+              <div>
+                <Button
+                  onClick={() => setComposerOpen(true)}
+                  leftIcon={<Plus size={18} />}
+                  className="bg-forest-700 hover:bg-forest-800 text-white font-bold px-6 py-3 rounded-2xl shadow-md"
+                >
+                  Start New Conversation
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left pt-2">
+                <div className="rounded-2xl border border-warm-200 bg-card p-4 shadow-2xs hover:border-sage-300 transition-all">
+                  <div className="mb-2.5 flex h-8 w-8 items-center justify-center rounded-xl bg-sage-50 text-forest-700">
+                    <Users size={16} />
+                  </div>
+                  <h4 className="text-xs font-bold text-charcoal-900">Reach Anyone</h4>
+                  <p className="mt-1 text-[11px] font-medium text-warm-500 leading-snug">
+                    Chat securely with authorized teachers, parents, and staff.
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-warm-200 bg-card p-4 shadow-2xs hover:border-sage-300 transition-all">
+                  <div className="mb-2.5 flex h-8 w-8 items-center justify-center rounded-xl bg-sage-50 text-forest-700">
+                    <Paperclip size={16} />
+                  </div>
+                  <h4 className="text-xs font-bold text-charcoal-900">Attach Files</h4>
+                  <p className="mt-1 text-[11px] font-medium text-warm-500 leading-snug">
+                    Share homework, reports, images, and documents up to 5MB.
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-warm-200 bg-card p-4 shadow-2xs hover:border-sage-300 transition-all">
+                  <div className="mb-2.5 flex h-8 w-8 items-center justify-center rounded-xl bg-sage-50 text-forest-700">
+                    <CheckCheck size={16} />
+                  </div>
+                  <h4 className="text-xs font-bold text-charcoal-900">Read Receipts</h4>
+                  <p className="mt-1 text-[11px] font-medium text-warm-500 leading-snug">
+                    Track real-time delivery and read status for every message.
+                  </p>
+                </div>
+              </div>
             </div>
-            <h2 className="text-xl font-semibold tracking-tight text-charcoal-900">
-              Select a conversation
-            </h2>
-            <p className="mt-2 max-w-xs text-sm font-medium text-warm-500">
-              Choose an existing conversation or start a new private chat with a colleague,
-              guardian, or student.
-            </p>
-            <Button
-              className="mt-5"
-              onClick={() => setComposerOpen(true)}
-              leftIcon={<Plus size={16} />}
-            >
-              New conversation
-            </Button>
           </div>
         )}
       </div>
@@ -796,38 +837,62 @@ function NewConversationModal({
           </p>
         ) : (
           <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-warm-100 p-2">
-            {visible.map((recipient) => (
-              <label
-                key={recipient.id}
-                className="flex cursor-pointer items-center gap-3 rounded-lg p-2.5 hover:bg-ivory-50"
-              >
-                <input
-                  type="checkbox"
-                  checked={selected.includes(recipient.id)}
-                  onChange={() => toggle(recipient.id)}
-                  className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600"
-                />
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-warm-100 text-xs font-semibold text-warm-500">
-                  {recipient.firstName?.[0] ?? '?'}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-semibold text-charcoal-900">
-                      {recipient.firstName} {recipient.lastName}
-                    </span>
-                    {recipient.kind && (
-                      <span className="shrink-0 rounded-md bg-warm-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-warm-600">
-                        {KIND_LABELS[recipient.kind] ?? recipient.kind}
+            {visible.map((recipient) => {
+              const canChat = recipient.canChat !== false;
+              return (
+                <label
+                  key={recipient.id}
+                  className={`flex items-center gap-3 rounded-lg p-2.5 ${
+                    canChat
+                      ? 'cursor-pointer hover:bg-ivory-50'
+                      : 'cursor-default opacity-70'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(recipient.id)}
+                    disabled={!canChat}
+                    onChange={() => toggle(recipient.id)}
+                    className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600 disabled:cursor-not-allowed"
+                  />
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-warm-100 text-xs font-semibold text-warm-500">
+                    {recipient.firstName?.[0] ?? '?'}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-semibold text-charcoal-900">
+                        {recipient.firstName} {recipient.lastName}
                       </span>
-                    )}
+                      <span className="flex shrink-0 items-center gap-1">
+                        {!canChat && (
+                          <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                            No portal account
+                          </span>
+                        )}
+                        {recipient.kind && (
+                          <span className="rounded-md bg-warm-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-warm-600">
+                            {KIND_LABELS[recipient.kind] ?? recipient.kind}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                    <span className="block truncate text-[11px] text-warm-400">
+                      {recipient.subtitle || recipient.email}
+                      {!canChat && (recipient.email || recipient.phone)
+                        ? ` · ${[recipient.email, recipient.phone].filter(Boolean).join(' / ')}`
+                        : ''}
+                    </span>
                   </span>
-                  <span className="block truncate text-[11px] text-warm-400">
-                    {recipient.subtitle || recipient.email}
-                  </span>
-                </span>
-              </label>
-            ))}
+                </label>
+              );
+            })}
           </div>
+        )}
+
+        {visible.some((recipient) => recipient.canChat === false) && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] font-medium text-amber-800">
+            People marked “No portal account” are real school records but cannot join a private chat yet. Use the Broadcasts &amp; Announcements tab to reach them by email or SMS, or invite them to activate an account.
+          </p>
         )}
 
         {selected.length > 1 && (

@@ -163,6 +163,7 @@ export class CommunicationController {
     @Query('sectionId') sectionId?: string,
     @Query('departmentId') departmentId?: string,
     @Query('roleId') roleId?: string,
+    @Query('channels') channels?: string,
   ) {
     return this.communicationService.previewAudience(
       schoolId,
@@ -175,6 +176,9 @@ export class CommunicationController {
         sectionId,
         departmentId,
         roleId,
+        channels: channels
+          ? channels.split(',').map((value) => value.trim()).filter(Boolean)
+          : undefined,
       },
       user,
     );

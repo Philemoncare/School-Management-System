@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { apiFetch } from '@/lib/api/client';
 import {
   Send,
@@ -32,6 +33,11 @@ export default function CommunicationsDashboard() {
   const [loading, setLoading] = useState(true);
   const [showComposer, setShowComposer] = useState(false);
   const [recentComms, setRecentComms] = useState<any[]>([]);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const { allStatuses, loading: checkingIntegrations, refresh: refreshIntegrations } = useFeatureStatus();
 
@@ -264,13 +270,14 @@ export default function CommunicationsDashboard() {
       </div>
 
       {/* Composer Overlay Modal */}
-      {showComposer && (
-        <div className="fixed inset-0 z-[99999] grid place-items-center p-4 md:p-8 animate-in fade-in duration-200">
-          <div className="fixed inset-0 bg-charcoal-950/60 backdrop-blur-md" onClick={() => setShowComposer(false)} />
-          <div className="relative z-10 w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-3xl border border-warm-200/80 bg-card shadow-2xl p-2">
+      {showComposer && mounted && createPortal(
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4 md:p-6 bg-charcoal-950/60 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="fixed inset-0" onClick={() => setShowComposer(false)} aria-hidden="true" />
+          <div className="relative z-10 flex flex-col w-full max-w-3xl h-[88vh] max-h-[760px] min-h-[480px] overflow-hidden rounded-3xl border border-warm-200/80 bg-card text-card-foreground shadow-2xl animate-in zoom-in-95 duration-200">
             <CommunicationComposer onCancel={() => setShowComposer(false)} onSuccess={() => { setShowComposer(false); fetchData(); }} />
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
