@@ -128,40 +128,118 @@ export class SuperAdminService {
   }
 
   private async billingMetrics() {
-    const [subscriptions, paymentsAgg, invoices, invoiceGroups, paymentGroups, recentPayments] =
-      await Promise.all([
-        this.prisma.schoolSubscription.findMany({
-          where: { status: { in: ACTIVE_SUBSCRIPTION_STATUSES } },
-          include: { pricing: true },
-        }),
-        this.prisma.platformPayment.aggregate({
-          _sum: { amount: true },
-          where: { status: PlatformPaymentStatus.SUCCESS },
-        }),
-        this.prisma.platformInvoice.findMany({
-          where: { status: { in: [PlatformInvoiceStatus.ISSUED, PlatformInvoiceStatus.OVERDUE] } },
-          include: { payments: { where: { status: PlatformPaymentStatus.SUCCESS }, select: { amount: true } } },
-        }),
-        this.prisma.platformInvoice.groupBy({ by: ['status'], _count: { _all: true } }),
-        this.prisma.platformPayment.groupBy({ by: ['status'], _count: { _all: true } }),
-        this.prisma.platformPayment.findMany({
-          take: 5,
-          orderBy: { paymentDate: 'desc' },
-          include: {
-            school: { select: { id: true, name: true } },
-            invoice: { select: { invoiceNumber: true, status: true } },
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const yearStart = new Date(now.getFullYear(), 0, 1);
+    const upcomingHorizon = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+
+    const [
+      totalSchools,
+      schoolGroups,
+      subscriptionGroups,
+      subscriptions,
+      totalRevenueAgg,
+      monthlyRevenueAgg,
+      annualRevenueAgg,
+      openInvoices,
+      invoiceGroups,
+      paymentGroups,
+      recentPayments,
+      upcomingRenewals,
+      revenueHistory,
+    ] = await Promise.all([
+      this.prisma.school.count(),
+      this.prisma.school.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.schoolSubscription.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.schoolSubscription.findMany({
+        where: { status: { in: ACTIVE_SUBSCRIPTION_STATUSES } },
+        include: { pricing: true },
+      }),
+      this.prisma.platformPayment.aggregate({
+        _sum: { amountPesewas: true },
+        _count: { _all: true },
+        where: { status: PlatformPaymentStatus.SUCCESS },
+      }),
+      this.prisma.platformPayment.aggregate({
+        _sum: { amountPesewas: true },
+        _count: { _all: true },
+        where: {
+          status: PlatformPaymentStatus.SUCCESS,
+          paymentDate: { gte: monthStart },
+        },
+      }),
+      this.prisma.platformPayment.aggregate({
+        _sum: { amountPesewas: true },
+        _count: { _all: true },
+        where: {
+          status: PlatformPaymentStatus.SUCCESS,
+          paymentDate: { gte: yearStart },
+        },
+      }),
+      this.prisma.platformInvoice.findMany({
+        where: {
+          status: {
+            in: [
+              PlatformInvoiceStatus.ISSUED,
+              PlatformInvoiceStatus.OVERDUE,
+            ],
           },
-        }),
-      ]);
+        },
+        select: { totalPesewas: true, paidPesewas: true, total: true },
+      }),
+      this.prisma.platformInvoice.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.platformPayment.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.platformPayment.findMany({
+        take: 8,
+        orderBy: { paymentDate: 'desc' },
+        include: {
+          school: { select: { id: true, name: true } },
+          invoice: { select: { invoiceNumber: true, status: true } },
+        },
+      }),
+      this.prisma.schoolSubscription.findMany({
+        where: {
+          status: {
+            in: [
+              SubscriptionStatus.ACTIVE,
+              SubscriptionStatus.PAST_DUE,
+              SubscriptionStatus.TRIALING,
+            ],
+          },
+          currentPeriodEnd: { gte: now, lte: upcomingHorizon },
+        },
+        orderBy: { currentPeriodEnd: 'asc' },
+        take: 12,
+        include: {
+          school: { select: { id: true, name: true, code: true } },
+          plan: { select: { id: true, name: true, code: true } },
+          pricing: { select: { amountPesewas: true, amount: true, currency: true, interval: true } },
+        },
+      }),
+      this.prisma.platformPayment.findMany({
+        where: {
+          status: PlatformPaymentStatus.SUCCESS,
+          paymentDate: { gte: new Date(now.getFullYear(), now.getMonth() - 5, 1) },
+        },
+        select: { paymentDate: true, amountPesewas: true },
+      }),
+    ]);
 
-    const mrr = subscriptions.reduce((sum, subscription) => {
-      const months = this.intervalMonths(subscription.pricing.interval);
-      return sum + this.number(subscription.pricing.amount) / months;
-    }, 0);
+    const mrrPesewas = Math.round(
+      subscriptions.reduce((sum, subscription) => {
+        const months = this.intervalMonths(subscription.pricing.interval);
+        const amount = resolvePesewas(
+          subscription.pricing.amountPesewas,
+          subscription.pricing.amount,
+        );
+        return sum + amount / months;
+      }, 0),
+    );
 
-    const outstanding = invoices.reduce((sum, invoice) => {
-      const paid = invoice.payments.reduce((paymentSum, payment) => paymentSum + this.number(payment.amount), 0);
-      return sum + Math.max(0, this.number(invoice.total) - paid);
+    const outstandingPesewas = openInvoices.reduce((sum, invoice) => {
+      const total = resolvePesewas(invoice.totalPesewas, invoice.total);
+      const paid = resolvePesewas(invoice.paidPesewas, 0);
+      return sum + Math.max(0, total - paid);
     }, 0);
 
     const invoiceCounts = Object.fromEntries(
@@ -170,18 +248,114 @@ export class SuperAdminService {
     const paymentCounts = Object.fromEntries(
       paymentGroups.map((group) => [group.status, group._count._all]),
     ) as Record<string, number>;
+    const subscriptionCounts = Object.fromEntries(
+      subscriptionGroups.map((group) => [group.status, group._count._all]),
+    ) as Record<string, number>;
+    const schoolCounts = Object.fromEntries(
+      schoolGroups.map((group) => [group.status, group._count._all]),
+    ) as Record<string, number>;
+
+    const revenueByMonth = Array.from({ length: 6 }).map((_, index) => {
+      const date = new Date(now.getFullYear(), now.getMonth() - (5 - index), 1);
+      const pesewas = revenueHistory
+        .filter(
+          (payment) =>
+            payment.paymentDate.getMonth() === date.getMonth() &&
+            payment.paymentDate.getFullYear() === date.getFullYear(),
+        )
+        .reduce((sum, payment) => sum + payment.amountPesewas, 0);
+      return {
+        month: date.toLocaleString('default', { month: 'short' }),
+        amountPesewas: pesewas,
+        amount: fromPesewas(pesewas),
+      };
+    });
+
+    const totalRevenuePesewas = totalRevenueAgg._sum.amountPesewas || 0;
+    const monthlyRevenuePesewas = monthlyRevenueAgg._sum.amountPesewas || 0;
+    const annualRevenuePesewas = annualRevenueAgg._sum.amountPesewas || 0;
 
     return {
-      currency: subscriptions[0]?.pricing.currency || 'GHS',
-      mrr: Number(mrr.toFixed(2)),
-      arr: Number((mrr * 12).toFixed(2)),
-      totalPaid: Number(this.number(paymentsAgg._sum.amount).toFixed(2)),
-      outstanding: Number(outstanding.toFixed(2)),
-      activeSubscriptions: subscriptions.filter((s) => s.status === SubscriptionStatus.ACTIVE).length,
-      pastDueSubscriptions: subscriptions.filter((s) => s.status === SubscriptionStatus.PAST_DUE).length,
+      currency: PLATFORM_CURRENCY,
+      generatedAt: now,
+      schools: {
+        total: totalSchools,
+        pending: schoolCounts.PENDING || 0,
+        active: schoolCounts.ACTIVE || 0,
+        trial: schoolCounts.TRIAL || 0,
+        suspended: schoolCounts.SUSPENDED || 0,
+        expired: schoolCounts.EXPIRED || 0,
+        rejected: schoolCounts.REJECTED || 0,
+        deactivated: schoolCounts.DEACTIVATED || 0,
+      },
+      subscriptions: {
+        active: subscriptionCounts.ACTIVE || 0,
+        pending: subscriptionCounts.PENDING || 0,
+        trialing: subscriptionCounts.TRIALING || 0,
+        pastDue: subscriptionCounts.PAST_DUE || 0,
+        expired: subscriptionCounts.EXPIRED || 0,
+        cancelled: subscriptionCounts.CANCELLED || 0,
+        suspended: subscriptionCounts.SUSPENDED || 0,
+      },
+      revenue: {
+        totalPesewas: totalRevenuePesewas,
+        total: fromPesewas(totalRevenuePesewas),
+        monthlyPesewas: monthlyRevenuePesewas,
+        monthly: fromPesewas(monthlyRevenuePesewas),
+        annualPesewas: annualRevenuePesewas,
+        annual: fromPesewas(annualRevenuePesewas),
+        mrrPesewas,
+        mrr: fromPesewas(mrrPesewas),
+        arrPesewas: mrrPesewas * 12,
+        arr: fromPesewas(mrrPesewas * 12),
+        outstandingPesewas,
+        outstanding: fromPesewas(outstandingPesewas),
+      },
+      transactions: {
+        total: paymentGroups.reduce((sum, group) => sum + group._count._all, 0),
+        successful: paymentCounts.SUCCESS || 0,
+        failed: paymentCounts.FAILED || 0,
+        pending: paymentCounts.PENDING || 0,
+        processing: paymentCounts.PROCESSING || 0,
+        refunded: paymentCounts.REFUNDED || 0,
+        cancelled: paymentCounts.CANCELLED || 0,
+      },
+      upcomingRenewals: upcomingRenewals.map((subscription) => {
+        const amountPesewas = resolvePesewas(
+          subscription.pricing.amountPesewas,
+          subscription.pricing.amount,
+        );
+        return {
+          id: subscription.id,
+          school: subscription.school,
+          plan: subscription.plan,
+          status: subscription.status,
+          currentPeriodEnd: subscription.currentPeriodEnd,
+          daysRemaining: Math.max(
+            0,
+            Math.ceil(
+              (subscription.currentPeriodEnd.getTime() - now.getTime()) /
+                (24 * 60 * 60 * 1000),
+            ),
+          ),
+          amountPesewas,
+          amount: fromPesewas(amountPesewas),
+          currency: PLATFORM_CURRENCY,
+          interval: subscription.pricing.interval,
+        };
+      }),
+      gateway: this.paystack.getPublicStatus(),
       invoiceCounts,
       paymentCounts,
       recentPayments,
+      revenueByMonth,
+      // Backwards-compatible aliases for the existing dashboard tiles.
+      mrr: fromPesewas(mrrPesewas),
+      arr: fromPesewas(mrrPesewas * 12),
+      totalPaid: fromPesewas(totalRevenuePesewas),
+      outstanding: fromPesewas(outstandingPesewas),
+      activeSubscriptions: subscriptionCounts.ACTIVE || 0,
+      pastDueSubscriptions: subscriptionCounts.PAST_DUE || 0,
     };
   }
 
