@@ -21,6 +21,7 @@ import { ResultsModule } from "./results/results.module";
 import { FinanceModule } from "./finance/finance.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { SubscriptionsModule } from "./subscriptions/subscriptions.module";
+import { PaymentsModule } from "./payments/payments.module";
 import { LibraryModule } from "./library/library.module";
 import { TransportModule } from "./transport/transport.module";
 import { RedisModule } from "./redis/redis.module";
@@ -69,6 +70,7 @@ import { redisConnectionConfig } from "./redis/redis-connection";
     FinanceModule,
     NotificationsModule,
     SubscriptionsModule,
+    PaymentsModule,
     LibraryModule,
     TransportModule,
     HRModule,

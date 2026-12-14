@@ -2367,6 +2367,7 @@ model SchoolSubscription {
   reminderStage      String?              @map("reminder_stage")
   scheduledPlanId    String?              @map("scheduled_plan_id")
   scheduledPricingId String?              @map("scheduled_pricing_id")
+  scheduledChangeKind String?             @map("scheduled_change_kind")
   createdAt          DateTime             @default(now()) @map("created_at")
   updatedAt          DateTime             @updatedAt @map("updated_at")
   invoices           PlatformInvoice[]
@@ -5318,6 +5319,7 @@ enum BillingInterval {
 }
 
 enum SubscriptionStatus {
+  PENDING
   TRIALING
   ACTIVE
   PAST_DUE

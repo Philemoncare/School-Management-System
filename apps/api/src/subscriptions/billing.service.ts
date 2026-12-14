@@ -76,6 +76,46 @@ export class BillingService {
     };
   }
 
+  /**
+   * Integer-pesewa proration for plan changes. All returned values are whole
+   * pesewas so no floating point ever reaches an invoice.
+   */
+  calculateProrationPesewas(
+    currentPesewas: number,
+    newPesewas: number,
+    periodStart: Date,
+    periodEnd: Date,
+    effectiveDate: Date,
+  ) {
+    const totalDaysInPeriod = this.getDaysBetween(periodStart, periodEnd);
+    const remainingDays = this.getDaysBetween(effectiveDate, periodEnd);
+
+    if (totalDaysInPeriod <= 0 || remainingDays <= 0) {
+      return {
+        credit: 0,
+        charge: 0,
+        net: 0,
+        remainingDays: 0,
+        totalDays: totalDaysInPeriod,
+      };
+    }
+
+    const credit = Math.round(
+      (Math.max(0, currentPesewas) * remainingDays) / totalDaysInPeriod,
+    );
+    const charge = Math.round(
+      (Math.max(0, newPesewas) * remainingDays) / totalDaysInPeriod,
+    );
+
+    return {
+      credit,
+      charge,
+      net: charge - credit,
+      remainingDays,
+      totalDays: totalDaysInPeriod,
+    };
+  }
+
   getDaysBetween(start: Date, end: Date): number {
     const diffTime = Math.max(0, end.getTime() - start.getTime());
     return Math.ceil(diffTime / (1000 * 60 * 60 * 24));

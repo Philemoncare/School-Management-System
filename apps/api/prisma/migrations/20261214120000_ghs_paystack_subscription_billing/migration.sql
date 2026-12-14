@@ -9,6 +9,9 @@
 -- migration rate for the demo/test records present at migration time). This
 -- is a real conversion, not a symbol swap.
 
+-- 0. Pending lifecycle state for subscriptions awaiting a first/renewal payment
+ALTER TYPE "SubscriptionStatus" ADD VALUE IF NOT EXISTS 'PENDING';
+
 -- 1. SubscriptionPlan management fields
 ALTER TABLE "subscription_plans"
   ADD COLUMN IF NOT EXISTS "duration_days" INTEGER,
@@ -40,7 +43,8 @@ SET
 ALTER TABLE "school_subscriptions"
   ADD COLUMN IF NOT EXISTS "grace_period_days" INTEGER,
   ADD COLUMN IF NOT EXISTS "last_reminder_at" TIMESTAMP(3),
-  ADD COLUMN IF NOT EXISTS "reminder_stage" TEXT;
+  ADD COLUMN IF NOT EXISTS "reminder_stage" TEXT,
+  ADD COLUMN IF NOT EXISTS "scheduled_change_kind" TEXT;
 
 -- 4. PlatformInvoice snapshot + pesewas
 ALTER TABLE "platform_invoices"

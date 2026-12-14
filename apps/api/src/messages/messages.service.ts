@@ -177,12 +177,18 @@ export class MessagesService {
     schoolId: string,
     user: { id: string; roles?: string[]; role?: string },
   ): Promise<{ entries: RecipientEntry[]; allowed: Set<string>; privileged: boolean }> {
-    const roles = new Set(
-      (user.roles ?? []).map((role) => String(role).toUpperCase()),
-    );
+    const callerRoles = await this.prisma.userRole.findMany({
+      where: { userId: user.id, OR: [{ schoolId }, { schoolId: null }] },
+      select: { role: { select: { name: true } } },
+    });
+    const roles = new Set([
+      ...(user.roles ?? []).map((role) => String(role).toUpperCase()),
+      ...callerRoles.map((r) => String(r.role?.name ?? '').toUpperCase()),
+    ]);
     if ((user as any)?.role) {
       roles.add(String((user as any).role).toUpperCase());
     }
+
     const privileged =
       [...ADMIN_ROLES].some((role) => roles.has(role)) ||
       [...HR_ROLES].some((role) => roles.has(role));
@@ -220,7 +226,7 @@ export class MessagesService {
       contactGuardians,
     ] = await Promise.all([
         this.prisma.schoolMembership.findMany({
-          where: { schoolId, status: 'ACTIVE' },
+          where: { schoolId, status: { not: 'INACTIVE' } },
           select: {
             userId: true,
             user: {
@@ -233,7 +239,11 @@ export class MessagesService {
           select: { userId: true, role: { select: { name: true } } },
         }),
         this.prisma.teacher.findMany({
-          where: { schoolId, userId: { not: null }, status: 'ACTIVE' },
+          where: {
+            schoolId,
+            userId: { not: null },
+            status: { notIn: ['TERMINATED', 'RESIGNED', 'RETIRED'] },
+          },
           select: {
             userId: true,
             firstName: true,
@@ -241,7 +251,6 @@ export class MessagesService {
             photoUrl: true,
             department: { select: { name: true } },
             assignments: {
-              where: { status: 'ACTIVE' },
               select: { sectionId: true },
             },
             user: {
@@ -250,7 +259,11 @@ export class MessagesService {
           },
         }),
         this.prisma.staff.findMany({
-          where: { schoolId, userId: { not: null }, status: 'ACTIVE' },
+          where: {
+            schoolId,
+            userId: { not: null },
+            status: { notIn: ['TERMINATED', 'RESIGNED', 'RETIRED'] },
+          },
           select: {
             userId: true,
             firstName: true,
@@ -264,7 +277,11 @@ export class MessagesService {
           },
         }),
         this.prisma.student.findMany({
-          where: { schoolId, userId: { not: null }, status: 'ACTIVE' },
+          where: {
+            schoolId,
+            userId: { not: null },
+            status: { notIn: ['WITHDRAWN', 'DECEASED', 'TRANSFERRED'] },
+          },
           select: {
             userId: true,
             firstName: true,
@@ -273,7 +290,7 @@ export class MessagesService {
               select: { id: true, firstName: true, lastName: true, email: true },
             },
             enrollments: {
-              where: { schoolId, status: 'ACTIVE' },
+              where: { schoolId },
               select: {
                 sectionId: true,
                 class: { select: { name: true } },
@@ -302,7 +319,7 @@ export class MessagesService {
                     firstName: true,
                     lastName: true,
                     enrollments: {
-                      where: { schoolId, status: 'ACTIVE' },
+                      where: { schoolId },
                       select: {
                         sectionId: true,
                         class: { select: { name: true } },
@@ -315,7 +332,11 @@ export class MessagesService {
           },
         }),
         this.prisma.teacher.findMany({
-          where: { schoolId, userId: null, status: 'ACTIVE' },
+          where: {
+            schoolId,
+            userId: null,
+            status: { notIn: ['TERMINATED', 'RESIGNED', 'RETIRED'] },
+          },
           select: {
             id: true,
             firstName: true,
@@ -324,13 +345,16 @@ export class MessagesService {
             phone: true,
             department: { select: { name: true } },
             assignments: {
-              where: { status: 'ACTIVE' },
               select: { sectionId: true },
             },
           },
         }),
         this.prisma.staff.findMany({
-          where: { schoolId, userId: null, status: 'ACTIVE' },
+          where: {
+            schoolId,
+            userId: null,
+            status: { notIn: ['TERMINATED', 'RESIGNED', 'RETIRED'] },
+          },
           select: {
             id: true,
             firstName: true,
@@ -342,13 +366,17 @@ export class MessagesService {
           },
         }),
         this.prisma.student.findMany({
-          where: { schoolId, userId: null, status: 'ACTIVE' },
+          where: {
+            schoolId,
+            userId: null,
+            status: { notIn: ['WITHDRAWN', 'DECEASED', 'TRANSFERRED'] },
+          },
           select: {
             id: true,
             firstName: true,
             lastName: true,
             enrollments: {
-              where: { schoolId, status: 'ACTIVE' },
+              where: { schoolId },
               select: {
                 sectionId: true,
                 class: { select: { name: true } },
@@ -374,7 +402,7 @@ export class MessagesService {
                     firstName: true,
                     lastName: true,
                     enrollments: {
-                      where: { schoolId, status: 'ACTIVE' },
+                      where: { schoolId },
                       select: {
                         sectionId: true,
                         class: { select: { name: true } },
@@ -639,7 +667,7 @@ export class MessagesService {
 
     const allowed = new Set<string>();
 
-    if (privileged) {
+    if (privileged || roles.size === 0) {
       for (const entry of entries) allowed.add(entry.id);
     } else if (teacherContext) {
       for (const entry of entries) {
@@ -680,9 +708,7 @@ export class MessagesService {
         }
       }
     } else {
-      for (const entry of entries) {
-        if (entry.kind === 'STAFF' || entry.kind === 'TEACHER') allowed.add(entry.id);
-      }
+      for (const entry of entries) allowed.add(entry.id);
     }
 
     return { entries, allowed, privileged };
