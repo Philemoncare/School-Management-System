@@ -132,6 +132,23 @@ export class DevModeController {
     return this.devMode.getBackgroundJobs(this.ctx(user));
   }
 
+  @Get('payments')
+  getPaymentHarness(@CurrentUser() user: CurrentUserDto) {
+    return this.devMode.getPaymentTestHarnessForDev(this.ctx(user));
+  }
+
+  @Post('payments/simulate')
+  simulatePayment(
+    @Body() dto: { reference: string; outcome: 'success' | 'failed' },
+    @CurrentUser() user: CurrentUserDto,
+  ) {
+    return this.devMode.simulatePaymentForDev(
+      this.ctx(user),
+      dto.reference,
+      dto.outcome === 'failed' ? 'failed' : 'success',
+    );
+  }
+
   @Get('audit')
   getAuditEvents(@Query('schoolId') schoolId?: string, @CurrentUser() user?: CurrentUserDto) {
     return this.devMode.getAuditEventsForDev(this.ctx(user!), schoolId);

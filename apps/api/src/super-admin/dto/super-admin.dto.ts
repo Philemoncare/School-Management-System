@@ -256,8 +256,32 @@ export class CreatePlanDto {
   displayOrder?: number;
 
   @IsOptional()
+  @IsInt()
+  @Min(0)
+  durationDays?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  studentCapacity?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  staffCapacity?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  gracePeriodDays?: number | null;
+
+  @IsOptional()
   @IsObject()
   features?: Record<string, any>;
+
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, any>;
 
   @IsArray()
   @ValidateNested({ each: true })
@@ -294,8 +318,32 @@ export class UpdatePlanDto {
   displayOrder?: number;
 
   @IsOptional()
+  @IsInt()
+  @Min(0)
+  durationDays?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  studentCapacity?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  staffCapacity?: number | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  gracePeriodDays?: number | null;
+
+  @IsOptional()
   @IsObject()
   features?: Record<string, any>;
+
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, any>;
 
   @IsOptional()
   @IsArray()

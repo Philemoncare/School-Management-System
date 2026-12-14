@@ -1587,6 +1587,10 @@ export class SuperAdminService {
     return this.billingMetrics();
   }
 
+  async getPaymentGatewayStatus() {
+    return this.paystack.getPublicStatus();
+  }
+
   async getInvoices(params: {
     skip?: number;
     take?: number;
@@ -1623,12 +1627,25 @@ export class SuperAdminService {
     ]);
 
     return {
-      items: items.map((invoice) => ({
-        ...invoice,
-        amountPaid: invoice.payments
+      items: items.map((invoice) => {
+        const totalPesewas = resolvePesewas(invoice.totalPesewas, invoice.total);
+        const amountPaidPesewas = invoice.payments
           .filter((payment) => payment.status === PlatformPaymentStatus.SUCCESS)
-          .reduce((sum, payment) => sum + this.number(payment.amount), 0),
-      })),
+          .reduce(
+            (sum, payment) =>
+              sum + resolvePesewas(payment.amountPesewas, payment.amount),
+            0,
+          );
+        return {
+          ...invoice,
+          totalPesewas,
+          paidPesewas: resolvePesewas(invoice.paidPesewas, 0),
+          total: fromPesewas(totalPesewas),
+          amountPaidPesewas,
+          amountPaid: fromPesewas(amountPaidPesewas),
+          currency: PLATFORM_CURRENCY,
+        };
+      }),
       total,
       skip,
       take,
@@ -1640,17 +1657,33 @@ export class SuperAdminService {
     take?: number;
     search?: string;
     status?: PlatformPaymentStatus;
+    provider?: string;
+    momoProvider?: string;
+    mode?: string;
+    from?: string;
+    to?: string;
   }) {
     const skip = Math.max(0, params.skip ?? 0);
     const take = Math.min(100, Math.max(1, params.take ?? 20));
+    const paymentDate = this.dateRange(params.from, params.to);
     const where: Prisma.PlatformPaymentWhereInput = {
       ...(params.status ? { status: params.status } : {}),
+      ...(params.provider
+        ? { provider: { equals: params.provider, mode: 'insensitive' } }
+        : {}),
+      ...(params.momoProvider
+        ? { momoProvider: { equals: params.momoProvider, mode: 'insensitive' } }
+        : {}),
+      ...(params.mode ? { mode: params.mode.toUpperCase() } : {}),
+      ...(paymentDate ? { paymentDate } : {}),
       ...(params.search
         ? {
             OR: [
               { paymentReference: { contains: params.search, mode: 'insensitive' } },
               { externalReference: { contains: params.search, mode: 'insensitive' } },
               { provider: { contains: params.search, mode: 'insensitive' } },
+              { momoProvider: { contains: params.search, mode: 'insensitive' } },
+              { payerEmail: { contains: params.search, mode: 'insensitive' } },
               { school: { name: { contains: params.search, mode: 'insensitive' } } },
               { invoice: { invoiceNumber: { contains: params.search, mode: 'insensitive' } } },
             ],
@@ -1673,7 +1706,19 @@ export class SuperAdminService {
       this.prisma.platformPayment.count({ where }),
     ]);
 
-    return { items, total, skip, take };
+    return {
+      items: items.map((payment) => ({
+        ...payment,
+        amountPesewas: resolvePesewas(payment.amountPesewas, payment.amount),
+        amount: fromPesewas(
+          resolvePesewas(payment.amountPesewas, payment.amount),
+        ),
+        currency: PLATFORM_CURRENCY,
+      })),
+      total,
+      skip,
+      take,
+    };
   }
 
   async voidInvoice(invoiceId: string, actorId: string) {
@@ -1699,115 +1744,34 @@ export class SuperAdminService {
   }
 
   async getPlans() {
-    return this.prisma.subscriptionPlan.findMany({
+    const plans = await this.prisma.subscriptionPlan.findMany({
       include: {
-        pricing: { orderBy: { amount: 'asc' } },
+        pricing: { orderBy: { createdAt: 'asc' } },
         _count: { select: { subscriptions: true } },
       },
       orderBy: [{ displayOrder: 'asc' }, { createdAt: 'desc' }],
     });
+
+    return plans.map((plan) => ({
+      ...plan,
+      pricing: plan.pricing.map((pricing) => {
+        const amountPesewas = resolvePesewas(pricing.amountPesewas, pricing.amount);
+        return {
+          ...pricing,
+          amountPesewas,
+          amount: fromPesewas(amountPesewas),
+          currency: PLATFORM_CURRENCY,
+        };
+      }),
+    }));
   }
 
   async createPlan(dto: any, actorId: string) {
-    const code = String(dto.code).trim().toUpperCase();
-    const existing = await this.prisma.subscriptionPlan.findFirst({
-      where: { OR: [{ code }, { name: dto.name }] },
-    });
-    if (existing) throw new BadRequestException('A plan with this name or code already exists');
-
-    const plan = await this.prisma.subscriptionPlan.create({
-      data: {
-        name: dto.name.trim(),
-        code,
-        description: dto.description || null,
-        status: dto.status || 'ACTIVE',
-        trialDays: dto.trialDays ?? 0,
-        displayOrder: dto.displayOrder ?? 0,
-        features: dto.features || {},
-        pricing: {
-          create: (dto.pricing || []).map((pricing: any) => ({
-            amount: pricing.amount,
-            currency: pricing.currency || 'GHS',
-            interval: pricing.interval,
-            isActive: pricing.isActive ?? true,
-          })),
-        },
-      },
-      include: { pricing: true },
-    });
-
-    await this.audit.log({
-      userId: actorId,
-      action: 'PLAN_CREATED',
-      module: 'BILLING',
-      resourceId: plan.id,
-      metadata: { code: plan.code, name: plan.name, pricingCount: plan.pricing.length },
-    });
-    return plan;
+    return this.subscriptions.createPlan(dto, actorId);
   }
 
   async updatePlan(planId: string, dto: any, actorId: string) {
-    const plan = await this.prisma.subscriptionPlan.findUnique({ where: { id: planId } });
-    if (!plan) throw new NotFoundException('Plan not found');
-
-    if (dto.code && dto.code.toUpperCase() !== plan.code) {
-      const duplicate = await this.prisma.subscriptionPlan.findUnique({ where: { code: dto.code.toUpperCase() } });
-      if (duplicate) throw new BadRequestException('Plan code is already in use');
-    }
-    if (dto.name && dto.name !== plan.name) {
-      const duplicate = await this.prisma.subscriptionPlan.findUnique({ where: { name: dto.name } });
-      if (duplicate) throw new BadRequestException('Plan name is already in use');
-    }
-
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const result = await tx.subscriptionPlan.update({
-        where: { id: planId },
-        data: {
-          ...(dto.name ? { name: dto.name } : {}),
-          ...(dto.code ? { code: dto.code.toUpperCase() } : {}),
-          ...(dto.description !== undefined ? { description: dto.description } : {}),
-          ...(dto.status ? { status: dto.status } : {}),
-          ...(dto.trialDays !== undefined ? { trialDays: dto.trialDays } : {}),
-          ...(dto.displayOrder !== undefined ? { displayOrder: dto.displayOrder } : {}),
-          ...(dto.features !== undefined ? { features: dto.features } : {}),
-        },
-      });
-
-      if (Array.isArray(dto.pricing)) {
-        await tx.subscriptionPricing.updateMany({
-          where: { planId },
-          data: { isActive: false },
-        });
-        if (dto.pricing.length) {
-          await tx.subscriptionPricing.createMany({
-            data: dto.pricing.map((pricing: any) => ({
-              planId,
-              amount: pricing.amount,
-              currency: pricing.currency || 'GHS',
-              interval: pricing.interval,
-              isActive: pricing.isActive ?? true,
-            })),
-          });
-        }
-      }
-
-      await this.audit.log(
-        {
-          userId: actorId,
-          action: 'PLAN_UPDATED',
-          module: 'BILLING',
-          resourceId: planId,
-          metadata: { changedFields: Object.keys(dto) },
-        },
-        tx,
-      );
-      return result;
-    });
-
-    return this.prisma.subscriptionPlan.findUnique({
-      where: { id: updated.id },
-      include: { pricing: { orderBy: { amount: 'asc' } } },
-    });
+    return this.subscriptions.updatePlan(planId, dto, actorId);
   }
 
   async archivePlan(planId: string, actorId: string) {

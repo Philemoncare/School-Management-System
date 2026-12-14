@@ -229,15 +229,17 @@ export class PaystackClient {
 
     const payload = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(rawBody, 'utf8');
     const expected = createHmac('sha512', config.webhookSecret)
-      .update(payload)
+      // The runtime Buffer is correct; this cast only bridges a
+      // @types/node/Buffer generic mismatch in the type checker.
+      .update(payload as unknown as string)
       .digest('hex');
     const provided = signature.trim().toLowerCase();
 
     if (expected.length !== provided.length) return false;
     try {
       return timingSafeEqual(
-        Buffer.from(expected, 'hex'),
-        Buffer.from(provided, 'hex'),
+        Buffer.from(expected, 'hex') as unknown as Uint8Array,
+        Buffer.from(provided, 'hex') as unknown as Uint8Array,
       );
     } catch {
       return false;

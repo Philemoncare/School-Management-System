@@ -5,6 +5,7 @@ import {
   resolveArkeselConfig,
 } from '../utils/sms-gateway';
 import { resolveEmailProviderKind } from '../../communication/providers/email.provider';
+import { resolvePaystackConfig } from '../../payments/paystack.client';
 
 export type IntegrationName = 'SMS' | 'EMAIL' | 'PAYMENTS' | 'STORAGE' | 'REDIS' | 'WHATSAPP';
 
@@ -64,29 +65,35 @@ export class IntegrationStatusService {
   }
 
   checkPayments(): IntegrationCheckResult {
-    const provider = process.env.PAYMENT_PROVIDER || 'Paystack / Flutterwave';
+    const config = resolvePaystackConfig();
+    const mode = config.mode.toUpperCase();
+    const provider = `Paystack (${config.mode} mode)`;
     const missing: string[] = [];
 
-    const hasSecretKey = Boolean(
-      process.env.PAYSTACK_SECRET_KEY ||
-      process.env.FLUTTERWAVE_SECRET_KEY ||
-      process.env.STRIPE_SECRET_KEY
-    );
-
-    if (!hasSecretKey) {
-      missing.push('PAYSTACK_SECRET_KEY');
+    if (!config.secretKey) {
+      missing.push(`PAYSTACK_${mode}_SECRET_KEY`);
+    }
+    if (!config.webhookSecret) {
+      missing.push(`PAYSTACK_${mode}_WEBHOOK_SECRET`);
     }
 
-    const configured = missing.length === 0;
+    // The local simulator is a development-only transport. It is reported as
+    // configured so the billing UI can exercise the full workflow, but the
+    // message makes it obvious that no real money moves.
+    const configured = Boolean(config.secretKey || config.simulator);
 
     return {
       service: 'PAYMENTS',
       configured,
-      provider,
-      missingConfig: missing,
-      message: configured
-        ? 'Payment gateway is active and configured.'
-        : 'Online payment gateway is not configured. Contact your administrator to enable digital payments.',
+      provider: config.simulator ? 'Paystack simulator (development only)' : provider,
+      missingConfig: config.simulator ? [] : missing,
+      message: config.simulator
+        ? 'Paystack is not configured, so the development simulator is active. No real money moves and simulated payments cannot activate production subscriptions.'
+        : configured && missing.length === 0
+          ? `Paystack ${config.mode} mode is configured with webhook verification.`
+          : configured
+            ? `Paystack ${config.mode} keys are present, but the webhook signing secret is missing. Payments cannot be verified until it is set.`
+            : `Paystack ${config.mode} credentials are not configured. Add the backend secret key and webhook secret to enable Mobile Money payments.`,
     };
   }
 

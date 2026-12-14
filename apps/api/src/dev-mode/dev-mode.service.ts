@@ -5,6 +5,7 @@ import { RedisService } from '../redis/redis.service';
 import { SettingsService } from '../settings/settings.service';
 import { SmsService } from '../sms/sms.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { PaymentsService } from '../payments/payments.service';
 import { SchoolStatus, SubscriptionStatus, Prisma } from '@prisma/client';
 import { resolveEmailProviderKind } from '../communication/providers/email.provider';
 
@@ -28,6 +29,7 @@ export class DevModeService {
     private settings: SettingsService,
     private sms: SmsService,
     private subscriptions: SubscriptionsService,
+    private payments: PaymentsService,
   ) {}
 
   private requireSuperAdmin(actorId: string) {
@@ -457,6 +459,70 @@ export class DevModeService {
     );
 
     return { failed, pending, recent };
+  }
+
+  /* ============================================================
+     Subscription payment test harness
+     ============================================================ */
+
+  async getPaymentTestHarnessForDev(ctx: DevModeContext) {
+    const [payments, invoices, webhooks] = await Promise.all([
+      this.prisma.platformPayment.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+        include: {
+          school: { select: { id: true, name: true } },
+          invoice: { select: { id: true, invoiceNumber: true, status: true } },
+        },
+      }),
+      this.prisma.platformInvoice.findMany({
+        orderBy: { issueDate: 'desc' },
+        take: 15,
+        include: { school: { select: { id: true, name: true } } },
+      }),
+      this.prisma.paymentWebhookEvent.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 15,
+      }),
+    ]);
+
+    await this.auditDevAction(ctx.actorId, 'VIEW_PAYMENT_HARNESS_DEV', 'BILLING', undefined, {
+      payments: payments.length,
+      invoices: invoices.length,
+      webhooks: webhooks.length,
+    });
+
+    return {
+      gateway: this.payments.getGatewayStatus(),
+      momoProviders: this.payments.getMomoProviders(),
+      isProduction: ctx.isProduction,
+      payments,
+      invoices,
+      webhooks,
+    };
+  }
+
+  async simulatePaymentForDev(
+    ctx: DevModeContext,
+    reference: string,
+    outcome: 'success' | 'failed',
+  ) {
+    if (ctx.isProduction) {
+      throw new ForbiddenException('Payment simulation is disabled in production.');
+    }
+    if (!reference) {
+      throw new BadRequestException('A payment reference is required.');
+    }
+
+    const result = await this.payments.simulate(reference, outcome, ctx.actorId);
+    await this.auditDevAction(
+      ctx.actorId,
+      'SIMULATE_PAYMENT_DEV',
+      'BILLING',
+      reference,
+      { outcome },
+    );
+    return result;
   }
 
   async getAuditEventsForDev(ctx: DevModeContext, schoolId?: string) {

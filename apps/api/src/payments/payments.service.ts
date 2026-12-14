@@ -105,9 +105,11 @@ export class PaymentsService {
 
     const invoice = await this.resolveInvoice(schoolId, actorId, input);
     if (
-      [PlatformInvoiceStatus.PAID, PlatformInvoiceStatus.VOID, PlatformInvoiceStatus.CANCELLED].includes(
-        invoice.status,
-      )
+      [
+        PlatformInvoiceStatus.PAID,
+        PlatformInvoiceStatus.VOID,
+        PlatformInvoiceStatus.CANCELLED,
+      ].includes(invoice.status as PlatformInvoiceStatus)
     ) {
       throw new BadRequestException(
         `Invoice ${invoice.invoiceNumber} is ${invoice.status.toLowerCase()} and cannot be paid.`,
@@ -405,7 +407,7 @@ export class PaymentsService {
     const appliedPesewas = Math.min(payment.amountPesewas, outstandingPesewas);
     const excessPesewas = payment.amountPesewas - appliedPesewas;
 
-    const result = await this.prisma.$transaction(async (tx) => {
+    const result: any = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.platformPayment.updateMany({
         where: { id: payment.id, status: { not: PlatformPaymentStatus.SUCCESS } },
         data: {

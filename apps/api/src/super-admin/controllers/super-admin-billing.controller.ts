@@ -39,13 +39,28 @@ export class SuperAdminBillingController {
     @Query('take') take?: string,
     @Query('search') search?: string,
     @Query('status') status?: PlatformPaymentStatus,
+    @Query('provider') provider?: string,
+    @Query('momoProvider') momoProvider?: string,
+    @Query('mode') mode?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ) {
     return this.superAdminService.getPayments({
       skip: skip ? parseInt(skip, 10) : undefined,
       take: take ? parseInt(take, 10) : undefined,
       search,
       status,
+      provider,
+      momoProvider,
+      mode,
+      from,
+      to,
     });
+  }
+
+  @Get('gateway')
+  getGatewayStatus() {
+    return this.superAdminService.getPaymentGatewayStatus();
   }
 
   @Post('invoices/:id/void')

@@ -737,9 +737,13 @@ export class SubscriptionsService {
 
     if (
       existing &&
-      [SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING, SubscriptionStatus.PAST_DUE].includes(
-        existing.status,
-      )
+      (
+        [
+          SubscriptionStatus.ACTIVE,
+          SubscriptionStatus.TRIALING,
+          SubscriptionStatus.PAST_DUE,
+        ] as SubscriptionStatus[]
+      ).includes(existing.status)
     ) {
       if (existing.planId === planId) {
         return existing;
@@ -859,7 +863,16 @@ export class SubscriptionsService {
     if (dto.name !== undefined) data.name = String(dto.name).trim();
     if (dto.code !== undefined) data.code = String(dto.code).trim().toUpperCase();
     if (dto.description !== undefined) data.description = dto.description || null;
-    if (dto.status !== undefined) data.status = dto.status;
+    if (dto.status !== undefined) {
+      const status = String(dto.status).toUpperCase();
+      if (!Object.values(PlanStatus).includes(status as PlanStatus)) {
+        throw new BadRequestException('Invalid plan status.');
+      }
+      data.status = status;
+    }
+    if (dto.isActive !== undefined) {
+      data.status = dto.isActive ? PlanStatus.ACTIVE : PlanStatus.DRAFT;
+    }
     if (dto.trialDays !== undefined) data.trialDays = Number(dto.trialDays);
     if (dto.displayOrder !== undefined) data.displayOrder = Number(dto.displayOrder);
     if (dto.durationDays !== undefined) {
@@ -916,9 +929,15 @@ export class SubscriptionsService {
         if (!Number.isFinite(amount) || amount < 0) {
           throw new BadRequestException('Plan price must be zero or greater.');
         }
+        const interval = String(
+          pricing.interval || BillingInterval.MONTHLY,
+        ).toUpperCase() as BillingInterval;
+        if (!Object.values(BillingInterval).includes(interval)) {
+          throw new BadRequestException('Invalid billing interval.');
+        }
         return {
           amountPesewas: toPesewas(amount),
-          interval: (pricing.interval as BillingInterval) || BillingInterval.MONTHLY,
+          interval,
           isActive: pricing.isActive ?? true,
         };
       });

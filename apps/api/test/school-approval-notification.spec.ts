@@ -73,6 +73,8 @@ describe('SuperAdminService school approval notification', () => {
       emailProvider as any,
       smsProvider as any,
       {} as any,
+      {} as any,
+      {} as any,
     );
 
     return { service, prisma, audit, emailProvider, smsProvider };
