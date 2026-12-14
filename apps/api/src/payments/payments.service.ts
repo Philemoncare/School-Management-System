@@ -513,7 +513,11 @@ export class PaymentsService {
           lastReminderAt: null,
           reminderStage: null,
           ...(renewal || planChange
-            ? { scheduledPlanId: null, scheduledPricingId: null }
+            ? {
+                scheduledPlanId: null,
+                scheduledPricingId: null,
+                scheduledChangeKind: null,
+              }
             : {}),
         },
         include: { plan: true, pricing: true },

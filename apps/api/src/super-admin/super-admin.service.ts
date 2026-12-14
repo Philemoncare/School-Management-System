@@ -5,6 +5,13 @@ import { EmailProvider } from '../communication/providers/email.provider';
 import { SmsProvider } from '../communication/providers/sms.provider';
 import { SmsService } from '../sms/sms.service';
 import { GrantSmsCreditsDto } from '../sms/dto/sms-package.dto';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { PaystackClient } from '../payments/paystack.client';
+import {
+  PLATFORM_CURRENCY,
+  fromPesewas,
+  resolvePesewas,
+} from '../common/utils/money';
 import {
   AnnouncementStatus,
   BillingInterval,
@@ -73,6 +80,8 @@ export class SuperAdminService {
     private emailProvider: EmailProvider,
     private smsProvider: SmsProvider,
     private sms: SmsService,
+    private subscriptions: SubscriptionsService,
+    private paystack: PaystackClient,
   ) {}
 
   private number(value: Prisma.Decimal | number | string | null | undefined) {
