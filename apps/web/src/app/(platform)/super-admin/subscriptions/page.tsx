@@ -22,9 +22,11 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { formatGhsPesewas, toPesewas } from '@/lib/format/money';
 
 const SUBSCRIPTION_STATUSES = [
   'ACTIVE',
+  'PENDING',
   'TRIALING',
   'PAST_DUE',
   'SUSPENDED',
@@ -48,19 +50,12 @@ const STATUS_STYLES: Record<string, string> = {
   EXPIRED: 'bg-danger-50 text-danger-800 border-danger-200',
 };
 
-function formatAmount(amount: unknown, currency: unknown) {
-  const value = Number(amount ?? 0);
-  const code = String(currency || 'GHS').toUpperCase();
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: code,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-    }).format(value);
-  } catch {
-    return `${code} ${value.toFixed(2)}`;
-  }
+function formatAmount(amountPesewas: unknown, fallbackAmount?: unknown) {
+  const pesewas =
+    amountPesewas === undefined || amountPesewas === null
+      ? toPesewas(fallbackAmount as number | string | null | undefined)
+      : Number(amountPesewas);
+  return formatGhsPesewas(pesewas);
 }
 
 function daysUntil(value?: string | null) {
@@ -254,8 +249,9 @@ export default function SuperAdminSubscriptionsPage() {
       )}
 
       {/* Summary Stat Pill Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <SummaryCard label="Active" value={summary.active} tone="success" icon={<CheckCircle2 size={16} />} />
+        <SummaryCard label="Pending Payment" value={summary.pending} tone="warning" icon={<CreditCard size={16} />} />
         <SummaryCard label="Trialing" value={summary.trialing} tone="sage" icon={<Clock size={16} />} />
         <SummaryCard label="Past Due" value={summary.pastDue} tone="warning" icon={<AlertCircle size={16} />} />
         <SummaryCard label="Renewing ≤ 30 Days" value={summary.expiringSoon} tone="neutral" icon={<Calendar size={16} />} />
@@ -370,7 +366,7 @@ export default function SuperAdminSubscriptionsPage() {
                           </div>
                         </div>
                         <p className="mt-1 text-[11px] font-extrabold text-foreground">
-                          {formatAmount(subscription.pricing?.amount, subscription.pricing?.currency)}
+                          {formatAmount(subscription.pricing?.amountPesewas, subscription.pricing?.amount)}
                           <span className="ml-1 text-[10px] uppercase text-muted-foreground font-semibold">
                             {INTERVAL_LABELS[subscription.pricing?.interval] ?? ''}
                           </span>
@@ -462,7 +458,7 @@ export default function SuperAdminSubscriptionsPage() {
                 const pricing = plan.pricing?.find((item: any) => item.isActive) || plan.pricing?.[0];
                 return {
                   value: plan.id,
-                  label: `${plan.name}${pricing ? ` — ${formatAmount(pricing.amount, pricing.currency)}${INTERVAL_LABELS[pricing.interval] ?? ''}` : ''}`,
+                  label: `${plan.name}${pricing ? ` — ${formatAmount(pricing.amountPesewas, pricing.amount)}${INTERVAL_LABELS[pricing.interval] ?? ''}` : ''}`,
                 };
               })
             )}
@@ -478,7 +474,7 @@ export default function SuperAdminSubscriptionsPage() {
                 onChange={(event) => setPlanForm({ ...planForm, pricingId: event.target.value })}
                 options={tiers.map((pricing: any) => ({
                   value: pricing.id,
-                  label: `${pricing.interval.replace(/_/g, ' ')} — ${formatAmount(pricing.amount, pricing.currency)}`,
+                  label: `${pricing.interval.replace(/_/g, ' ')} — ${formatAmount(pricing.amountPesewas, pricing.amount)}`,
                 }))}
               />
             );

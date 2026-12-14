@@ -1500,6 +1500,7 @@ export class SuperAdminService {
       summary: {
         totalSubscriptions: grouped.reduce((sum, row) => sum + row._count._all, 0),
         active: byStatus[SubscriptionStatus.ACTIVE] ?? 0,
+        pending: byStatus[SubscriptionStatus.PENDING] ?? 0,
         trialing: byStatus[SubscriptionStatus.TRIALING] ?? 0,
         pastDue: byStatus[SubscriptionStatus.PAST_DUE] ?? 0,
         suspended: byStatus[SubscriptionStatus.SUSPENDED] ?? 0,

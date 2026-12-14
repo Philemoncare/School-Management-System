@@ -289,6 +289,18 @@ export class PaymentsService {
     actorId: string | null,
     source: 'VERIFY' | 'WEBHOOK' | 'SIMULATOR',
   ) {
+    // A retried webhook, duplicate simulator tap or double verify must not try to
+    // settle an invoice twice. The first successful verification is final.
+    if (payment.status === PlatformPaymentStatus.SUCCESS) {
+      return {
+        status: 'success',
+        alreadyVerified: true,
+        payment: this.serializePayment(payment),
+        invoice: this.serializeInvoice(payment.invoice),
+        subscription: this.serializeSubscription(payment.subscription),
+      };
+    }
+
     if (transaction.reference !== payment.paymentReference) {
       await this.failPayment(
         payment,
@@ -971,6 +983,7 @@ export class PaymentsService {
       outstandingPesewas: Math.max(0, totalPesewas - paidPesewas),
       total: fromPesewas(totalPesewas),
       currency: invoice.currency,
+      planName: invoice.subscription?.plan?.name || null,
       payments: Array.isArray(invoice.payments)
         ? invoice.payments.map((payment: any) => this.serializePayment(payment))
         : undefined,

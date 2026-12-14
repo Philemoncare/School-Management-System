@@ -18,6 +18,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { formatGhsPesewas } from '@/lib/format/money';
 
 const emptyPlan = {
   name: '',
@@ -26,8 +27,12 @@ const emptyPlan = {
   status: 'ACTIVE',
   trialDays: 14,
   displayOrder: 0,
+  durationDays: '',
+  studentCapacity: '',
+  staffCapacity: '',
+  gracePeriodDays: 7,
   features: '{\n  "students": "unlimited",\n  "staff": "unlimited"\n}',
-  pricing: [{ amount: 0, currency: 'GHS', interval: 'MONTHLY', isActive: true }],
+  pricing: [{ amount: 0, interval: 'MONTHLY', isActive: true }],
 };
 
 export default function SuperAdminPlans() {
@@ -72,15 +77,20 @@ export default function SuperAdminPlans() {
       status: plan.status,
       trialDays: plan.trialDays,
       displayOrder: plan.displayOrder,
+      durationDays: plan.durationDays ?? '',
+      studentCapacity: plan.studentCapacity ?? '',
+      staffCapacity: plan.staffCapacity ?? '',
+      gracePeriodDays: plan.gracePeriodDays ?? 7,
       features: JSON.stringify(plan.features || {}, null, 2),
       pricing: plan.pricing?.length
-        ? plan.pricing.map((pricing: any) => ({
-            amount: Number(pricing.amount),
-            currency: pricing.currency,
-            interval: pricing.interval,
-            isActive: pricing.isActive,
-          }))
-        : [{ amount: 0, currency: 'GHS', interval: 'MONTHLY', isActive: true }],
+        ? plan.pricing
+            .filter((pricing: any) => pricing.isActive)
+            .map((pricing: any) => ({
+              amount: Number(pricing.amount),
+              interval: pricing.interval,
+              isActive: true,
+            }))
+        : [{ amount: 0, interval: 'MONTHLY', isActive: true }],
     });
     setError('');
     setModalOpen(true);
@@ -105,12 +115,23 @@ export default function SuperAdminPlans() {
       return;
     }
     try {
+      const toNumberOrNull = (value: any) =>
+        value === '' || value === null || value === undefined ? null : Number(value);
       const payload = {
         ...form,
         features,
         trialDays: Number(form.trialDays),
         displayOrder: Number(form.displayOrder),
-        pricing: form.pricing.map((pricing: any) => ({ ...pricing, amount: Number(pricing.amount) })),
+        durationDays: toNumberOrNull(form.durationDays),
+        studentCapacity: toNumberOrNull(form.studentCapacity),
+        staffCapacity: toNumberOrNull(form.staffCapacity),
+        gracePeriodDays: toNumberOrNull(form.gracePeriodDays),
+        pricing: form.pricing.map((pricing: any) => ({
+          amount: Number(pricing.amount),
+          currency: 'GHS',
+          interval: pricing.interval,
+          isActive: pricing.isActive ?? true,
+        })),
       };
       if (editing) {
         await apiFetch(`/super-admin/plans/${editing.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
@@ -197,6 +218,20 @@ export default function SuperAdminPlans() {
                   <p className="text-[11px] font-extrabold text-forest-700 uppercase tracking-wider mt-0.5">{plan.code}</p>
                 </div>
                 <p className="text-muted-foreground text-xs font-medium leading-relaxed line-clamp-3">{plan.description || 'No description provided.'}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    plan.durationDays ? `${plan.durationDays}-day term` : null,
+                    plan.studentCapacity != null ? `${plan.studentCapacity} students` : 'Unlimited students',
+                    plan.staffCapacity != null ? `${plan.staffCapacity} staff` : 'Unlimited staff',
+                    plan.gracePeriodDays != null ? `${plan.gracePeriodDays}d grace` : null,
+                  ]
+                    .filter(Boolean)
+                    .map((label: any) => (
+                      <span key={label} className="rounded-full border border-warm-200/70 bg-muted/30 px-2 py-0.5 text-[10px] font-bold text-muted-foreground">
+                        {label}
+                      </span>
+                    ))}
+                </div>
               </div>
 
               <div className="p-6 space-y-4 flex-1 bg-card">
@@ -219,7 +254,7 @@ export default function SuperAdminPlans() {
                     {plan.pricing.filter((pricing: any) => pricing.isActive).map((pricing: any) => (
                       <div key={pricing.id} className="flex justify-between items-center p-2 rounded-xl bg-muted/30 border border-warm-200/40 text-xs font-bold">
                         <span className="text-muted-foreground uppercase text-[10px]">{pricing.interval.replace(/_/g, ' ')}</span>
-                        <span className="text-foreground font-black">{pricing.currency} {Number(pricing.amount).toLocaleString()}</span>
+                        <span className="text-foreground font-black">{formatGhsPesewas(pricing.amountPesewas ?? Math.round(Number(pricing.amount || 0) * 100))}</span>
                       </div>
                     ))}
                     {plan.pricing.filter((pricing: any) => pricing.isActive).length === 0 && <p className="text-xs text-amber-700 font-bold">No active pricing tier</p>}
@@ -259,6 +294,10 @@ export default function SuperAdminPlans() {
             <Input label="Plan code *" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} />
             <Input label="Trial days" type="number" min={0} value={form.trialDays} onChange={(e) => setForm({ ...form, trialDays: e.target.value })} />
             <Input label="Display Order" type="number" value={form.displayOrder} onChange={(e) => setForm({ ...form, displayOrder: e.target.value })} />
+            <Input label="Duration (days, blank = interval)" type="number" min={0} value={form.durationDays} onChange={(e) => setForm({ ...form, durationDays: e.target.value })} placeholder="e.g. 365" />
+            <Input label="Grace period (days)" type="number" min={0} value={form.gracePeriodDays} onChange={(e) => setForm({ ...form, gracePeriodDays: e.target.value })} />
+            <Input label="Student capacity (blank = unlimited)" type="number" min={0} value={form.studentCapacity} onChange={(e) => setForm({ ...form, studentCapacity: e.target.value })} />
+            <Input label="Staff capacity (blank = unlimited)" type="number" min={0} value={form.staffCapacity} onChange={(e) => setForm({ ...form, staffCapacity: e.target.value })} />
             <Select
               label="Status"
               value={form.status}
@@ -284,15 +323,27 @@ export default function SuperAdminPlans() {
 
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Pricing Tiers</label>
-              <Button size="xs" variant="outline" onClick={() => setForm({ ...form, pricing: [...form.pricing, { amount: 0, currency: 'GHS', interval: 'MONTHLY', isActive: true }] })} leftIcon={<Plus size={13} />}>Add tier</Button>
+              <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Pricing Tiers (GHS)</label>
+              <Button size="xs" variant="outline" onClick={() => setForm({ ...form, pricing: [...form.pricing, { amount: 0, interval: 'MONTHLY', isActive: true }] })} leftIcon={<Plus size={13} />}>Add tier</Button>
             </div>
+            <p className="mb-2 rounded-xl border border-warm-200/70 bg-muted/20 px-3 py-2 text-[10px] font-medium leading-relaxed text-muted-foreground">
+              SchoolMA subscription prices are always in Ghana Cedis. Saving a new price retires the
+              old tier and creates a new one, so historical invoices and payments keep the amount
+              they were issued with.
+            </p>
             <div className="space-y-2.5">
               {form.pricing.map((pricing: any, index: number) => (
                 <div key={index} className="flex items-end gap-3 rounded-2xl border border-warm-200/80 p-3.5 bg-muted/20">
-                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <Input label="Amount *" type="number" min={0} value={pricing.amount} onChange={(e) => updatePricing(index, { amount: e.target.value })} />
-                    <Input label="Currency *" value={pricing.currency} onChange={(e) => updatePricing(index, { currency: e.target.value.toUpperCase() })} />
+                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <Input
+                      label="Price (GHS) *"
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={pricing.amount}
+                      onChange={(e) => updatePricing(index, { amount: e.target.value })}
+                      helperText={formatGhsPesewas(Math.round(Number(pricing.amount || 0) * 100))}
+                    />
                     <Select
                       label="Interval *"
                       value={pricing.interval}

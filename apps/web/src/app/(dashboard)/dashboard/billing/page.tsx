@@ -1,10 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiFetch } from '@/lib/api/client';
-import { Button } from '@/components/ui/button';
-import { Modal } from '@/components/ui/modal';
-import { showFeedback } from '@/components/layout/global-feedback';
+import Link from 'next/link';
 import {
   AlertCircle,
   ArrowRight,
@@ -15,25 +12,31 @@ import {
   Loader2,
   MessageSquare,
   Receipt,
+  RefreshCw,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   XCircle,
 } from 'lucide-react';
-import Link from 'next/link';
-
-const INTERVAL_LABELS: Record<string, string> = {
-  MONTHLY: '/mo',
-  QUARTERLY: '/quarter',
-  ANNUALLY: '/year',
-  YEARLY: '/year',
-};
+import { apiFetch } from '@/lib/api/client';
+import { Button } from '@/components/ui/button';
+import { Input, Select } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
+import { showFeedback } from '@/components/layout/global-feedback';
+import {
+  INTERVAL_LABELS,
+  formatGhsPesewas,
+  toPesewas,
+} from '@/lib/format/money';
 
 const STATUS_STYLES: Record<string, string> = {
   ACTIVE: 'bg-success-100 text-success-800',
+  PENDING: 'bg-warning-100 text-warning-800',
   TRIALING: 'bg-forest-50 text-forest-800',
   PAST_DUE: 'bg-warning-100 text-warning-800',
   SUSPENDED: 'bg-danger-50 text-danger-700',
   CANCELLED: 'bg-danger-50 text-danger-700',
+  EXPIRED: 'bg-warm-100 text-warm-700',
   ENDED: 'bg-warm-100 text-warm-700',
 };
 
@@ -44,6 +47,15 @@ const INVOICE_STYLES: Record<string, string> = {
   PAID: 'bg-success-100 text-success-800',
   VOID: 'bg-warm-100 text-warm-600',
   CANCELLED: 'bg-warm-100 text-warm-600',
+};
+
+const PAYMENT_STYLES: Record<string, string> = {
+  SUCCESS: 'bg-success-100 text-success-800',
+  PENDING: 'bg-warning-100 text-warning-800',
+  PROCESSING: 'bg-warning-100 text-warning-800',
+  FAILED: 'bg-danger-50 text-danger-700',
+  CANCELLED: 'bg-warm-100 text-warm-600',
+  REFUNDED: 'bg-forest-50 text-forest-800',
 };
 
 const FEATURE_LABELS: Record<string, string> = {
@@ -61,20 +73,6 @@ const FEATURE_LABELS: Record<string, string> = {
   health: 'Health module',
 };
 
-function formatAmount(amount: unknown, currency: unknown) {
-  const value = Number(amount ?? 0);
-  const code = String(currency ?? 'GHS').toUpperCase();
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: code,
-      minimumFractionDigits: 2,
-    }).format(value);
-  } catch {
-    return `${code} ${value.toFixed(2)}`;
-  }
-}
-
 function formatDate(value: unknown) {
   if (!value) return '—';
   try {
@@ -86,6 +84,17 @@ function formatDate(value: unknown) {
   } catch {
     return '—';
   }
+}
+
+function pesewasOf(value: any): number {
+  if (!value) return 0;
+  if (value.amountPesewas !== undefined && value.amountPesewas !== null) {
+    return Number(value.amountPesewas);
+  }
+  if (value.totalPesewas !== undefined && value.totalPesewas !== null) {
+    return Number(value.totalPesewas);
+  }
+  return toPesewas(value.amount ?? value.total ?? 0);
 }
 
 function featureValueLabel(key: string, value: unknown) {
@@ -110,20 +119,31 @@ export default function BillingPage() {
   const [plans, setPlans] = useState<any[]>([]);
   const [usage, setUsage] = useState<any>(null);
   const [invoices, setInvoices] = useState<any[]>([]);
+  const [payments, setPayments] = useState<any[]>([]);
+  const [gateway, setGateway] = useState<any>(null);
+  const [me, setMe] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [checkoutInvoice, setCheckoutInvoice] = useState<any>(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (initial = false) => {
+    if (initial) setLoading(true);
+    else setRefreshing(true);
     setError('');
-    const [subResult, plansResult, usageResult, invoicesResult] = await Promise.allSettled([
-      apiFetch('/subscriptions/my-subscription'),
-      apiFetch('/subscriptions/plans'),
-      apiFetch('/subscriptions/usage'),
-      apiFetch('/subscriptions/invoices'),
-    ]);
+
+    const [subResult, plansResult, usageResult, invoicesResult, paymentsResult, gatewayResult, meResult] =
+      await Promise.allSettled([
+        apiFetch('/subscriptions/my-subscription'),
+        apiFetch('/subscriptions/plans'),
+        apiFetch('/subscriptions/usage'),
+        apiFetch('/subscriptions/payments/invoices'),
+        apiFetch('/subscriptions/payments'),
+        apiFetch('/subscriptions/payments/gateway'),
+        apiFetch('/auth/me'),
+      ]);
 
     if (subResult.status === 'fulfilled') {
       setSubscription(subResult.value);
@@ -139,7 +159,6 @@ export default function BillingPage() {
       setPlans(Array.isArray(plansResult.value) ? plansResult.value : []);
     } else {
       setPlans([]);
-      setError((current) => current || 'Could not load available plans.');
     }
 
     if (usageResult.status === 'fulfilled') setUsage(usageResult.value);
@@ -151,20 +170,50 @@ export default function BillingPage() {
       setInvoices([]);
     }
 
+    if (paymentsResult.status === 'fulfilled') {
+      setPayments(Array.isArray(paymentsResult.value) ? paymentsResult.value : []);
+    } else {
+      setPayments([]);
+    }
+
+    if (gatewayResult.status === 'fulfilled') setGateway(gatewayResult.value);
+    else setGateway(null);
+
+    if (meResult.status === 'fulfilled') setMe(meResult.value);
+    else setMe(null);
+
     setLoading(false);
+    setRefreshing(false);
   }, []);
 
   useEffect(() => {
-    loadData();
+    loadData(true);
   }, [loadData]);
 
   const currentPlanId = subscription?.planId ?? subscription?.plan?.id;
-  const currentPricingId = subscription?.pricingId ?? subscription?.pricing?.id;
-  const currentAmount = Number(subscription?.pricing?.amount ?? 0);
+  const currentPricing = subscription?.pricing;
+  const currentPesewas = pesewasOf(currentPricing);
   const messagingOn = messagingEnabled(subscription?.plan?.features);
-  const openInvoice = invoices.find((invoice) =>
-    ['ISSUED', 'OVERDUE', 'DRAFT'].includes(String(invoice.status)),
-  );
+
+  const openInvoice = useMemo(() => {
+    if (subscription?.openInvoice) return subscription.openInvoice;
+    return invoices.find((invoice) =>
+      ['ISSUED', 'OVERDUE', 'DRAFT'].includes(String(invoice.status)),
+    );
+  }, [subscription, invoices]);
+
+  const daysRemaining =
+    typeof subscription?.daysRemaining === 'number'
+      ? subscription.daysRemaining
+      : subscription?.currentPeriodEnd
+        ? Math.max(
+            0,
+            Math.ceil(
+              (new Date(subscription.currentPeriodEnd).getTime() - Date.now()) /
+                (24 * 60 * 60 * 1000),
+            ),
+          )
+        : 0;
 
   const planCards = useMemo(
     () =>
@@ -189,8 +238,20 @@ export default function BillingPage() {
       setBusyId(plan.id);
       try {
         await apiFetch(`/subscriptions/subscribe/${plan.id}`, { method: 'POST' });
-        showFeedback('SUCCESS', `Subscribed to ${plan.name}. Your first invoice is ready.`);
         await loadData();
+        const fresh = await apiFetch('/subscriptions/payments/invoices');
+        const nextInvoice = (Array.isArray(fresh) ? fresh : []).find((invoice: any) =>
+          ['ISSUED', 'OVERDUE', 'DRAFT'].includes(String(invoice.status)),
+        );
+        if (nextInvoice) {
+          setCheckoutInvoice(nextInvoice);
+          showFeedback(
+            'SUCCESS',
+            `Invoice ${nextInvoice.invoiceNumber} is ready. Pay with Mobile Money to activate ${plan.name}.`,
+          );
+        } else {
+          showFeedback('SUCCESS', `Subscribed to ${plan.name}.`);
+        }
       } catch (err: any) {
         showFeedback('ERROR', err?.message || 'Could not subscribe to this plan.');
       } finally {
@@ -199,7 +260,7 @@ export default function BillingPage() {
       return;
     }
 
-    const isUpgrade = Number(pricing.amount) >= currentAmount;
+    const isUpgrade = pesewasOf(pricing) >= currentPesewas;
     if (
       !window.confirm(
         `${isUpgrade ? 'Upgrade' : 'Downgrade'} from ${subscription.plan?.name ?? 'your current plan'} to ${plan.name}?`,
@@ -209,17 +270,25 @@ export default function BillingPage() {
     }
     setBusyId(plan.id);
     try {
-      await apiFetch(
+      const result: any = await apiFetch(
         `/subscriptions/${isUpgrade ? 'upgrade' : 'downgrade'}/${pricing.id}`,
         { method: 'POST' },
       );
-      showFeedback(
-        'SUCCESS',
-        isUpgrade
-          ? `Upgraded to ${plan.name}.`
-          : `Downgrade to ${plan.name} scheduled for the next billing period.`,
-      );
       await loadData();
+      if (result?.requiresPayment && result?.invoice) {
+        setCheckoutInvoice(result.invoice);
+        showFeedback(
+          'SUCCESS',
+          `A prorated invoice for ${plan.name} is ready. Pay it with Mobile Money to complete the upgrade.`,
+        );
+      } else {
+        showFeedback(
+          'SUCCESS',
+          isUpgrade
+            ? `Upgraded to ${plan.name}.`
+            : `Downgrade to ${plan.name} scheduled for the next billing period.`,
+        );
+      }
     } catch (err: any) {
       showFeedback('ERROR', err?.message || 'Could not change the plan.');
     } finally {
@@ -235,6 +304,12 @@ export default function BillingPage() {
     );
   }
 
+  const gatewayMode = gateway?.simulator
+    ? 'Developer simulator'
+    : gateway?.mode === 'live'
+      ? 'Live Paystack'
+      : 'Paystack test mode';
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -246,15 +321,28 @@ export default function BillingPage() {
             Subscription &amp; Billing
           </h1>
           <p className="mt-1 text-sm font-medium text-warm-500">
-            One plan keeps your staff, students and guardian messaging running.
+            Pay in Ghana Cedis with MTN Mobile Money, Telecel Cash or AT Money.
           </p>
         </div>
-        <Link
-          href="/dashboard/billing/history"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-forest-700 hover:underline"
-        >
-          <Receipt size={15} /> Invoice history
-        </Link>
+        <div className="flex items-center gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => loadData()}
+            disabled={refreshing}
+            leftIcon={
+              refreshing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />
+            }
+          >
+            Refresh
+          </Button>
+          <Link
+            href="/dashboard/billing/history"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-forest-700 hover:underline"
+          >
+            <Receipt size={15} /> Invoice history
+          </Link>
+        </div>
       </div>
 
       {error && (
@@ -265,9 +353,23 @@ export default function BillingPage() {
           <span className="flex items-center gap-2">
             <AlertCircle size={16} /> {error}
           </span>
-          <Button variant="outline" size="sm" onClick={loadData}>
+          <Button variant="outline" size="sm" onClick={() => loadData()}>
             Try again
           </Button>
+        </div>
+      )}
+
+      {gateway && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-warm-200 bg-card px-4 py-2.5 text-[11px] font-semibold text-warm-600">
+          <ShieldCheck size={14} className="text-forest-700" />
+          <span>Gateway: {gatewayMode}</span>
+          <span className="text-warm-300">•</span>
+          <span>Currency: GHS</span>
+          {gateway.simulator && (
+            <span className="rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warning-800">
+              No real money moves
+            </span>
+          )}
         </div>
       )}
 
@@ -285,7 +387,7 @@ export default function BillingPage() {
               <div className="flex flex-wrap items-center gap-2.5">
                 <span
                   className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${
-                    STATUS_STYLES[String(subscription.status)] || STATUS_STYLES.ENDED
+                    STATUS_STYLES[String(subscription.status)] || STATUS_STYLES.EXPIRED
                   }`}
                 >
                   {String(subscription.status).replace(/_/g, ' ')}
@@ -293,6 +395,11 @@ export default function BillingPage() {
                 {subscription.cancelledAt && (
                   <span className="rounded-full bg-warning-100 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-warning-800">
                     Ending this period
+                  </span>
+                )}
+                {subscription.status === 'PENDING' && (
+                  <span className="rounded-full bg-warning-100 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-warning-800">
+                    Awaiting first payment
                   </span>
                 )}
               </div>
@@ -308,31 +415,60 @@ export default function BillingPage() {
               <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <PlanStat
                   label="Price"
-                  value={formatAmount(subscription.pricing?.amount, subscription.pricing?.currency)}
-                  hint={INTERVAL_LABELS[String(subscription.pricing?.interval)] ?? ''}
+                  value={formatGhsPesewas(currentPesewas)}
+                  hint={INTERVAL_LABELS[String(currentPricing?.interval)] ?? ''}
                 />
                 <PlanStat
-                  label={subscription.cancelledAt ? 'Access ends' : 'Renews'}
+                  label="Started"
+                  value={formatDate(subscription.startDate)}
+                  hint={subscription.autoRenew === false ? 'Auto-renew off' : 'Auto-renew on'}
+                />
+                <PlanStat
+                  label={subscription.cancelledAt ? 'Access ends' : 'Period ends'}
                   value={formatDate(subscription.currentPeriodEnd)}
                   hint={
-                    subscription.autoRenew === false
-                      ? 'Auto-renew off'
-                      : 'Automatic renewal on'
+                    subscription.currentPeriodEnd
+                      ? `${daysRemaining} day${daysRemaining === 1 ? '' : 's'} left`
+                      : ''
                   }
+                  tone={daysRemaining <= 7 ? 'warn' : undefined}
                 />
                 <PlanStat
-                  label="Messaging"
-                  value={messagingOn ? 'Enabled' : 'Locked'}
-                  hint={messagingOn ? 'SMS, email and in-app' : 'Upgrade to unlock'}
-                  tone={messagingOn ? 'good' : 'warn'}
-                />
-                <PlanStat
-                  label="Open invoice"
-                  value={openInvoice ? formatAmount(openInvoice.total, openInvoice.currency) : 'None'}
-                  hint={openInvoice ? `Due ${formatDate(openInvoice.dueDate)}` : 'All settled'}
+                  label="Payment status"
+                  value={
+                    openInvoice
+                      ? 'Payment due'
+                      : subscription.status === 'PENDING'
+                        ? 'Awaiting payment'
+                        : 'Up to date'
+                  }
+                  hint={openInvoice ? formatGhsPesewas(pesewasOf(openInvoice)) : 'No open invoice'}
                   tone={openInvoice ? 'warn' : 'good'}
                 />
               </div>
+
+              {openInvoice && (
+                <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-warning-200 bg-warning-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold uppercase tracking-wide text-warning-800">
+                      Invoice {openInvoice.invoiceNumber} is unpaid
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold text-charcoal-900">
+                      {formatGhsPesewas(pesewasOf(openInvoice))} due {formatDate(openInvoice.dueDate)}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-warning-800/80">
+                      Access continues during the grace period. Pay to renew without interruption.
+                    </p>
+                  </div>
+                  <Button
+                    onClick={() => setCheckoutInvoice(openInvoice)}
+                    leftIcon={<Smartphone size={16} />}
+                    className="shrink-0"
+                  >
+                    Pay with Mobile Money
+                  </Button>
+                </div>
+              )}
 
               <div className="mt-6 flex flex-wrap gap-2.5">
                 <Button
@@ -382,22 +518,25 @@ export default function BillingPage() {
               <UsageItem
                 label="Students"
                 current={usage?.students ?? 0}
-                limit={subscription.plan?.features?.students}
-              />
-              <UsageItem
-                label="Teachers"
-                current={usage?.teachers ?? 0}
-                limit={subscription.plan?.features?.teachers ?? subscription.plan?.features?.staff}
+                limit={
+                  subscription.plan?.studentCapacity ??
+                  usage?.limits?.students ??
+                  subscription.plan?.features?.students
+                }
               />
               <UsageItem
                 label="Staff accounts"
                 current={usage?.staff ?? 0}
-                limit={subscription.plan?.features?.staff}
+                limit={
+                  subscription.plan?.staffCapacity ??
+                  usage?.limits?.staff ??
+                  subscription.plan?.features?.staff
+                }
               />
             </div>
-            <p className="mt-6 rounded-xl bg-white/5 px-3 py-2.5 text-[11px] leading-relaxed text-white/60">
-              Usage follows active records only. Archive leavers to free up seats for next term.
-            </p>
+            <div className="mt-6 rounded-xl bg-white/5 px-3 py-2.5 text-[11px] leading-relaxed text-white/60">
+              Plan limits are enforced for new records. Archive leavers to free seats for next term.
+            </div>
           </section>
         </div>
       )}
@@ -408,10 +547,10 @@ export default function BillingPage() {
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 text-sm font-bold text-charcoal-900">
-              <Receipt size={16} className="text-forest-700" /> Invoices &amp; payments
+              <Receipt size={16} className="text-forest-700" /> Invoices
             </h2>
             <p className="mt-0.5 text-xs text-warm-500">
-              Pay an open invoice, then share the reference with the platform team.
+              Every invoice and receipt is available to download as a PDF-ready document.
             </p>
           </div>
           <Link
@@ -448,14 +587,23 @@ export default function BillingPage() {
                     Issued {formatDate(invoice.issueDate)} · Due {formatDate(invoice.dueDate)}
                   </p>
                 </div>
-                <div className="flex items-center justify-between gap-4 sm:justify-end">
+                <div className="flex items-center justify-between gap-3 sm:justify-end">
                   <span className="text-sm font-bold text-charcoal-900">
-                    {formatAmount(invoice.total, invoice.currency)}
+                    {formatGhsPesewas(pesewasOf(invoice))}
                   </span>
-                  {['ISSUED', 'OVERDUE'].includes(String(invoice.status)) && (
-                    <Link href="/dashboard/messages">
-                      <Button variant="outline" size="sm" leftIcon={<MessageSquare size={14} />}>
-                        Send proof
+                  {['ISSUED', 'OVERDUE', 'DRAFT'].includes(String(invoice.status)) ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setCheckoutInvoice(invoice)}
+                      leftIcon={<Smartphone size={14} />}
+                    >
+                      Pay
+                    </Button>
+                  ) : (
+                    <Link href={`/dashboard/billing/invoices/${invoice.id}`}>
+                      <Button variant="outline" size="sm" leftIcon={<FileText size={14} />}>
+                        Receipt
                       </Button>
                     </Link>
                   )}
@@ -464,11 +612,85 @@ export default function BillingPage() {
             ))}
           </div>
         )}
+      </section>
+
+      <section className="rounded-3xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-sm font-bold text-charcoal-900">
+              <Smartphone size={16} className="text-forest-700" /> Payment transactions
+            </h2>
+            <p className="mt-0.5 text-xs text-warm-500">
+              Only verified successful Mobile Money payments are marked as paid.
+            </p>
+          </div>
+        </div>
+
+        {payments.length === 0 ? (
+          <p className="rounded-xl border border-warm-100 bg-ivory-50 px-4 py-5 text-sm font-medium text-warm-500">
+            No payment attempts yet. Pay an invoice with Mobile Money to see it here.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-warm-100">
+              <thead>
+                <tr>
+                  {['Reference', 'Provider', 'Amount', 'Invoice', 'Date', 'Status'].map((label) => (
+                    <th
+                      key={label}
+                      className="px-3 py-2 text-left text-[10px] font-bold uppercase tracking-wider text-warm-400"
+                    >
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-warm-50">
+                {payments.slice(0, 8).map((payment) => (
+                  <tr key={payment.id}>
+                    <td className="px-3 py-3 font-mono text-[11px] font-semibold text-charcoal-900">
+                      {payment.reference}
+                    </td>
+                    <td className="px-3 py-3 text-[11px] font-semibold text-warm-600">
+                      {payment.momoProvider || payment.channel || payment.provider}
+                      {payment.mode === 'SIMULATED' && (
+                        <span className="ml-1 rounded bg-warning-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-warning-800">
+                          sim
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3 text-xs font-bold text-charcoal-900">
+                      {formatGhsPesewas(
+                        payment.amountPesewas ?? toPesewas(payment.amount),
+                      )}
+                    </td>
+                    <td className="px-3 py-3 text-[11px] font-semibold text-warm-500">
+                      {payment.invoiceNumber || '—'}
+                    </td>
+                    <td className="px-3 py-3 text-[11px] font-semibold text-warm-500">
+                      {formatDate(payment.paymentDate || payment.createdAt)}
+                    </td>
+                    <td className="px-3 py-3">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                          PAYMENT_STYLES[String(payment.status)] || PAYMENT_STYLES.PENDING
+                        }`}
+                        title={payment.failureReason || undefined}
+                      >
+                        {String(payment.status)}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         <p className="mt-4 flex items-start gap-2 rounded-xl bg-forest-50 px-3.5 py-3 text-[11px] font-medium leading-relaxed text-forest-800">
           <ShieldCheck size={15} className="mt-0.5 shrink-0" />
-          Your plan stays active while payment is being confirmed. Messaging continues during the
-          grace period, then pauses until the invoice is settled.
+          Mobile Money is authorised per transaction. Paystack references are verified for amount,
+          currency (GHS), invoice and school before a plan is activated.
         </p>
       </section>
 
@@ -477,7 +699,7 @@ export default function BillingPage() {
           <div>
             <h2 className="text-lg font-bold text-charcoal-900">Available plans</h2>
             <p className="mt-0.5 text-xs text-warm-500">
-              Upgrade any time. Downgrades take effect at the next renewal.
+              All prices are in Ghana Cedis. Upgrades are prorated; downgrades start next period.
             </p>
           </div>
         </div>
@@ -521,9 +743,7 @@ export default function BillingPage() {
                   </div>
                   <h3 className="text-lg font-bold text-charcoal-900">{plan.name}</h3>
                   <p className="mt-3 text-2xl font-bold text-charcoal-900">
-                    {plan.pricing
-                      ? formatAmount(plan.pricing.amount, plan.pricing.currency)
-                      : 'Contact us'}
+                    {plan.pricing ? formatGhsPesewas(pesewasOf(plan.pricing)) : 'Contact us'}
                     {plan.pricing && (
                       <span className="ml-1 text-xs font-semibold uppercase tracking-wide text-warm-400">
                         {INTERVAL_LABELS[String(plan.pricing.interval)] ?? ''}
@@ -581,12 +801,256 @@ export default function BillingPage() {
           onClose={() => setCancelOpen(false)}
           onCancelled={() => {
             setCancelOpen(false);
-            showFeedback('SUCCESS', 'Subscription cancellation scheduled for the end of the billing period.');
+            showFeedback(
+              'SUCCESS',
+              'Subscription cancellation scheduled for the end of the billing period.',
+            );
             loadData();
           }}
         />
       )}
+
+      {checkoutInvoice && (
+        <MobileMoneyCheckoutModal
+          invoice={checkoutInvoice}
+          gateway={gateway}
+          defaultEmail={me?.email || ''}
+          onClose={() => setCheckoutInvoice(null)}
+          onSettled={async () => {
+            setCheckoutInvoice(null);
+            await loadData();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function MobileMoneyCheckoutModal({
+  invoice,
+  gateway,
+  defaultEmail,
+  onClose,
+  onSettled,
+}: {
+  invoice: any;
+  gateway: any;
+  defaultEmail: string;
+  onClose: () => void;
+  onSettled: () => void;
+}) {
+  const amountPesewas = pesewasOf(invoice);
+  const outstandingPesewas =
+    invoice.outstandingPesewas !== undefined && invoice.outstandingPesewas !== null
+      ? Number(invoice.outstandingPesewas)
+      : amountPesewas - toPesewas(invoice.paidPesewas ?? 0);
+
+  const [email, setEmail] = useState(defaultEmail || '');
+  const [momoNumber, setMomoNumber] = useState('');
+  const [provider, setProvider] = useState('MTN');
+  const [submitting, setSubmitting] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState<any>(null);
+  const [outcome, setOutcome] = useState<'idle' | 'success' | 'failed' | 'waiting'>('idle');
+
+  useEffect(() => {
+    if (!email && defaultEmail) setEmail(defaultEmail);
+  }, [defaultEmail, email]);
+
+  async function startPayment(event: React.FormEvent) {
+    event.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    setError('');
+    try {
+      const result: any = await apiFetch('/subscriptions/payments/initiate', {
+        method: 'POST',
+        body: JSON.stringify({
+          invoiceId: invoice.id,
+          email: email.trim(),
+          momoNumber: momoNumber.trim(),
+          momoProvider: provider,
+        }),
+      });
+      setAttempt(result);
+      setOutcome('waiting');
+    } catch (err: any) {
+      setError(err?.message || 'Could not start the Mobile Money payment.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function verifyPayment() {
+    if (!attempt?.reference || verifying) return;
+    setVerifying(true);
+    setError('');
+    try {
+      const result: any = await apiFetch(
+        `/subscriptions/payments/${encodeURIComponent(attempt.reference)}/verify`,
+        { method: 'POST' },
+      );
+      if (result?.status === 'success') {
+        setOutcome('success');
+        showFeedback('SUCCESS', `Payment verified. Invoice ${invoice.invoiceNumber} is settled.`);
+      } else {
+        setOutcome('failed');
+        setError(
+          result?.payment?.failureReason ||
+            `Paystack reported "${result?.status}". Approve the prompt on your phone and try again.`,
+        );
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Could not verify the payment yet.');
+    } finally {
+      setVerifying(false);
+    }
+  }
+
+  const simulated = Boolean(attempt?.simulated || gateway?.simulator);
+
+  return (
+    <Modal
+      isOpen
+      onClose={onClose}
+      title="Pay subscription with Mobile Money"
+      size="md"
+      footerActions={
+        outcome === 'success' ? (
+          <Button onClick={onSettled}>Done</Button>
+        ) : (
+          <>
+            <Button variant="outline" onClick={onClose} disabled={submitting || verifying}>
+              Close
+            </Button>
+            {attempt ? (
+              <Button onClick={verifyPayment} isLoading={verifying} leftIcon={<RefreshCw size={15} />}>
+                Verify payment
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                form="momo-checkout-form"
+                isLoading={submitting}
+                leftIcon={<Smartphone size={15} />}
+              >
+                Send Mobile Money request
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
+      <div className="space-y-4">
+        <div className="rounded-2xl border border-warm-200 bg-ivory-50 p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-warm-400">Invoice</p>
+          <p className="mt-0.5 text-sm font-bold text-charcoal-900">{invoice.invoiceNumber}</p>
+          <p className="mt-1 text-2xl font-bold text-charcoal-900">
+            {formatGhsPesewas(Math.max(0, outstandingPesewas))}
+          </p>
+          <p className="mt-0.5 text-[11px] font-medium text-warm-500">
+            Ghana Cedis (GHS) · Due {formatDate(invoice.dueDate)}
+          </p>
+        </div>
+
+        {error && (
+          <p
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 p-3 text-xs font-semibold text-danger-700"
+          >
+            <AlertCircle size={15} className="mt-0.5 shrink-0" /> {error}
+          </p>
+        )}
+
+        {outcome === 'success' ? (
+          <div className="flex flex-col items-center gap-2 rounded-2xl border border-success-200 bg-success-50 p-6 text-center">
+            <CheckCircle2 size={32} className="text-success-700" />
+            <p className="text-sm font-bold text-success-900">Payment verified</p>
+            <p className="text-xs font-medium text-success-800">
+              {formatGhsPesewas(Math.max(0, outstandingPesewas))} received for invoice{' '}
+              {invoice.invoiceNumber}. Your subscription has been updated.
+            </p>
+          </div>
+        ) : attempt ? (
+          <div className="space-y-3">
+            <div className="rounded-2xl border border-warning-200 bg-warning-50 p-4">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-warning-800">
+                Reference
+              </p>
+              <p className="mt-0.5 break-all font-mono text-xs font-bold text-charcoal-900">
+                {attempt.reference}
+              </p>
+              <p className="mt-2 text-xs font-medium leading-relaxed text-warning-900/80">
+                {attempt.displayText ||
+                  'Approve the Mobile Money request on your phone, then verify the payment.'}
+              </p>
+            </div>
+            {simulated && (
+              <p className="flex items-start gap-2 rounded-xl border border-warm-200 bg-card p-3 text-[11px] font-medium leading-relaxed text-warm-600">
+                <ShieldCheck size={15} className="mt-0.5 shrink-0 text-forest-700" />
+                This deployment has no Paystack key, so the backend simulator created this request.
+                A Super Admin can complete it from Developer Mode → Payment simulator, then you can
+                verify it here. Simulated payments never activate production subscriptions.
+              </p>
+            )}
+            {outcome === 'failed' && (
+              <p className="flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 p-3 text-[11px] font-semibold text-danger-700">
+                <XCircle size={15} className="mt-0.5 shrink-0" />
+                Not verified yet. Approve the request on your phone and verify again, or start a new
+                request.
+              </p>
+            )}
+            {!simulated && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setAttempt(null);
+                  setOutcome('idle');
+                  setError('');
+                }}
+              >
+                Start a new request
+              </Button>
+            )}
+          </div>
+        ) : (
+          <form id="momo-checkout-form" onSubmit={startPayment} className="space-y-3">
+            <Input
+              label="Email registered with the school *"
+              type="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="bursar@school.edu.gh"
+            />
+            <Input
+              label="Mobile Money number *"
+              required
+              value={momoNumber}
+              onChange={(event) => setMomoNumber(event.target.value)}
+              placeholder="0241234567"
+              inputMode="tel"
+            />
+            <Select
+              label="Mobile Money provider *"
+              value={provider}
+              onChange={(event) => setProvider(event.target.value)}
+              options={[
+                { value: 'MTN', label: 'MTN Mobile Money' },
+                { value: 'TELECEL', label: 'Telecel Cash' },
+                { value: 'AT', label: 'AT Money (AirtelTigo)' },
+              ]}
+            />
+            <p className="flex items-start gap-2 rounded-xl bg-forest-50 px-3 py-2.5 text-[11px] font-medium leading-relaxed text-forest-800">
+              <ShieldCheck size={14} className="mt-0.5 shrink-0" />
+              You will receive an authorisation prompt on your phone. Enter your Mobile Money PIN to
+              approve. SchoolMA never sees your PIN and never stores card details.
+            </p>
+          </form>
+        )}
+      </div>
+    </Modal>
   );
 }
 
@@ -603,7 +1067,8 @@ function NoPlanHero({ planCount, onChoose }: { planCount: number; onChoose: () =
           </h2>
           <p className="mt-2 max-w-lg text-sm leading-relaxed text-warm-500">
             A plan unlocks guardian messaging, staff tools and the full school workspace. Choose a
-            plan below and your first invoice is generated immediately.
+            plan below, then pay its GHS invoice with Mobile Money. Activation happens only after
+            Paystack confirms the payment.
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <Button onClick={onChoose} disabled={planCount === 0} leftIcon={<ArrowRight size={16} />}>
@@ -790,7 +1255,7 @@ function CancelSubscriptionModal({
         )}
         <p className="text-sm text-warm-600">
           The school keeps access until the end of the current billing period. You can resubscribe
-          at any time.
+          at any time, and every renewal requires a fresh Mobile Money authorisation.
         </p>
         <div className="space-y-1.5">
           <label htmlFor="cancel-reason" className="block text-xs font-semibold text-charcoal-800">

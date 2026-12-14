@@ -24,6 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { formatGhsPesewas } from '@/lib/format/money';
 
 export default function DevModePage() {
   const [status, setStatus] = useState<any>(null);
@@ -32,6 +33,7 @@ export default function DevModePage() {
   const [diagnostics, setDiagnostics] = useState<any>(null);
   const [jobs, setJobs] = useState<any>(null);
   const [safeOps, setSafeOps] = useState<any>(null);
+  const [paymentHarness, setPaymentHarness] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [smsTestOpen, setSmsTestOpen] = useState(false);
@@ -50,13 +52,14 @@ export default function DevModePage() {
     setLoading(true);
     setError('');
     try {
-      const [st, sch, fe, di, jo, so] = await Promise.all([
+      const [st, sch, fe, di, jo, so, pay] = await Promise.all([
         apiFetch('/dev-mode/status'),
         apiFetch('/dev-mode/schools'),
         apiFetch('/dev-mode/features'),
         apiFetch('/dev-mode/diagnostics'),
         apiFetch('/dev-mode/jobs'),
         apiFetch('/dev-mode/safe-operations'),
+        apiFetch('/dev-mode/payments'),
       ]);
       setStatus(st);
       setSchools(sch || []);
@@ -64,6 +67,7 @@ export default function DevModePage() {
       setDiagnostics(di);
       setJobs(jo);
       setSafeOps(so);
+      setPaymentHarness(pay);
     } catch (err: any) {
       setError(err.message || 'Unable to load Developer Mode data');
     } finally {
@@ -93,6 +97,19 @@ export default function DevModePage() {
       setDiagnostics(di);
     } catch (err: any) {
       setError(err.message || 'Diagnostics failed');
+    }
+  }
+
+  async function simulatePayment(reference: string, outcome: 'success' | 'failed') {
+    try {
+      await apiFetch('/dev-mode/payments/simulate', {
+        method: 'POST',
+        body: JSON.stringify({ reference, outcome }),
+      });
+      const pay = await apiFetch('/dev-mode/payments');
+      setPaymentHarness(pay);
+    } catch (err: any) {
+      setError(err.message || 'Unable to simulate the payment');
     }
   }
 
@@ -326,6 +343,120 @@ export default function DevModePage() {
             </CardContent>
           </Card>
         )}
+      </section>
+
+      {/* Subscription Payment Simulator */}
+      <section className="mt-8">
+        <h2 className="text-lg font-semibold text-charcoal-900 flex items-center gap-2">
+          <Smartphone size={18} /> Subscription Payment Simulator
+        </h2>
+        <p className="mt-1 text-xs font-medium text-warm-500">
+          Completes a Mobile Money checkout created by the backend simulator. Available only in a
+          non-production environment when no Paystack secret key is configured.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-bold">
+          <Badge variant={paymentHarness?.gateway?.simulator ? 'success' : 'neutral'}>
+            {paymentHarness?.gateway?.simulator
+              ? 'Simulator active'
+              : `Paystack ${paymentHarness?.gateway?.mode || 'test'} mode`}
+          </Badge>
+          <span className="text-warm-500">
+            Currency: {paymentHarness?.gateway?.currency || 'GHS'}
+          </span>
+          {paymentHarness?.webhooks?.length > 0 && (
+            <span className="text-warm-500">
+              {paymentHarness.webhooks.length} recent webhook event(s)
+            </span>
+          )}
+        </div>
+        <Card className="mt-4">
+          <CardContent className="p-0">
+            {!paymentHarness?.payments?.length ? (
+              <p className="px-4 py-6 text-xs font-medium text-warm-500">
+                No payment attempts yet. Start one from a school&apos;s billing page, then return
+                here to simulate the MoMo authorisation.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-warm-200">
+                  <thead className="bg-ivory-50">
+                    <tr>
+                      {['Reference', 'School', 'Invoice', 'Amount', 'Mode', 'Status', 'Actions'].map(
+                        (label) => (
+                          <th
+                            key={label}
+                            className="px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-warm-400"
+                          >
+                            {label}
+                          </th>
+                        ),
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-warm-100">
+                    {paymentHarness.payments.map((payment: any) => (
+                      <tr key={payment.id}>
+                        <td className="px-4 py-3 font-mono text-[11px] font-semibold text-charcoal-900">
+                          {payment.paymentReference}
+                        </td>
+                        <td className="px-4 py-3 text-xs font-semibold text-charcoal-900">
+                          {payment.school?.name || '—'}
+                        </td>
+                        <td className="px-4 py-3 text-[11px] font-medium text-warm-500">
+                          {payment.invoice?.invoiceNumber || '—'}
+                        </td>
+                        <td className="px-4 py-3 text-xs font-bold text-charcoal-900">
+                          {formatGhsPesewas(payment.amountPesewas)}
+                        </td>
+                        <td className="px-4 py-3 text-[10px] font-bold uppercase text-warm-500">
+                          {payment.mode}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge
+                            variant={
+                              payment.status === 'SUCCESS'
+                                ? 'success'
+                                : payment.status === 'FAILED'
+                                  ? 'error'
+                                  : 'warning'
+                            }
+                            className="text-[10px]"
+                          >
+                            {payment.status}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3">
+                          {payment.mode === 'SIMULATED' && payment.status !== 'SUCCESS' ? (
+                            <div className="flex gap-2">
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                onClick={() => simulatePayment(payment.paymentReference, 'success')}
+                              >
+                                Approve
+                              </Button>
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                onClick={() => simulatePayment(payment.paymentReference, 'failed')}
+                              >
+                                Decline
+                              </Button>
+                            </div>
+                          ) : (
+                            <span className="text-[10px] font-medium text-warm-400">
+                              {payment.mode === 'SIMULATED' ? 'Settled' : 'Gateway-verified'}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </section>
 
       {/* Safe Operations */}
