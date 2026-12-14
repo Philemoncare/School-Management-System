@@ -104,13 +104,12 @@ export class PaymentsService {
     }
 
     const invoice = await this.resolveInvoice(schoolId, actorId, input);
-    if (
-      [
-        PlatformInvoiceStatus.PAID,
-        PlatformInvoiceStatus.VOID,
-        PlatformInvoiceStatus.CANCELLED,
-      ].includes(invoice.status as PlatformInvoiceStatus)
-    ) {
+    const closedInvoiceStatuses = new Set<PlatformInvoiceStatus>([
+      PlatformInvoiceStatus.PAID,
+      PlatformInvoiceStatus.VOID,
+      PlatformInvoiceStatus.CANCELLED,
+    ]);
+    if (closedInvoiceStatuses.has(invoice.status as PlatformInvoiceStatus)) {
       throw new BadRequestException(
         `Invoice ${invoice.invoiceNumber} is ${invoice.status.toLowerCase()} and cannot be paid.`,
       );

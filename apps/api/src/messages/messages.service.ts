@@ -214,210 +214,78 @@ export class MessagesService {
     );
 
     const [
-      memberships,
-      userRoles,
+      schoolMemberships,
+      schoolRoles,
       teachers,
-      staffProfiles,
+      staffMembers,
       students,
       guardians,
-      contactTeachers,
-      contactStaff,
-      contactStudents,
-      contactGuardians,
     ] = await Promise.all([
-        this.prisma.schoolMembership.findMany({
-          where: { schoolId, status: { not: 'INACTIVE' } },
-          select: {
-            userId: true,
-            user: {
-              select: { id: true, firstName: true, lastName: true, email: true },
+      this.prisma.schoolMembership.findMany({
+        where: { schoolId },
+        include: {
+          user: { select: { id: true, firstName: true, lastName: true, email: true } },
+        },
+      }),
+      this.prisma.userRole.findMany({
+        where: { schoolId },
+        include: {
+          user: { select: { id: true, firstName: true, lastName: true, email: true } },
+          role: { select: { name: true } },
+        },
+      }),
+      this.prisma.teacher.findMany({
+        where: { schoolId },
+        include: {
+          user: { select: { id: true, firstName: true, lastName: true, email: true } },
+          department: { select: { name: true } },
+          assignments: { select: { sectionId: true } },
+        },
+      }),
+      this.prisma.staff.findMany({
+        where: { schoolId },
+        include: {
+          user: { select: { id: true, firstName: true, lastName: true, email: true } },
+          department: { select: { name: true } },
+        },
+      }),
+      this.prisma.student.findMany({
+        where: { schoolId },
+        include: {
+          user: { select: { id: true, firstName: true, lastName: true, email: true } },
+          enrollments: {
+            where: { schoolId },
+            include: {
+              class: { select: { name: true } },
+              section: { select: { name: true } },
             },
           },
-        }),
-        this.prisma.userRole.findMany({
-          where: { schoolId },
-          select: { userId: true, role: { select: { name: true } } },
-        }),
-        this.prisma.teacher.findMany({
-          where: {
-            schoolId,
-            userId: { not: null },
-            status: { notIn: ['TERMINATED', 'RESIGNED', 'RETIRED'] },
-          },
-          select: {
-            userId: true,
-            firstName: true,
-            lastName: true,
-            photoUrl: true,
-            department: { select: { name: true } },
-            assignments: {
-              select: { sectionId: true },
-            },
-            user: {
-              select: { id: true, firstName: true, lastName: true, email: true },
-            },
-          },
-        }),
-        this.prisma.staff.findMany({
-          where: {
-            schoolId,
-            userId: { not: null },
-            status: { notIn: ['TERMINATED', 'RESIGNED', 'RETIRED'] },
-          },
-          select: {
-            userId: true,
-            firstName: true,
-            lastName: true,
-            photoUrl: true,
-            designation: true,
-            department: { select: { name: true } },
-            user: {
-              select: { id: true, firstName: true, lastName: true, email: true },
-            },
-          },
-        }),
-        this.prisma.student.findMany({
-          where: {
-            schoolId,
-            userId: { not: null },
-            status: { notIn: ['WITHDRAWN', 'DECEASED', 'TRANSFERRED'] },
-          },
-          select: {
-            userId: true,
-            firstName: true,
-            lastName: true,
-            user: {
-              select: { id: true, firstName: true, lastName: true, email: true },
-            },
-            enrollments: {
-              where: { schoolId },
-              select: {
-                sectionId: true,
-                class: { select: { name: true } },
-                section: { select: { name: true } },
-              },
-            },
-          },
-        }),
-        this.prisma.guardian.findMany({
-          where: {
-            userId: { not: null },
-            students: { some: { student: { schoolId } } },
-          },
-          select: {
-            userId: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-            user: {
-              select: { id: true, firstName: true, lastName: true, email: true },
-            },
-            students: {
-              select: {
-                student: {
-                  select: {
-                    firstName: true,
-                    lastName: true,
-                    enrollments: {
-                      where: { schoolId },
-                      select: {
-                        sectionId: true,
-                        class: { select: { name: true } },
-                      },
-                    },
+        },
+      }),
+      this.prisma.guardian.findMany({
+        where: {
+          students: { some: { student: { schoolId } } },
+        },
+        include: {
+          user: { select: { id: true, firstName: true, lastName: true, email: true } },
+          students: {
+            include: {
+              student: {
+                include: {
+                  enrollments: {
+                    where: { schoolId },
+                    include: { class: { select: { name: true } } },
                   },
                 },
               },
             },
           },
-        }),
-        this.prisma.teacher.findMany({
-          where: {
-            schoolId,
-            userId: null,
-            status: { notIn: ['TERMINATED', 'RESIGNED', 'RETIRED'] },
-          },
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-            phone: true,
-            department: { select: { name: true } },
-            assignments: {
-              select: { sectionId: true },
-            },
-          },
-        }),
-        this.prisma.staff.findMany({
-          where: {
-            schoolId,
-            userId: null,
-            status: { notIn: ['TERMINATED', 'RESIGNED', 'RETIRED'] },
-          },
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-            phone: true,
-            designation: true,
-            department: { select: { name: true } },
-          },
-        }),
-        this.prisma.student.findMany({
-          where: {
-            schoolId,
-            userId: null,
-            status: { notIn: ['WITHDRAWN', 'DECEASED', 'TRANSFERRED'] },
-          },
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            enrollments: {
-              where: { schoolId },
-              select: {
-                sectionId: true,
-                class: { select: { name: true } },
-              },
-            },
-          },
-        }),
-        this.prisma.guardian.findMany({
-          where: {
-            userId: null,
-            students: { some: { student: { schoolId } } },
-          },
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-            phone: true,
-            students: {
-              select: {
-                student: {
-                  select: {
-                    firstName: true,
-                    lastName: true,
-                    enrollments: {
-                      where: { schoolId },
-                      select: {
-                        sectionId: true,
-                        class: { select: { name: true } },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        }),
-      ]);
+        },
+      }),
+    ]);
 
     const roleMap = new Map<string, string[]>();
-    for (const row of userRoles) {
+    for (const row of schoolRoles) {
       if (!row.userId) continue;
       const list = roleMap.get(row.userId) ?? [];
       if (row.role?.name) list.push(row.role.name);
@@ -425,104 +293,123 @@ export class MessagesService {
     }
 
     const entries: RecipientEntry[] = [];
-    const seenUserIds = new Set<string>();
+    const seenKeys = new Set<string>();
     if (user?.id) {
-      seenUserIds.add(user.id);
+      seenKeys.add(user.id);
     }
 
     for (const teacher of teachers) {
-      const teacherUser = teacher.user;
-      if (!teacher.userId || !teacherUser || seenUserIds.has(teacher.userId)) continue;
-      seenUserIds.add(teacher.userId);
+      const targetUserId = teacher.userId || teacher.user?.id;
+      const canChat = Boolean(targetUserId);
+      const id = targetUserId || `contact:teacher:${teacher.id}`;
+      if (seenKeys.has(id)) continue;
+      seenKeys.add(id);
+
       entries.push({
-        id: teacher.userId,
-        firstName: teacherUser.firstName || teacher.firstName || '',
-        lastName: teacherUser.lastName || teacher.lastName || '',
-        email: teacherUser.email ?? null,
+        id,
+        firstName: teacher.user?.firstName || teacher.firstName || '',
+        lastName: teacher.user?.lastName || teacher.lastName || '',
+        email: teacher.user?.email || teacher.email || null,
+        phone: teacher.phone ?? null,
         roleName: 'TEACHER',
         kind: 'TEACHER',
-        subtitle: teacher.department?.name ?? 'Teacher',
+        subtitle: teacher.department?.name || (canChat ? 'Teacher' : 'Teacher · no portal account'),
         photoUrl: teacher.photoUrl ?? null,
-        sectionIds: (teacher.assignments ?? []).map((assignment) => assignment.sectionId),
-        canChat: true,
+        sectionIds: (teacher.assignments ?? []).map((a) => a.sectionId),
+        canChat,
       });
     }
 
-    for (const staff of staffProfiles) {
-      const staffUser = staff.user;
-      if (!staff.userId || !staffUser || seenUserIds.has(staff.userId)) continue;
-      seenUserIds.add(staff.userId);
-      const memberRoles = roleMap.get(staff.userId) ?? [];
-      const primaryRole = memberRoles[0] ?? 'STAFF';
+    for (const staff of staffMembers) {
+      const targetUserId = staff.userId || staff.user?.id;
+      const canChat = Boolean(targetUserId);
+      const id = targetUserId || `contact:staff:${staff.id}`;
+      if (seenKeys.has(id)) continue;
+      seenKeys.add(id);
+
+      const memberRoles = targetUserId ? roleMap.get(targetUserId) ?? [] : [];
+      const primaryRole = memberRoles[0] ?? staff.designation ?? 'STAFF';
       const teaching = /teacher|tutor|instructor/i.test(String(staff.designation ?? ''));
+
       entries.push({
-        id: staff.userId,
-        firstName: staffUser.firstName || staff.firstName || '',
-        lastName: staffUser.lastName || staff.lastName || '',
-        email: staffUser.email ?? null,
+        id,
+        firstName: staff.user?.firstName || staff.firstName || '',
+        lastName: staff.user?.lastName || staff.lastName || '',
+        email: staff.user?.email || staff.email || null,
+        phone: staff.phone ?? null,
         roleName: primaryRole,
         kind: teaching ? 'TEACHER' : 'STAFF',
-        subtitle: staff.designation || staff.department?.name || null,
+        subtitle: staff.designation || staff.department?.name || (canChat ? 'Staff' : 'Staff · no portal account'),
         photoUrl: staff.photoUrl ?? null,
         sectionIds: [],
-        canChat: true,
+        canChat,
       });
     }
 
     for (const guardian of guardians) {
-      const guardianUser = guardian.user;
-      if (!guardian.userId || !guardianUser || seenUserIds.has(guardian.userId)) continue;
-      seenUserIds.add(guardian.userId);
-      const sectionIds = guardian.students.flatMap((link) =>
-        link.student.enrollments.map((enrollment) => enrollment.sectionId),
+      const targetUserId = guardian.userId || guardian.user?.id;
+      const canChat = Boolean(targetUserId);
+      const id = targetUserId || `contact:guardian:${guardian.id}`;
+      if (seenKeys.has(id)) continue;
+      seenKeys.add(id);
+
+      const sectionIds = (guardian.students ?? []).flatMap((link) =>
+        (link.student?.enrollments ?? []).map((e) => e.sectionId),
       );
-      const children = guardian.students
-        .map((link) => `${link.student.firstName} ${link.student.lastName}`.trim())
+      const children = (guardian.students ?? [])
+        .map((link) => `${link.student?.firstName ?? ''} ${link.student?.lastName ?? ''}`.trim())
         .filter(Boolean)
         .slice(0, 3);
+      const label = children.length ? `Parent of ${children.join(', ')}` : 'Guardian';
+
       entries.push({
-        id: guardianUser.id,
-        firstName: guardianUser.firstName || guardian.firstName || '',
-        lastName: guardianUser.lastName || guardian.lastName || '',
-        email: guardianUser.email ?? guardian.email ?? null,
+        id,
+        firstName: guardian.user?.firstName || guardian.firstName || '',
+        lastName: guardian.user?.lastName || guardian.lastName || '',
+        email: guardian.user?.email || guardian.email || null,
+        phone: guardian.phone ?? null,
         roleName: 'GUARDIAN',
         kind: 'GUARDIAN',
-        subtitle: children.length ? `Parent of ${children.join(', ')}` : 'Guardian',
+        subtitle: canChat ? label : `${label} · no portal account`,
         photoUrl: null,
         sectionIds,
-        canChat: true,
+        canChat,
       });
     }
 
     for (const student of students) {
-      const studentUser = student.user;
-      if (!student.userId || !studentUser || seenUserIds.has(student.userId)) continue;
-      seenUserIds.add(student.userId);
+      const targetUserId = student.userId || student.user?.id;
+      const canChat = Boolean(targetUserId);
+      const id = targetUserId || `contact:student:${student.id}`;
+      if (seenKeys.has(id)) continue;
+      seenKeys.add(id);
+
+      const sectionIds = (student.enrollments ?? []).map((e) => e.sectionId);
       const classNames = Array.from(
-        new Set(
-          student.enrollments
-            .map((enrollment) => enrollment.class?.name)
-            .filter(Boolean) as string[],
-        ),
+        new Set((student.enrollments ?? []).map((e) => e.class?.name).filter(Boolean) as string[]),
       );
+      const label = classNames.length ? classNames.join(', ') : 'Student';
+
       entries.push({
-        id: studentUser.id,
-        firstName: studentUser.firstName || student.firstName || '',
-        lastName: studentUser.lastName || student.lastName || '',
-        email: studentUser.email ?? null,
+        id,
+        firstName: student.user?.firstName || student.firstName || '',
+        lastName: student.user?.lastName || student.lastName || '',
+        email: student.user?.email || null,
+        phone: null,
         roleName: 'STUDENT',
         kind: 'STUDENT',
-        subtitle: classNames.length ? classNames.join(', ') : 'Student',
+        subtitle: canChat ? label : `${label} · no portal account`,
         photoUrl: null,
-        sectionIds: student.enrollments.map((enrollment) => enrollment.sectionId),
-        canChat: true,
+        sectionIds,
+        canChat,
       });
     }
 
-    for (const membership of memberships) {
+    for (const membership of schoolMemberships) {
       const member = membership.user;
-      if (!member || seenUserIds.has(member.id)) continue;
-      seenUserIds.add(member.id);
+      if (!member || seenKeys.has(member.id)) continue;
+      seenKeys.add(member.id);
+
       const memberRoles = roleMap.get(member.id) ?? [];
       const primaryRole =
         memberRoles.find((role) => TEACHER_ROLES.has(role)) ??
@@ -544,124 +431,25 @@ export class MessagesService {
       });
     }
 
-    // Imported people who have a real school record but no login yet.
-    const seenContactKeys = new Set<string>();
-    for (const entry of entries) {
-      seenContactKeys.add(
-        contactIdentityKey(entry.email, entry.phone, `entry:${entry.id}`),
-      );
-    }
+    for (const roleRow of schoolRoles) {
+      const member = roleRow.user;
+      if (!member || seenKeys.has(member.id)) continue;
+      seenKeys.add(member.id);
 
-    for (const teacher of contactTeachers) {
-      const identity = contactIdentityKey(
-        teacher.email,
-        teacher.phone,
-        `contact:teacher:${teacher.id}`,
-      );
-      if (seenContactKeys.has(identity)) continue;
-      seenContactKeys.add(identity);
-      entries.push({
-        id: `contact:teacher:${teacher.id}`,
-        firstName: teacher.firstName ?? '',
-        lastName: teacher.lastName ?? '',
-        email: teacher.email ?? null,
-        phone: teacher.phone ?? null,
-        roleName: 'TEACHER',
-        kind: 'TEACHER',
-        subtitle: teacher.department?.name || 'Teacher · no portal account',
-        photoUrl: null,
-        sectionIds: teacher.assignments.map((assignment) => assignment.sectionId),
-        canChat: false,
-      });
-    }
+      const primaryRole = roleRow.role?.name ?? 'STAFF';
+      const isTeacher = TEACHER_ROLES.has(primaryRole);
 
-    for (const staff of contactStaff) {
-      const identity = contactIdentityKey(
-        staff.email,
-        staff.phone,
-        `contact:staff:${staff.id}`,
-      );
-      if (seenContactKeys.has(identity)) continue;
-      seenContactKeys.add(identity);
-      const teaching = /teacher|tutor|instructor/i.test(
-        String(staff.designation ?? ''),
-      );
       entries.push({
-        id: `contact:staff:${staff.id}`,
-        firstName: staff.firstName ?? '',
-        lastName: staff.lastName ?? '',
-        email: staff.email ?? null,
-        phone: staff.phone ?? null,
-        roleName: teaching ? 'TEACHER' : 'STAFF',
-        kind: teaching ? 'TEACHER' : 'STAFF',
-        subtitle: staff.designation || staff.department?.name || 'Staff · no portal account',
+        id: member.id,
+        firstName: member.firstName || '',
+        lastName: member.lastName || '',
+        email: member.email ?? null,
+        roleName: primaryRole,
+        kind: isTeacher ? 'TEACHER' : 'STAFF',
+        subtitle: null,
         photoUrl: null,
         sectionIds: [],
-        canChat: false,
-      });
-    }
-
-    for (const student of contactStudents) {
-      const identity = contactIdentityKey(
-        null,
-        null,
-        `contact:student:${student.id}`,
-      );
-      if (seenContactKeys.has(identity)) continue;
-      seenContactKeys.add(identity);
-      const classNames = Array.from(
-        new Set(
-          student.enrollments
-            .map((enrollment) => enrollment.class?.name)
-            .filter(Boolean) as string[],
-        ),
-      );
-      entries.push({
-        id: `contact:student:${student.id}`,
-        firstName: student.firstName ?? '',
-        lastName: student.lastName ?? '',
-        email: null,
-        phone: null,
-        roleName: 'STUDENT',
-        kind: 'STUDENT',
-        subtitle: classNames.length
-          ? `${classNames.join(', ')} · no portal account`
-          : 'Student · no portal account',
-        photoUrl: null,
-        sectionIds: student.enrollments.map((enrollment) => enrollment.sectionId),
-        canChat: false,
-      });
-    }
-
-    for (const guardian of contactGuardians) {
-      const identity = contactIdentityKey(
-        guardian.email,
-        guardian.phone,
-        `contact:guardian:${guardian.id}`,
-      );
-      if (seenContactKeys.has(identity)) continue;
-      seenContactKeys.add(identity);
-      const sectionIds = guardian.students.flatMap((link) =>
-        link.student.enrollments.map((enrollment) => enrollment.sectionId),
-      );
-      const children = guardian.students
-        .map((link) => `${link.student.firstName} ${link.student.lastName}`.trim())
-        .filter(Boolean)
-        .slice(0, 3);
-      entries.push({
-        id: `contact:guardian:${guardian.id}`,
-        firstName: guardian.firstName ?? '',
-        lastName: guardian.lastName ?? '',
-        email: guardian.email ?? null,
-        phone: guardian.phone ?? null,
-        roleName: 'GUARDIAN',
-        kind: 'GUARDIAN',
-        subtitle: children.length
-          ? `Parent of ${children.join(', ')} · no portal account`
-          : 'Guardian · no portal account',
-        photoUrl: null,
-        sectionIds,
-        canChat: false,
+        canChat: true,
       });
     }
 
