@@ -96,6 +96,12 @@ describe('ArkeselSmsProvider', () => {
         accepted: true,
         reference: 'msg-123',
         senderId: 'SCHOOLMA',
+        providerStatus: 200,
+        providerResponse: JSON.stringify({
+          status: 'success',
+          message: 'ok',
+          data: { messageId: 'msg-123' },
+        }),
       });
       const [url, init] = fetchMock.mock.calls[0];
       expect(url).toBe('https://sms.arkesel.com/api/v2/sms/send');
@@ -185,6 +191,36 @@ describe('ArkeselSmsProvider', () => {
 
       expect(result.code).toBe('INVALID_REQUEST');
       expect(result.error).toContain('The recipients field is required.');
+    });
+
+    it('keeps the provider status and body for accepted and rejected messages', async () => {
+      const provider = new ArkeselSmsProvider();
+
+      fetchMock.mockResolvedValue(
+        jsonResponse({ status: 'success', data: { messageId: 'msg-9', totalCreditCost: 1 } }, 200),
+      );
+      const accepted = await provider.send({ to: '0599811870', message: 'Hi' });
+      expect(accepted.providerStatus).toBe(200);
+      expect(accepted.providerResponse).toContain('msg-9');
+
+      fetchMock.mockResolvedValue(
+        jsonResponse({ status: 'error', message: 'Sender not approved' }, 403),
+      );
+      const rejected = await provider.send({ to: '0599811870', message: 'Hi' });
+      expect(rejected.providerStatus).toBe(403);
+      expect(rejected.providerResponse).toContain('Sender not approved');
+    });
+
+    it('redacts the credential and bounds the stored provider body', async () => {
+      const body = `key=${process.env.ARKESEL_API_KEY} ${'x'.repeat(2_000)}`;
+      fetchMock.mockResolvedValue({ ok: false, status: 500, text: async () => body });
+      const provider = new ArkeselSmsProvider();
+
+      const result = await provider.send({ to: '0599811870', message: 'Hi' });
+
+      expect(result.providerResponse).not.toContain('test-api-key');
+      expect(result.providerResponse).toContain('[redacted]');
+      expect((result.providerResponse || '').length).toBeLessThanOrEqual(1_001);
     });
 
     it('returns a failure instead of throwing when the gateway is unreachable', async () => {

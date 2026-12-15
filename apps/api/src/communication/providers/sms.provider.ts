@@ -36,6 +36,18 @@ export interface SmsSendResult {
   accepted?: boolean;
   /** Identity presented to the carrier, for the delivery audit trail. */
   senderId?: string;
+  /**
+   * HTTP status the provider answered with, when a request was actually made.
+   * Undefined for local rejections (unapproved sender, disabled gateway, an
+   * invalid phone number) and for transport failures where no response arrived.
+   */
+  providerStatus?: number;
+  /**
+   * The provider's raw response body, bounded and with the credential redacted
+   * by the adapter. Stored on the delivery row so the Super Admin can see what
+   * Arkesel actually said, not only a summarised error.
+   */
+  providerResponse?: string;
 }
 
 /**

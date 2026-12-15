@@ -1475,6 +1475,10 @@ model NotificationDelivery {
   providerRef    String?              @map("provider_ref")
   errorCode      String?              @map("error_code")
   errorMessage   String?              @map("error_message")
+  // Raw provider response for the transaction log. The adapter bounds and
+  // redacts it, so a credential can never be persisted here.
+  providerStatus   Int?               @map("provider_status")
+  providerResponse String?            @map("provider_response")
   attemptCount   Int                  @default(0) @map("attempt_count")
   lastAttemptAt  DateTime?            @map("last_attempt_at")
   sentAt         DateTime?            @map("sent_at")
@@ -1758,6 +1762,8 @@ model GuardianMessageRecipient {
   providerRef    String?              @map("provider_ref")
   errorCode      String?              @map("error_code")
   errorMessage   String?              @map("error_message")
+  providerStatus   Int?               @map("provider_status")
+  providerResponse String?            @map("provider_response")
   attemptCount   Int                  @default(0) @map("attempt_count")
   smsSegments    Int?                 @map("sms_segments")
   smsCreditsCost Int?                 @map("sms_credits_cost")

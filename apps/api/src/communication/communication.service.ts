@@ -1160,7 +1160,15 @@ export class CommunicationService {
       if (isRedisUnavailableError(queueError)) {
         this.logger.log(`Falling back to direct send for delivery ${delivery.id} (Redis unavailable)`);
 
-        let result: { success: boolean; reference?: string; error?: string; code?: string; senderId?: string } = {
+        let result: {
+          success: boolean;
+          reference?: string;
+          error?: string;
+          code?: string;
+          senderId?: string;
+          providerStatus?: number;
+          providerResponse?: string;
+        } = {
           success: false,
           reference: '',
           error: '',
@@ -1196,6 +1204,8 @@ export class CommunicationService {
             providerRef: result.reference,
             errorCode: result.code ?? null,
             errorMessage: result.error,
+            providerStatus: result.providerStatus ?? null,
+            providerResponse: result.providerResponse ?? null,
             sentAt: result.success ? new Date() : null,
             failedAt: !result.success ? new Date() : null,
             ...(ch === CommunicationChannel.SMS
@@ -1385,7 +1395,15 @@ export class CommunicationService {
       this.logger.warn(`Unable to queue system notification delivery ${delivery.id}: ${(error as Error).message}`);
 
       // Fallback: send directly
-      let result: { success: boolean; reference?: string; error?: string; code?: string; senderId?: string } = {
+      let result: {
+        success: boolean;
+        reference?: string;
+        error?: string;
+        code?: string;
+        senderId?: string;
+        providerStatus?: number;
+        providerResponse?: string;
+      } = {
         success: false,
         reference: '',
         error: '',
@@ -1410,6 +1428,8 @@ export class CommunicationService {
             providerRef: result.reference,
             errorCode: result.code ?? null,
             errorMessage: result.error,
+            providerStatus: result.providerStatus ?? null,
+            providerResponse: result.providerResponse ?? null,
             smsSenderId: result.senderId ?? null,
             sentAt: result.success ? new Date() : null,
             failedAt: !result.success ? new Date() : null,

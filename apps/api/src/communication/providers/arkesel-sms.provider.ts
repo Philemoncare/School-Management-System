@@ -233,6 +233,8 @@ export class ArkeselSmsProvider extends SmsProvider {
         accepted: true,
         reference: reference || undefined,
         senderId,
+        providerStatus: response.status,
+        providerResponse: ArkeselSmsProvider.auditBody(rawBody, config.apiKey),
       };
     }
 
@@ -247,6 +249,8 @@ export class ArkeselSmsProvider extends SmsProvider {
       code,
       error: `Arkesel did not accept the message (HTTP ${response.status}): ${detail || code}. No delivery was made.`,
       senderId,
+      providerStatus: response.status,
+      providerResponse: ArkeselSmsProvider.auditBody(rawBody, config.apiKey),
     };
   }
 
@@ -308,6 +312,17 @@ export class ArkeselSmsProvider extends SmsProvider {
       // Arkesel has been observed returning an empty body with an HTTP error.
       return null;
     }
+  }
+
+  /**
+   * The response body as it may be stored: bounded, and with the API key
+   * scrubbed even though Arkesel should never echo it.
+   */
+  private static auditBody(raw: string, apiKey: string): string | undefined {
+    const trimmed = (raw || '').trim();
+    if (!trimmed) return undefined;
+    const redacted = apiKey ? trimmed.split(apiKey).join('[redacted]') : trimmed;
+    return redacted.length > 1_000 ? `${redacted.slice(0, 1_000)}…` : redacted;
   }
 
   /** Field naming differs across Arkesel API versions, so accept the known set. */

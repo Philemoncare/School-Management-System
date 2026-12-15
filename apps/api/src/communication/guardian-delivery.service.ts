@@ -54,7 +54,15 @@ export class GuardianDeliveryService {
       data: { attemptCount: { increment: 1 } },
     });
 
-    let result: { success: boolean; reference?: string; error?: string; code?: string; senderId?: string } = {
+    let result: {
+      success: boolean;
+      reference?: string;
+      error?: string;
+      code?: string;
+      senderId?: string;
+      providerStatus?: number;
+      providerResponse?: string;
+    } = {
       success: false,
       reference: '',
       error: 'This recipient has no address for the selected channel.',
@@ -114,6 +122,8 @@ export class GuardianDeliveryService {
         providerRef: result.reference || null,
         errorCode: result.code ?? null,
         errorMessage: result.success ? null : result.error ?? null,
+        providerStatus: result.providerStatus ?? null,
+        providerResponse: result.providerResponse ?? null,
         sentAt: result.success ? new Date() : null,
         deliveredAt: status === DeliveryStatus.DELIVERED ? new Date() : null,
         failedAt: result.success ? null : new Date(),

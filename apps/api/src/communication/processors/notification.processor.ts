@@ -108,7 +108,15 @@ export class NotificationProcessor extends WorkerHost {
         data: { attemptCount: { increment: 1 }, lastAttemptAt: new Date() },
       });
 
-      let result: { success: boolean; reference?: string; error?: string; code?: string; senderId?: string } = {
+      let result: {
+        success: boolean;
+        reference?: string;
+        error?: string;
+        code?: string;
+        senderId?: string;
+        providerStatus?: number;
+        providerResponse?: string;
+      } = {
         success: false,
         reference: '',
         error: '',
@@ -176,6 +184,8 @@ export class NotificationProcessor extends WorkerHost {
           providerRef: result.reference,
           errorCode: result.code ?? null,
           errorMessage: result.error,
+          providerStatus: result.providerStatus ?? null,
+          providerResponse: result.providerResponse ?? null,
           sentAt: result.success && isExternalChannel ? new Date() : null,
           deliveredAt: finalStatus === 'DELIVERED' ? new Date() : null,
           failedAt: !result.success ? new Date() : null,

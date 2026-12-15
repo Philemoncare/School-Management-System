@@ -83,6 +83,24 @@ change. `ArkeselSmsProvider`:
 Credential changes, enable/disable and sender approvals are written to
 `AuditLog` under module `SMS`; the key itself is never recorded.
 
+### Transaction log
+
+Each delivery keeps the provider's own answer alongside SchoolMA's summary:
+
+| Column | Meaning |
+| --- | --- |
+| `provider_ref` | Arkesel's message id, when it returns one. |
+| `error_code` | SchoolMA's normalised code (`PROVIDER_UNAUTHORIZED`, `SENDER_NOT_APPROVED`, `RATE_LIMITED`, …). |
+| `error_message` | The operator-facing explanation. |
+| `provider_status` | The HTTP status Arkesel answered with. |
+| `provider_response` | The raw response body, capped at 1,000 characters, with the API key redacted. |
+
+Both `notification_deliveries` and `guardian_message_recipients` carry these
+columns, and the `/super-admin/sms/messages` response includes them so the
+dashboard can show what Arkesel actually said. Local rejections (disabled
+gateway, unapproved sender, invalid phone) and transport failures leave
+`provider_status` null because no HTTP response exists.
+
 ### Provider facts
 
 - **Balance** uses `GET /sms/api?action=check-balance&response=json`, the legacy
@@ -98,7 +116,7 @@ Credential changes, enable/disable and sender approvals are written to
 
 ## Acceptance evidence
 
-`C:\Users\PC\AppData\Local\Temp\opencode\sms-gateway-e2e.cjs` (37 checks, all
+`C:\Users\PC\AppData\Local\Temp\opencode\sms-gateway-e2e.cjs` (42 checks, all
 passing against the live API and database) covers:
 
 - live balance equals the provider's answer (614 credits, account
@@ -108,6 +126,9 @@ passing against the live API and database) covers:
   never returned;
 - an invalid key fails the connection test while preserving the last good
   balance, and the environment key restores health;
+- a school send with that invalid key is rejected by Arkesel, records HTTP 401
+  plus the provider's `Unauthenticated` body, charges no credits, and the Super
+  Admin message log surfaces both;
 - disabling without confirmation is refused; disabling blocks a school send with
   `SMS_GATEWAY_DISABLED`, records `FAILED`, and charges no credits; re-enabling
   restores sending;

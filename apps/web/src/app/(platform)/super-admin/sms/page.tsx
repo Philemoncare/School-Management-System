@@ -73,6 +73,8 @@ interface MessageRow {
   status: string;
   errorCode: string | null;
   errorMessage: string | null;
+  providerStatus: number | null;
+  providerResponse: string | null;
   credits: number | null;
   createdAt: string | null;
   sentAt: string | null;
@@ -897,13 +899,26 @@ export default function SuperAdminSmsPage() {
                             {message.errorCode}: {message.errorMessage}
                           </p>
                         )}
+                        {message.providerResponse && (
+                          <details className="mt-1">
+                            <summary className="cursor-pointer text-[10px] text-warm-500">
+                              Provider response
+                            </summary>
+                            <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-warm-50 p-1 text-[10px] text-warm-700">
+                              {message.providerResponse}
+                            </pre>
+                          </details>
+                        )}
                       </td>
                       <td className="py-2 pr-4 text-xs font-semibold">
                         {message.senderId || '—'}
                       </td>
                       <td className="py-2 pr-4">{statusBadge(message.status)}</td>
                       <td className="py-2 pr-4 text-[11px] text-warm-500">
-                        {message.providerRef || '—'}
+                        <p>{message.providerRef || '—'}</p>
+                        {message.providerStatus !== null && (
+                          <p className="text-[10px]">HTTP {message.providerStatus}</p>
+                        )}
                       </td>
                       <td className="py-2 text-[11px] text-warm-500">
                         {message.createdAt
