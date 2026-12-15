@@ -1,0 +1,26 @@
+require('dotenv').config({ path: require('path').join(__dirname, '../../../.env') });
+const { PrismaClient } = require('@prisma/client');
+const prisma = new PrismaClient();
+(async () => {
+  const schools = await prisma.school.findMany({ select: { id:true, name:true, code:true, status:true, backgroundImage:true, primaryColor:true, secondaryColor:true }, orderBy: { code:'asc' } });
+  console.log('schools', schools.map(s=>({...s, backgroundImage: s.backgroundImage ? `${String(s.backgroundImage).slice(0,40)}...(${s.backgroundImage.length})` : null})));
+  const users = await prisma.user.findMany({ where:{ email:{ in:['superadmin@platform.com','admin@greenwood.com','admin@sunrise.com','teacher@greenwood.com'] } }, select:{ id:true,email:true,accountState:true,isActive:true } });
+  console.log('users', users);
+  const memberships = await prisma.schoolMembership.findMany({ where:{ userId:{ in: users.map(u=>u.id) } }, include:{ school:{select:{id:true,name:true,code:true}}, user:{select:{email:true}} } });
+  console.log('memberships', memberships.map(m=>({email:m.user.email, school:m.school.code, id:m.school.id, status:m.status})));
+  const subs = await prisma.schoolSubscription.findMany({ include:{ school:{select:{code:true,name:true}}, plan:{select:{name:true,code:true}}, pricing:{select:{id:true,amount:true,currency:true,interval:true,isActive:true}} } });
+  console.log('subs', subs.map(s=>({school:s.school.code, status:s.status, plan:s.plan.code, pricingId:s.pricingId, pricing:s.pricing, periodEnd:s.currentPeriodEnd, grace:s.gracePeriodDays})));
+  const depts = await prisma.department.findMany({ include:{ school:{select:{code:true}}, _count:{select:{staff:true,teachers:true,subjects:true,classes:true}} } });
+  console.log('depts', depts.map(d=>({id:d.id, school:d.school.code, name:d.name, code:d.code, type:d.type, active:d.isActive, counts:d._count})));
+  const teachers = await prisma.teacher.findMany({ include:{ user:{select:{email:true,firstName:true,lastName:true}} }, take: 20 });
+  console.log('teachers', teachers.map(t=>({id:t.id, schoolId:t.schoolId, user:t.user?.email})));
+  const staff = await prisma.staff.findMany({ take: 20 });
+  console.log('staff', staff.map(s=>({id:s.id, schoolId:s.schoolId, staffNumber:s.staffNumber, position:s.position})));
+  const subjects = await prisma.subject.findMany({ take: 20, select:{id:true,schoolId:true,name:true,code:true,departmentId:true} });
+  console.log('subjects', subjects);
+  const classes = await prisma.class.findMany({ take: 20, select:{id:true,schoolId:true,name:true,departmentId:true} });
+  console.log('classes', classes);
+  const roles = await prisma.userRole.findMany({ where:{ userId:{in:users.map(u=>u.id)} }, include:{ role:true, user:{select:{email:true}} } });
+  console.log('roles', roles.map(r=>({email:r.user.email, role:r.role.name, schoolId:r.schoolId})));
+  await prisma.$disconnect();
+})().catch(e=>{console.error(e);process.exit(1)});
