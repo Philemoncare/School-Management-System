@@ -2,11 +2,15 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Body,
   Param,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { SmsService } from './sms.service';
+import { SchoolSmsIdentityService } from './school-sms-identity.service';
+import { RequestSenderIdentityDto } from './dto/sms-sender.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
@@ -18,7 +22,55 @@ import { PurchaseSmsCreditsDto } from './dto/sms-package.dto';
 @UseGuards(JwtAuthGuard, RolesGuard, TenantGuard)
 @Controller('school/sms')
 export class SchoolSmsController {
-  constructor(private readonly smsService: SmsService) {}
+  constructor(
+    private readonly smsService: SmsService,
+    private readonly identity: SchoolSmsIdentityService,
+  ) {}
+
+  /** The school's approved sender identity (never another school's). */
+  @Get('identity')
+  getIdentity(@ActiveSchool() schoolId: string) {
+    return this.identity.getIdentity(schoolId);
+  }
+
+  /**
+   * Request a brand name / sender ID. This creates a PENDING request for the
+   * Super Admin; it grants no sending rights until approved.
+   */
+  @Patch('identity')
+  @Roles('SCHOOL_ADMIN')
+  requestIdentity(
+    @ActiveSchool() schoolId: string,
+    @Body() dto: RequestSenderIdentityDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.identity.requestIdentity(schoolId, dto, user.id);
+  }
+
+  @Get('usage')
+  getUsage(
+    @ActiveSchool() schoolId: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.identity.schoolSmsUsage(schoolId, from, to);
+  }
+
+  @Get('messages')
+  getMessages(
+    @ActiveSchool() schoolId: string,
+    @Query('status') status?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('take') take?: string,
+  ) {
+    return this.identity.listSchoolMessages(schoolId, {
+      status,
+      from,
+      to,
+      take: take ? Number(take) : undefined,
+    });
+  }
 
   @Get('packages')
   getAvailablePackages() {

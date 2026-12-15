@@ -653,6 +653,8 @@ type FormState = {
     address: string;
     phone: string;
     email: string;
+    brandName: string;
+    smsSenderId: string;
   };
   admin: {
     fullName: string;
@@ -705,6 +707,8 @@ const INITIAL_FORM: FormState = {
     address: '',
     phone: '',
     email: '',
+    brandName: '',
+    smsSenderId: '',
   },
   admin: {
     fullName: '',
@@ -990,6 +994,8 @@ export default function RegisterSchoolPage() {
             address: form.school.address.trim() || undefined,
             phone: form.school.phone.trim() || undefined,
             email: form.school.email.trim() || undefined,
+            brandName: form.school.brandName.trim() || undefined,
+            smsSenderId: form.school.smsSenderId.trim().toUpperCase() || undefined,
           },
           admin: {
             fullName: form.admin.fullName.trim().replace(/\s+/g, ' '),
@@ -1546,6 +1552,26 @@ export default function RegisterSchoolPage() {
                   helperText="Used for school-wide notices, not for signing in."
                   autoComplete="email"
                 />
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Input
+                    label="Preferred brand name (optional)"
+                    value={form.school.brandName}
+                    onChange={(event) => updateSchool('brandName', event.target.value)}
+                    placeholder={form.school.name || 'Greenwood International School'}
+                    helperText="Shown to recipients on SMS and email instead of the full legal name."
+                  />
+                  <Input
+                    label="Requested SMS sender ID (optional)"
+                    value={form.school.smsSenderId}
+                    onChange={(event) =>
+                      updateSchool('smsSenderId', event.target.value.toUpperCase())
+                    }
+                    placeholder="GREENWOOD"
+                    maxLength={11}
+                    helperText="3-11 letters or digits. The platform approves it before any SMS is sent under it."
+                  />
+                </div>
               </div>
             )}
           </div>

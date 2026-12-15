@@ -44,13 +44,11 @@ export function resolveArkeselConfig(): ArkeselConfig {
 
   const countryCode =
     trim(process.env.ARKESEL_DEFAULT_COUNTRY_CODE) ||
-    trim(process.env.SMS_DEFAULT_COUNTRY_CODE) ||
-    '233';
+    trim(process.env.SMS_DEFAULT_COUNTRY_CODE);
 
   const senderId =
     trim(process.env.ARKESEL_SENDER_ID) ||
-    trim(process.env.SMS_SENDER_ID) ||
-    'SchooMA';
+    trim(process.env.SMS_SENDER_ID);
 
   return {
     baseUrl: (trim(process.env.ARKESEL_BASE_URL) || 'https://sms.arkesel.com').replace(/\/+$/, ''),
@@ -96,7 +94,7 @@ export function toMsisdn(input: string, countryCode: string): string | null {
   let digits = raw.replace(/\D/g, '');
   if (digits.length < 7) return null;
 
-  const cleanCc = (countryCode || '233').replace(/\D/g, '');
+  const cleanCc = (countryCode || '').replace(/\D/g, '');
 
   // Handle +233 (0)24... format where a zero was placed after country code
   if (cleanCc && digits.startsWith(`${cleanCc}0`)) {

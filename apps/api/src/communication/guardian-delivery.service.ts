@@ -54,7 +54,7 @@ export class GuardianDeliveryService {
       data: { attemptCount: { increment: 1 } },
     });
 
-    let result: { success: boolean; reference?: string; error?: string; code?: string } = {
+    let result: { success: boolean; reference?: string; error?: string; code?: string; senderId?: string } = {
       success: false,
       reference: '',
       error: 'This recipient has no address for the selected channel.',
@@ -74,6 +74,7 @@ export class GuardianDeliveryService {
         result = await this.smsProvider.send({
           to: recipient.phone,
           message: message.content,
+          schoolId: message.schoolId,
         });
       }
     } else if (recipient.channel === CommunicationChannel.EMAIL) {
@@ -88,6 +89,7 @@ export class GuardianDeliveryService {
           to: recipient.email,
           subject: message.subject || 'Message from your school',
           body: message.content,
+          schoolId: message.schoolId,
         });
       }
     } else if (recipient.channel === CommunicationChannel.IN_APP) {
@@ -115,7 +117,13 @@ export class GuardianDeliveryService {
         sentAt: result.success ? new Date() : null,
         deliveredAt: status === DeliveryStatus.DELIVERED ? new Date() : null,
         failedAt: result.success ? null : new Date(),
-        ...(isSmsChannel ? { smsSegments, smsCreditsCost: smsSegments } : {}),
+        ...(isSmsChannel
+          ? {
+              smsSegments,
+              smsCreditsCost: smsSegments,
+              smsSenderId: result.senderId ?? null,
+            }
+          : {}),
       },
     });
 

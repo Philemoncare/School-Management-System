@@ -1185,14 +1185,16 @@ export class SuperAdminService {
       }
 
       let smsDelivery:
-        | { status: DeliveryStatus; providerRef?: string; error?: string }
+        | { status: DeliveryStatus; providerRef?: string; error?: string; senderId?: string }
         | null = null;
       if (phone) {
         try {
+          // Platform message. It is not attributed to a school, so it keeps the
+          // central platform sender rather than a school identity.
           const result = await this.smsProvider.send({ to: phone, message: smsBody });
           smsDelivery = result.success
-            ? { status: DeliveryStatus.SENT, providerRef: result.reference }
-            : { status: DeliveryStatus.FAILED, error: result.error };
+            ? { status: DeliveryStatus.SENT, providerRef: result.reference, senderId: result.senderId }
+            : { status: DeliveryStatus.FAILED, error: result.error, senderId: result.senderId };
           if (result.success) smsSent += 1;
           else smsFailed += 1;
         } catch (error: any) {
@@ -1252,6 +1254,7 @@ export class SuperAdminService {
                       status: smsDelivery.status,
                       providerRef: smsDelivery.providerRef,
                       errorMessage: smsDelivery.error,
+                      smsSenderId: smsDelivery.senderId ?? null,
                       attemptCount: 1,
                       lastAttemptAt: new Date(),
                       sentAt: smsDelivery.status === DeliveryStatus.SENT ? new Date() : null,
@@ -2594,7 +2597,7 @@ export class SuperAdminService {
 
       // SMS to the school administrator's own phone. The platform wallet pays
       // for these, so they are not deducted from the school's SMS credits.
-      let smsDelivery: { status: DeliveryStatus; providerRef?: string; error?: string } | null = null;
+      let smsDelivery: { status: DeliveryStatus; providerRef?: string; error?: string; senderId?: string } | null = null;
       if (options.sendSms) {
         if (!admin.user.phone) {
           smsSkipped += 1;
@@ -2604,8 +2607,8 @@ export class SuperAdminService {
             message: `[SchooMA] ${announcement.title}\n\n${announcement.content}`,
           });
           smsDelivery = result.success
-            ? { status: DeliveryStatus.SENT, providerRef: result.reference }
-            : { status: DeliveryStatus.FAILED, error: result.error };
+            ? { status: DeliveryStatus.SENT, providerRef: result.reference, senderId: result.senderId }
+            : { status: DeliveryStatus.FAILED, error: result.error, senderId: result.senderId };
           if (result.success) smsSent += 1;
           else smsFailed += 1;
         }
@@ -2654,6 +2657,7 @@ export class SuperAdminService {
                       status: smsDelivery.status,
                       providerRef: smsDelivery.providerRef,
                       errorMessage: smsDelivery.error,
+                      smsSenderId: smsDelivery.senderId ?? null,
                       attemptCount: 1,
                       lastAttemptAt: new Date(),
                       sentAt: smsDelivery.status === DeliveryStatus.SENT ? new Date() : null,

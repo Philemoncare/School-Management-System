@@ -19,6 +19,20 @@ model School {
   timezone                 String                    @default("UTC")
   currency                 String                    @default("USD")
   smsCreditBalance         Decimal                   @default(0) @db.Decimal(19, 4) @map("sms_credit_balance")
+  // School identity used by the central Arkesel SMS account and email transport.
+  // `brandName` is the human-facing preferred name; `smsSenderId` is the
+  // alphanumeric identity that Arkesel has actually approved for this account.
+  // They are deliberately separate: a school may ask for a long brand name but
+  // can only send under the short, registered sender ID.
+  brandName                String?                   @map("brand_name")
+  smsSenderIdRequested     String?                   @map("sms_sender_id_requested")
+  smsSenderId              String?                   @map("sms_sender_id")
+  smsSenderStatus          SmsSenderStatus           @default(NONE) @map("sms_sender_status")
+  smsSenderRequestedAt     DateTime?                 @map("sms_sender_requested_at")
+  smsSenderApprovedAt      DateTime?                 @map("sms_sender_approved_at")
+  smsSenderRejectedReason  String?                   @map("sms_sender_rejected_reason")
+  emailFromName            String?                   @map("email_from_name")
+  emailFromAddress         String?                   @map("email_from_address")
   status                   SchoolStatus              @default(ACTIVE)
   createdAt                DateTime                  @default(now()) @map("created_at")
   updatedAt                DateTime                  @updatedAt @map("updated_at")
@@ -147,6 +161,7 @@ model School {
   maintenanceWindows       MaintenanceWindow[]       @relation("MaintenanceWindowToSchool")
   teacherTasks             TeacherTask[]
 
+  @@index([smsSenderStatus])
   @@map("schools")
 }
 
@@ -1470,8 +1485,13 @@ model NotificationDelivery {
   smsSegments    Int?                 @map("sms_segments")
   smsCreditsCost Int?                 @map("sms_credits_cost")
   smsChargedAt   DateTime?            @map("sms_charged_at")
+  // Sender ID actually presented to the carrier for this SMS. Null for
+  // non-SMS channels and for platform-level messages sent before the school
+  // identity system existed.
+  smsSenderId    String?              @map("sms_sender_id")
   notification   Notification         @relation(fields: [notificationId], references: [id])
 
+  @@index([smsSenderId])
   @@map("notification_deliveries")
 }
 
@@ -1742,6 +1762,7 @@ model GuardianMessageRecipient {
   smsSegments    Int?                 @map("sms_segments")
   smsCreditsCost Int?                 @map("sms_credits_cost")
   smsChargedAt   DateTime?            @map("sms_charged_at")
+  smsSenderId    String?              @map("sms_sender_id")
   sentAt         DateTime?            @map("sent_at")
   deliveredAt    DateTime?            @map("delivered_at")
   failedAt       DateTime?            @map("failed_at")
@@ -2553,6 +2574,18 @@ enum SmsPackageStatus {
   ACTIVE
   INACTIVE
   ARCHIVED
+}
+
+// Approval state of a school's requested Arkesel sender ID.
+// NONE     - the school has not asked for a sender ID yet.
+// PENDING  - requested; the Super Admin must register/verify it with Arkesel.
+// APPROVED - Arkesel accepted it and the school may send under it.
+// REJECTED - refused; the school keeps its previous approved identity, if any.
+enum SmsSenderStatus {
+  NONE
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum PurchaseStatus {

@@ -91,7 +91,12 @@ describe('ArkeselSmsProvider', () => {
 
       const result = await provider.send({ to: '0599811870', message: 'Fees due tomorrow' });
 
-      expect(result).toEqual({ success: true, accepted: true, reference: 'msg-123' });
+      expect(result).toEqual({
+        success: true,
+        accepted: true,
+        reference: 'msg-123',
+        senderId: 'SCHOOLMA',
+      });
       const [url, init] = fetchMock.mock.calls[0];
       expect(url).toBe('https://sms.arkesel.com/api/v2/sms/send');
       expect(init.method).toBe('POST');
@@ -225,6 +230,78 @@ describe('ArkeselSmsProvider', () => {
       await provider.send({ to: '0599811870', message: 'Hi' });
 
       expect(fetchMock.mock.calls[0][1].headers['api-key']).toBe('test-api-key');
+    });
+
+    it('uses the school approved sender ID instead of the platform sender', async () => {
+      fetchMock.mockResolvedValue(jsonResponse({ status: 'success', data: { messageId: 'm' } }));
+      const identity = {
+        resolveSender: jest.fn().mockResolvedValue({ ok: true, senderId: 'GRNWD' }),
+      };
+      const provider = new ArkeselSmsProvider(identity as any);
+
+      const result = await provider.send({
+        to: '0599811870',
+        message: 'Fees due',
+        schoolId: 'school-a',
+      });
+
+      expect(identity.resolveSender).toHaveBeenCalledWith('school-a');
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body).sender).toBe('GRNWD');
+      expect(result.senderId).toBe('GRNWD');
+    });
+
+    it('refuses to send for a school with no approved identity', async () => {
+      const identity = {
+        resolveSender: jest.fn().mockResolvedValue({
+          ok: false,
+          code: 'SENDER_NOT_APPROVED',
+          error: 'No approved sender ID yet.',
+        }),
+      };
+      const provider = new ArkeselSmsProvider(identity as any);
+
+      const result = await provider.send({
+        to: '0599811870',
+        message: 'Fees due',
+        schoolId: 'school-a',
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('SENDER_NOT_APPROVED');
+    });
+
+    it("rejects a sender override that is not the school's approved identity", async () => {
+      const identity = {
+        resolveSender: jest.fn().mockResolvedValue({ ok: true, senderId: 'GRNWD' }),
+      };
+      const provider = new ArkeselSmsProvider(identity as any);
+
+      const result = await provider.send({
+        to: '0599811870',
+        message: 'Fees due',
+        schoolId: 'school-a',
+        senderId: 'OTHER',
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('SENDER_NOT_APPROVED');
+      expect(String(result.error)).toContain('not the identity approved');
+    });
+
+    it('does not fall back to the platform sender when school identity is unavailable', async () => {
+      const provider = new ArkeselSmsProvider();
+
+      const result = await provider.send({
+        to: '0599811870',
+        message: 'Fees due',
+        schoolId: 'school-a',
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('SENDER_NOT_APPROVED');
     });
 
     it('reads the message id from the alternative response shapes', async () => {

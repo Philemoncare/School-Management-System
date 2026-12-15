@@ -3,6 +3,19 @@ import { Injectable, Logger } from '@nestjs/common';
 export interface SmsOptions {
   to: string;
   message: string;
+  /**
+   * School that initiated the message. When set, the provider resolves the
+   * school's approved sender ID under the central Arkesel account and refuses
+   * to send if there is none. Omit only for platform-level messages (sign-in
+   * codes) that are not attributed to a school.
+   */
+  schoolId?: string;
+  /**
+   * Explicit sender override, checked against the school's approved identity
+   * when `schoolId` is present. Never take this from a request body without
+   * comparing it to the authenticated school's configuration.
+   */
+  senderId?: string;
 }
 
 /**
@@ -21,6 +34,8 @@ export interface SmsSendResult {
    * final DELIVERED status must come from a provider delivery receipt.
    */
   accepted?: boolean;
+  /** Identity presented to the carrier, for the delivery audit trail. */
+  senderId?: string;
 }
 
 /**

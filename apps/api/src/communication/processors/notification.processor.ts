@@ -108,7 +108,7 @@ export class NotificationProcessor extends WorkerHost {
         data: { attemptCount: { increment: 1 }, lastAttemptAt: new Date() },
       });
 
-      let result: { success: boolean; reference?: string; error?: string; code?: string } = {
+      let result: { success: boolean; reference?: string; error?: string; code?: string; senderId?: string } = {
         success: false,
         reference: '',
         error: '',
@@ -129,6 +129,7 @@ export class NotificationProcessor extends WorkerHost {
           to: directTarget || recipient.email,
           subject: subject || 'Notification',
           body,
+          ...(schoolId ? { schoolId } : {}),
         });
       } else if (channel === CommunicationChannel.SMS) {
         const phone = directTarget || (await this.resolveUserPhone(recipient.id, recipient.phone));
@@ -145,6 +146,7 @@ export class NotificationProcessor extends WorkerHost {
           result = await this.smsProvider.send({
             to: phone,
             message: body,
+            ...(schoolId ? { schoolId } : {}),
           });
         }
       } else if (channel === CommunicationChannel.WEBSOCKET) {
@@ -177,7 +179,13 @@ export class NotificationProcessor extends WorkerHost {
           sentAt: result.success && isExternalChannel ? new Date() : null,
           deliveredAt: finalStatus === 'DELIVERED' ? new Date() : null,
           failedAt: !result.success ? new Date() : null,
-          ...(channel === CommunicationChannel.SMS ? { smsSegments, smsCreditsCost } : {}),
+          ...(channel === CommunicationChannel.SMS
+            ? {
+                smsSegments,
+                smsCreditsCost,
+                smsSenderId: result.senderId ?? null,
+              }
+            : {}),
         },
       });
 

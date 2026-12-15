@@ -1,12 +1,44 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import * as fs from 'fs';
 import * as path from 'path';
+import { SchoolSmsIdentityService } from '../../sms/school-sms-identity.service';
 
 export interface EmailOptions {
   to: string;
   subject: string;
   body: string;
+  /**
+   * School that sent the message. When set, the transport presents the
+   * school's display name (and its verified from-address when configured) while
+   * still sending over the platform's central email account.
+   */
+  schoolId?: string;
+}
+
+function safeDisplayName(value: string): string {
+  return value.replace(/["<>\r\n]/g, '').trim();
+}
+
+/**
+ * Builds a From header that keeps the platform's verified sending address but
+ * shows the school's name. A school-supplied address is used only when the
+ * Super Admin configured one (which implies it is verified with the provider).
+ */
+export function withSchoolIdentity(
+  baseFrom: string,
+  identity: { fromName?: string; fromAddress?: string },
+): string {
+  const match = baseFrom.match(/<([^>]+)>/);
+  const baseAddress = (match ? match[1] : baseFrom).trim();
+  const address = (identity.fromAddress || baseAddress).trim();
+  if (!address) return baseFrom;
+  if (!identity.fromName) {
+    return identity.fromAddress ? `${identity.fromAddress}` : baseFrom;
+  }
+  // Quote the display name so punctuation (colons, commas) cannot be parsed as
+  // a new header or an address list.
+  return `"${safeDisplayName(identity.fromName)}" <${address}>`;
 }
 
 export type EmailProviderKind = 'resend' | 'smtp' | 'console';
@@ -54,13 +86,21 @@ export class ConsoleEmailProvider extends EmailProvider {
   private readonly logger = new Logger('ConsoleEmailProvider');
   private readonly logDir = path.join(process.cwd(), 'logs', 'emails');
 
-  constructor() {
+  constructor(
+    @Optional() private readonly identity?: SchoolSmsIdentityService,
+  ) {
     super();
     try {
       fs.mkdirSync(this.logDir, { recursive: true });
     } catch {
       // Directory may already exist
     }
+  }
+
+  private async fromHeader(options: EmailOptions): Promise<string> {
+    const base = (process.env.EMAIL_FROM || 'SchooMA <noreply@school.edu>').trim();
+    if (!options.schoolId || !this.identity) return base;
+    return withSchoolIdentity(base, await this.identity.emailIdentity(options.schoolId));
   }
 
   /**
@@ -83,10 +123,11 @@ export class ConsoleEmailProvider extends EmailProvider {
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
       const filename = `email-${timestamp}-${options.to.replace(/[^a-zA-Z0-9]/g, '_')}.eml`;
       const filepath = path.join(this.logDir, filename);
+      const from = await this.fromHeader(options);
       const content = [
         `To: ${options.to}`,
         `Subject: ${options.subject}`,
-        `From: ${process.env.EMAIL_FROM || 'SchooMA <noreply@school.edu>'}`,
+        `From: ${from}`,
         `Date: ${new Date().toISOString()}`,
         `Status: PREVIEW (Console Provider)`,
         '',
@@ -133,10 +174,17 @@ export class ResendEmailProvider extends EmailProvider {
   private readonly apiKey: string;
   private readonly from: string;
 
-  constructor() {
+  constructor(
+    @Optional() private readonly identity?: SchoolSmsIdentityService,
+  ) {
     super();
     this.apiKey = (process.env.RESEND_API_KEY || '').trim();
     this.from = (process.env.EMAIL_FROM || '').trim();
+  }
+
+  private async fromHeader(options: EmailOptions): Promise<string> {
+    if (!options.schoolId || !this.identity) return this.from;
+    return withSchoolIdentity(this.from, await this.identity.emailIdentity(options.schoolId));
   }
 
   async send(options: EmailOptions) {
@@ -167,7 +215,7 @@ export class ResendEmailProvider extends EmailProvider {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from: this.from,
+          from: await this.fromHeader(options),
           to: [options.to],
           subject: options.subject,
           text: options.body,
@@ -236,7 +284,9 @@ export class SmtpEmailProvider extends EmailProvider {
   private readonly user: string;
   private readonly pass: string;
 
-  constructor() {
+  constructor(
+    @Optional() private readonly identity?: SchoolSmsIdentityService,
+  ) {
     super();
     const host = (process.env.SMTP_HOST || process.env.MAIL_HOST || '').trim();
     const port = Number(process.env.SMTP_PORT || 587);
@@ -311,8 +361,13 @@ export class SmtpEmailProvider extends EmailProvider {
       };
     }
 
+    const from =
+      options.schoolId && this.identity
+        ? withSchoolIdentity(this.from, await this.identity.emailIdentity(options.schoolId))
+        : this.from;
+
     const mail = {
-      from: this.from,
+      from,
       to: options.to,
       subject: options.subject,
       text: options.body,

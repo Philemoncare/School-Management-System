@@ -17,6 +17,7 @@ import {
   Wallet,
   Smartphone,
   CheckCircle2,
+  Send,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -190,6 +191,11 @@ export default function SuperAdminSmsCredits() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link href="/super-admin/sms">
+            <Button variant="outline" size="sm" className="gap-2 font-bold shadow-2xs">
+              <Send size={16} /> Sender Identities
+            </Button>
+          </Link>
           <Link href="/super-admin/sms-packages">
             <Button variant="outline" size="sm" className="gap-2 font-bold shadow-2xs">
               <Smartphone size={16} /> SMS Packages

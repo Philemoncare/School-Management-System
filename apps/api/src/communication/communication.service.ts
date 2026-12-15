@@ -22,6 +22,7 @@ import {
 import { EmailProvider } from './providers/email.provider';
 import { SmsProvider } from './providers/sms.provider';
 import { SmsService } from '../sms/sms.service';
+import { SchoolSmsIdentityService } from '../sms/school-sms-identity.service';
 import { smsSegmentCount } from '../common/utils/sms-segments';
 import {
   CommunicationChannel,
@@ -71,6 +72,7 @@ export class CommunicationService {
     private emailProvider: EmailProvider,
     private smsProvider: SmsProvider,
     private smsService: SmsService,
+    private schoolSmsIdentity: SchoolSmsIdentityService,
     private notificationProcessor: NotificationProcessor,
   ) {}
 
@@ -1158,7 +1160,7 @@ export class CommunicationService {
       if (isRedisUnavailableError(queueError)) {
         this.logger.log(`Falling back to direct send for delivery ${delivery.id} (Redis unavailable)`);
 
-        let result: { success: boolean; reference?: string; error?: string; code?: string } = {
+        let result: { success: boolean; reference?: string; error?: string; code?: string; senderId?: string } = {
           success: false,
           reference: '',
           error: '',
@@ -1168,14 +1170,16 @@ export class CommunicationService {
         if (ch === CommunicationChannel.EMAIL) {
           result = await this.emailProvider.send({
             to: to.trim(),
-            subject: subject?.trim() || 'Message from SchooMA',
+            subject: subject?.trim() || 'Message from your school',
             body: content.trim(),
+            schoolId,
           });
         } else if (ch === CommunicationChannel.SMS) {
           smsSegments = smsSegmentCount(content.trim()).segments;
           result = await this.smsProvider.send({
             to: to.trim(),
             message: content.trim(),
+            schoolId,
           });
         }
 
@@ -1194,7 +1198,13 @@ export class CommunicationService {
             errorMessage: result.error,
             sentAt: result.success ? new Date() : null,
             failedAt: !result.success ? new Date() : null,
-            ...(ch === CommunicationChannel.SMS ? { smsSegments, smsCreditsCost: smsSegments } : {}),
+            ...(ch === CommunicationChannel.SMS
+              ? {
+                  smsSegments,
+                  smsCreditsCost: smsSegments,
+                  smsSenderId: result.senderId ?? null,
+                }
+              : {}),
           },
         });
 
@@ -1220,7 +1230,8 @@ export class CommunicationService {
           status: result.success ? 'sent' : 'failed',
           warning: result.success
             ? 'Message sent directly (background queue was unavailable).'
-            : 'Message failed to send. Background queue is unavailable.',
+            : result.error ||
+              'Message failed to send. Background queue is unavailable.',
         };
       }
 
@@ -1260,6 +1271,13 @@ export class CommunicationService {
     return await this.smsProvider.send({
       to: phone,
       message,
+      // School-scoped events (fee notices, results, security alerts that belong
+      // to a school) present that school's approved identity. Platform-level
+      // sign-in codes pass no schoolId and keep the central SchoolMA sender.
+      ...(schoolId ? { schoolId } : {}),
+      ...(context?.senderIdOverride
+        ? { senderId: context.senderIdOverride }
+        : {}),
     });
   }
 
@@ -1367,7 +1385,7 @@ export class CommunicationService {
       this.logger.warn(`Unable to queue system notification delivery ${delivery.id}: ${(error as Error).message}`);
 
       // Fallback: send directly
-      let result: { success: boolean; reference?: string; error?: string; code?: string } = {
+      let result: { success: boolean; reference?: string; error?: string; code?: string; senderId?: string } = {
         success: false,
         reference: '',
         error: '',
@@ -1378,6 +1396,7 @@ export class CommunicationService {
         result = await this.smsProvider.send({
           to: phone,
           message: content,
+          schoolId,
         });
 
         const finalStatus = !result.success
@@ -1391,6 +1410,7 @@ export class CommunicationService {
             providerRef: result.reference,
             errorCode: result.code ?? null,
             errorMessage: result.error,
+            smsSenderId: result.senderId ?? null,
             sentAt: result.success ? new Date() : null,
             failedAt: !result.success ? new Date() : null,
           },

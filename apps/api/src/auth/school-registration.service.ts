@@ -1,5 +1,5 @@
 ﻿import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { AccountState, Prisma, SchoolStatus } from '@prisma/client';
+import { AccountState, Prisma, SchoolStatus, SmsSenderStatus } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -68,6 +68,8 @@ export class SchoolRegistrationService {
     const address = this.normalize(dto.school?.address);
     const phone = this.normalize(dto.school?.phone);
     const schoolEmail = this.normalize(dto.school?.email).toLowerCase();
+    const brandName = this.normalize(dto.school?.brandName) || schoolName;
+    const requestedSenderId = this.normalize(dto.school?.smsSenderId).toUpperCase();
 
     const fullName = this.normalize(dto.admin?.fullName).replace(/\s+/g, ' ');
     const adminEmail = this.normalize(dto.admin?.email).toLowerCase();
@@ -164,6 +166,14 @@ export class SchoolRegistrationService {
             timezone: 'Africa/Accra',
             currency: 'GHS',
             status: SchoolStatus.PENDING,
+            brandName,
+            ...(requestedSenderId
+              ? {
+                  smsSenderIdRequested: requestedSenderId,
+                  smsSenderStatus: SmsSenderStatus.PENDING,
+                  smsSenderRequestedAt: new Date(),
+                }
+              : {}),
           },
         });
 

@@ -60,6 +60,24 @@ export class SchoolRegistrationDto {
   @MaxLength(254)
   @IsOptional()
   email?: string;
+
+  /** Preferred display name shown on SMS/email instead of the legal name. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  brandName?: string;
+
+  /**
+   * Requested Arkesel sender ID. It is stored as a request only; the platform
+   * approves it after registering it under the central Arkesel account.
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9]{3,11}$/, {
+    message:
+      'A sender ID must be 3-11 letters or digits (no spaces or symbols), e.g. GREENWOOD',
+  })
+  smsSenderId?: string;
 }
 
 export class AdminRegistrationDto {

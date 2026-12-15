@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { SmsProvider, SmsOptions, SmsSendResult, SmsBalanceResult } from './sms.provider';
 import {
   ArkeselConfig,
@@ -6,6 +6,7 @@ import {
   resolveArkeselConfig,
   toMsisdn as normalizeMsisdn,
 } from '../../common/utils/sms-gateway';
+import { SchoolSmsIdentityService } from '../../sms/school-sms-identity.service';
 
 /**
  * Arkesel SMS gateway (https://sms.arkesel.com).
@@ -28,8 +29,72 @@ import {
 export class ArkeselSmsProvider extends SmsProvider {
   private readonly logger = new Logger('ArkeselSmsProvider');
 
+  constructor(
+    // Optional so the provider can be unit-tested without a database. Nest
+    // supplies it at runtime; when present it is the authority on which sender
+    // identity a school is allowed to use.
+    @Optional() private readonly identity?: SchoolSmsIdentityService,
+  ) {
+    super();
+  }
+
   private config(): ArkeselConfig {
     return resolveArkeselConfig();
+  }
+
+  /**
+   * Resolves the sender for this send.
+   *
+   * School messages never fall back to the platform sender: an unapproved
+   * school must fail loudly rather than let recipients see SchoolMA or, worse,
+   * another school's identity.
+   */
+  private async resolveSender(
+    options: SmsOptions,
+  ): Promise<{ senderId?: string; error?: SmsSendResult }> {
+    if (options.schoolId) {
+      if (!this.identity) {
+        return {
+          error: {
+            success: false,
+            accepted: false,
+            code: 'SENDER_NOT_APPROVED',
+            error:
+              'No school identity configuration is available, so the message was not sent.',
+          },
+        };
+      }
+      const resolution = await this.identity.resolveSender(options.schoolId);
+      if (!resolution.ok || !resolution.senderId) {
+        return {
+          error: {
+            success: false,
+            accepted: false,
+            code: resolution.code || 'SENDER_NOT_APPROVED',
+            error: resolution.error || 'The school has no approved SMS sender ID.',
+          },
+        };
+      }
+      if (
+        options.senderId &&
+        options.senderId.trim().toUpperCase() !== resolution.senderId.toUpperCase()
+      ) {
+        return {
+          error: {
+            success: false,
+            accepted: false,
+            code: 'SENDER_NOT_APPROVED',
+            error:
+              'The requested sender ID is not the identity approved for this school. No message was sent.',
+          },
+        };
+      }
+      return { senderId: resolution.senderId };
+    }
+
+    return {
+      senderId: options.senderId?.trim().toUpperCase() || undefined,
+    };
   }
 
   /**
@@ -44,9 +109,30 @@ export class ArkeselSmsProvider extends SmsProvider {
   async send(options: SmsOptions): Promise<SmsSendResult> {
     const config = this.config();
 
-    const configError = arkeselConfigError(config);
-    if (configError) {
-      return { success: false, accepted: false, code: 'SERVICE_UNCONFIGURED', error: configError };
+    // The API key is the only strictly global requirement: the sender can come
+    // from the school's approved identity rather than the platform default.
+    if (!config.apiKey) {
+      return {
+        success: false,
+        accepted: false,
+        code: 'SERVICE_UNCONFIGURED',
+        error: arkeselConfigError(config) ||
+          'The central Arkesel API key is not configured. No message was sent.',
+      };
+    }
+
+    const senderResolution = await this.resolveSender(options);
+    if (senderResolution.error) return senderResolution.error;
+
+    const senderId = senderResolution.senderId || config.senderId;
+    if (!senderId) {
+      return {
+        success: false,
+        accepted: false,
+        code: 'SERVICE_UNCONFIGURED',
+        error:
+          'No sender identity is available for this message (missing ARKESEL_SENDER_ID for platform messages, or no approved school identity). No message was sent.',
+      };
     }
 
     const message = (options.message || '').trim();
@@ -81,7 +167,7 @@ export class ArkeselSmsProvider extends SmsProvider {
           'content-type': 'application/json',
           accept: 'application/json',
         },
-        body: JSON.stringify({ sender: config.senderId, message, recipients: [recipient] }),
+        body: JSON.stringify({ sender: senderId, message, recipients: [recipient] }),
         signal: AbortSignal.timeout(config.timeoutMs),
       });
       rawBody = await response.text();
@@ -94,6 +180,7 @@ export class ArkeselSmsProvider extends SmsProvider {
         success: false,
         accepted: false,
         code: 'SERVICE_UNAVAILABLE',
+        senderId,
         error: timedOut
           ? 'The Arkesel gateway did not respond in time. The message may or may not have been queued; verify the recipient before resending.'
           : 'The Arkesel SMS gateway could not be reached. No delivery confirmation was received.',
@@ -117,6 +204,7 @@ export class ArkeselSmsProvider extends SmsProvider {
         // Provider acceptance only. The processor records SENT, never DELIVERED.
         accepted: true,
         reference: reference || undefined,
+        senderId,
       };
     }
 
@@ -130,6 +218,7 @@ export class ArkeselSmsProvider extends SmsProvider {
       accepted: false,
       code,
       error: `Arkesel did not accept the message (HTTP ${response.status}): ${detail || code}. No delivery was made.`,
+      senderId,
     };
   }
 

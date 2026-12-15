@@ -462,6 +462,7 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
               to: user.email,
               subject: `[Announcement] ${announcement.title}`,
               body: announcement.content,
+              schoolId: announcement.schoolId,
             });
             await this.prisma.notificationDelivery.create({
               data: {
@@ -503,6 +504,7 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
             const smsResult = await this.smsProvider.send({
               to: userPhone,
               message: `[Announcement] ${announcement.title}\n${announcement.content}`,
+              schoolId: announcement.schoolId,
             });
             await this.prisma.notificationDelivery.create({
               data: {
@@ -510,7 +512,9 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
                 channel: CommunicationChannel.SMS,
                 status: smsResult.success ? 'SENT' : 'FAILED',
                 providerRef: smsResult.reference,
+                errorCode: smsResult.code ?? null,
                 errorMessage: smsResult.error,
+                smsSenderId: smsResult.senderId ?? null,
                 sentAt: smsResult.success ? new Date() : null,
                 failedAt: !smsResult.success ? new Date() : null,
               },
@@ -532,6 +536,7 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
             to: contact.email,
             subject: `[Announcement] ${announcement.title}`,
             body: announcement.content,
+            schoolId: announcement.schoolId,
           });
         } catch (e: any) {
           this.logger.error(`Failed email announcement to guardian ${guardianId}: ${e?.message}`);
@@ -542,6 +547,7 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
           await this.smsProvider.send({
             to: contact.phone,
             message: `[Announcement] ${announcement.title}\n${announcement.content}`,
+            schoolId: announcement.schoolId,
           });
         } catch (e: any) {
           this.logger.error(`Failed SMS announcement to guardian ${guardianId}: ${e?.message}`);

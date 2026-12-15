@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { CommunicationService } from './communication.service';
 import { CommunicationController } from './communication.controller';
+import { SuperAdminSmsController } from './super-admin-sms.controller';
 import { TemplateService } from './template.service';
 import { NotificationProcessor } from './processors/notification.processor';
 import {
@@ -39,7 +40,11 @@ import { ScheduledCommunicationService } from './scheduled-communication.service
     }),
     SmsModule,
   ],
-  controllers: [CommunicationController, ArkeselWebhookController],
+  controllers: [
+    CommunicationController,
+    ArkeselWebhookController,
+    SuperAdminSmsController,
+  ],
   providers: [
     CommunicationService,
     TemplateService,
