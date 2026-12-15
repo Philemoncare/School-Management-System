@@ -40,6 +40,7 @@ interface StudentRow {
   lastName: string;
   studentNumber: string;
   admissionNumber?: string | null;
+  photoUrl?: string | null;
   status: string;
   gender?: string | null;
   currentEnrollment?: {
@@ -233,9 +234,18 @@ export default function StudentsListPage() {
                     <tr key={student.id} className="transition-colors hover:bg-sage-50/40">
                       <td className="whitespace-nowrap px-4 py-3.5 sm:px-6">
                         <div className="flex items-center gap-3">
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sage-100 text-forest-800">
-                            <GraduationCap size={16} />
-                          </span>
+                          {student.photoUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={student.photoUrl}
+                              alt={`${student.firstName} ${student.lastName}`}
+                              className="h-10 w-10 shrink-0 rounded-full border border-warm-200 bg-sage-100 object-cover"
+                            />
+                          ) : (
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sage-100 text-forest-800">
+                              <GraduationCap size={16} />
+                            </span>
+                          )}
                           <div className="min-w-0">
                             <p className="truncate text-sm font-semibold text-charcoal-900">
                               {student.lastName}, {student.firstName}
