@@ -204,6 +204,7 @@ export default function NewStaffPage() {
     setSaving(true);
     try {
       const payload: Record<string, unknown> = {
+        employeeType: form.isTeacher ? 'TEACHER' : 'STAFF',
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         status: form.status,
@@ -248,9 +249,10 @@ export default function NewStaffPage() {
       });
 
       showFeedback('SUCCESS', `${form.isTeacher ? 'Teacher' : 'Staff member'} registered successfully.`);
+      const recordType = created?.entityType ?? (form.isTeacher ? 'TEACHER' : 'STAFF');
       router.push(
         created?.id
-          ? `/dashboard/hr/staff/${created.id}?type=${form.isTeacher ? 'TEACHER' : 'STAFF'}`
+          ? `/dashboard/hr/staff/${created.id}?type=${recordType}`
           : '/dashboard/hr/staff',
       );
     } catch (err: any) {

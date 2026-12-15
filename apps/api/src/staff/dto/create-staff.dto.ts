@@ -2,6 +2,7 @@ import {
   IsDateString,
   IsEmail,
   IsEnum,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -91,6 +92,16 @@ class StaffDetailsDto {
 }
 
 export class CreateStaffDto extends StaffDetailsDto {
+  /**
+   * Which directory record to create. Teaching staff must live in `teachers`
+   * because timetables, class assignments and the teacher portal resolve that
+   * table (and invitation acceptance links a pending teacher by email). The
+   * HR directory merges both tables, so the choice is invisible to the user.
+   */
+  @IsIn(['TEACHER', 'STAFF'])
+  @IsOptional()
+  employeeType?: 'TEACHER' | 'STAFF';
+
   @IsString()
   @IsNotEmpty()
   @MaxLength(80)

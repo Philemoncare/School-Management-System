@@ -38,14 +38,17 @@ describe('GuardianMessagingService', () => {
   let prisma: any;
   let smsService: { chargeSmsCredits: jest.Mock };
   let delivery: { deliver: jest.Mock };
-  let queue: { add: jest.Mock };
+  let queue: { add: jest.Mock; waitUntilReady: jest.Mock };
   let service: GuardianMessagingService;
 
   beforeEach(() => {
     prisma = {
       guardian: { findMany: jest.fn().mockResolvedValue(guardians) },
       student: { findFirst: jest.fn().mockResolvedValue({ id: 'student-1' }) },
-      class: { findFirst: jest.fn().mockResolvedValue({ id: 'class-1' }) },
+      class: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'class-1' }),
+        findMany: jest.fn().mockImplementation(async ({ where }: any) => where.id.in.map((id: string) => ({ id }))),
+      },
       section: { findFirst: jest.fn().mockResolvedValue({ id: 'section-1' }) },
       school: { findUnique: jest.fn().mockResolvedValue({ smsCreditBalance: 100 }) },
       guardianMessage: {
@@ -68,7 +71,10 @@ describe('GuardianMessagingService', () => {
     };
     smsService = { chargeSmsCredits: jest.fn().mockResolvedValue({ charged: true }) };
     delivery = { deliver: jest.fn().mockResolvedValue({ success: true }) };
-    queue = { add: jest.fn().mockResolvedValue({ id: 'job-1' }) };
+    queue = {
+      add: jest.fn().mockResolvedValue({ id: 'job-1' }),
+      waitUntilReady: jest.fn().mockResolvedValue(undefined),
+    };
     service = new GuardianMessagingService(prisma, smsService as any, delivery as any, queue as any);
   });
 
@@ -114,7 +120,7 @@ describe('GuardianMessagingService', () => {
       enrollments: {
         some: {
           schoolId,
-          classId: 'class-1',
+          classId: { in: ['class-1'] },
           sectionId: 'section-1',
           status: 'ACTIVE',
         },

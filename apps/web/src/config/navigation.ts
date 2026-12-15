@@ -176,6 +176,8 @@ export const SCHOOL_NAV: NavigationSection[] = [
     items: [
       { label: 'Admissions', href: '/dashboard/admissions', icon: UserCheck, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'RECEPTIONIST'] },
       { label: 'HR & Tasks', href: '/dashboard/hr', icon: Briefcase, roles: ['SCHOOL_ADMIN', 'ADMIN', 'HR'] },
+      { label: 'Departments', href: '/dashboard/hr/departments', icon: Building2, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR'] },
+      { label: 'Positions', href: '/dashboard/hr/positions', icon: Briefcase, roles: ['SCHOOL_ADMIN', 'ADMIN', 'HR'] },
       { label: 'Library', href: '/dashboard/library', icon: Library },
       { label: 'Transport', href: '/dashboard/transport', icon: Bus },
       { label: 'Health & Clinic', href: '/health', icon: Stethoscope, roles: ['SCHOOL_ADMIN', 'ADMIN', 'NURSE', 'MEDICAL_OFFICER'] },
@@ -346,6 +348,8 @@ export const HR_NAV: NavigationSection[] = [
     items: [
       { label: 'Dashboard', href: '/dashboard/hr', icon: LayoutDashboard },
       { label: 'Staff', href: '/dashboard/hr/staff', icon: Users },
+      { label: 'Departments', href: '/dashboard/hr/departments', icon: Building2 },
+      { label: 'Positions', href: '/dashboard/hr/positions', icon: Briefcase },
       { label: 'Leave', href: '/dashboard/hr/leave', icon: Clock },
     ]
   }

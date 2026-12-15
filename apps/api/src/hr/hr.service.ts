@@ -713,6 +713,26 @@ export class HRService {
     const entityType = staff ? 'STAFF' : 'TEACHER';
     const scope = staff ? { staffId: staff.id } : { teacherId: teacher!.id };
 
+    // Teachers keep their contract fields in the shared employment record, so
+    // surface them on the profile the HR detail page renders.
+    const employmentRecord = teacher
+      ? await this.prisma.staffEmployment.findFirst({
+          where: { teacherId: teacher.id },
+          orderBy: { createdAt: 'desc' },
+        })
+      : null;
+
+    const teacherProfile = teacher
+      ? {
+          ...teacher,
+          employmentType: employmentRecord?.employmentType ?? null,
+          commencementDate: employmentRecord?.dateJoined ?? null,
+          contractEndDate: employmentRecord?.contractEnd ?? null,
+          responsibilities: employmentRecord?.notes ?? null,
+        }
+      : null;
+    const profileRecord = staff ?? teacherProfile;
+
     const [qualifications, documents, attendance, leaveRequests, leaveBalances] = await Promise.all([
       this.prisma.staffQualification.findMany({
         where: scope,
@@ -748,9 +768,9 @@ export class HRService {
 
     return {
       entityType,
-      profile: staff ?? teacher,
-      completion: computeStaffCompletion(staff ?? teacher),
-      accountStatus: deriveAccountStatus(staff ?? teacher),
+      profile: profileRecord,
+      completion: computeStaffCompletion(profileRecord),
+      accountStatus: deriveAccountStatus(profileRecord),
       qualifications,
       documents,
       attendance,

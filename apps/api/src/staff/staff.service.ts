@@ -201,6 +201,10 @@ export class StaffService {
       throw new BadRequestException('First name and last name are required.');
     }
 
+    if (dto.employeeType === 'TEACHER') {
+      return this.createTeacher(schoolId, dto, actorId, firstName, lastName);
+    }
+
     const employeeId =
       dto.employeeId?.trim() || (await this.settings.generateNextNumber(schoolId, 'STAFF'));
 
@@ -256,6 +260,143 @@ export class StaffService {
     );
 
     return this.decorate(staff);
+  }
+
+  /**
+   * Teaching staff are stored in `teachers`, not `staff`. Timetables, class
+   * assignments, duty allocation and the teacher portal all resolve that
+   * table, and accepting a Users & Permissions invitation links a pending
+   * teacher by email. Creating a `staff` row here used to leave a registered
+   * teacher invisible to every one of those flows.
+   *
+   * Employment details that the teacher table does not carry are kept in the
+   * shared `staff_employment_records` row (the same table HR reads for both
+   * teachers and staff).
+   */
+  private async createTeacher(
+    schoolId: string,
+    dto: CreateStaffDto,
+    actorId: string,
+    firstName: string,
+    lastName: string,
+  ) {
+    const employeeId =
+      dto.employeeId?.trim() || (await this.settings.generateNextNumber(schoolId, 'TEACHER'));
+
+    const [duplicateTeacherId, duplicateStaffId] = await Promise.all([
+      this.prisma.teacher.findFirst({
+        where: { schoolId, employeeId },
+        select: { id: true },
+      }),
+      this.prisma.staff.findFirst({
+        where: { schoolId, employeeId },
+        select: { id: true },
+      }),
+    ]);
+    if (duplicateTeacherId || duplicateStaffId) {
+      throw new ConflictException('Employee ID already exists');
+    }
+
+    const email = this.normalizeEmail(dto.email);
+    if (email) {
+      const existingTeacher = await this.prisma.teacher.findUnique({
+        where: { email },
+        select: { id: true, schoolId: true },
+      });
+      if (existingTeacher) {
+        throw new ConflictException(
+          existingTeacher.schoolId === schoolId
+            ? 'A teacher with this email already exists in this school.'
+            : 'A teacher with this email already exists at another school.',
+        );
+      }
+    }
+
+    const { department, position } = await this.validateDepartmentAndPosition(
+      schoolId,
+      dto.departmentId,
+      dto.positionId,
+    );
+    const supervisorStaffId = await this.validateSupervisor(schoolId, dto.supervisorStaffId);
+
+    const employmentType = this.normalizeEmploymentType(dto.employmentType);
+    const appointmentDate = this.parseDate(dto.appointmentDate);
+    const commencementDate = this.parseDate(dto.commencementDate);
+    const contractEndDate = this.parseDate(dto.contractEndDate);
+    const responsibilities = this.clean(dto.responsibilities);
+
+    const teacher = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.teacher.create({
+        data: {
+          schoolId,
+          firstName,
+          middleName: dto.middleName?.trim() || null,
+          lastName,
+          employeeId,
+          specialization: dto.designation?.trim() || position?.name || department?.name || null,
+          status: dto.status ?? 'ACTIVE',
+          departmentId: department?.id ?? null,
+          positionId: position?.id ?? null,
+          email,
+          phone: this.clean(dto.phone),
+          address: this.clean(dto.address),
+          gender: this.normalizeGender(dto.gender),
+          dateOfBirth: this.parseDate(dto.dateOfBirth),
+          photoUrl: this.clean(dto.photoUrl),
+          emergencyContactName: this.clean(dto.emergencyContactName),
+          emergencyContactPhone: this.clean(dto.emergencyContactPhone),
+          dateOfJoining: appointmentDate ?? commencementDate,
+        },
+        include: { department: true, position: true, user: true },
+      });
+
+      if (
+        employmentType ||
+        contractEndDate ||
+        responsibilities ||
+        supervisorStaffId ||
+        appointmentDate ||
+        commencementDate
+      ) {
+        await tx.staffEmployment.create({
+          data: {
+            teacherId: created.id,
+            employmentType: employmentType ?? 'FULL_TIME',
+            departmentId: created.departmentId,
+            positionId: created.positionId,
+            dateJoined: commencementDate ?? appointmentDate ?? new Date(),
+            contractEnd: contractEndDate,
+            supervisorId: supervisorStaffId,
+            notes: responsibilities,
+            status: dto.status ?? 'ACTIVE',
+          },
+        });
+      }
+
+      return created;
+    });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'TEACHER_CREATED',
+      module: 'TEACHERS',
+      resourceId: teacher.id,
+      metadata: { employeeId: teacher.employeeId, name: `${firstName} ${lastName}` },
+    });
+
+    await this.outbox.dispatch(
+      new DomainEvent(
+        'TEACHER_CREATED',
+        'TEACHERS',
+        teacher.id,
+        { teacherId: teacher.id, employeeId: teacher.employeeId },
+        schoolId,
+        actorId,
+      ),
+    );
+
+    return { ...this.decorate(teacher), entityType: 'TEACHER' };
   }
 
   async findAll(schoolId: string, pagination: PaginationDto) {

@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { StaffService } from '../src/staff/staff.service';
 
 /**
@@ -37,7 +37,22 @@ describe('StaffService data integrity (unit)', () => {
       },
       department: { findFirst: jest.fn().mockResolvedValue(null) },
       position: { findFirst: jest.fn().mockResolvedValue(null) },
+      teacher: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn(async ({ data }: any) => ({
+          id: 'teacher-1',
+          ...data,
+          user: null,
+          department: null,
+          position: null,
+        })),
+      },
+      staffEmployment: {
+        create: jest.fn().mockResolvedValue({ id: 'employment-1' }),
+      },
     };
+    prisma.$transaction = jest.fn(async (callback: any) => callback(prisma));
     audit = { log: jest.fn().mockResolvedValue(undefined) };
     outbox = { dispatch: jest.fn().mockResolvedValue(undefined) };
     settings = { generateNextNumber: jest.fn().mockResolvedValue('STA-2026-000007') };
@@ -121,5 +136,49 @@ describe('StaffService data integrity (unit)', () => {
     const result = await service.update('school-1', 'staff-1', { firstName: 'Zed' } as any, 'actor-1');
     // Employment status and account status remain independent.
     expect(result.accountStatus).toBe('ACTIVE');
+  });
+
+  it('registers teaching staff in the teachers table, not the staff table', async () => {
+    const dto: any = {
+      employeeType: 'TEACHER',
+      firstName: 'Kofi',
+      lastName: 'Mensah',
+      email: '  KOFI@School.EDU ',
+      phone: ' 0244 000 111 ',
+      gender: 'female',
+      designation: 'Mathematics Teacher',
+      employmentType: 'full_time',
+      commencementDate: '2024-09-01',
+      status: 'ACTIVE',
+    };
+
+    const result = await service.create('school-1', dto, 'actor-1');
+
+    expect(prisma.staff.create).not.toHaveBeenCalled();
+    const data = prisma.teacher.create.mock.calls[0][0].data;
+    expect(data.email).toBe('kofi@school.edu');
+    expect(data.phone).toBe('0244 000 111');
+    expect(data.gender).toBe('FEMALE');
+    expect(data.specialization).toBe('Mathematics Teacher');
+    expect(data.dateOfJoining).toBeInstanceOf(Date);
+    expect(result.entityType).toBe('TEACHER');
+
+    // Employment details the teacher table does not hold go to the shared record.
+    const employment = prisma.staffEmployment.create.mock.calls[0][0].data;
+    expect(employment.teacherId).toBe('teacher-1');
+    expect(employment.employmentType).toBe('FULL_TIME');
+    expect(employment.dateJoined).toBeInstanceOf(Date);
+  });
+
+  it('rejects a teacher whose email already belongs to another school', async () => {
+    prisma.teacher.findUnique.mockResolvedValueOnce({ id: 'teacher-x', schoolId: 'other-school' });
+
+    await expect(
+      service.create(
+        'school-1',
+        { employeeType: 'TEACHER', firstName: 'A', lastName: 'B', email: 'a@b.com' } as any,
+        'actor-1',
+      ),
+    ).rejects.toThrow(ConflictException);
   });
 });
