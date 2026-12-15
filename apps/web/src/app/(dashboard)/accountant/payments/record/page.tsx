@@ -53,8 +53,14 @@ export default function RecordPaymentPage() {
     setSelectedStudent(student);
     setLoading(true);
     try {
-      const invData = await apiFetch(`/finance/invoices?studentId=${student.id}&status=ISSUED`);
-      setInvoices(invData);
+      const invData = await apiFetch(`/finance/invoices?studentId=${student.id}`);
+      const openInvoices = (Array.isArray(invData) ? invData : []).filter(
+        (invoice: any) =>
+          ['ISSUED', 'PARTIALLY_PAID', 'OVERDUE'].includes(String(invoice.status)) &&
+          Number(invoice.balance) > 0,
+      );
+      setInvoices(openInvoices);
+      setSelectedInvoices({});
     } catch (err) {
       console.error(err);
     } finally {
@@ -66,10 +72,12 @@ export default function RecordPaymentPage() {
     e.preventDefault();
     setSaving(true);
     try {
-      const allocations = Object.entries(selectedInvoices).map(([invoiceId, amount]) => ({
-        invoiceId,
-        amount,
-      }));
+      const allocations = Object.entries(selectedInvoices)
+        .filter(([, amount]) => Number.isFinite(amount) && amount > 0)
+        .map(([invoiceId, amount]) => ({
+          invoiceId,
+          amount,
+        }));
 
       await apiFetch('/finance/payments/record', {
         method: 'POST',
@@ -84,8 +92,8 @@ export default function RecordPaymentPage() {
 
       showFeedback('SUCCESS', 'Payment recorded successfully');
       router.push('/accountant/payments');
-    } catch (err) {
-      showFeedback('ERROR', 'Failed to record payment');
+    } catch (err: any) {
+      showFeedback('ERROR', err?.message || 'Failed to record payment');
     } finally {
       setSaving(false);
     }
@@ -184,7 +192,7 @@ export default function RecordPaymentPage() {
                            <div key={inv.id} className="flex items-center justify-between p-5 bg-ivory-50 rounded-3xl border border-warm-100">
                               <div>
                                  <p className="text-sm font-semibold text-charcoal-900 leading-tight">{inv.invoiceNumber}</p>
-                                 <p className="text-[11px] font-bold text-warm-400 uppercase tracking-tighter mt-1">Due {new Date(inv.dueDate).toLocaleDateString()} • Bal: GH₵ {parseFloat(inv.balance).toLocaleString()}</p>
+                                 <p className="text-[11px] font-bold text-warm-400 uppercase tracking-tighter mt-1">Due {new Date(inv.dueDate).toLocaleDateString()} • {inv.status.replace(/_/g, ' ')} • Bal: {inv.currency} {parseFloat(inv.balance).toLocaleString()}</p>
                               </div>
                               <div className="flex items-center gap-4">
                                  <input

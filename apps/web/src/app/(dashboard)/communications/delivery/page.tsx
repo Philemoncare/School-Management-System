@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -99,7 +99,7 @@ export default function DeliveryLogsPage() {
             Delivery <span className="text-forest-700">logs</span>
           </h1>
           <p className="text-sm font-medium text-warm-500">
-            Trace of every message sent through the platform.
+            Delivery status for every message sent by your school.
           </p>
         </div>
       </div>

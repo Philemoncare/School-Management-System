@@ -25,6 +25,7 @@ import { randomBytes } from "crypto";
 import * as argon2 from "argon2";
 import { isValidPhone, normalizePhone } from "../common/utils/phone";
 import { isUniqueViolation } from "../common/utils/prisma-errors";
+import { UpdateSchoolsMeDto } from "./dto/update-school.dto";
 
 @UseGuards(JwtAuthGuard, TenantGuard, RolesGuard)
 @Roles("SCHOOL_ADMIN", "PRINCIPAL", "SUPER_ADMIN")
@@ -81,13 +82,15 @@ export class SchoolsMeController {
     return school;
   }
 
+  @Roles("SCHOOL_ADMIN")
   @Patch()
-  async updateSchoolProfile(@Request() req: any, @Body() body: any) {
+  async updateSchoolProfile(@Request() req: any, @Body() body: UpdateSchoolsMeDto) {
     return this.updateSchoolSettings(req, body);
   }
 
+  @Roles("SCHOOL_ADMIN")
   @Patch("settings")
-  async updateSchoolSettings(@Request() req: any, @Body() body: any) {
+  async updateSchoolSettings(@Request() req: any, @Body() body: UpdateSchoolsMeDto) {
     const schoolId = this.extractSchoolId(req);
 
     const {
@@ -102,13 +105,17 @@ export class SchoolsMeController {
       principalName,
       motto,
       stampUrl,
+      attendanceStartTime,
+      attendanceLateGraceMinutes,
       backgroundImage,
       backgroundPosition,
       backgroundOverlay,
       primaryColor,
       secondaryColor,
+      // schoolType, schoolCategory, headteacherName and website are the only
+      // extra keys accepted by UpdateSchoolsMeDto (others are stripped).
       ...customSettings
-    } = body;
+    } = body as UpdateSchoolsMeDto;
 
     const VALID_POSITIONS = [
       'center',
@@ -140,18 +147,36 @@ export class SchoolsMeController {
       backgroundOverlay !== undefined
         ? Math.min(100, Math.max(0, Number(backgroundOverlay) || 0))
         : undefined;
+    const nextAttendanceStart =
+      attendanceStartTime !== undefined
+        ? (() => {
+            const value = String(attendanceStartTime || '').trim();
+            if (!value) return '07:30';
+            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+              throw new BadRequestException(
+                'Attendance start time must be a 24-hour clock value, e.g. 07:30.',
+              );
+            }
+            return value;
+          })()
+        : undefined;
+    const nextAttendanceGrace =
+      attendanceLateGraceMinutes !== undefined
+        ? Math.min(180, Math.max(0, Math.round(Number(attendanceLateGraceMinutes) || 0)))
+        : undefined;
     const nextPrimary = hexColor(primaryColor);
     const nextSecondary = hexColor(secondaryColor);
 
+    const customSettingValues = customSettings as Record<string, unknown>;
     const updatedSchool = await this.prisma.school.update({
       where: { id: schoolId },
       data: {
-        ...(name && { name }),
-        ...(phone && { phone }),
-        ...(address && { address }),
-        ...(email && { email }),
-        ...(timezone && { timezone }),
-        ...(currency && { currency }),
+        ...(name !== undefined ? { name: String(name).trim() } : {}),
+        ...(phone !== undefined ? { phone: String(phone).trim() || null } : {}),
+        ...(address !== undefined ? { address: String(address).trim() || null } : {}),
+        ...(email !== undefined ? { email: String(email).trim() || null } : {}),
+        ...(timezone ? { timezone } : {}),
+        ...(currency ? { currency } : {}),
         ...(logo !== undefined ? { logo: logo || null } : {}),
         // Branding for printed report cards and student ID cards. Empty strings
         // clear the value so a school can remove a stale signature or name.
@@ -167,6 +192,12 @@ export class SchoolsMeController {
         ...(stampUrl !== undefined
           ? { stampUrl: String(stampUrl || "").trim() || null }
           : {}),
+        ...(nextAttendanceStart !== undefined
+          ? { attendanceStartTime: nextAttendanceStart }
+          : {}),
+        ...(nextAttendanceGrace !== undefined
+          ? { attendanceLateGraceMinutes: nextAttendanceGrace }
+          : {}),
         ...(backgroundImage !== undefined
           ? { backgroundImage: String(backgroundImage || "").trim() || null }
           : {}),
@@ -177,13 +208,13 @@ export class SchoolsMeController {
       },
     });
 
-    // Save remaining settings into SchoolSetting
-    for (const [key, value] of Object.entries(customSettings)) {
+    // Save remaining profile settings into SchoolSetting
+    for (const [key, value] of Object.entries(customSettingValues)) {
       if (value !== undefined) {
         await this.prisma.schoolSetting.upsert({
           where: { schoolId_key: { schoolId, key } },
-          update: { value: value as any },
-          create: { schoolId, key, value: value as any },
+          update: { value: String(value ?? '').trim() as any },
+          create: { schoolId, key, value: String(value ?? '').trim() as any },
         });
       }
     }
@@ -197,7 +228,9 @@ export class SchoolsMeController {
       metadata: Object.fromEntries(
         Object.entries(body || {}).map(([key, value]) => [
           key,
-          typeof value === 'string' && value.length > 300 ? '[image data]' : value,
+          typeof value === 'string' && (value.length > 300 || value.startsWith('data:'))
+            ? '[image data]'
+            : value,
         ]),
       ),
     });

@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -11,8 +11,8 @@ import { Alert } from '@/components/ui/alert';
 import { ArrowLeft, Mail, Send, Loader2, Users, AlertCircle } from 'lucide-react';
 
 export default function EmailPage() {
-  const { activeSchoolId } = useAuth();
-  const roles = collectUserRoles(undefined, activeSchoolId);
+  const { activeSchoolId, user } = useAuth();
+  const roles = collectUserRoles(user, activeSchoolId);
   const canManage = roles.some((role) =>
     ['SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST'].includes(role),
   );
@@ -94,7 +94,7 @@ export default function EmailPage() {
     } catch (err: any) {
       if (err instanceof ApiError) {
         if (err.isServiceUnconfigured()) {
-          setError('Email service is not configured. Please ask your administrator to set up SMTP credentials.');
+          setError('Email is not set up for this school yet. Please contact your school administrator or SchooMA support.');
         } else if (err.isPermissionDenied()) {
           setError('You do not have permission to send email messages.');
         } else if (err.isServiceUnavailable()) {
@@ -119,8 +119,8 @@ export default function EmailPage() {
             Email Messages
           </h1>
           <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
-            Send emails with subjects to guardians, staff, or other contacts. Messages are delivered
-            through your school&rsquo;s configured email provider and delivery status is tracked.
+            Send emails with subjects to guardians, staff or other contacts. Delivery status is
+            tracked for every message.
           </p>
         </div>
         <Link
@@ -133,10 +133,9 @@ export default function EmailPage() {
       </div>
 
       {emailConfigured === false && (
-        <Alert type="warning" title="Email service not configured">
-          Email messaging is not yet configured for this school. An administrator needs to set up
-          SMTP credentials before messages can be sent. You can still draft messages, but they will
-          not be delivered until configuration is complete.
+        <Alert type="warning" title="Email is not set up yet">
+          Email messaging is not yet available for this school. Ask your school administrator or
+          SchooMA support to finish setting it up before sending messages.
         </Alert>
       )}
 

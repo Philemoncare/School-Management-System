@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Body, Patch, Param, UseGuards, Query } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, UseGuards, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { AttendanceService } from './attendance.service';
 import { CreateAttendanceSessionDto, UpdateAttendanceSessionDto } from './dto/attendance-session.dto';
 import { MarkAttendanceDto, BulkMarkAttendanceDto } from './dto/student-attendance.dto';
@@ -29,6 +30,77 @@ export class AttendanceController {
   @Get('records')
   findRecords(@ActiveSchool() schoolId: string, @Query() filters: any, @CurrentUser() user: any) {
     return this.attendanceService.findRecords(schoolId, filters, user);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
+  @Get('records/:id/history')
+  getRecordHistory(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @CurrentUser() user: any,
+  ) {
+    return this.attendanceService.getRecordHistory(schoolId, id, user);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
+  @Get('settings')
+  getSettings(@ActiveSchool() schoolId: string) {
+    return this.attendanceService.getPolicyForSchool(schoolId);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
+  @Get('policy')
+  getPolicy(@ActiveSchool() schoolId: string) {
+    return this.attendanceService.getPolicyForSchool(schoolId);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Patch('settings')
+  updateSettings(
+    @ActiveSchool() schoolId: string,
+    @Body() body: any,
+    @CurrentUser() user: any,
+  ) {
+    return this.attendanceService.updatePolicyForSchool(schoolId, body, user.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
+  @Get('reports/summary')
+  getReport(
+    @ActiveSchool() schoolId: string,
+    @Query() filters: any,
+    @CurrentUser() user: any,
+  ) {
+    return this.attendanceService.getReport(schoolId, filters, user);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
+  @Get('reports/export')
+  async exportReport(
+    @ActiveSchool() schoolId: string,
+    @Query() filters: any,
+    @CurrentUser() user: any,
+    @Res() res: Response,
+  ) {
+    const format = String(filters?.format || 'csv').toLowerCase();
+    if (format === 'pdf') {
+      const out = await this.attendanceService.exportReportPdf(schoolId, filters, user);
+      res.setHeader('Content-Type', out.contentType);
+      res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+      res.send(out.buffer);
+      return;
+    }
+    if (format === 'excel' || format === 'xlsx') {
+      const out = await this.attendanceService.exportReportExcel(schoolId, filters, user);
+      res.setHeader('Content-Type', out.contentType);
+      res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+      res.send(out.buffer);
+      return;
+    }
+    const out = await this.attendanceService.exportReportCsv(schoolId, filters, user);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+    res.send(out.csv);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')

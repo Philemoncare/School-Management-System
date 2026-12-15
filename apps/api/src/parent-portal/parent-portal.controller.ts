@@ -1,4 +1,4 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { ParentPortalService } from './parent-portal.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -16,6 +16,19 @@ export class ParentPortalController {
   @Get('dashboard')
   getDashboard(@CurrentUser() user: any, @ActiveSchool() schoolId: string) {
     return this.parentService.getDashboard(user.id, schoolId);
+  }
+
+  @Get('attendance-notifications')
+  getAttendanceNotifications(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Query('days') days?: string,
+  ) {
+    return this.parentService.getAttendanceNotifications(
+      user.id,
+      schoolId,
+      days ? Number(days) : 30,
+    );
   }
 
   @Get('children')
@@ -113,4 +126,36 @@ export class ParentPortalController {
   ) {
     return this.parentService.getChildLibrary(user.id, schoolId, studentId);
   }
+  @Get('children/:studentId/progress')
+  getChildProgress(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Param('studentId') studentId: string,
+    @Query() query: any,
+  ) {
+    return this.parentService.getChildProgress(user.id, schoolId, studentId, {
+      academicYearId: typeof query?.academicYearId === 'string' && query.academicYearId.trim() ? query.academicYearId.trim() : undefined,
+      termId: typeof query?.termId === 'string' && query.termId.trim() ? query.termId.trim() : undefined,
+      subjectId: typeof query?.subjectId === 'string' && query.subjectId.trim() ? query.subjectId.trim() : undefined,
+      from: typeof query?.from === 'string' && query.from.trim() ? query.from.trim() : undefined,
+      to: typeof query?.to === 'string' && query.to.trim() ? query.to.trim() : undefined,
+    });
+  }
+
+  @Get('children/:studentId/development')
+  getChildDevelopment(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Param('studentId') studentId: string,
+    @Query() query: any,
+  ) {
+    return this.parentService.getChildDevelopment(user.id, schoolId, studentId, {
+      academicYearId: typeof query?.academicYearId === 'string' && query.academicYearId.trim() ? query.academicYearId.trim() : undefined,
+      termId: typeof query?.termId === 'string' && query.termId.trim() ? query.termId.trim() : undefined,
+      subjectId: typeof query?.subjectId === 'string' && query.subjectId.trim() ? query.subjectId.trim() : undefined,
+      from: typeof query?.from === 'string' && query.from.trim() ? query.from.trim() : undefined,
+      to: typeof query?.to === 'string' && query.to.trim() ? query.to.trim() : undefined,
+    });
+  }
+
 }

@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles } from '@/lib/auth/roles';
 import {
   ClipboardCheck,
   History,
@@ -20,10 +22,16 @@ import {
   ArrowUpRight,
   AlertCircle,
   Building2,
+  Fingerprint,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export default function AttendanceDashboard() {
+  const { user, activeSchoolId } = useAuth();
+  const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
+  const canManageDevices = roles.some((role) =>
+    ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'].includes(role),
+  );
   const [metrics, setMetrics] = useState<any>(null);
   const [sessions, setSessions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -89,6 +97,18 @@ export default function AttendanceDashboard() {
       badge: 'Automated SMS',
       accent: 'bg-amber-50 text-amber-800 border-amber-200/80',
     },
+    ...(canManageDevices
+      ? [
+          {
+            name: 'Fingerprint Devices',
+            description: 'Connect a ZKTeco terminal so students can clock in automatically',
+            href: '/dashboard/attendance/devices',
+            icon: Fingerprint,
+            badge: 'Biometric',
+            accent: 'bg-sky-50 text-sky-800 border-sky-200/80',
+          },
+        ]
+      : []),
   ];
 
   return (

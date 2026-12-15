@@ -129,7 +129,7 @@ export function SettingRow({
 export function SettingsLoading({ label = 'Loading settings…' }: { label?: string }) {
   return (
     <div
-      className="flex h-screen items-center justify-center bg-ivory-50"
+      className="flex min-h-[40vh] w-full items-center justify-center"
       role="status"
       aria-label={label}
     >

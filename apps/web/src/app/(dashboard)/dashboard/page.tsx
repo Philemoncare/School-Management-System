@@ -4,6 +4,8 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
+import { collectUserRoles } from '@/lib/auth/roles';
+import { useSchoolAppearance } from '@/hooks/use-school-appearance';
 import { useRealtime, useRealtimeEvent } from '@/hooks/use-realtime';
 import {
   Building2,
@@ -11,6 +13,7 @@ import {
   ChevronRight,
   Clock,
   CreditCard,
+  AlertCircle,
   GraduationCap,
   Loader2,
   Plus,
@@ -212,20 +215,39 @@ function AuditActivitySection({ activities }: { activities: any[] }) {
 }
 
 export default function SchoolDashboard() {
-  const { user } = useAuth();
+  const { user, activeSchoolId } = useAuth();
   const { socket, isConnected } = useRealtime();
+  const { appearance } = useSchoolAppearance();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [alerts, setAlerts] = useState<any>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const roles = collectUserRoles(user, activeSchoolId);
+  const isSchoolAdmin =
+    roles.includes('SCHOOL_ADMIN') &&
+    !roles.some((role) => role.startsWith('PLATFORM_'));
+  const background =
+    isSchoolAdmin && appearance?.backgroundImage ? appearance : null;
+  const overlay = Math.min(
+    100,
+    Math.max(0, Number(background?.backgroundOverlay ?? 78)),
+  );
 
   const schoolName = user?.memberships?.[0]?.school?.name || 'School Workspace';
 
   const loadMetrics = async () => {
     try {
-      const metricsData = await apiFetch('/schools/dashboard/metrics');
+      const [metricsData, alertsData] = await Promise.all([
+        apiFetch('/schools/dashboard/metrics'),
+        apiFetch('/attendance/notifications/summary?days=30').catch(() => null),
+      ]);
       setData(metricsData);
-    } catch (err) {
-      console.error('Failed to load dashboard metrics:', err);
+      setAlerts(alertsData);
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Unable to load dashboard metrics.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -256,6 +278,26 @@ export default function SchoolDashboard() {
     );
   }
 
+  if (!data && error) {
+    return (
+      <div className="flex h-[70vh] flex-col items-center justify-center gap-3 px-4 text-center">
+        <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-danger-700">
+          <AlertCircle className="h-7 w-7" />
+        </div>
+        <h2 className="text-base font-extrabold text-foreground">Dashboard metrics unavailable</h2>
+        <p className="max-w-md text-xs font-medium text-muted-foreground">{error}</p>
+        <button
+          onClick={handleRefresh}
+          disabled={refreshing}
+          className="mt-1 inline-flex items-center gap-1.5 rounded-xl bg-forest-700 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-forest-800 disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+          {refreshing ? 'Retrying…' : 'Try again'}
+        </button>
+      </div>
+    );
+  }
+
   const attendanceValue = data?.stats?.attendanceRate || '0%';
   const attendanceNum = parseFloat(attendanceValue) || 0;
   const outstandingFeesNum = parseFloat(data?.stats?.outstandingFees || 0);
@@ -264,7 +306,30 @@ export default function SchoolDashboard() {
   const feeCollectionRate = totalInvoicedNum > 0 ? Math.round((collectedFeesNum / totalInvoicedNum) * 100) : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="relative -m-3 min-h-[calc(100vh-8rem)] overflow-hidden sm:-m-5 lg:-m-6">
+      {background && (
+        <div
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+          aria-hidden="true"
+          data-dashboard-background={background.id}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={background.backgroundImage || ''}
+            alt=""
+            className="h-full w-full scale-[1.03] object-cover blur-[3px]"
+            style={{ objectPosition: background.backgroundPosition || 'center' }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundColor: `rgba(248, 246, 240, ${(overlay / 100).toFixed(2)})`,
+            }}
+          />
+        </div>
+      )}
+
+      <div className="relative z-10 space-y-6 p-3 sm:p-5 lg:p-6">
       {/* Top Welcome Header */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -310,6 +375,24 @@ export default function SchoolDashboard() {
         </div>
       </div>
 
+      {error && (
+        <div className="flex flex-col gap-2 rounded-2xl border border-warning-200 bg-warning-50 px-4 py-3 text-warning-900 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <p className="text-xs font-semibold">
+              Showing the last loaded dashboard metrics. Refresh failed: {error}
+            </p>
+          </div>
+          <button
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="self-start rounded-lg border border-warning-300 bg-card px-3 py-1.5 text-[11px] font-bold text-warning-900 hover:bg-warning-100 disabled:opacity-50 sm:self-auto"
+          >
+            {refreshing ? 'Retrying…' : 'Retry'}
+          </button>
+        </div>
+      )}
+
       {/* KPI Overview Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
@@ -353,6 +436,38 @@ export default function SchoolDashboard() {
           href="/dashboard/finance"
         />
       </div>
+
+      {alerts && (
+        <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-2xs">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
+                <Bell className="w-4 h-4 text-forest-600" /> Guardian attendance alerts · last 30 days
+              </h3>
+              <p className="mt-1 text-[11px] font-medium text-muted-foreground">
+                SMS, email and in-app alerts sent to linked guardians for attendance events.
+              </p>
+            </div>
+            <Link href="/dashboard/attendance/notifications" className="text-xs font-bold text-forest-700 hover:underline">
+              View notification history
+            </Link>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {[
+              { label: 'Today', value: alerts.todayCount ?? 0 },
+              { label: 'Sent', value: alerts.byStatus?.SENT ?? 0 },
+              { label: 'Delivered', value: alerts.byStatus?.DELIVERED ?? 0 },
+              { label: 'Failed', value: alerts.byStatus?.FAILED ?? 0 },
+              { label: 'Scheduled', value: alerts.pendingScheduled ?? 0 },
+            ].map((item) => (
+              <div key={item.label} className="rounded-xl border border-border/70 bg-muted/30 p-2.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{item.label}</p>
+                <p className="mt-0.5 text-lg font-extrabold text-foreground">{item.value}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Main Content Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -504,6 +619,7 @@ export default function SchoolDashboard() {
           {/* Audit Activity Feed */}
           <AuditActivitySection activities={data?.recentActivity || []} />
         </div>
+      </div>
       </div>
     </div>
   );

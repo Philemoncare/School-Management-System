@@ -152,8 +152,13 @@ export default function ApplicationDetailPage() {
   const status = String(application.status);
   const canDecide = DECIDABLE_STATUSES.includes(status);
   const canIssueOffer =
-    ['DECISION_PENDING', 'WAITLISTED', 'UNDER_REVIEW'].includes(status) &&
-    !(application.offers ?? []).some((offer: any) => offer.status === 'ISSUED');
+    ['DECISION_PENDING', 'WAITLISTED', 'UNDER_REVIEW', 'SCREENING', 'INTERVIEW_SCHEDULED', 'ASSESSMENT_COMPLETED', 'OFFERED'].includes(status) &&
+    !application.studentId &&
+    !(application.offers ?? []).some(
+      (offer: any) =>
+        offer.status === 'ACCEPTED' ||
+        (offer.status === 'ISSUED' && new Date(offer.expiryDate).getTime() >= Date.now()),
+    );
   const issuedOffer = (application.offers ?? []).find((offer: any) => offer.status === 'ISSUED');
   const canConfirm = status === 'ACCEPTED';
   const documents: any[] = application.documents ?? [];
@@ -268,15 +273,9 @@ export default function ApplicationDetailPage() {
               <ProfileField label="Requested class" value={application.class?.name} />
               <ProfileField label="Academic year" value={application.academicYear?.name} />
               <ProfileField label="Admission campaign" value={application.campaign?.name} />
-              <ProfileField label="Email" value={application.email} />
-              <ProfileField label="Phone" value={application.phone} />
+              <ProfileField label="Application reference" value={application.reference} />
+              <ProfileField label="Submitted on" value={formatDateTime(application.submissionDate)} />
             </div>
-            {application.notes && (
-              <div className="mt-6 rounded-xl bg-ivory-50 p-4">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-warm-400">Notes</p>
-                <p className="mt-1 text-sm font-medium text-warm-600">{application.notes}</p>
-              </div>
-            )}
           </section>
 
           <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">

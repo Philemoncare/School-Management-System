@@ -14,7 +14,7 @@ import { Info, ShieldCheck, Zap } from 'lucide-react';
 /**
  * Feature access (read-only).
  *
- * Feature flags are owned by the platform administrator, so this page only
+ * Feature availability is managed centrally by SchooMA, so this page only
  * reports what the school may use. There is intentionally no write path here.
  */
 
@@ -69,18 +69,18 @@ export default function FeatureSettings() {
     <div className="max-w-5xl mx-auto space-y-8">
       <SettingsPageHeader
         title="Feature Access"
-        description="Features available to your school, controlled by the platform administrator."
+        description="Modules and tools currently available to your school."
         actions={<Badge variant="neutral" className="text-[10px]">{enabledCount}/{flags.length} enabled</Badge>}
       />
 
       <SettingsSection
-        title="Platform-managed features"
-        description="Enablement is set by the SchooMA platform administrator."
+        title="Features available to your school"
+        description="Availability is set for your school by SchooMA."
         icon={ShieldCheck}
       >
         <p className="text-sm text-warm-600">
-          This page is read-only. To request a change to your school's feature access, contact your
-          platform administrator.
+          This page is read-only. To request a change to your school's feature access, contact SchooMA
+          support.
         </p>
       </SettingsSection>
 
@@ -118,7 +118,7 @@ export default function FeatureSettings() {
               <div className="flex items-center gap-2">
                 <Info size={16} className="text-warm-400 shrink-0" />
                 <span className="text-xs text-warm-500">
-                  {feature.isEnabled ? 'Available to your school' : 'Not available — contact platform admin'}
+                  {feature.isEnabled ? 'Available to your school' : 'Not available — contact SchooMA support'}
                 </span>
               </div>
             </div>

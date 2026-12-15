@@ -176,7 +176,7 @@ export default function AdmissionsDashboard() {
           sub={`${metrics.offersIssued ?? 0} offers issued`}
           icon={<CheckCircle2 className="w-5 h-5 text-success-700" />}
           color="bg-success-50 text-success-700"
-          href="/dashboard/admissions/applications?status=OFFER_ACCEPTED"
+          href="/dashboard/admissions/applications?status=ACCEPTED"
         />
         <KpiCard
           title="Enrolled Conversion"
@@ -324,10 +324,10 @@ export default function AdmissionsDashboard() {
                 count={metrics.newApplications}
                 href="/dashboard/admissions/applications"
               />
-              <SidebarLink label="Interview Schedule" href="/dashboard/admissions/interviews" />
-              <SidebarLink label="Document Verification" href="/dashboard/admissions/documents" />
-              <SidebarLink label="Offer Management" href="/dashboard/admissions/offers" />
-              <SidebarLink label="Waitlist Registry" href="/dashboard/admissions/waitlist" />
+              <SidebarLink label="Interview Schedule" href="/dashboard/admissions/applications?status=INTERVIEW_SCHEDULED" />
+              <SidebarLink label="Document Verification" href="/dashboard/admissions/applications?status=DOCUMENTS_REQUIRED" />
+              <SidebarLink label="Offer Management" href="/dashboard/admissions/applications?status=OFFERED" />
+              <SidebarLink label="Waitlist Registry" href="/dashboard/admissions/applications?status=WAITLISTED" />
             </div>
           </div>
 

@@ -323,6 +323,29 @@ export default function NewStudentPage() {
         </Link>
       </div>
 
+      <div className="flex flex-col gap-3 rounded-2xl border border-forest-200 bg-forest-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <GraduationCap size={18} className="mt-0.5 shrink-0 text-forest-700" />
+          <div>
+            <p className="text-xs font-bold text-forest-900">Adding a student who is already admitted or enrolled</p>
+            <p className="mt-0.5 text-[11px] font-medium text-forest-800/80">
+              This creates the student record and enrollment immediately. For a new prospective applicant who still needs
+              review, an offer and guardian acceptance, start an{' '}
+              <Link href="/dashboard/admissions/applications/new" className="font-bold underline">
+                admission application
+              </Link>{' '}
+              instead.
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/dashboard/admissions/applications/new"
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-forest-300 bg-card px-3.5 py-2 text-[11px] font-bold text-forest-700 transition-colors hover:bg-forest-100"
+        >
+          <UserPlus size={14} /> Admit via application
+        </Link>
+      </div>
+
       {optionsError && (
         <div role="alert" className="rounded-xl border border-danger-200 bg-danger-50 p-4 text-sm font-semibold text-danger-700">
           {optionsError} Refresh the page after fixing the academic setup.

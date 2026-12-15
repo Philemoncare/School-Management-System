@@ -48,6 +48,12 @@ export interface SmsSendResult {
    * Arkesel actually said, not only a summarised error.
    */
   providerResponse?: string;
+  /**
+   * True only when a failed send is safe for the queue to retry: the provider
+   * definitely refused it (rate limit / server error) rather than the outcome
+   * being ambiguous (timeout / dropped connection).
+   */
+  retryable?: boolean;
 }
 
 /**

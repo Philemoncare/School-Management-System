@@ -48,6 +48,8 @@ export type ArkeselTemplate =
   | 'SCHOOL_ANNOUNCEMENT';
 
 import { NotificationProcessor } from './processors/notification.processor';
+import { SettingsService } from '../settings/settings.service';
+import { messageDateTimeVariables, autoRegionalSettings } from '../common/utils/localization';
 
 const ADMIN_ROLES = [
   'SCHOOL_ADMIN',
@@ -74,6 +76,7 @@ export class CommunicationService {
     private smsService: SmsService,
     private schoolSmsIdentity: SchoolSmsIdentityService,
     private notificationProcessor: NotificationProcessor,
+    private settingsService: SettingsService,
   ) {}
 
   async getDashboardStats(schoolId: string) {
@@ -938,6 +941,7 @@ export class CommunicationService {
     type: string;
     data: Record<string, any>;
     priority?: NotificationPriority;
+    channels?: CommunicationChannel[];
   }) {
     const { schoolId, userId, type, data, priority = NotificationPriority.NORMAL } = params;
 
@@ -945,9 +949,19 @@ export class CommunicationService {
       where: { userId, notificationType: type, isEnabled: true },
     });
 
-    const channels = preferences.length > 0
-      ? preferences.map(p => p.channel)
-      : [CommunicationChannel.IN_APP, CommunicationChannel.WEBSOCKET];
+    const requested = params.channels?.length ? Array.from(new Set(params.channels)) : null;
+    const preferenceChannels = preferences.map(p => p.channel);
+    const channels = requested
+      ? preferenceChannels.length
+        ? preferenceChannels.filter(channel => requested.includes(channel))
+        : requested
+      : preferenceChannels.length > 0
+        ? preferenceChannels
+        : [CommunicationChannel.IN_APP, CommunicationChannel.WEBSOCKET];
+
+    if (channels.length === 0) {
+      return;
+    }
 
     const templates = await this.prisma.notificationTemplate.findMany({
       where: {
@@ -980,8 +994,12 @@ export class CommunicationService {
     const baseTemplate = uniqueTemplates.get(CommunicationChannel.IN_APP) || Array.from(uniqueTemplates.values())[0];
     const latestVersion = baseTemplate.versions[0];
 
-    const title = this.templateService.render(latestVersion.subject || 'Notification', data);
-    const content = this.templateService.render(latestVersion.body, data);
+    const sendData = {
+      ...data,
+      ...(await this.settingsService.getMessageDateTimeVariables(schoolId)),
+    };
+    const title = this.templateService.render(latestVersion.subject || 'Notification', sendData);
+    const content = this.templateService.render(latestVersion.body, sendData);
 
     const notification = await this.prisma.notification.create({
       data: {
@@ -1058,7 +1076,9 @@ export class CommunicationService {
    * attempt and routes through the configured provider.
    */
   async sendDirectMessage(schoolId: string, authorId: string, dto: any) {
-    const { to, channel, content, subject, recipientName, studentId } = dto;
+    const { to, channel, subject, recipientName, studentId } = dto;
+    const dateVars = await this.settingsService.getMessageDateTimeVariables(schoolId);
+    const content = this.templateService.render(String(dto.content ?? ''), dateVars);
 
     const validChannels = ['SMS', 'EMAIL'] as const;
     const ch = String(channel ?? '').toUpperCase();
@@ -1347,8 +1367,12 @@ export class CommunicationService {
     }
 
     // Render the message using the template and data
-    const title = this.templateService.render(version.subject || '', data);
-    const content = this.templateService.render(version.body, data);
+    const sendData = {
+      ...data,
+      ...(await this.settingsService.getMessageDateTimeVariables(schoolId)),
+    };
+    const title = this.templateService.render(version.subject || '', sendData);
+    const content = this.templateService.render(version.body, sendData);
 
     // Create a notification record
     const notification = await this.prisma.notification.create({

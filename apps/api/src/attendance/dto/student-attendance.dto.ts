@@ -30,10 +30,18 @@ export class MarkAttendanceDto {
 
   @IsString()
   @IsOptional()
+  correctionReason?: string;
+
+  @IsString()
+  @IsOptional()
   remarks?: string;
 }
 
 export class BulkMarkAttendanceDto {
+  @IsString()
+  @IsOptional()
+  correctionReason?: string;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => MarkAttendanceDto)

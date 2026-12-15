@@ -209,6 +209,8 @@ export class ArkeselSmsProvider extends SmsProvider {
         accepted: false,
         code: 'SERVICE_UNAVAILABLE',
         senderId,
+        // A timeout may already have queued the SMS, so never auto-retry it.
+        retryable: !timedOut,
         error: timedOut
           ? 'The Arkesel gateway did not respond in time. The message may or may not have been queued; verify the recipient before resending.'
           : 'The Arkesel SMS gateway could not be reached. No delivery confirmation was received.',
@@ -239,7 +241,10 @@ export class ArkeselSmsProvider extends SmsProvider {
     }
 
     const code = ArkeselSmsProvider.errorCodeFor(response.status, payload);
-    const detail = ArkeselSmsProvider.detailFrom(payload) || rawBody.slice(0, 200);
+    const rawDetail = ArkeselSmsProvider.detailFrom(payload) || rawBody.slice(0, 200);
+    const detail = config.apiKey
+      ? rawDetail.split(config.apiKey).join('[redacted]')
+      : rawDetail;
     this.logger.error(
       `Arkesel rejected SMS to ${recipient}: HTTP ${response.status} ${code} ${detail}`,
     );
@@ -251,6 +256,7 @@ export class ArkeselSmsProvider extends SmsProvider {
       senderId,
       providerStatus: response.status,
       providerResponse: ArkeselSmsProvider.auditBody(rawBody, config.apiKey),
+      retryable: response.status === 429 || response.status >= 500,
     };
   }
 

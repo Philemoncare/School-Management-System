@@ -1171,9 +1171,10 @@ export default function StudentIdCardsPage() {
                 <ShieldCheck size={14} /> Secure QR verification
               </p>
               <p className="mt-1 text-forest-700">
-                Every card&apos;s QR code points to a public verification page that only confirms the
-                student&apos;s name, student number, class and card status — never contact details, guardian
-                information or academic records.
+                Every card&apos;s QR code points to a public verification page that displays the
+                student&apos;s ID card details — photo, name, student number, class, academic year,
+                gender, card number, issue/expiry dates and card status — never contact details,
+                guardian information or academic records.
               </p>
             </div>
           </div>

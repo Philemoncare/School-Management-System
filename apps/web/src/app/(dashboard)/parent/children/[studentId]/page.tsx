@@ -5,12 +5,14 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
   ArrowLeft, GraduationCap, Calendar, Mail, Phone, User, Users, AlertCircle, Lock, RefreshCw, FileText,
+  TrendingUp, CalendarCheck, MessageSquare, CalendarClock, Target,
 } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { useChild } from '@/context/child-context';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { formatPercent, TrendPill } from '@/components/progress/charts';
 
 export default function ChildProfilePage() {
   const params = useParams<{ studentId: string }>();
@@ -19,6 +21,7 @@ export default function ChildProfilePage() {
   const { activeSchoolId } = useAuth();
   const { children, setActiveChild } = useChild();
   const [student, setStudent] = useState<any>(null);
+  const [progress, setProgress] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [denied, setDenied] = useState(false);
@@ -32,12 +35,17 @@ export default function ChildProfilePage() {
     setError(null);
     setDenied(false);
     try {
-      const data = await apiFetch(`/parent/children/${studentId}/profile`);
+      const [data, progressData] = await Promise.all([
+        apiFetch(`/parent/children/${studentId}/profile`),
+        apiFetch(`/parent/children/${studentId}/progress`).catch(() => null),
+      ]);
       setStudent(data);
+      setProgress(progressData);
       const match = children.find((child) => child.id === studentId);
       if (match) setActiveChild(match);
     } catch (err) {
       setStudent(null);
+      setProgress(null);
       if (err instanceof ApiError && err.isPermissionDenied()) setDenied(true);
       else setError(err instanceof Error ? err.message : 'Could not load this child profile.');
     } finally {
@@ -108,11 +116,78 @@ export default function ChildProfilePage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link href={`/parent/children/${studentId}/progress`}>
+            <Button variant="outline" size="sm" leftIcon={<TrendingUp size={14} />}>Progress</Button>
+          </Link>
+          <Link href={`/parent/children/${studentId}/development`}>
+            <Button variant="outline" size="sm" leftIcon={<Target size={14} />}>Development</Button>
+          </Link>
           <Link href="/parent/attendance"><Button variant="outline" size="sm">Attendance</Button></Link>
           <Link href="/parent/results"><Button variant="outline" size="sm">Results</Button></Link>
           <Link href="/parent/fees"><Button variant="outline" size="sm">Fees</Button></Link>
         </div>
       </div>
+
+      {progress && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Link
+            href={`/parent/children/${studentId}/progress`}
+            className="rounded-2xl border border-warm-200 bg-card p-4 shadow-xs transition hover:border-forest-300"
+          >
+            <div className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-wider text-warm-500">
+              <TrendingUp size={13} className="text-forest-700" /> Academic average
+            </div>
+            <p className="mt-1.5 text-2xl font-black tabular-nums text-charcoal-900">
+              {progress.summary?.hasAcademicData ? formatPercent(progress.summary.overallAverage, 1) : '—'}
+            </p>
+            {progress.summary?.hasAcademicData ? (
+              <div className="mt-1.5"><TrendPill direction={progress.summary.trend} delta={progress.summary.change} label={progress.summary.trendLabel} /></div>
+            ) : (
+              <p className="mt-1.5 text-[11px] font-medium text-warm-500">No published academic results yet.</p>
+            )}
+          </Link>
+          <Link
+            href="/parent/attendance"
+            className="rounded-2xl border border-warm-200 bg-card p-4 shadow-xs transition hover:border-forest-300"
+          >
+            <div className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-wider text-warm-500">
+              <CalendarCheck size={13} className="text-forest-700" /> Attendance rate
+            </div>
+            <p className="mt-1.5 text-2xl font-black tabular-nums text-charcoal-900">
+              {progress.attendance?.available ? formatPercent(progress.attendance.rate, 1) : '—'}
+            </p>
+            <p className="mt-1.5 text-[11px] font-medium text-warm-500">
+              {progress.attendance?.available
+                ? `${progress.attendance.absent} absent · ${progress.attendance.late} late · ${progress.attendance.excused} excused`
+                : 'No attendance registers recorded yet.'}
+            </p>
+          </Link>
+          <Link
+            href={`/parent/children/${studentId}/development`}
+            className="rounded-2xl border border-warm-200 bg-card p-4 shadow-xs transition hover:border-forest-300"
+          >
+            <div className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-wider text-warm-500">
+              <MessageSquare size={13} className="text-forest-700" /> Teacher feedback
+            </div>
+            <p className="mt-1.5 text-2xl font-black tabular-nums text-charcoal-900">{(progress.feedback || []).length}</p>
+            <p className="mt-1.5 text-[11px] font-medium text-warm-500">
+              Approved remarks and feedback visible to guardians.
+            </p>
+          </Link>
+          <Link
+            href={`/parent/children/${studentId}/development`}
+            className="rounded-2xl border border-warm-200 bg-card p-4 shadow-xs transition hover:border-forest-300"
+          >
+            <div className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-wider text-warm-500">
+              <CalendarClock size={13} className="text-forest-700" /> Upcoming exams
+            </div>
+            <p className="mt-1.5 text-2xl font-black tabular-nums text-charcoal-900">{(progress.upcomingExams || []).length}</p>
+            <p className="mt-1.5 text-[11px] font-medium text-warm-500">
+              Published examination timetable sessions.
+            </p>
+          </Link>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <section className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs lg:col-span-2">

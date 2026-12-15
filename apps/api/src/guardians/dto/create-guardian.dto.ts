@@ -25,6 +25,22 @@ export class CreateGuardianDto {
   @IsUUID()
   @IsOptional()
   userId?: string;
+
+  @IsBoolean()
+  @IsOptional()
+  smsAlertsEnabled?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  emailAlertsEnabled?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  inAppAlertsEnabled?: boolean;
+
+  @IsString()
+  @IsOptional()
+  preferredLanguage?: string;
 }
 
 export class LinkGuardianDto {

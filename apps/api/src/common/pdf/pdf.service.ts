@@ -3,6 +3,7 @@ import * as QRCode from 'qrcode';
 import { PdfImageSet, clean, fmtDate } from './pdf-kit';
 import { drawReportCard } from './report-card-design';
 import { drawIdCardSide, idCardDimensions } from './id-card-design';
+import { PythonClientService } from '../python/python-client.service';
 
 let PdfDocumentCtor: any = null;
 function getPdfDocumentCtor() {
@@ -18,6 +19,8 @@ type Img = Buffer | null;
 
 @Injectable()
 export class PdfService {
+  constructor(private readonly python?: PythonClientService) {}
+
   async loadImage(src?: string | null): Promise<Img> {
     if (!src || typeof src !== 'string') return null;
     const value = src.trim();
@@ -66,6 +69,12 @@ export class PdfService {
   }
 
   async qrBuffer(text: string) {
+    // Prefer the Python QR engine; fall back to the local encoder only if the
+    // sidecar cannot be reached so ID card printing never stalls silently.
+    if (this.python) {
+      const pythonPng = await this.python.generateQrPng(text, { size: 420, errorCorrection: 'M' });
+      if (pythonPng) return pythonPng;
+    }
     return QRCode.toBuffer(text, { type: 'png', width: 420, margin: 1, errorCorrectionLevel: 'M' });
   }
 
@@ -217,6 +226,504 @@ export class PdfService {
           lineBreak: false,
         });
       });
+    });
+  }
+
+  async renderAttendanceReportPdf(report: any, schoolName = 'School'): Promise<Buffer> {
+    const chartImages = await Promise.all(
+      (report.analytics?.charts || []).map(async (chart: any) => ({
+        title: chart.title,
+        description: chart.description,
+        buffer: await this.loadImage(chart.image),
+      })),
+    );
+    return this.renderToBuffer((doc) => {
+      const pageW = 595.28;
+      const margin = 40;
+      const width = pageW - margin * 2;
+      let y = margin;
+
+      const ensureSpace = (needed = 16) => {
+        if (y + needed > 790) {
+          doc.addPage({ size: 'A4', margin: 0 });
+          y = margin;
+        }
+      };
+      const heading = (text: string) => {
+        ensureSpace(30);
+        y += 6;
+        doc.font('Helvetica-Bold').fontSize(11).fillColor('#1F2A24').text(text, margin, y, { width });
+        y += 16;
+      };
+      const line = (text: string, options: { bold?: boolean; size?: number; color?: string } = {}) => {
+        ensureSpace(16);
+        doc
+          .font(options.bold ? 'Helvetica-Bold' : 'Helvetica')
+          .fontSize(options.size ?? 9)
+          .fillColor(options.color ?? '#333333')
+          .text(text, margin, y, { width });
+        y += (options.size ?? 9) + 4;
+      };
+      const table = (headers: string[], rows: any[][], columns?: number[]) => {
+        const colWidths = columns ?? headers.map(() => width / headers.length);
+        const drawRow = (cells: any[], bold = false) => {
+          ensureSpace(18);
+          let x = margin;
+          const startY = y;
+          let maxHeight = 12;
+          cells.forEach((cell, index) => {
+            const text = clean(cell === null || cell === undefined ? '' : String(cell), '');
+            doc
+              .font(bold ? 'Helvetica-Bold' : 'Helvetica')
+              .fontSize(8)
+              .fillColor(bold ? '#1F2A24' : '#3A3A3A')
+              .text(text, x + 2, y, { width: Math.max(20, colWidths[index] - 4), height: 22, ellipsis: true });
+            x += colWidths[index];
+          });
+          maxHeight = 16;
+          y = startY + maxHeight;
+          doc.moveTo(margin, y - 2).lineTo(margin + width, y - 2).strokeColor('#E5E7E5').lineWidth(0.4).stroke();
+        };
+        drawRow(headers, true);
+        rows.forEach((row) => drawRow(row));
+      };
+
+      doc.font('Helvetica-Bold').fontSize(17).fillColor('#1F2A24').text(schoolName, margin, y, { width });
+      y += 22;
+      doc.font('Helvetica-Bold').fontSize(12).fillColor('#2F6B4F').text('Attendance Report', margin, y, { width });
+      y += 18;
+      line(
+        `Generated ${fmtDate(report.generatedAt)} · Period ${report.filters?.startDate || 'all'} to ${report.filters?.endDate || 'all'}`,
+        { size: 8, color: '#6B6B6B' },
+      );
+
+      heading('Summary');
+      const s = report.summary || {};
+      table(
+        ['Total', 'Present', 'Late', 'Absent', 'Excused', 'Attendance Rate'],
+        [[s.totalRecords ?? 0, s.present ?? 0, s.late ?? 0, s.absent ?? 0, s.excused ?? 0, `${s.attendanceRate ?? 0}%`]],
+      );
+      line(
+        `Manual: ${s.manual ?? 0} · Biometric: ${s.biometric ?? 0} · System: ${s.system ?? 0} · Biometric share: ${report.biometricVsManual?.biometricShare ?? 0}%`,
+      );
+      line(
+        `Left early: ${s.leftEarly ?? 0} · Authorized absence: ${s.authorizedAbsence ?? 0} · Absence rate: ${s.absenceRate ?? 0}%`,
+      );
+
+      if (report.analytics?.insights?.length) {
+        heading('Python Analytics — Key Insights');
+        report.analytics.insights.forEach((insight: string) => line(`• ${insight}`, { size: 8.5 }));
+      }
+
+      const analyticsCharts = chartImages.filter((chart: any) => chart.buffer);
+      if (analyticsCharts.length) {
+        heading('Analytics Charts');
+        for (const chart of analyticsCharts) {
+          const opened = doc.openImage(chart.buffer);
+          const chartWidth = Math.min(width, 470);
+          const chartHeight = (opened.height / opened.width) * chartWidth;
+          if (y + chartHeight + 26 > 790) {
+            doc.addPage({ size: 'A4', margin: 0 });
+            y = margin;
+          }
+          if (chart.title) {
+            doc.font('Helvetica-Bold').fontSize(9).fillColor('#1F2A24').text(clean(chart.title, ''), margin, y, { width });
+            y += 14;
+          }
+          doc.image(chart.buffer, margin, y, { width: chartWidth });
+          y += chartHeight + 12;
+        }
+      }
+
+      const periodRows = (rows: any[]) =>
+        (rows || []).map((row) => [
+          row.label,
+          row.total,
+          row.present,
+          row.late,
+          row.absent,
+          row.excused,
+          `${row.attendanceRate}%`,
+          `${row.manual}/${row.biometric}/${row.system}`,
+        ]);
+      const periodCols = [110, 45, 50, 45, 50, 50, 75, 90];
+      const periodHeaders = ['Period', 'Total', 'Present', 'Late', 'Absent', 'Excused', 'Rate', 'M/B/S'];
+
+      heading('Daily Summary');
+      table(periodHeaders, periodRows(report.daily).slice(-14), periodCols);
+      heading('Weekly Trends');
+      table(periodHeaders, periodRows(report.weekly), periodCols);
+      heading('Monthly Trends');
+      table(periodHeaders, periodRows(report.monthly), periodCols);
+
+      heading('Class Comparison');
+      table(
+        ['Class', 'Total', 'Present', 'Late', 'Absent', 'Rate', 'Manual', 'Biometric'],
+        (report.classComparison || []).map((row: any) => [
+          row.className,
+          row.total,
+          row.present,
+          row.late,
+          row.absent,
+          `${row.attendanceRate}%`,
+          row.manual,
+          row.biometric,
+        ]),
+        [150, 50, 55, 45, 50, 60, 55, 50],
+      );
+
+      heading('Manual vs Biometric');
+      table(
+        ['Source', 'Total', 'Present', 'Late', 'Absent', 'Rate'],
+        (report.sourceStats || []).map((row: any) => [
+          row.source,
+          row.total,
+          row.present,
+          row.late,
+          row.absent,
+          `${row.attendanceRate}%`,
+        ]),
+        [120, 60, 60, 60, 60, 80],
+      );
+
+      heading('Late-Arrival Patterns');
+      line(`Total late arrivals: ${report.latePatterns?.totalLate ?? 0} · Average minutes late: ${report.latePatterns?.averageMinutesLate ?? 0}`);
+      table(
+        ['Weekday', 'Count', 'Avg Minutes Late'],
+        (report.latePatterns?.byWeekday || [])
+          .filter((row: any) => row.count > 0)
+          .map((row: any) => [row.weekday, row.count, row.averageMinutesLate]),
+        [200, 100, 150],
+      );
+      const topLate = report.latePatterns?.topStudents || [];
+      if (topLate.length) {
+        table(
+          ['Student', 'Class', 'Late Count', 'Avg Minutes Late'],
+          topLate.map((row: any) => [row.studentName, row.className, row.lateCount, row.averageMinutesLate]),
+          [190, 110, 80, 100],
+        );
+      }
+
+      heading('Absence Frequency');
+      table(
+        ['Student', 'Class', 'Absences', 'Total', 'Absence Rate', 'Chronic'],
+        (report.absenceFrequency || [])
+          .slice(0, 30)
+          .map((row: any) => [
+            row.studentName,
+            row.className,
+            row.absences,
+            row.totalRecords,
+            `${row.absenceRate}%`,
+            row.chronic ? 'Yes' : 'No',
+          ]),
+        [170, 110, 65, 55, 85, 55],
+      );
+
+      if (report.studentHistory) {
+        heading('Individual Student History');
+        table(
+          ['Date', 'Status', 'Source', 'Class', 'Clock In', 'Clock Out', 'Late (min)'],
+          report.studentHistory.map((row: any) => [
+            String(row.date).slice(0, 10),
+            row.status,
+            row.source,
+            row.className,
+            row.checkInTime ? new Date(row.checkInTime).toLocaleTimeString() : '',
+            row.checkOutTime ? new Date(row.checkOutTime).toLocaleTimeString() : '',
+            row.minutesLate ?? '',
+          ]),
+          [75, 60, 65, 110, 80, 80, 70],
+        );
+      }
+
+      heading('Attendance Records');
+      table(
+        ['Date', 'Student', 'Class', 'Status', 'Source', 'Late', 'Reason'],
+        (report.records || []).slice(0, 120).map((row: any) => [
+          String(row.date).slice(0, 10),
+          `${row.student?.firstName ?? ''} ${row.student?.lastName ?? ''}`.trim(),
+          row.className,
+          row.status,
+          row.source,
+          row.minutesLate ? `${row.minutesLate}m` : '',
+          row.correctionReason || row.remarks || '',
+        ]),
+        [70, 130, 95, 60, 65, 40, 95],
+      );
+    });
+  }
+
+  async renderPerformanceSummaryPdf(snapshot: any): Promise<Buffer> {
+    const data = snapshot || {};
+    const logo = await this.loadImage(data.school?.logo);
+    const accent =
+      /^#[0-9a-fA-F]{6}$/.test(String(data.school?.primaryColor || ''))
+        ? String(data.school.primaryColor)
+        : '#174d3c';
+    return this.renderToBuffer((doc) => {
+      const pageW = 595.28;
+      const margin = 42;
+      const width = pageW - margin * 2;
+      let y = margin;
+      const ensureSpace = (needed = 18) => {
+        if (y + needed > 788) {
+          doc.addPage({ size: 'A4', margin: 0 });
+          y = margin;
+        }
+      };
+      const heading = (text: string) => {
+        ensureSpace(30);
+        y += 8;
+        doc
+          .font('Helvetica-Bold')
+          .fontSize(11)
+          .fillColor(accent)
+          .text(clean(text, ''), margin, y, { width });
+        y += 16;
+      };
+      const paragraph = (text: string, options: { size?: number; color?: string; bold?: boolean } = {}) => {
+        const size = options.size ?? 9;
+        ensureSpace(20);
+        doc
+          .font(options.bold ? 'Helvetica-Bold' : 'Helvetica')
+          .fontSize(size)
+          .fillColor(options.color || '#333333')
+          .text(clean(text, ''), margin, y, { width, lineGap: 2 });
+        y = doc.y + 5;
+      };
+      const table = (headers: string[], rows: any[][], columns: number[]) => {
+        const drawRow = (cells: any[], bold = false) => {
+          ensureSpace(18);
+          let x = margin;
+          const startY = y;
+          cells.forEach((cell, index) => {
+            doc
+              .font(bold ? 'Helvetica-Bold' : 'Helvetica')
+              .fontSize(8)
+              .fillColor(bold ? accent : '#3A3A3A')
+              .text(clean(cell === null || cell === undefined ? '' : String(cell), ''), x + 2, y, {
+                width: Math.max(20, columns[index] - 4),
+                height: 24,
+                ellipsis: true,
+              });
+            x += columns[index];
+          });
+          y = startY + 17;
+          doc
+            .moveTo(margin, y - 2)
+            .lineTo(margin + width, y - 2)
+            .strokeColor('#E5E7E5')
+            .lineWidth(0.4)
+            .stroke();
+        };
+        drawRow(headers, true);
+        rows.forEach((row) => drawRow(row));
+      };
+
+      doc.rect(0, 0, pageW, 10).fill(accent);
+      y = margin + 8;
+      const schoolName = clean(data.school?.name, 'School');
+      const headerX = logo ? margin + 66 : margin;
+      if (logo) {
+        try {
+          doc.image(logo, margin, y - 2, { fit: [52, 52] });
+        } catch {
+          // An unreadable school logo should not stop the report.
+        }
+      }
+      doc.font('Helvetica-Bold').fontSize(16).fillColor('#1F2A24').text(schoolName, headerX, y, {
+        width: width - (headerX - margin),
+      });
+      y += 20;
+      if (data.school?.motto) {
+        doc
+          .font('Helvetica-Oblique')
+          .fontSize(8.5)
+          .fillColor('#6B6B6B')
+          .text(clean(data.school.motto, ''), headerX, y, { width: width - (headerX - margin) });
+        y += 13;
+      }
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(13)
+        .fillColor(accent)
+        .text(clean(data.title || 'Performance Report', 'Performance Report'), headerX, y, {
+          width: width - (headerX - margin),
+        });
+      y += 19;
+      if (data.school?.address || data.school?.phone || data.school?.email) {
+        doc
+          .font('Helvetica')
+          .fontSize(8)
+          .fillColor('#6B6B6B')
+          .text(
+            [data.school?.address, data.school?.phone, data.school?.email].filter(Boolean).join('  ·  '),
+            headerX,
+            y,
+            { width: width - (headerX - margin) },
+          );
+        y += 12;
+      }
+      y = Math.max(y, margin + 70);
+      doc
+        .moveTo(margin, y)
+        .lineTo(margin + width, y)
+        .strokeColor(accent)
+        .lineWidth(1)
+        .stroke();
+      y += 14;
+
+      const student = data.student || {};
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(12)
+        .fillColor('#1F2A24')
+        .text(clean(student.name, 'Student'), margin, y, { width });
+      y += 16;
+      paragraph(
+        [
+          student.studentNumber ? `Student ID: ${student.studentNumber}` : null,
+          student.className ? `Class: ${student.className}${student.sectionName ? ` (${student.sectionName})` : ''}` : null,
+          data.academicYear?.name ? `Year: ${data.academicYear.name}` : null,
+          data.term?.name ? `Term: ${data.term.name}` : null,
+        ]
+          .filter(Boolean)
+          .join('  ·  '),
+        { size: 8.5, color: '#4B5563' },
+      );
+      paragraph(
+        `Period: ${data.fromDate || '—'} to ${data.toDate || '—'}  ·  Generated: ${fmtDate(data.generatedAt)}`,
+        { size: 8.5, color: '#6B6B6B' },
+      );
+
+      heading('Performance Snapshot');
+      const summary = data.summary || {};
+      const attendance = data.attendance || {};
+      const boxWidth = (width - 24) / 4;
+      const boxY = y;
+      const boxes = [
+        { label: 'Attendance', value: `${attendance.attendanceRate ?? 0}%` },
+        { label: 'Period Average', value: `${summary.averageScore ?? 0}%` },
+        { label: 'Published Average', value: `${summary.standingAverage ?? 0}%` },
+        { label: 'Assessments', value: String(summary.assessmentsCount ?? 0) },
+      ];
+      boxes.forEach((box, index) => {
+        const x = margin + index * (boxWidth + 8);
+        doc.roundedRect(x, boxY, boxWidth, 44, 5).fill('#F4F7F5').strokeColor('#E2E8E4').lineWidth(0.5).stroke();
+        doc
+          .font('Helvetica-Bold')
+          .fontSize(14)
+          .fillColor(accent)
+          .text(box.value, x + 8, boxY + 8, { width: boxWidth - 16 });
+        doc
+          .font('Helvetica')
+          .fontSize(7.5)
+          .fillColor('#6B6B6B')
+          .text(box.label, x + 8, boxY + 27, { width: boxWidth - 16 });
+      });
+      y = boxY + 58;
+
+      if (Array.isArray(data.insights) && data.insights.length > 0) {
+        heading('Key Insights');
+        data.insights.forEach((insight: string) => {
+          paragraph(`•  ${insight}`, { size: 9 });
+        });
+      }
+
+      heading('Attendance');
+      if (attendance.total > 0) {
+        table(
+          ['Sessions', 'Present', 'Late', 'Left Early', 'Absent', 'Excused', 'Rate'],
+          [
+            [
+              attendance.total,
+              attendance.present,
+              attendance.late,
+              attendance.leftEarly ?? 0,
+              attendance.absent,
+              attendance.excused,
+              `${attendance.attendanceRate ?? 0}%`,
+            ],
+          ],
+          [73, 73, 73, 73, 73, 73, 73],
+        );
+      } else {
+        paragraph('No attendance sessions were recorded in this period.', { size: 9, color: '#6B6B6B' });
+      }
+
+      heading(data.standing?.termName ? `Academic Standing — ${data.standing.termName}` : 'Academic Standing');
+      const standing = data.standing || {};
+      if (standing.available) {
+        if (standing.averagePercentage) {
+          paragraph(
+            `Overall average: ${standing.averagePercentage}%${
+              standing.position
+                ? `  ·  Position ${standing.position}${standing.totalStudents ? ` of ${standing.totalStudents}` : ''}`
+                : ''
+            }${standing.remark ? `  ·  ${standing.remark}` : ''}`,
+            { size: 9, bold: true },
+          );
+        }
+        if (Array.isArray(standing.subjects) && standing.subjects.length > 0) {
+          table(
+            ['Subject', 'Score', 'Grade', 'Remark'],
+            standing.subjects.map((row: any) => [
+              row.subject,
+              `${row.percentage}%`,
+              row.grade || '—',
+              row.remark || '',
+            ]),
+            [200, 80, 70, 161],
+          );
+        }
+      } else {
+        paragraph('No term results have been published yet for this student in the selected scope.', {
+          size: 9,
+          color: '#6B6B6B',
+        });
+      }
+
+      heading('Assessment Activity');
+      const assessments = Array.isArray(data.assessments) ? data.assessments : [];
+      if (assessments.length > 0) {
+        table(
+          ['Assessment', 'Subject', 'Score', 'Max', '%', 'Date'],
+          assessments.map((row: any) => [
+            row.assessment,
+            row.subject,
+            row.rawScore ?? '—',
+            row.maximumScore ?? '—',
+            `${row.percentage}%`,
+            row.date ? String(row.date).slice(0, 10) : '',
+          ]),
+          [150, 120, 55, 55, 55, 76],
+        );
+        const bySubject = data.assessmentSummary?.bySubject || [];
+        if (bySubject.length > 0) {
+          heading('Assessment Average by Subject');
+          table(
+            ['Subject', 'Average', 'Assessments'],
+            bySubject.map((row: any) => [row.subject, `${row.averagePercentage}%`, row.count]),
+            [300, 110, 101],
+          );
+        }
+      } else {
+        paragraph('No assessment scores were recorded in this period.', { size: 9, color: '#6B6B6B' });
+      }
+
+      ensureSpace(40);
+      y += 10;
+      doc
+        .font('Helvetica-Oblique')
+        .fontSize(7.5)
+        .fillColor('#8A8F8A')
+        .text(
+          'This report is confidential and was generated electronically by the school management system. Share it only with authorised guardians.',
+          margin,
+          y,
+          { width },
+        );
     });
   }
 

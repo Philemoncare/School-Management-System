@@ -3,6 +3,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import {
   CreateCampaignDto,
+  UpdateCampaignDto,
+  CreateStaffApplicationDto,
   SubmitApplicationDto,
   UpdateApplicationStatusDto,
   CreateDecisionDto,
@@ -65,10 +67,118 @@ export class AdmissionsService {
   }
 
   // Campaigns
-  async createCampaign(schoolId: string, dto: CreateCampaignDto) {
-    return this.prisma.admissionCampaign.create({
-      data: { ...dto, schoolId }
+  private validateCampaignDates(input: {
+    startDate: Date;
+    endDate: Date;
+    applicationOpenDate: Date;
+    applicationCloseDate: Date;
+  }) {
+    const start = new Date(input.startDate).getTime();
+    const end = new Date(input.endDate).getTime();
+    const open = new Date(input.applicationOpenDate).getTime();
+    const close = new Date(input.applicationCloseDate).getTime();
+    if ([start, end, open, close].some((value) => Number.isNaN(value))) {
+      throw new BadRequestException('Enter valid campaign dates.');
+    }
+    if (end < start) throw new BadRequestException('The campaign end date cannot be before its start date.');
+    if (close < open) throw new BadRequestException('The application closing date cannot be before the opening date.');
+    if (end < close) throw new BadRequestException('The campaign end date cannot be before applications close.');
+  }
+
+  async createCampaign(schoolId: string, dto: CreateCampaignDto, actorId?: string) {
+    const academicYear = await this.prisma.academicYear.findFirst({
+      where: { id: dto.academicYearId, schoolId },
+      select: { id: true },
     });
+    if (!academicYear) throw new BadRequestException('Select a valid academic year for this school.');
+
+    this.validateCampaignDates(dto);
+    const slug = String(dto.slug || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    if (slug.length < 3) throw new BadRequestException('Provide a URL slug with at least 3 characters.');
+    const name = String(dto.name || '').trim();
+    if (!name) throw new BadRequestException('Campaign name is required.');
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const campaign = await tx.admissionCampaign.create({
+          data: {
+            ...dto,
+            name,
+            slug,
+            description: dto.description?.trim() || null,
+            instructions: dto.instructions?.trim() || null,
+            schoolId,
+          },
+          include: { academicYear: true, _count: { select: { applications: true } } },
+        });
+        await this.audit.log(
+          {
+            userId: actorId,
+            schoolId,
+            action: 'ADMISSION_CAMPAIGN_CREATED',
+            module: 'ADMISSIONS',
+            resourceId: campaign.id,
+            metadata: { name, slug },
+          },
+          tx,
+        );
+        return campaign;
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('A campaign with this URL slug already exists in your school.');
+      }
+      throw error;
+    }
+  }
+
+  async updateCampaign(schoolId: string, id: string, dto: UpdateCampaignDto, actorId: string) {
+    const existing = await this.prisma.admissionCampaign.findFirst({ where: { id, schoolId } });
+    if (!existing) throw new NotFoundException('Admission campaign not found.');
+
+    const mergedDates = {
+      startDate: dto.startDate ?? existing.startDate,
+      endDate: dto.endDate ?? existing.endDate,
+      applicationOpenDate: dto.applicationOpenDate ?? existing.applicationOpenDate,
+      applicationCloseDate: dto.applicationCloseDate ?? existing.applicationCloseDate,
+    };
+    this.validateCampaignDates(mergedDates);
+
+    if (dto.status === CampaignStatus.OPEN) {
+      if (new Date(mergedDates.applicationCloseDate).getTime() < Date.now()) {
+        throw new BadRequestException('Cannot open a campaign whose application closing date has already passed.');
+      }
+      if (new Date(mergedDates.startDate).getTime() > new Date(mergedDates.endDate).getTime()) {
+        throw new BadRequestException('Fix the campaign dates before opening it.');
+      }
+    }
+
+    const data = {
+      ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+      ...(dto.description !== undefined ? { description: dto.description.trim() || null } : {}),
+      ...(dto.instructions !== undefined ? { instructions: dto.instructions.trim() || null } : {}),
+      ...(dto.startDate !== undefined ? { startDate: dto.startDate } : {}),
+      ...(dto.endDate !== undefined ? { endDate: dto.endDate } : {}),
+      ...(dto.applicationOpenDate !== undefined ? { applicationOpenDate: dto.applicationOpenDate } : {}),
+      ...(dto.applicationCloseDate !== undefined ? { applicationCloseDate: dto.applicationCloseDate } : {}),
+      ...(dto.applicationFee !== undefined ? { applicationFee: dto.applicationFee } : {}),
+      ...(dto.status !== undefined ? { status: dto.status } : {}),
+    };
+
+    const campaign = await this.prisma.admissionCampaign.update({
+      where: { id },
+      data,
+      include: { academicYear: true, _count: { select: { applications: true } } },
+    });
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'ADMISSION_CAMPAIGN_UPDATED',
+      module: 'ADMISSIONS',
+      resourceId: id,
+      metadata: { changedFields: Object.keys(data), status: campaign.status },
+    });
+    return campaign;
   }
 
   async findAllCampaigns(schoolId: string) {
@@ -142,8 +252,105 @@ export class AdmissionsService {
   }
 
   // Applications
-  async submitApplication(schoolId: string, dto: SubmitApplicationDto) {
+  async createStaffApplication(schoolId: string, dto: CreateStaffApplicationDto, actorId: string) {
+    const academicYear = await this.prisma.academicYear.findFirst({
+      where: { id: dto.academicYearId, schoolId },
+      select: { id: true },
+    });
+    if (!academicYear) throw new BadRequestException('Select a valid academic year for this school.');
+
+    const applicantClass = await this.prisma.class.findFirst({
+      where: { id: dto.classId, schoolId, isActive: true },
+      select: { id: true },
+    });
+    if (!applicantClass) throw new BadRequestException('Select a valid class for this school.');
+
+    let campaignId = dto.campaignId;
+    if (campaignId) {
+      const campaign = await this.prisma.admissionCampaign.findFirst({
+        where: { id: campaignId, schoolId },
+        select: { id: true, academicYearId: true },
+      });
+      if (!campaign) throw new BadRequestException('Select a valid admission campaign.');
+      if (campaign.academicYearId !== dto.academicYearId) {
+        throw new BadRequestException('The selected campaign belongs to a different academic year.');
+      }
+    } else {
+      const existing = await this.prisma.admissionCampaign.findFirst({
+        where: { schoolId, academicYearId: dto.academicYearId, slug: `walk-in-${dto.academicYearId.slice(0, 8)}` },
+        select: { id: true },
+      });
+      if (existing) {
+        campaignId = existing.id;
+      } else {
+        const now = new Date();
+        const end = new Date(now);
+        end.setMonth(end.getMonth() + 6);
+        const created = await this.prisma.admissionCampaign.create({
+          data: {
+            schoolId,
+            academicYearId: dto.academicYearId,
+            name: 'Front Desk / Walk-in Applications',
+            slug: `walk-in-${dto.academicYearId.slice(0, 8)}-${Date.now().toString(36)}`,
+            description: 'Internal campaign for applications recorded at the school front desk.',
+            startDate: now,
+            endDate: end,
+            applicationOpenDate: now,
+            applicationCloseDate: end,
+            status: CampaignStatus.OPEN,
+          },
+          select: { id: true },
+        });
+        campaignId = created.id;
+      }
+    }
+
+    if (!dto.dateOfBirth || Number.isNaN(new Date(dto.dateOfBirth).getTime())) {
+      throw new BadRequestException('Enter a valid date of birth.');
+    }
+    if (new Date(dto.dateOfBirth).getTime() > Date.now()) {
+      throw new BadRequestException('Date of birth cannot be in the future.');
+    }
+    const phone = normalizePhone(dto.guardianPhone);
+    if (!phone || !isValidPhone(phone)) {
+      throw new BadRequestException('Enter a valid guardian phone number.');
+    }
+
+    const application = await this.submitApplication(schoolId, {
+      campaignId: campaignId!,
+      academicYearId: dto.academicYearId,
+      classId: dto.classId,
+      firstName: dto.firstName.trim(),
+      middleName: dto.middleName?.trim() || undefined,
+      lastName: dto.lastName.trim(),
+      dateOfBirth: dto.dateOfBirth,
+      gender: dto.gender,
+      guardians: [
+        {
+          firstName: dto.guardianFirstName.trim(),
+          lastName: dto.guardianLastName.trim(),
+          relationship: dto.guardianRelationship.trim(),
+          email: dto.guardianEmail?.trim().toLowerCase() || '',
+          phone,
+          isPrimary: true,
+        },
+      ],
+    } as any, actorId);
+
+    return this.findOneApplication(schoolId, application.id);
+  }
+
+  async submitApplication(schoolId: string, dto: SubmitApplicationDto, actorId?: string) {
     const { guardians, ...appData } = dto;
+    if (!guardians?.length) {
+      throw new BadRequestException('At least one parent or guardian is required.');
+    }
+    if (!dto.dateOfBirth || Number.isNaN(new Date(dto.dateOfBirth).getTime())) {
+      throw new BadRequestException('Enter a valid date of birth.');
+    }
+    if (new Date(dto.dateOfBirth).getTime() > Date.now()) {
+      throw new BadRequestException('Date of birth cannot be in the future.');
+    }
 
     const reference = await this.settings.generateNextNumber(schoolId, 'ADMISSION_APPLICATION');
 
@@ -161,12 +368,13 @@ export class AdmissionsService {
       });
 
       await this.audit.log({
+        userId: actorId,
         schoolId,
         action: 'APPLICATION_SUBMITTED',
         module: 'ADMISSIONS',
         resourceId: application.id,
         metadata: { reference }
-      });
+      }, tx);
 
       return application;
     });
@@ -238,9 +446,44 @@ export class AdmissionsService {
     return application;
   }
 
+  private static readonly MANUAL_TRANSITIONS: Record<string, ApplicationStatus[]> = {
+    DRAFT: [ApplicationStatus.SUBMITTED, ApplicationStatus.WITHDRAWN],
+    SUBMITTED: [ApplicationStatus.UNDER_REVIEW, ApplicationStatus.DOCUMENTS_REQUIRED, ApplicationStatus.WITHDRAWN],
+    UNDER_REVIEW: [
+      ApplicationStatus.DOCUMENTS_REQUIRED,
+      ApplicationStatus.SCREENING,
+      ApplicationStatus.INTERVIEW_SCHEDULED,
+      ApplicationStatus.ASSESSMENT_PENDING,
+      ApplicationStatus.DECISION_PENDING,
+      ApplicationStatus.WITHDRAWN,
+    ],
+    DOCUMENTS_REQUIRED: [ApplicationStatus.UNDER_REVIEW, ApplicationStatus.WITHDRAWN],
+    SCREENING: [ApplicationStatus.INTERVIEW_SCHEDULED, ApplicationStatus.ASSESSMENT_PENDING, ApplicationStatus.DECISION_PENDING, ApplicationStatus.WITHDRAWN],
+    INTERVIEW_SCHEDULED: [ApplicationStatus.SCREENING, ApplicationStatus.ASSESSMENT_PENDING, ApplicationStatus.DECISION_PENDING, ApplicationStatus.WITHDRAWN],
+    ASSESSMENT_PENDING: [ApplicationStatus.ASSESSMENT_COMPLETED, ApplicationStatus.DECISION_PENDING, ApplicationStatus.WITHDRAWN],
+    ASSESSMENT_COMPLETED: [ApplicationStatus.DECISION_PENDING, ApplicationStatus.WITHDRAWN],
+    DECISION_PENDING: [ApplicationStatus.UNDER_REVIEW, ApplicationStatus.WITHDRAWN],
+    OFFERED: [ApplicationStatus.WITHDRAWN, ApplicationStatus.EXPIRED],
+    ACCEPTED: [ApplicationStatus.WITHDRAWN],
+    WAITLISTED: [ApplicationStatus.UNDER_REVIEW, ApplicationStatus.DECISION_PENDING, ApplicationStatus.WITHDRAWN, ApplicationStatus.EXPIRED],
+    REJECTED: [ApplicationStatus.UNDER_REVIEW],
+    WITHDRAWN: [],
+    EXPIRED: [],
+    ADMITTED: [ApplicationStatus.ENROLLED],
+    ENROLLED: [],
+  };
+
   async updateApplicationStatus(schoolId: string, id: string, dto: UpdateApplicationStatusDto, actorId: string) {
     const application = await this.prisma.admissionApplication.findFirst({ where: { id, schoolId } });
     if (!application) throw new NotFoundException('Application not found');
+    if (application.status === dto.status) return application;
+
+    const allowed = AdmissionsService.MANUAL_TRANSITIONS[String(application.status)] || [];
+    if (!allowed.includes(dto.status)) {
+      throw new BadRequestException(
+        `Application cannot move from ${application.status} to ${dto.status}. Offers, acceptance and enrollment have their own dedicated steps.`,
+      );
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.admissionApplication.update({
@@ -255,7 +498,7 @@ export class AdmissionsService {
         module: 'ADMISSIONS',
         resourceId: id,
         metadata: { from: application.status, to: dto.status, notes: dto.notes }
-      });
+      }, tx);
 
       return updated;
     });
@@ -270,7 +513,7 @@ export class AdmissionsService {
     if (!application) {
       throw new NotFoundException('Application not found.');
     }
-    if (['ENROLLED', 'WITHDRAWN', 'EXPIRED'].includes(String(application.status))) {
+    if (['ENROLLED', 'WITHDRAWN', 'EXPIRED', 'OFFERED', 'ACCEPTED'].includes(String(application.status))) {
       throw new BadRequestException('This application can no longer receive a decision.');
     }
 
@@ -284,7 +527,7 @@ export class AdmissionsService {
       });
 
       let newStatus: ApplicationStatus = ApplicationStatus.DECISION_PENDING;
-      if (dto.decision === DecisionType.ADMIT) newStatus = ApplicationStatus.DECISION_PENDING; // Still need to issue offer
+      if (dto.decision === DecisionType.ADMIT) newStatus = ApplicationStatus.DECISION_PENDING;
       else if (dto.decision === DecisionType.REJECT) newStatus = ApplicationStatus.REJECTED;
       else if (dto.decision === DecisionType.WAITLIST) newStatus = ApplicationStatus.WAITLISTED;
 
@@ -293,6 +536,18 @@ export class AdmissionsService {
         data: { status: newStatus }
       });
 
+      await this.audit.log(
+        {
+          userId: actorId,
+          schoolId,
+          action: 'ADMISSION_DECISION_RECORDED',
+          module: 'ADMISSIONS',
+          resourceId: applicationId,
+          metadata: { decision: dto.decision, from: application.status, to: newStatus },
+        },
+        tx,
+      );
+
       return decision;
     });
   }
@@ -300,13 +555,45 @@ export class AdmissionsService {
   async issueOffer(schoolId: string, applicationId: string, dto: CreateOfferDto, actorId: string) {
     const application = await this.prisma.admissionApplication.findFirst({
       where: { id: applicationId, schoolId },
-      include: { class: true, academicYear: true }
+      include: { class: true, academicYear: true, offers: true }
     });
     if (!application) throw new NotFoundException('Application not found');
+    if (application.studentId || ['ENROLLED', 'REJECTED', 'WITHDRAWN', 'EXPIRED', 'ACCEPTED'].includes(String(application.status))) {
+      throw new BadRequestException('This application is not eligible for a new admission offer.');
+    }
+    const hasActiveOffer = application.offers.some(
+      (offer) =>
+        offer.status === OfferStatus.ACCEPTED ||
+        (offer.status === OfferStatus.ISSUED && new Date(offer.expiryDate).getTime() >= Date.now()),
+    );
+    if (hasActiveOffer) {
+      throw new ConflictException('An active offer already exists for this application.');
+    }
+    if (!dto.expiryDate || Number.isNaN(new Date(dto.expiryDate).getTime())) {
+      throw new BadRequestException('Enter a valid offer expiry date.');
+    }
+    if (new Date(dto.expiryDate).getTime() <= Date.now()) {
+      throw new BadRequestException('Offer expiry date must be in the future.');
+    }
 
-    const reference = await this.settings.generateNextNumber(schoolId, 'ADMISSION_OFFER');
+    const school = await this.prisma.school.findUnique({ where: { id: schoolId }, select: { code: true } });
+    const baseReference = await this.settings.generateNextNumber(schoolId, 'ADMISSION_OFFER');
+    let reference = `${school?.code || 'SCH'}-${baseReference}`;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const clash = await this.prisma.admissionOffer.findUnique({ where: { reference }, select: { id: true } });
+      if (!clash) break;
+      reference = `${school?.code || 'SCH'}-${baseReference}-${attempt + 1}`;
+    }
 
     return this.prisma.$transaction(async (tx) => {
+      await tx.admissionOffer.updateMany({
+        where: {
+          applicationId,
+          status: OfferStatus.ISSUED,
+          expiryDate: { lt: new Date() },
+        },
+        data: { status: OfferStatus.EXPIRED },
+      });
       const offer = await tx.admissionOffer.create({
         data: {
           ...dto,
@@ -324,16 +611,20 @@ export class AdmissionsService {
         data: { status: ApplicationStatus.OFFERED }
       });
 
+      await this.audit.log(
+        {
+          userId: actorId,
+          schoolId,
+          action: 'ADMISSION_OFFER_ISSUED',
+          module: 'ADMISSIONS',
+          resourceId: offer.id,
+          metadata: { applicationId, reference, expiryDate: dto.expiryDate },
+        },
+        tx,
+      );
+
       return offer;
     });
-  }
-
-  private async generateOfferReference(schoolId: string): Promise<string> {
-    const year = new Date().getFullYear();
-    const count = await this.prisma.admissionOffer.count({
-      where: { schoolId, createdAt: { gte: new Date(year, 0, 1) } }
-    });
-    return `OFF-${year}-${(count + 1).toString().padStart(6, '0')}`;
   }
 
   async acceptOffer(offerId: string) {
@@ -342,7 +633,15 @@ export class AdmissionsService {
       include: { application: true }
     });
     if (!offer) throw new NotFoundException('Offer not found');
+    if (offer.status === OfferStatus.ACCEPTED) return offer;
     if (offer.status !== OfferStatus.ISSUED) throw new BadRequestException('Offer is not in ISSUED status');
+    if (new Date(offer.expiryDate).getTime() < Date.now()) {
+      await this.prisma.admissionOffer.update({
+        where: { id: offerId },
+        data: { status: OfferStatus.EXPIRED },
+      });
+      throw new BadRequestException('This offer has expired. Ask the school to issue a new offer.');
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const updatedOffer = await tx.admissionOffer.update({
@@ -358,6 +657,17 @@ export class AdmissionsService {
         data: { status: ApplicationStatus.ACCEPTED }
       });
 
+      await this.audit.log(
+        {
+          schoolId: offer.schoolId,
+          action: 'ADMISSION_OFFER_ACCEPTED',
+          module: 'ADMISSIONS',
+          resourceId: offer.id,
+          metadata: { applicationId: offer.applicationId },
+        },
+        tx,
+      );
+
       return updatedOffer;
     });
   }
@@ -366,9 +676,34 @@ export class AdmissionsService {
   async confirmAdmission(schoolId: string, applicationId: string, actorId: string) {
     const application = await this.prisma.admissionApplication.findFirst({
       where: { id: applicationId, schoolId, status: ApplicationStatus.ACCEPTED },
-      include: { guardians: true, class: true }
+      include: { guardians: true, class: true, offers: true }
     });
     if (!application) throw new BadRequestException('Application must be in ACCEPTED status to confirm admission');
+    if (application.studentId) {
+      throw new ConflictException('This application has already been enrolled as a student.');
+    }
+    if (!application.offers.some((offer) => offer.status === OfferStatus.ACCEPTED)) {
+      throw new BadRequestException('A guardian-accepted offer is required before enrollment.');
+    }
+
+    const activeAcademicYear = await this.prisma.enrollment.findFirst({
+      where: {
+        schoolId,
+        studentId: { not: '' },
+        academicYearId: application.academicYearId,
+        classId: application.classId,
+        status: 'ACTIVE',
+        student: {
+          firstName: { equals: application.firstName, mode: 'insensitive' },
+          lastName: { equals: application.lastName, mode: 'insensitive' },
+          dateOfBirth: application.dateOfBirth,
+        },
+      },
+      select: { id: true, studentId: true },
+    });
+    if (activeAcademicYear) {
+      throw new ConflictException('A matching student is already actively enrolled in this class for the academic year.');
+    }
 
     return this.prisma.$transaction(async (tx) => {
       // 1. Create Student

@@ -4,28 +4,18 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, Home } from "lucide-react";
+import { useAuth } from "@/context/auth-context";
+import { collectUserRoles, defaultLandingForRoles } from "@/lib/auth/roles";
 
 export function Breadcrumbs() {
   const pathname = usePathname();
+  const { user, activeSchoolId } = useAuth();
+  const homeHref = defaultLandingForRoles(
+    collectUserRoles(user, activeSchoolId),
+  );
   const pathSegments = pathname.split("/").filter((segment) => segment !== "");
 
   if (pathSegments.length === 0) return null;
-
-  const homeHref = pathname.startsWith("/super-admin")
-    ? "/super-admin"
-    : pathname.startsWith("/teacher")
-    ? "/teacher/dashboard"
-    : pathname.startsWith("/student")
-    ? "/student/dashboard"
-    : pathname.startsWith("/parent")
-    ? "/parent/dashboard"
-    : pathname.startsWith("/accountant")
-    ? "/accountant/dashboard"
-    : pathname.startsWith("/librarian")
-    ? "/librarian/dashboard"
-    : pathname.startsWith("/receptionist")
-    ? "/receptionist/dashboard"
-    : "/dashboard";
 
   return (
     <nav

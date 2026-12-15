@@ -14,6 +14,7 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { TenantGuard } from '../../auth/guards/tenant.guard';
 import { PrivacyRequestType, PrivacyRequestStatus, IncidentStatus, SecuritySeverity } from '@prisma/client';
+import { UpdateSecurityPolicyDto } from '../dto/security-policy.dto';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('security')
@@ -67,13 +68,20 @@ export class SecurityController {
 
   @Delete('sessions/:id')
   async revokeSession(@Param('id') id: string, @CurrentUser() user: any) {
-    // In a real app, validate that this session belongs to the user
-    return this.sessionService.revokeSession(id, 'USER_MANUAL_REVOKE');
+    return this.sessionService.revokeUserSession(id, user.id, 'USER_MANUAL_REVOKE');
   }
 
   @Post('sessions/revoke-others')
   async revokeOthers(@CurrentUser() user: any) {
-    return this.sessionService.revokeAllUserSessions(user.id);
+    const result = await this.sessionService.revokeAllUserSessions(user.id, user.sessionId);
+    await this.securityEventService.logEvent({
+      userId: user.id,
+      schoolId: user.schoolId,
+      sessionId: user.sessionId,
+      eventType: 'SESSION_REVOKED',
+      metadata: { action: 'REVOKE_OTHER_SESSIONS', revokedCount: result.count },
+    });
+    return { success: true, revoked: result.count };
   }
 
   // --- MFA ---
@@ -153,10 +161,35 @@ export class SecurityController {
     return this.policyService.getEffectivePolicy(schoolId);
   }
 
+  @UseGuards(TenantGuard)
+  @Roles('SCHOOL_ADMIN')
+  @Patch('policy')
+  async updatePolicy(
+    @ActiveSchool() schoolId: string,
+    @Body() dto: UpdateSecurityPolicyDto,
+    @CurrentUser() user: any,
+  ) {
+    const policy = await this.policyService.updateSchoolPolicy(schoolId, dto, user.id);
+    await this.securityEventService.logEvent({
+      userId: user.id,
+      schoolId,
+      sessionId: user.sessionId,
+      eventType: 'SECURITY_POLICY_CHANGED',
+      metadata: { changedFields: Object.keys(dto) },
+    });
+    return policy;
+  }
+
   // --- Dashboards ---
   @Roles('SUPER_ADMIN')
   @Get('dashboard/platform')
   async getPlatformSecurityStats() {
+    const [totalUsers, mfaUsers] = await Promise.all([
+      this.prisma.user.count({ where: { isActive: true } }),
+      this.prisma.user.count({
+        where: { isActive: true, MfaMethod: { some: { status: 'ACTIVE' } } },
+      }),
+    ]);
     return {
       activeSessions: await this.prisma.userSession.count({ where: { status: 'ACTIVE' } }),
       openIncidents: await this.prisma.securityIncident.count({ where: { status: 'OPEN' } }),
@@ -166,7 +199,7 @@ export class SecurityController {
           createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
         }
       }),
-      mfaAdoption: 0.25,
+      mfaAdoption: totalUsers > 0 ? Number((mfaUsers / totalUsers).toFixed(3)) : 0,
     };
   }
 
@@ -174,10 +207,23 @@ export class SecurityController {
   @Roles('SCHOOL_ADMIN')
   @Get('dashboard/school')
   async getSchoolSecurityStats(@ActiveSchool() schoolId: string) {
+    const schoolUsers = await this.prisma.schoolMembership.findMany({
+      where: { schoolId },
+      select: { userId: true },
+    });
+    const userIds = schoolUsers.map((m) => m.userId);
+    const [totalUsers, mfaUsers] = await Promise.all([
+      userIds.length,
+      userIds.length
+        ? this.prisma.user.count({
+            where: { id: { in: userIds }, MfaMethod: { some: { status: 'ACTIVE' } } },
+          })
+        : Promise.resolve(0),
+    ]);
     return {
       activeSessions: await this.prisma.userSession.count({ where: { schoolId, status: 'ACTIVE' } }),
       recentEvents: await this.securityEventService.getEvents({ schoolId }),
-      mfaAdoption: 0.15,
+      mfaAdoption: totalUsers > 0 ? Number((mfaUsers / totalUsers).toFixed(3)) : 0,
     };
   }
 }

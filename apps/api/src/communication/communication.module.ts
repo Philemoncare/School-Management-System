@@ -76,6 +76,7 @@ import { ScheduledCommunicationService } from './scheduled-communication.service
     EmailProvider,
     SmsProvider,
     GuardianMessagingService,
+    GuardianDeliveryService,
     AudienceDirectoryService,
   ],
 })

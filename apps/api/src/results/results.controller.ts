@@ -19,20 +19,20 @@ export class ResultsController {
   ) {}
 
   // Examination Periods
-  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR')
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
   @Get('exam-periods')
   getExamPeriods(@ActiveSchool() schoolId: string) {
     return this.resultsService.findAllExamPeriods(schoolId);
   }
 
-  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR')
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
   @Post('exam-periods')
   createExamPeriod(@ActiveSchool() schoolId: string, @Body() dto: CreateExamPeriodDto, @CurrentUser() user: any) {
     return this.resultsService.createExamPeriod(schoolId, dto, user.id);
   }
 
   // Result Operations
-  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR')
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
   @Post('calculate')
   calculateResults(
     @ActiveSchool() schoolId: string,
@@ -44,7 +44,7 @@ export class ResultsController {
     return this.resultsService.calculateResultsForClass(schoolId, classId, academicYearId, termId);
   }
 
-  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR')
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
   @Post('publish')
   publishResults(
     @ActiveSchool() schoolId: string,

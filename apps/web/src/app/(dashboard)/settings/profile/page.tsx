@@ -73,7 +73,7 @@ const EMPTY_FORM: Record<string, string> = EXTRA_KEYS.reduce(
 );
 
 export default function SchoolProfilePage() {
-  const { canManage } = useSettingsAccess(['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL']);
+  const { canManage } = useSettingsAccess(['SCHOOL_ADMIN']);
   const { refreshUser } = useAuth();
 
   const [school, setSchool] = useState<any>(null);
@@ -292,7 +292,7 @@ export default function SchoolProfilePage() {
       <form onSubmit={handleSubmit} className="space-y-6">
         <SettingsSection
           title="Core Identity"
-          description="How your school is identified across the platform."
+          description="How your school is identified across your school workspace."
           icon={Building2}
         >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -387,16 +387,18 @@ export default function SchoolProfilePage() {
         <div id="branding" />
         <SettingsSection
           title="School Appearance & Branding"
-          description="Independent workspace background, overlay readability and brand colours for this school only."
+          description="Independent brand colours and a dashboard background photograph for this school only."
           icon={Palette}
         >
           <div className="rounded-2xl border border-warm-200 bg-ivory-50 p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-sm font-semibold text-charcoal-900">Workspace background photograph</p>
+                <p className="text-sm font-semibold text-charcoal-900">School Admin dashboard photograph</p>
                 <p className="text-[11px] leading-snug text-warm-500">
-                  Upload a school building or campus photograph. It is downscaled, blurred behind
-                  your dashboard and covered by a translucent overlay so content stays readable.
+                  Upload a school building or campus photograph. It is downscaled, softly blurred and
+                  covered by a readability overlay. It appears only on the School Admin main
+                  dashboard — never on Students, Teachers, Guardians, Attendance, Reports, Settings
+                  or other workspace pages.
                 </p>
               </div>
               {canManage && (
@@ -819,8 +821,26 @@ export default function SchoolProfilePage() {
         </SettingsSection>
 
         <SettingsSection
-          title="Workspace"
-          description="Read-only platform facts about your school's tenant."
+          title="Attendance Schedule"
+          description="School start, late arrival and closing times are managed in Attendance Settings."
+          icon={Globe}
+        >
+          <p className="text-xs font-medium text-warm-600">
+            Open{' '}
+            <a
+              href="/settings/attendance"
+              className="font-bold text-forest-700 underline underline-offset-2 hover:text-forest-900"
+            >
+              Attendance Settings
+            </a>{' '}
+            to change opening, attendance start, late grace, deadline and closing times, or guardian
+            notification rules.
+          </p>
+        </SettingsSection>
+
+        <SettingsSection
+          title="School Record"
+          description="Read-only facts about your school's workspace."
           icon={ShieldCheck}
         >
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">

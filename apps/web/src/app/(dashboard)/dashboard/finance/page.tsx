@@ -51,14 +51,14 @@ export default function FinanceDashboard() {
 
   useEffect(() => {
     Promise.all([
-      apiFetch('/finance/dashboard').catch(() => ({ metrics: { totalBilled: 0, totalCollected: 0, outstanding: 0, collectionRate: '0.0', overdueCount: 0 } })),
-      apiFetch('/finance/payments').catch(() => []),
+      apiFetch('/finance/dashboard'),
+      apiFetch('/finance/payments'),
     ])
       .then(([dashboard, paymentData]) => {
         setMetrics(dashboard.metrics);
         setPayments(Array.isArray(paymentData) ? paymentData.slice(0, 6) : []);
       })
-      .catch((err) => setError(err.message || 'Unable to load finance data.'))
+      .catch((err) => setError(err?.message || 'Unable to load finance data.'))
       .finally(() => setLoading(false));
   }, []);
 

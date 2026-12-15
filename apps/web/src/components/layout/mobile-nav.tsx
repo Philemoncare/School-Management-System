@@ -4,36 +4,38 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
-import { collectUserRoles, isPlatformAdmin } from "@/lib/auth/roles";
+import {
+  collectUserRoles,
+  defaultLandingForRoles,
+  getPortalForRoles,
+} from "@/lib/auth/roles";
 import { Home, Search, Bell, MessageSquare, User } from "lucide-react";
 
 export function MobileNavigation() {
   const pathname = usePathname();
   const { user, activeSchoolId } = useAuth();
   const userRoles = collectUserRoles(user, activeSchoolId);
-  const isSuper = isPlatformAdmin(userRoles);
+  const portal = getPortalForRoles(userRoles);
 
-  const homeHref = pathname.startsWith("/super-admin") || isSuper
-    ? "/super-admin"
-    : pathname.startsWith("/teacher")
-    ? "/teacher/dashboard"
-    : pathname.startsWith("/student")
-    ? "/student/dashboard"
-    : pathname.startsWith("/parent")
-    ? "/parent/dashboard"
-    : pathname.startsWith("/accountant")
-    ? "/accountant/dashboard"
-    : pathname.startsWith("/librarian")
-    ? "/librarian/dashboard"
-    : pathname.startsWith("/receptionist")
-    ? "/receptionist/dashboard"
-    : "/dashboard";
+  const homeHref = defaultLandingForRoles(userRoles);
+  const alertsHref =
+    portal === "TEACHER"
+      ? "/teacher/announcements"
+      : portal === "STUDENT"
+        ? "/student/announcements"
+        : "/dashboard/announcements";
+  const messagesHref =
+    portal === "TEACHER"
+      ? "/teacher/messages"
+      : "/dashboard/messages";
 
   const navItems = [
     { label: "Home", href: homeHref, icon: Home },
     { label: "Search", href: "/search/advanced", icon: Search },
-    { label: "Alerts", href: "/dashboard/announcements", icon: Bell },
-    { label: "Messages", href: "/dashboard/messages", icon: MessageSquare },
+    { label: "Alerts", href: alertsHref, icon: Bell },
+    ...(portal === "STUDENT" || portal === "PARENT"
+      ? []
+      : [{ label: "Messages", href: messagesHref, icon: MessageSquare }]),
     { label: "Profile", href: "/profile", icon: User },
   ];
 
@@ -48,7 +50,10 @@ export function MobileNavigation() {
     <nav className="md:hidden bg-card border-t border-warm-200 h-14 flex items-center justify-around px-1 shrink-0 z-30 safe-bottom">
       {navItems.map((item) => {
         const isSearch = item.label === "Search";
-        const isActive = !isSearch && (pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href)));
+        const isActive =
+          !isSearch &&
+          (pathname === item.href ||
+            (item.href !== homeHref && pathname.startsWith(`${item.href}/`)));
 
         return isSearch ? (
           <button

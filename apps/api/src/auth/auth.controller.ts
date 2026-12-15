@@ -221,7 +221,8 @@ export class AuthController {
   @Throttle({ default: { limit: 120, ttl: 60000 } })
   @Get("me")
   async getProfile(@Request() req: any) {
-    return this.authService.getMe(req.user.id);
+    const profile = await this.authService.getMe(req.user.id);
+    return { ...profile, sessionId: req.user.sessionId };
   }
 
   @Public()

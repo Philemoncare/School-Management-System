@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -111,7 +111,7 @@ export default function BillingHistoryPage() {
             <Receipt className="text-forest-700" /> Subscription Invoices
           </h1>
           <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
-            Every platform invoice and receipt for this school. All amounts are in GHS.
+            Every subscription invoice and receipt for your school. All amounts are in GHS.
           </p>
         </div>
       </div>
@@ -274,7 +274,7 @@ export default function BillingHistoryPage() {
       </section>
 
       <p className="text-xs leading-relaxed text-warm-500">
-        Need help with a payment? Share the invoice number with the platform team from{' '}
+        Need help with a payment? Share the invoice number with SchooMA support from{' '}
         <Link href="/dashboard/messages" className="font-semibold text-forest-700 hover:underline">
           Direct Messages
         </Link>

@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -323,12 +323,6 @@ export default function BillingPage() {
     );
   }
 
-  const gatewayMode = gateway?.simulator
-    ? 'Developer simulator'
-    : gateway?.mode === 'live'
-      ? 'Live Paystack'
-      : 'Paystack test mode';
-
   const subscriptionStatus = String(subscription?.status ?? '').toUpperCase();
   const periodEnded = subscription?.currentPeriodEnd
     ? new Date(subscription.currentPeriodEnd).getTime() < Date.now()
@@ -423,14 +417,7 @@ export default function BillingPage() {
       {gateway && (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-warm-200 bg-card px-4 py-2.5 text-[11px] font-semibold text-warm-600">
           <ShieldCheck size={14} className="text-forest-700" />
-          <span>Gateway: {gatewayMode}</span>
-          <span className="text-warm-300">•</span>
-          <span>Currency: GHS</span>
-          {gateway.simulator && (
-            <span className="rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warning-800">
-              No real money moves
-            </span>
-          )}
+          <span>Payments are in Ghana Cedis (GHS) via Mobile Money</span>
         </div>
       )}
 
@@ -766,8 +753,7 @@ export default function BillingPage() {
         </div>
         {planCards.length === 0 ? (
           <div className="rounded-2xl border border-warm-200 bg-card p-6 text-sm font-medium text-warm-500">
-            A platform administrator needs to publish subscription plans before a school can
-            subscribe.
+            Subscription plans are not published yet. Please contact SchooMA support.
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
@@ -1050,9 +1036,8 @@ function MobileMoneyCheckoutModal({
             {simulated && (
               <p className="flex items-start gap-2 rounded-xl border border-warm-200 bg-card p-3 text-[11px] font-medium leading-relaxed text-warm-600">
                 <ShieldCheck size={15} className="mt-0.5 shrink-0 text-forest-700" />
-                This deployment has no Paystack key, so the backend simulator created this request.
-                A Super Admin can complete it from Developer Mode → Payment simulator, then you can
-                verify it here. Simulated payments never activate production subscriptions.
+                This payment is running in test mode. No real money will be charged and a test
+                payment does not activate a live subscription.
               </p>
             )}
             {outcome === 'failed' && (

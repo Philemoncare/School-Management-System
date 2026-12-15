@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { Select } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
 import React, { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import {
@@ -18,7 +19,14 @@ import {
 type RecordItem = {
   id: string;
   status: string;
+  source?: string | null;
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
   remarks?: string | null;
+  manualOverride?: boolean;
+  correctionReason?: string | null;
+  correctedAt?: string | null;
+  correctedBy?: string | null;
   student: { id: string; firstName: string; lastName: string; studentNumber: string };
   session: {
     date: string;
@@ -35,6 +43,18 @@ const STATUS_STYLES: Record<string, string> = {
   EXCUSED: 'bg-sage-50 text-forest-700',
 };
 
+const SOURCE_LABELS: Record<string, string> = {
+  MANUAL: 'Manual',
+  BIOMETRIC: 'Fingerprint',
+  SYSTEM: 'Automatic',
+};
+
+const SOURCE_STYLES: Record<string, string> = {
+  MANUAL: 'bg-sky-50 text-sky-700 border-sky-200',
+  BIOMETRIC: 'bg-forest-50 text-forest-700 border-forest-200',
+  SYSTEM: 'bg-warm-100 text-warm-600 border-warm-200',
+};
+
 export default function AttendanceHistoryPage() {
   const [records, setRecords] = useState<RecordItem[]>([]);
   const [classes, setClasses] = useState<any[]>([]);
@@ -43,8 +63,12 @@ export default function AttendanceHistoryPage() {
   const [search, setSearch] = useState('');
   const [classId, setClassId] = useState('');
   const [status, setStatus] = useState('');
+  const [source, setSource] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [historyRecord, setHistoryRecord] = useState<RecordItem | null>(null);
+  const [historyData, setHistoryData] = useState<any>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   useEffect(() => {
     apiFetch('/classes').then(setClasses).catch(() => setClasses([]));
@@ -56,6 +80,7 @@ export default function AttendanceHistoryPage() {
       if (search.trim()) params.set('search', search.trim());
       if (classId) params.set('classId', classId);
       if (status) params.set('status', status);
+      if (source) params.set('source', source);
       if (startDate) params.set('startDate', startDate);
       if (endDate) params.set('endDate', endDate);
 
@@ -68,17 +93,35 @@ export default function AttendanceHistoryPage() {
     }, 300);
 
     return () => clearTimeout(timeout);
-  }, [search, classId, status, startDate, endDate]);
+  }, [search, classId, status, source, startDate, endDate]);
 
   const summary = useMemo(() => ({
     present: records.filter((item) => item.status === 'PRESENT').length,
     absent: records.filter((item) => item.status === 'ABSENT').length,
     late: records.filter((item) => item.status === 'LATE').length,
+    excused: records.filter((item) => item.status === 'EXCUSED').length,
+    manual: records.filter((item) => (item.source || 'MANUAL') === 'MANUAL').length,
+    biometric: records.filter((item) => item.source === 'BIOMETRIC').length,
   }), [records]);
+
+  async function openHistory(record: RecordItem) {
+    setHistoryRecord(record);
+    setHistoryData(null);
+    setHistoryLoading(true);
+    try {
+      const data = await apiFetch(`/attendance/records/${record.id}/history`);
+      setHistoryData(data);
+    } catch (err: any) {
+      setError(err?.message || 'Unable to load record history.');
+      setHistoryRecord(null);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
 
   function exportCsv() {
     const rows = [
-      ['Student', 'Student Number', 'Class', 'Section', 'Subject', 'Date', 'Status', 'Remarks'],
+      ['Student', 'Student Number', 'Class', 'Section', 'Subject', 'Date', 'Status', 'Method', 'Clock In', 'Clock Out', 'Remarks', 'Manual Override', 'Correction Reason'],
       ...records.map((record) => [
         `${record.student.firstName} ${record.student.lastName}`,
         record.student.studentNumber,
@@ -87,7 +130,12 @@ export default function AttendanceHistoryPage() {
         record.session.subject?.name || '',
         new Date(record.session.date).toLocaleDateString(),
         record.status,
+        record.source || 'MANUAL',
+        record.checkInTime ? new Date(record.checkInTime).toLocaleTimeString() : '',
+        record.checkOutTime ? new Date(record.checkOutTime).toLocaleTimeString() : '',
         record.remarks || '',
+        record.manualOverride ? 'YES' : '',
+        record.correctionReason || '',
       ]),
     ];
     const csv = rows.map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
@@ -121,10 +169,16 @@ export default function AttendanceHistoryPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-8">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
         <SummaryCard label="Present" value={summary.present} color="text-success-700" icon={<CheckCircle size={18} />} />
         <SummaryCard label="Absent" value={summary.absent} color="text-danger-700" icon={<XCircle size={18} />} />
         <SummaryCard label="Late" value={summary.late} color="text-warning-700" icon={<Clock size={18} />} />
+        <SummaryCard label="Excused" value={summary.excused} color="text-forest-700" icon={<History size={18} />} />
+      </div>
+      <div className="mb-6 flex flex-wrap gap-2 text-[11px] font-bold uppercase tracking-wide text-warm-500">
+        <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-sky-700">Manual {summary.manual}</span>
+        <span className="rounded-full border border-forest-200 bg-forest-50 px-3 py-1 text-forest-700">Fingerprint {summary.biometric}</span>
+        <span className="rounded-full border border-warm-200 bg-ivory-50 px-3 py-1">Total {records.length}</span>
       </div>
 
       <div className="bg-card border border-warm-200 rounded-xl shadow-sm overflow-hidden">
@@ -143,6 +197,12 @@ export default function AttendanceHistoryPage() {
             <option value="ABSENT">Absent</option>
             <option value="LATE">Late</option>
             <option value="EXCUSED">Excused</option>
+          </Select>
+          <Select value={source} onChange={(event) => setSource(event.target.value)} className="bg-card border border-warm-200 px-4 py-2.5 rounded-xl text-sm font-medium text-warm-700">
+            <option value="">All methods</option>
+            <option value="MANUAL">Manual roll call</option>
+            <option value="BIOMETRIC">Fingerprint</option>
+            <option value="SYSTEM">System (auto-absent)</option>
           </Select>
           <div className="flex items-center gap-2 bg-card border border-warm-200 px-3 py-2 rounded-xl">
             <Calendar size={16} className="text-warm-400" />
@@ -165,7 +225,10 @@ export default function AttendanceHistoryPage() {
                 <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Class</th>
                 <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Subject</th>
                 <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Date</th>
+                <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Method</th>
+                <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Clock in / out</th>
                 <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Status</th>
+                <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Correction / audit</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-warm-100">
@@ -179,13 +242,39 @@ export default function AttendanceHistoryPage() {
                   <td className="px-6 py-4 text-sm font-medium text-warm-600">{record.session.subject?.name || 'General'}</td>
                   <td className="px-6 py-4 text-sm font-medium text-warm-600">{new Date(record.session.date).toLocaleDateString()}</td>
                   <td className="px-6 py-4">
+                    <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${SOURCE_STYLES[record.source || 'MANUAL'] || 'border-warm-200 bg-warm-100 text-warm-600'}`}>
+                      {SOURCE_LABELS[record.source || 'MANUAL'] || record.source}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4 text-sm font-medium text-warm-600">
+                    {record.checkInTime ? new Date(record.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+                    {record.checkOutTime ? ` / ${new Date(record.checkOutTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+                  </td>
+                  <td className="px-6 py-4">
                     <span className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase ${STATUS_STYLES[record.status] || 'bg-warm-100 text-warm-600'}`}>{record.status}</span>
+                  </td>
+                  <td className="px-6 py-4">
+                    <div className="flex flex-col gap-1">
+                      {record.correctionReason && (
+                        <span className="max-w-[220px] text-[11px] font-medium text-warm-600">{record.correctionReason}</span>
+                      )}
+                      {record.manualOverride && (
+                        <span className="w-fit rounded-full border border-warning-200 bg-warning-50 px-2 py-0.5 text-[10px] font-bold uppercase text-warning-700">Protected correction</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openHistory(record)}
+                        className="w-fit text-[11px] font-bold text-forest-700 hover:underline"
+                      >
+                        View history
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
               {records.length === 0 && !loading && (
                 <tr>
-                  <td colSpan={5} className="px-6 py-20 text-center">
+                  <td colSpan={8} className="px-6 py-20 text-center">
                     <History className="mx-auto text-warm-200 mb-4" size={56} />
                     <p className="text-warm-400 font-semibold">No attendance records match these filters.</p>
                   </td>
@@ -195,6 +284,63 @@ export default function AttendanceHistoryPage() {
           </table>
         </div>
       </div>
+
+      <Modal
+        isOpen={Boolean(historyRecord)}
+        onClose={() => setHistoryRecord(null)}
+        title={
+          historyRecord
+            ? `Audit history · ${historyRecord.student.firstName} ${historyRecord.student.lastName}`
+            : 'Audit history'
+        }
+        size="lg"
+      >
+        {historyLoading ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-sm font-semibold text-warm-500">
+            <Loader2 className="animate-spin" size={18} /> Loading history…
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {historyRecord && (
+              <div className="rounded-xl border border-warm-200 bg-ivory-50 p-3 text-xs font-medium text-warm-600">
+                {new Date(historyRecord.session.date).toLocaleDateString()} · {historyRecord.status} ·{' '}
+                {SOURCE_LABELS[historyRecord.source || 'MANUAL'] || historyRecord.source}
+                {historyRecord.manualOverride ? ' · manual override protected' : ''}
+              </div>
+            )}
+            {(historyData?.history || []).map((entry: any) => (
+              <div key={entry.id} className="rounded-xl border border-warm-200 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-black text-charcoal-900">{entry.action}</p>
+                  <p className="text-[10px] font-semibold text-warm-500">
+                    {new Date(entry.createdAt).toLocaleString()}
+                  </p>
+                </div>
+                <p className="mt-1 text-[11px] font-medium text-warm-500">
+                  Source {entry.source}
+                  {entry.actorRole ? ` · ${entry.actorRole}` : ''}
+                  {entry.reason ? ` · ${entry.reason}` : ''}
+                </p>
+                {entry.before || entry.after ? (
+                  <div className="mt-2 grid grid-cols-1 gap-2 text-[10px] sm:grid-cols-2">
+                    <pre className="overflow-x-auto rounded-lg bg-ivory-50 p-2">
+                      {entry.before ? JSON.stringify(entry.before, null, 2) : '—'}
+                    </pre>
+                    <pre className="overflow-x-auto rounded-lg bg-ivory-50 p-2">
+                      {entry.after ? JSON.stringify(entry.after, null, 2) : '—'}
+                    </pre>
+                  </div>
+                ) : null}
+              </div>
+            ))}
+            {historyData && (historyData.history || []).length === 0 && (
+              <p className="py-6 text-center text-xs font-semibold text-warm-500">
+                No audit history is recorded for this entry.
+              </p>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

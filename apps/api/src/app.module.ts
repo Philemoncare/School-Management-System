@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { AppController } from "./app.controller";
 import { PrismaModule } from "./prisma/prisma.module";
 import { AccessModule } from "./common/access/access.module";
+import { PythonModule } from "./common/python/python.module";
 import { FrontOfficeModule } from "./front-office/front-office.module";
 import { HealthModule } from "./health/health.module";
 import { AuthModule } from "./auth/auth.module";
@@ -42,8 +43,10 @@ import { WorkflowModule } from "./workflow/workflow.module";
 import { ReportingModule } from "./reporting/reporting.module";
 import { ParentPortalModule } from "./parent-portal/parent-portal.module";
 import { StudentPortalModule } from "./student-portal/student-portal.module";
+import { StudentProgressModule } from "./student-progress/student-progress.module";
 import { SearchModule } from "./search/search.module";
 import { IntegrationsModule } from "./integrations/integrations.module";
+import { BackupsModule } from "./backups/backups.module";
 import { BullModule } from "@nestjs/bullmq";
 import { ThrottlerModule, ThrottlerGuard } from "@nestjs/throttler";
 import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
@@ -58,6 +61,7 @@ import { redisConnectionConfig } from "./redis/redis-connection";
   imports: [
     PrismaModule,
     AccessModule,
+    PythonModule,
     AuthModule,
     AuditModule,
     SchoolsModule,
@@ -87,6 +91,7 @@ import { redisConnectionConfig } from "./redis/redis-connection";
     ReportingModule,
     ParentPortalModule,
     StudentPortalModule,
+    StudentProgressModule,
     SearchModule,
     RedisModule,
     CommunicationModule,
@@ -100,6 +105,7 @@ import { redisConnectionConfig } from "./redis/redis-connection";
     FrontOfficeModule,
     HealthModule,
     IntegrationsModule,
+    BackupsModule,
     BullModule.forRoot({
       connection: redisConnectionConfig(),
     }),

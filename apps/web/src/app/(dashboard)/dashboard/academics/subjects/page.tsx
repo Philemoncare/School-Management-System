@@ -9,7 +9,22 @@ import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { EmptyState } from '@/components/ui/empty-state';
 import { showFeedback } from '@/components/layout/global-feedback';
-import { BookOpen, Loader2, PencilLine, Plus, RefreshCw, Search } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  Library,
+  ListChecks,
+  Loader2,
+  PencilLine,
+  Plus,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
+import {
+  GHANA_SUBJECTS,
+  GHANA_SUBJECT_LEVEL_LABEL,
+  type GhanaSubjectTemplate,
+} from '@/config/ghana-subjects';
 
 interface Subject {
   id: string;
@@ -213,6 +228,7 @@ export default function SubjectsPage() {
 
       {createOpen && (
         <SubjectFormModal
+          existingCodes={subjects.map((subject) => subject.code)}
           onClose={() => setCreateOpen(false)}
           onSaved={() => {
             setCreateOpen(false);
@@ -237,10 +253,12 @@ export default function SubjectsPage() {
 
 function SubjectFormModal({
   subject,
+  existingCodes = [],
   onClose,
   onSaved,
 }: {
   subject?: Subject;
+  existingCodes?: string[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -254,6 +272,102 @@ function SubjectFormModal({
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [showStandards, setShowStandards] = useState(!subject);
+  const [standardSearch, setStandardSearch] = useState('');
+  const [bulkSaving, setBulkSaving] = useState(false);
+
+  const addedCodes = useMemo(
+    () => new Set(existingCodes.map((code) => code.trim().toUpperCase())),
+    [existingCodes],
+  );
+
+  const visibleTemplates = useMemo(() => {
+    const needle = standardSearch.trim().toLowerCase();
+    if (!needle) return GHANA_SUBJECTS;
+    return GHANA_SUBJECTS.filter(
+      (template) =>
+        template.name.toLowerCase().includes(needle) ||
+        template.code.toLowerCase().includes(needle) ||
+        template.shortName.toLowerCase().includes(needle),
+    );
+  }, [standardSearch]);
+
+  const standardGroups = [
+    { key: 'BOTH' as const, label: 'Primary & JHS' },
+    { key: 'PRIMARY' as const, label: 'Primary (Basic 1–6)' },
+    { key: 'JHS' as const, label: 'JHS (Basic 7–9)' },
+  ];
+
+  function applyTemplate(template: GhanaSubjectTemplate) {
+    setForm((previous) => ({
+      ...previous,
+      name: template.name,
+      code: template.code,
+      shortName: template.shortName,
+      subjectType: template.subjectType,
+    }));
+    setShowStandards(false);
+    setStandardSearch('');
+    setError('');
+  }
+
+  async function addAllMissing() {
+    const missing = GHANA_SUBJECTS.filter(
+      (template) => !addedCodes.has(template.code.toUpperCase()),
+    );
+    if (!missing.length) {
+      showFeedback('INFO', 'Every standard Ghana subject is already in the catalogue.');
+      return;
+    }
+
+    setBulkSaving(true);
+    let created = 0;
+    let skipped = 0;
+    let failed = 0;
+
+    for (const template of missing) {
+      try {
+        await apiFetch('/subjects', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: template.name,
+            code: template.code,
+            shortName: template.shortName,
+            subjectType: template.subjectType,
+            isActive: true,
+          }),
+        });
+        created += 1;
+      } catch (err: any) {
+        const message = String(err?.message || '').toLowerCase();
+        if (message.includes('already') || message.includes('exist') || message.includes('unique')) {
+          skipped += 1;
+        } else {
+          failed += 1;
+        }
+      }
+    }
+
+    setBulkSaving(false);
+
+    if (created > 0) {
+      showFeedback(
+        'SUCCESS',
+        `${created} standard subject${created === 1 ? '' : 's'} added${
+          skipped ? `, ${skipped} already existed` : ''
+        }${failed ? `, ${failed} could not be added` : ''}.`,
+      );
+      onSaved();
+      return;
+    }
+
+    showFeedback(
+      failed ? 'ERROR' : 'INFO',
+      failed
+        ? `No subjects were added. ${failed} request${failed === 1 ? '' : 's'} failed; check the subject codes.`
+        : 'All standard subjects are already in the catalogue.',
+    );
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -307,6 +421,130 @@ function SubjectFormModal({
             {error}
           </p>
         )}
+
+        {!subject && (
+          <div className="rounded-2xl border border-forest-200/80 bg-forest-50/60 p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-forest-700 text-white">
+                  <Library size={17} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-forest-900">Standard Ghana subjects</p>
+                  <p className="mt-0.5 text-[11px] font-medium leading-relaxed text-forest-800/80">
+                    Common Primary and JHS subjects from the NaCCA curriculum. Pick one to fill
+                    the form, or add every missing subject at once.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowStandards((open) => !open)}
+                  leftIcon={<ListChecks size={14} />}
+                >
+                  {showStandards ? 'Hide list' : 'Browse list'}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={addAllMissing}
+                  disabled={bulkSaving}
+                  leftIcon={
+                    bulkSaving ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <Plus size={14} />
+                    )
+                  }
+                >
+                  Add all missing
+                </Button>
+              </div>
+            </div>
+
+            {showStandards && (
+              <div className="mt-4 overflow-hidden rounded-xl border border-warm-200 bg-card">
+                <div className="border-b border-warm-100 p-2">
+                  <Input
+                    type="search"
+                    aria-label="Search standard Ghana subjects"
+                    placeholder="Search standard subjects…"
+                    value={standardSearch}
+                    onChange={(event) => setStandardSearch(event.target.value)}
+                    leftIcon={<Search size={14} />}
+                  />
+                </div>
+                <div className="max-h-80 space-y-4 overflow-y-auto p-3">
+                  {standardGroups.map((group) => {
+                    const items = visibleTemplates.filter(
+                      (template) => template.level === group.key,
+                    );
+                    if (!items.length) return null;
+                    return (
+                      <div key={group.key}>
+                        <p className="mb-2 text-[10px] font-extrabold uppercase tracking-wider text-warm-500">
+                          {group.label}
+                        </p>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          {items.map((template) => {
+                            const added = addedCodes.has(template.code.toUpperCase());
+                            const selected =
+                              form.code.trim().toUpperCase() === template.code.toUpperCase();
+                            return (
+                              <button
+                                key={template.code}
+                                type="button"
+                                disabled={added}
+                                onClick={() => applyTemplate(template)}
+                                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                                  added
+                                    ? 'cursor-not-allowed border-warm-200 bg-ivory-50 opacity-70'
+                                    : selected
+                                      ? 'border-forest-500 bg-forest-50'
+                                      : 'border-warm-200 bg-card hover:border-forest-300 hover:bg-ivory-50'
+                                }`}
+                              >
+                                <span className="min-w-0">
+                                  <span className="block truncate text-xs font-bold text-charcoal-900">
+                                    {template.name}
+                                  </span>
+                                  <span className="block text-[10px] font-medium text-warm-500">
+                                    {template.code} · {template.shortName} ·{' '}
+                                    {GHANA_SUBJECT_LEVEL_LABEL[template.level]}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 text-warm-500">
+                                  {added ? (
+                                    <span className="rounded-full bg-warm-100 px-2 py-0.5 text-[9px] font-extrabold uppercase text-warm-600">
+                                      Added
+                                    </span>
+                                  ) : selected ? (
+                                    <Check size={15} className="text-forest-700" />
+                                  ) : (
+                                    <Plus size={15} />
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {!visibleTemplates.length && (
+                    <p className="py-6 text-center text-xs font-semibold text-warm-500">
+                      No standard subject matches “{standardSearch.trim()}”.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
             label="Subject name *"

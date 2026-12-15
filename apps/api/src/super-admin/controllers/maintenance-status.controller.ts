@@ -1,8 +1,12 @@
-import { Controller, Get, Query } from '@nestjs/common';
-import { Public } from '../../auth/decorators/public.decorator';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../../auth/guards/roles.guard';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { PLATFORM_READ_ROLES } from '../../auth/platform-roles';
 import { SuperAdminService } from '../super-admin.service';
 
-@Public()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(...PLATFORM_READ_ROLES)
 @Controller('maintenance')
 export class MaintenanceStatusController {
   constructor(private readonly superAdminService: SuperAdminService) {}

@@ -10,7 +10,7 @@ import { NotificationCenter } from "@/components/notifications/notification-cent
 import { BrandMark } from "@/components/brand/schoolma-logo";
 import { useRealtime, useRealtimeEvent } from "@/hooks/use-realtime";
 import { showFeedback } from "@/components/layout/global-feedback";
-import { collectUserRoles, isPlatformSuperAdmin } from "@/lib/auth/roles";
+import { collectUserRoles, getPortalForRoles } from "@/lib/auth/roles";
 import { Menu } from "lucide-react";
 
 interface PlatformLayoutProps {
@@ -64,13 +64,13 @@ export default function PlatformLayout({ children }: PlatformLayoutProps) {
     }
   }, [loading, isAuthenticated, router]);
 
-  // Frontend guard: only platform super admins may enter the platform portal.
+  // Frontend guard: only platform users may enter the platform portal.
   // Backend authorization is the authoritative enforcement; this prevents
-  // school admins from even rendering platform-only pages.
+  // school users from even rendering platform-only pages.
   useEffect(() => {
     if (!loading && isAuthenticated && user) {
       const roles = collectUserRoles(user, null);
-      if (!isPlatformSuperAdmin(roles)) {
+      if (getPortalForRoles(roles) !== "PLATFORM") {
         router.push("/dashboard");
       }
     }

@@ -2,14 +2,19 @@
 
 import { AuthenticatedLayout } from '@/components/layout/authenticated-layout';
 import { useAuth } from '@/context/auth-context';
-import { collectUserRoles } from '@/lib/auth/roles';
+import {
+  canAccessAppPath,
+  collectUserRoles,
+  defaultLandingForRoles,
+} from '@/lib/auth/roles';
 import { ChildProvider } from '@/context/child-context';
 import { FeatureErrorBoundary } from '@/components/common/feature-error-boundary';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, activeSchoolId } = useAuth();
+  const pathname = usePathname();
   const router = useRouter();
 
   useEffect(() => {
@@ -17,6 +22,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       router.push('/login');
     }
   }, [user, loading, router]);
+
+  useEffect(() => {
+    if (loading || !user) return;
+    const roles = collectUserRoles(user, activeSchoolId);
+    if (!canAccessAppPath(roles, pathname || '/dashboard')) {
+      const destination = defaultLandingForRoles(roles);
+      if (destination !== pathname) router.replace(destination);
+    }
+  }, [user, loading, activeSchoolId, pathname, router]);
 
   if (loading) {
     return (
@@ -32,7 +46,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   if (!user) return null;
 
   const roles = collectUserRoles(user, activeSchoolId);
+  if (!canAccessAppPath(roles, pathname || '/dashboard')) {
+    return null;
+  }
+
   const isParent = roles.includes('GUARDIAN') || roles.includes('PARENT');
+  const isPlatform = roles.some((role) => role.startsWith('PLATFORM_'));
 
   const layout = (
     <AuthenticatedLayout>
@@ -42,7 +61,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     </AuthenticatedLayout>
   );
 
-  return isParent ? (
+  return isParent && !isPlatform ? (
     <ChildProvider>
       {layout}
     </ChildProvider>

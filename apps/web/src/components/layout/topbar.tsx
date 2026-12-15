@@ -9,12 +9,29 @@ import { UserMenu } from "./user-menu";
 import { NotificationCenter } from "../notifications/notification-center";
 import { BrandMark } from "@/components/brand/schoolma-logo";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useAuth } from "@/context/auth-context";
+import {
+  collectUserRoles,
+  defaultLandingForRoles,
+  getPortalForRoles,
+} from "@/lib/auth/roles";
 
 interface TopBarProps {
   toggleMobileMenu: () => void;
 }
 
 export function TopBar({ toggleMobileMenu }: TopBarProps) {
+  const { user, activeSchoolId } = useAuth();
+  const roles = collectUserRoles(user, activeSchoolId);
+  const portal = getPortalForRoles(roles);
+  const homeHref = defaultLandingForRoles(roles);
+  const settingsHref =
+    portal === "SCHOOL"
+      ? "/settings"
+      : portal === "TEACHER"
+        ? "/teacher/settings"
+        : null;
+
   const openCommandPalette = () => {
     window.dispatchEvent(new Event("schoolma:command"));
   };
@@ -32,8 +49,8 @@ export function TopBar({ toggleMobileMenu }: TopBarProps) {
           </button>
         </Tooltip>
 
-        <Tooltip content="Go to Dashboard" description="Return to main school operations overview" position="bottom">
-          <Link href="/dashboard" className="md:hidden shrink-0 flex items-center" aria-label="SchooMA Home">
+        <Tooltip content="Go to home" description="Return to your main workspace overview" position="bottom">
+          <Link href={homeHref} className="md:hidden shrink-0 flex items-center" aria-label="SchooMA Home">
             <BrandMark size={30} />
           </Link>
         </Tooltip>
@@ -80,15 +97,17 @@ export function TopBar({ toggleMobileMenu }: TopBarProps) {
 
         <div className="flex items-center gap-0.5 rounded-lg border border-warm-200 bg-card p-0.5">
           <NotificationCenter />
-          <Tooltip content="Workspace Settings" description="Configure general, academic, fee rules, and integrations" position="bottom">
-            <Link
-              href="/settings"
-              className="hidden sm:flex items-center justify-center h-9 w-9 rounded-lg text-warm-500 hover:text-forest-800 hover:bg-sage-100 transition-colors"
-              aria-label="Settings"
-            >
-              <Settings className="h-[18px] w-[18px]" />
-            </Link>
-          </Tooltip>
+          {settingsHref && (
+            <Tooltip content="Settings" description="Configure your workspace preferences" position="bottom">
+              <Link
+                href={settingsHref}
+                className="hidden sm:flex items-center justify-center h-9 w-9 rounded-lg text-warm-500 hover:text-forest-800 hover:bg-sage-100 transition-colors"
+                aria-label="Settings"
+              >
+                <Settings className="h-[18px] w-[18px]" />
+              </Link>
+            </Tooltip>
+          )}
         </div>
 
         <div className="w-px h-6 bg-warm-200 mx-0.5 hidden sm:block" />

@@ -8,183 +8,213 @@ datasource db {
 }
 
 model School {
-  id                         String                    @id @default(uuid())
-  name                       String
-  code                       String                    @unique
-  slug                       String                    @unique
-  logo                       String?
-  address                    String?
-  phone                      String?
-  email                      String?
+  id                                   String                    @id @default(uuid())
+  name                                 String
+  code                                 String                    @unique
+  slug                                 String                    @unique
+  logo                                 String?
+  address                              String?
+  phone                                String?
+  email                                String?
   // Branding used on printed documents (report cards, student ID cards).
   // Both are optional: a school can print without them, but when present they
   // are shown on every official card. `principalName` labels the signature.
-  signatureUrl               String?                   @map("signature_url")
-  principalName              String?                   @map("principal_name")
-  motto                      String?
-  stampUrl                   String?                   @map("stamp_url")
+  signatureUrl                         String?                   @map("signature_url")
+  principalName                        String?                   @map("principal_name")
+  motto                                String?
+  stampUrl                             String?                   @map("stamp_url")
   // Attendance policy shared by manual roll call and fingerprint devices.
   // `attendanceStartTime` is the school clock local to `timezone` and
   // `attendanceLateGraceMinutes` is how long after it a pupil is still early.
-  attendanceStartTime        String?                   @default("07:30") @map("attendance_start_time")
-  attendanceLateGraceMinutes Int                       @default(15) @map("attendance_late_grace_minutes")
+  attendanceStartTime                  String?                   @default("07:30") @map("attendance_start_time")
+  attendanceLateGraceMinutes           Int                       @default(15) @map("attendance_late_grace_minutes")
+  attendanceOpeningTime                String?                   @default("07:00") @map("attendance_opening_time")
+  attendanceClosingTime                String?                   @default("15:00") @map("attendance_closing_time")
+  attendanceDeadlineTime               String?                   @default("10:00") @map("attendance_deadline_time")
+  attendanceRequireClockIn             Boolean                   @default(true) @map("attendance_require_clock_in")
+  attendanceRequireClockOut            Boolean                   @default(false) @map("attendance_require_clock_out")
+  attendanceRequireBiometricClockOut   Boolean                   @default(false) @map("attendance_require_biometric_clock_out")
+  attendanceAutoAbsentEnabled          Boolean                   @default(false) @map("attendance_auto_absent_enabled")
+  attendanceTeacherCanCorrectBiometric Boolean                   @default(false) @map("attendance_teacher_can_correct_biometric")
+  attendanceNotifyGuardians            Boolean                   @default(true) @map("attendance_notify_guardians")
+  attendanceNotifyOnAbsent             Boolean                   @default(true) @map("attendance_notify_on_absent")
+  attendanceNotifyOnLate               Boolean                   @default(false) @map("attendance_notify_on_late")
+  attendanceNotifySms                  Boolean                   @default(true) @map("attendance_notify_sms")
+  attendanceNotifyEmail                Boolean                   @default(false) @map("attendance_notify_email")
+  attendanceNotifyInApp                Boolean                   @default(true) @map("attendance_notify_in_app")
+  attendanceNotifyOnClockIn            Boolean                   @default(true) @map("attendance_notify_on_clock_in")
+  attendanceNotifyOnClockOut           Boolean                   @default(false) @map("attendance_notify_on_clock_out")
+  attendanceNotifyOnCorrection         Boolean                   @default(true) @map("attendance_notify_on_correction")
+  attendanceNotifyOnExcused            Boolean                   @default(false) @map("attendance_notify_on_excused")
+  attendanceRequireReason              Boolean                   @default(false) @map("attendance_require_reason")
+  attendanceNotifyMode                 String                    @default("IMMEDIATE") @map("attendance_notify_mode")
+  attendanceNotifyBatchTime            String?                   @default("16:00") @map("attendance_notify_batch_time")
+  attendanceNotifyLanguage             String                    @default("en") @map("attendance_notify_language")
+  attendanceNotifyMultipleGuardians    Boolean                   @default(true) @map("attendance_notify_multiple_guardians")
+  biometricDataRetentionDays           Int                       @default(365) @map("biometric_data_retention_days")
   // Tenant-scoped dashboard appearance. Stored on the school so two schools can
   // never share a background, logo or palette.
-  backgroundImage            String?                   @map("background_image")
-  backgroundPosition         String                    @default("center") @map("background_position")
-  backgroundOverlay          Int                       @default(78) @map("background_overlay")
-  primaryColor               String?                   @default("#174d3c") @map("primary_color")
-  secondaryColor             String?                   @default("#c66a4a") @map("secondary_color")
-  timezone                   String                    @default("UTC")
-  currency                   String                    @default("USD")
-  smsCreditBalance           Decimal                   @default(0) @map("sms_credit_balance") @db.Decimal(19, 4)
+  backgroundImage                      String?                   @map("background_image")
+  backgroundPosition                   String                    @default("center") @map("background_position")
+  backgroundOverlay                    Int                       @default(78) @map("background_overlay")
+  primaryColor                         String?                   @default("#174d3c") @map("primary_color")
+  secondaryColor                       String?                   @default("#c66a4a") @map("secondary_color")
+  timezone                             String                    @default("UTC")
+  currency                             String                    @default("USD")
+  smsCreditBalance                     Decimal                   @default(0) @map("sms_credit_balance") @db.Decimal(19, 4)
   // School identity used by the central Arkesel SMS account and email transport.
   // `brandName` is the human-facing preferred name; `smsSenderId` is the
   // alphanumeric identity that Arkesel has actually approved for this account.
   // They are deliberately separate: a school may ask for a long brand name but
   // can only send under the short, registered sender ID.
-  brandName                  String?                   @map("brand_name")
-  smsSenderIdRequested       String?                   @map("sms_sender_id_requested")
-  smsSenderId                String?                   @map("sms_sender_id")
-  smsSenderStatus            SmsSenderStatus           @default(NONE) @map("sms_sender_status")
-  smsSenderRequestedAt       DateTime?                 @map("sms_sender_requested_at")
-  smsSenderApprovedAt        DateTime?                 @map("sms_sender_approved_at")
-  smsSenderRejectedReason    String?                   @map("sms_sender_rejected_reason")
-  emailFromName              String?                   @map("email_from_name")
-  emailFromAddress           String?                   @map("email_from_address")
-  status                     SchoolStatus              @default(ACTIVE)
-  createdAt                  DateTime                  @default(now()) @map("created_at")
-  updatedAt                  DateTime                  @updatedAt @map("updated_at")
-  academicCalendar           AcademicCalendar[]
-  academicYears              AcademicYear[]
-  admissionApplications      AdmissionApplication[]
-  admissionCampaigns         AdmissionCampaign[]
-  admissionOffers            AdmissionOffer[]
-  analyticsSnapshots         AnalyticsSnapshot[]
-  announcements              Announcement[]
-  assessmentTypes            AssessmentType[]
-  assessments                Assessment[]
-  assets                     Asset[]
-  attendanceSessions         AttendanceSession[]
-  authors                    Author[]
-  bellSchedules              BellSchedule[]
-  biometricDevices           BiometricDevice[]
-  biometricEnrollments       BiometricEnrollment[]
-  biometricPunches           BiometricPunch[]
-  billingRuns                BillingRun[]
-  bookCategories             BookCategory[]
-  bookCopies                 BookCopy[]
-  books                      Book[]
-  classAssignments           ClassAssignment[]
-  classes                    Class[]
-  ClinicVisit                ClinicVisit[]
-  communicationCampaigns     CommunicationCampaign[]
-  communicationRules         CommunicationRule[]
-  usageLogs                  CommunicationUsage[]
-  communications             Communication[]
-  guardianMessages           GuardianMessage[]
-  conversations              Conversation[]
-  departments                Department[]
-  drivers                    Driver[]
-  EmergencyBreakGlass        EmergencyBreakGlass[]
-  Enrollment                 Enrollment[]
-  ExaminationPeriod          ExaminationPeriod[]
-  featureOverrides           FeatureFlagOverride[]
-  feeCategories              FeeCategory[]
-  feeStructures              FeeStructure[]
-  Adjustments                FinancialAdjustment[]
-  fuelRecords                FuelRecord[]
-  goodsReceipts              GoodsReceipt[]
-  GradingPolicy              GradingPolicy[]
-  gradingScales              GradingScale[]
-  clinicAppointments         ClinicAppointment[]
-  healthDocuments            HealthDocument[]
-  firstAidRecords            FirstAidRecord[]
-  healthFollowUps            HealthFollowUp[]
-  healthIncidents            HealthIncident[]
-  healthScreenings           HealthScreening[]
-  inventoryBalances          InventoryBalance[]
-  inventoryCategories        InventoryCategory[]
-  inventoryItems             InventoryItem[]
-  inventoryLocations         InventoryLocation[]
-  Invitation                 Invitation[]
-  invoices                   Invoice[]
-  leaveRequests              LeaveRequest[]
-  leaveTypes                 LeaveType[]
-  ledgerEntries              LedgerEntry[]
-  libraryConfig              LibraryConfiguration?
-  libraryFines               LibraryFine[]
-  libraryLoans               LibraryLoan[]
-  libraryLocations           LibraryLocation[]
-  libraryMemberships         LibraryMembership[]
-  libraryReservations        LibraryReservation[]
-  templates                  NotificationTemplate[]
-  messageTemplates           MessageTemplate[]
-  notifications              Notification[]
-  numberingRules             NumberingRule[]
-  overallResults             OverallResult[]
-  payments                   Payment[]
-  platformInvoices           PlatformInvoice[]
-  platformPayments           PlatformPayment[]
-  smsCreditPurchases         SmsCreditPurchase[]
-  positions                  Position[]
-  PrivacyRequest             PrivacyRequest[]
-  PromotionPolicy            PromotionPolicy[]
-  publishers                 Publisher[]
-  purchaseOrders             PurchaseOrder[]
-  purchaseRequests           PurchaseRequest[]
-  receipts                   Receipt[]
-  ReportCard                 ReportCard[]
-  reportCardTemplate         ReportCardTemplate?
-  studentIdCardTemplate      StudentIdCardTemplate?
-  studentIdCards             StudentIdCard[]
-  reportDefinitions          ReportDefinition[]
-  reportExecutions           ReportExecution[]
-  reportSchedules            ReportSchedule[]
-  ResultCorrectionRequest    ResultCorrectionRequest[]
-  RetentionPolicy            RetentionPolicy[]
-  roles                      Role[]
-  roomBookings               RoomBooking[]
-  rooms                      Room[]
-  routes                     Route[]
-  savedSearches              SavedSearch[]
-  memberships                SchoolMembership[]
-  supportAccessGrants        SupportAccessGrant[]
-  supportTickets             SupportTicket[]
-  schoolSettings             SchoolSetting[]
-  subscription               SchoolSubscription?
-  searchHistory              SearchHistory[]
-  searchIndexes              SearchIndex[]
-  SecurityEvent              SecurityEvent[]
-  SecurityIncident           SecurityIncident[]
-  SecurityPolicy             SecurityPolicy?
-  staff                      Staff[]
-  staffAttendance            StaffAttendance[]
-  teacherDuties              TeacherDuty[]
-  offboardings               StaffOffboarding[]
-  onboardings                StaffOnboarding[]
-  stockMovements             StockMovement[]
-  scores                     StudentAssessmentScore[]
-  studentAttendance          StudentAttendance[]
-  healthProfiles             StudentHealthProfile[]
-  students                   Student[]
-  subjectResults             SubjectResult[]
-  subjects                   Subject[]
-  suppliers                  Supplier[]
-  teacherSubstitutions       TeacherSubstitution[]
-  teachers                   Teacher[]
-  temporaryScheduleChanges   TemporaryScheduleChange[]
-  timetableEntries           TimetableEntry[]
-  timetableVersions          TimetableVersion[]
-  transportAssignments       TransportAssignment[]
-  transportEmergencies       TransportEmergency[]
-  transportSchedules         TransportSchedule[]
-  transportTrips             TransportTrip[]
-  userRoles                  UserRole[]
-  vehicles                   Vehicle[]
-  workflowInstances          WorkflowInstance[]
-  maintenanceWindows         MaintenanceWindow[]       @relation("MaintenanceWindowToSchool")
-  teacherTasks               TeacherTask[]
+  brandName                            String?                   @map("brand_name")
+  smsSenderIdRequested                 String?                   @map("sms_sender_id_requested")
+  smsSenderId                          String?                   @map("sms_sender_id")
+  smsSenderStatus                      SmsSenderStatus           @default(NONE) @map("sms_sender_status")
+  smsSenderRequestedAt                 DateTime?                 @map("sms_sender_requested_at")
+  smsSenderApprovedAt                  DateTime?                 @map("sms_sender_approved_at")
+  smsSenderRejectedReason              String?                   @map("sms_sender_rejected_reason")
+  emailFromName                        String?                   @map("email_from_name")
+  emailFromAddress                     String?                   @map("email_from_address")
+  status                               SchoolStatus              @default(ACTIVE)
+  createdAt                            DateTime                  @default(now()) @map("created_at")
+  updatedAt                            DateTime                  @updatedAt @map("updated_at")
+  academicCalendar                     AcademicCalendar[]
+  academicYears                        AcademicYear[]
+  admissionApplications                AdmissionApplication[]
+  admissionCampaigns                   AdmissionCampaign[]
+  admissionOffers                      AdmissionOffer[]
+  analyticsSnapshots                   AnalyticsSnapshot[]
+  announcements                        Announcement[]
+  assessmentTypes                      AssessmentType[]
+  assessments                          Assessment[]
+  assets                               Asset[]
+  attendanceSessions                   AttendanceSession[]
+  authors                              Author[]
+  bellSchedules                        BellSchedule[]
+  biometricDevices                     BiometricDevice[]
+  biometricEnrollments                 BiometricEnrollment[]
+  biometricPunches                     BiometricPunch[]
+  biometricSyncLogs                    BiometricSyncLog[]
+  attendanceRecordHistory              AttendanceRecordHistory[]
+  billingRuns                          BillingRun[]
+  bookCategories                       BookCategory[]
+  bookCopies                           BookCopy[]
+  books                                Book[]
+  classAssignments                     ClassAssignment[]
+  classes                              Class[]
+  ClinicVisit                          ClinicVisit[]
+  communicationCampaigns               CommunicationCampaign[]
+  communicationRules                   CommunicationRule[]
+  usageLogs                            CommunicationUsage[]
+  communications                       Communication[]
+  guardianMessages                     GuardianMessage[]
+  conversations                        Conversation[]
+  departments                          Department[]
+  drivers                              Driver[]
+  EmergencyBreakGlass                  EmergencyBreakGlass[]
+  Enrollment                           Enrollment[]
+  ExaminationPeriod                    ExaminationPeriod[]
+  featureOverrides                     FeatureFlagOverride[]
+  feeCategories                        FeeCategory[]
+  feeStructures                        FeeStructure[]
+  Adjustments                          FinancialAdjustment[]
+  fuelRecords                          FuelRecord[]
+  goodsReceipts                        GoodsReceipt[]
+  GradingPolicy                        GradingPolicy[]
+  gradingScales                        GradingScale[]
+  clinicAppointments                   ClinicAppointment[]
+  healthDocuments                      HealthDocument[]
+  firstAidRecords                      FirstAidRecord[]
+  healthFollowUps                      HealthFollowUp[]
+  healthIncidents                      HealthIncident[]
+  healthScreenings                     HealthScreening[]
+  inventoryBalances                    InventoryBalance[]
+  inventoryCategories                  InventoryCategory[]
+  inventoryItems                       InventoryItem[]
+  inventoryLocations                   InventoryLocation[]
+  Invitation                           Invitation[]
+  invoices                             Invoice[]
+  leaveRequests                        LeaveRequest[]
+  leaveTypes                           LeaveType[]
+  ledgerEntries                        LedgerEntry[]
+  libraryConfig                        LibraryConfiguration?
+  libraryFines                         LibraryFine[]
+  libraryLoans                         LibraryLoan[]
+  libraryLocations                     LibraryLocation[]
+  libraryMemberships                   LibraryMembership[]
+  libraryReservations                  LibraryReservation[]
+  templates                            NotificationTemplate[]
+  messageTemplates                     MessageTemplate[]
+  notifications                        Notification[]
+  numberingRules                       NumberingRule[]
+  overallResults                       OverallResult[]
+  payments                             Payment[]
+  platformInvoices                     PlatformInvoice[]
+  platformPayments                     PlatformPayment[]
+  smsCreditPurchases                   SmsCreditPurchase[]
+  positions                            Position[]
+  PrivacyRequest                       PrivacyRequest[]
+  PromotionPolicy                      PromotionPolicy[]
+  publishers                           Publisher[]
+  purchaseOrders                       PurchaseOrder[]
+  purchaseRequests                     PurchaseRequest[]
+  receipts                             Receipt[]
+  ReportCard                           ReportCard[]
+  reportCardTemplate                   ReportCardTemplate?
+  studentIdCardTemplate                StudentIdCardTemplate?
+  studentIdCards                       StudentIdCard[]
+  reportDefinitions                    ReportDefinition[]
+  reportExecutions                     ReportExecution[]
+  reportSchedules                      ReportSchedule[]
+  ResultCorrectionRequest              ResultCorrectionRequest[]
+  RetentionPolicy                      RetentionPolicy[]
+  roles                                Role[]
+  roomBookings                         RoomBooking[]
+  rooms                                Room[]
+  routes                               Route[]
+  savedSearches                        SavedSearch[]
+  memberships                          SchoolMembership[]
+  supportAccessGrants                  SupportAccessGrant[]
+  supportTickets                       SupportTicket[]
+  schoolSettings                       SchoolSetting[]
+  subscription                         SchoolSubscription?
+  searchHistory                        SearchHistory[]
+  searchIndexes                        SearchIndex[]
+  SecurityEvent                        SecurityEvent[]
+  SecurityIncident                     SecurityIncident[]
+  SecurityPolicy                       SecurityPolicy?
+  staff                                Staff[]
+  staffAttendance                      StaffAttendance[]
+  teacherDuties                        TeacherDuty[]
+  offboardings                         StaffOffboarding[]
+  onboardings                          StaffOnboarding[]
+  stockMovements                       StockMovement[]
+  scores                               StudentAssessmentScore[]
+  studentAttendance                    StudentAttendance[]
+  healthProfiles                       StudentHealthProfile[]
+  students                             Student[]
+  subjectResults                       SubjectResult[]
+  subjects                             Subject[]
+  suppliers                            Supplier[]
+  teacherSubstitutions                 TeacherSubstitution[]
+  teachers                             Teacher[]
+  temporaryScheduleChanges             TemporaryScheduleChange[]
+  timetableEntries                     TimetableEntry[]
+  timetableVersions                    TimetableVersion[]
+  transportAssignments                 TransportAssignment[]
+  transportEmergencies                 TransportEmergency[]
+  transportSchedules                   TransportSchedule[]
+  transportTrips                       TransportTrip[]
+  userRoles                            UserRole[]
+  vehicles                             Vehicle[]
+  workflowInstances                    WorkflowInstance[]
+  maintenanceWindows                   MaintenanceWindow[]       @relation("MaintenanceWindowToSchool")
+  teacherTasks                         TeacherTask[]
+  studentGoals                         StudentGoal[]
+  studentAchievements                  StudentAchievement[]
+  studentFeedback                      StudentFeedback[]
+  learningResources                    LearningResource[]
 
   @@index([smsSenderStatus])
   @@map("schools")
@@ -381,6 +411,11 @@ model Student {
   gender                     String?
   // Official portrait used on student ID cards and report cards.
   photoUrl                   String?                     @map("photo_url")
+  // Personal contact details the learner may maintain from the student portal.
+  // Official identity/academic fields stay school-controlled.
+  contactPhone               String?                     @map("contact_phone")
+  contactEmail               String?                     @map("contact_email")
+  address                    String?                     @map("address")
   status                     StudentStatus               @default(ACTIVE)
   createdAt                  DateTime                    @default(now()) @map("created_at")
   updatedAt                  DateTime                    @updatedAt @map("updated_at")
@@ -409,6 +444,9 @@ model Student {
   subjectResults             SubjectResult[]
   transportAssignments       TransportAssignment[]
   transportAttendances       TransportAttendance[]
+  goals                      StudentGoal[]
+  achievements               StudentAchievement[]
+  feedbackEntries            StudentFeedback[]
 
   @@unique([schoolId, studentNumber])
   @@unique([schoolId, admissionNumber])
@@ -418,18 +456,22 @@ model Student {
 }
 
 model Guardian {
-  id                String                     @id @default(uuid())
-  userId            String?                    @unique @map("user_id")
-  firstName         String                     @map("first_name")
-  lastName          String                     @map("last_name")
-  email             String?
-  phone             String?                    @unique
-  address           String?
-  createdAt         DateTime                   @default(now()) @map("created_at")
-  updatedAt         DateTime                   @updatedAt @map("updated_at")
-  user              User?                      @relation(fields: [userId], references: [id])
-  students          StudentGuardian[]
-  messageRecipients GuardianMessageRecipient[]
+  id                 String                     @id @default(uuid())
+  userId             String?                    @unique @map("user_id")
+  firstName          String                     @map("first_name")
+  lastName           String                     @map("last_name")
+  email              String?
+  phone              String?                    @unique
+  address            String?
+  smsAlertsEnabled   Boolean                    @default(true) @map("sms_alerts_enabled")
+  emailAlertsEnabled Boolean                    @default(true) @map("email_alerts_enabled")
+  inAppAlertsEnabled Boolean                    @default(true) @map("in_app_alerts_enabled")
+  preferredLanguage  String?                    @map("preferred_language")
+  createdAt          DateTime                   @default(now()) @map("created_at")
+  updatedAt          DateTime                   @updatedAt @map("updated_at")
+  user               User?                      @relation(fields: [userId], references: [id])
+  students           StudentGuardian[]
+  messageRecipients  GuardianMessageRecipient[]
 
   @@map("guardians")
 }
@@ -500,6 +542,8 @@ model Teacher {
   user                    User?                     @relation(fields: [userId], references: [id])
   temporaryChanges        TemporaryScheduleChange[]
   timetableEntries        TimetableEntry[]
+  studentFeedback         StudentFeedback[]
+  learningResources       LearningResource[]
 
   @@unique([schoolId, employeeId])
   @@map("teachers")
@@ -748,6 +792,9 @@ model Subject {
   teacherAssignments              TeacherAssignment[]
   timetableEntries                TimetableEntry[]
   teacherTasks                    TeacherTask[]
+  studentGoals                    StudentGoal[]
+  learningResources               LearningResource[]
+  studentFeedback                 StudentFeedback[]
 
   @@unique([schoolId, code])
   @@index([schoolId, departmentId])
@@ -1466,34 +1513,39 @@ model AttendanceSession {
 }
 
 model StudentAttendance {
-  id                  String            @id @default(uuid())
-  schoolId            String            @map("school_id")
-  attendanceSessionId String            @map("attendance_session_id")
-  studentId           String            @map("student_id")
-  enrollmentId        String            @map("enrollment_id")
-  status              AttendanceStatus  @default(PRESENT)
+  id                  String                    @id @default(uuid())
+  schoolId            String                    @map("school_id")
+  attendanceSessionId String                    @map("attendance_session_id")
+  studentId           String                    @map("student_id")
+  enrollmentId        String                    @map("enrollment_id")
+  status              AttendanceStatus          @default(PRESENT)
   // How the current record was established. Manual roll call and fingerprint
   // punches share one register: a later punch reconciles the existing row
   // instead of adding a second entry for the same session and student.
-  source              AttendanceSource  @default(MANUAL)
-  checkInTime         DateTime?         @map("check_in_time")
-  checkOutTime        DateTime?         @map("check_out_time")
-  minutesLate         Int?              @map("minutes_late")
+  source              AttendanceSource          @default(MANUAL)
+  checkInTime         DateTime?                 @map("check_in_time")
+  checkOutTime        DateTime?                 @map("check_out_time")
+  minutesLate         Int?                      @map("minutes_late")
   reason              String?
   remarks             String?
-  markedBy            String?           @map("marked_by")
-  markedAt            DateTime?         @map("marked_at")
-  updatedBy           String?           @map("updated_by")
-  biometricDeviceId   String?           @map("biometric_device_id")
-  biometricUserId     String?           @map("biometric_user_id")
-  biometricVerifiedAt DateTime?         @map("biometric_verified_at")
-  createdAt           DateTime          @default(now()) @map("created_at")
-  updatedAt           DateTime          @updatedAt @map("updated_at")
-  session             AttendanceSession @relation(fields: [attendanceSessionId], references: [id])
-  enrollment          Enrollment        @relation(fields: [enrollmentId], references: [id])
-  school              School            @relation(fields: [schoolId], references: [id])
-  student             Student           @relation(fields: [studentId], references: [id])
-  device              BiometricDevice?  @relation(fields: [biometricDeviceId], references: [id], onDelete: SetNull)
+  markedBy            String?                   @map("marked_by")
+  markedAt            DateTime?                 @map("marked_at")
+  updatedBy           String?                   @map("updated_by")
+  biometricDeviceId   String?                   @map("biometric_device_id")
+  biometricUserId     String?                   @map("biometric_user_id")
+  biometricVerifiedAt DateTime?                 @map("biometric_verified_at")
+  manualOverride      Boolean                   @default(false) @map("manual_override")
+  correctedAt         DateTime?                 @map("corrected_at")
+  correctedBy         String?                   @map("corrected_by")
+  correctionReason    String?                   @map("correction_reason")
+  createdAt           DateTime                  @default(now()) @map("created_at")
+  updatedAt           DateTime                  @updatedAt @map("updated_at")
+  session             AttendanceSession         @relation(fields: [attendanceSessionId], references: [id])
+  enrollment          Enrollment                @relation(fields: [enrollmentId], references: [id])
+  school              School                    @relation(fields: [schoolId], references: [id])
+  student             Student                   @relation(fields: [studentId], references: [id])
+  device              BiometricDevice?          @relation(fields: [biometricDeviceId], references: [id], onDelete: SetNull)
+  history             AttendanceRecordHistory[]
 
   @@unique([attendanceSessionId, studentId])
   @@index([schoolId, source])
@@ -1517,6 +1569,10 @@ model BiometricDevice {
   lateAfterMinutes  Int?                  @map("late_after_minutes")
   lastSeenAt        DateTime?             @map("last_seen_at")
   lastPunchAt       DateTime?             @map("last_punch_at")
+  lastSyncAt        DateTime?             @map("last_sync_at")
+  lastSyncStatus    String?               @default("IDLE") @map("last_sync_status")
+  lastError         String?               @map("last_error")
+  lastErrorAt       DateTime?             @map("last_error_at")
   notes             String?
   createdBy         String?               @map("created_by")
   createdAt         DateTime              @default(now()) @map("created_at")
@@ -1524,6 +1580,7 @@ model BiometricDevice {
   school            School                @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   enrollments       BiometricEnrollment[]
   punches           BiometricPunch[]
+  syncLogs          BiometricSyncLog[]
   attendanceRecords StudentAttendance[]
 
   @@index([schoolId, status])
@@ -1531,20 +1588,24 @@ model BiometricDevice {
 }
 
 model BiometricEnrollment {
-  id               String                    @id @default(uuid())
-  schoolId         String                    @map("school_id")
-  deviceId         String                    @map("device_id")
-  studentId        String                    @map("student_id")
+  id                 String                    @id @default(uuid())
+  schoolId           String                    @map("school_id")
+  deviceId           String                    @map("device_id")
+  studentId          String                    @map("student_id")
   // The PIN the student uses on the device. Defaults to the student number.
-  deviceUserId     String                    @map("device_user_id")
-  fingerprintCount Int                       @default(1) @map("fingerprint_count")
-  status           BiometricEnrollmentStatus @default(ACTIVE)
-  enrolledAt       DateTime                  @default(now()) @map("enrolled_at")
-  createdAt        DateTime                  @default(now()) @map("created_at")
-  updatedAt        DateTime                  @updatedAt @map("updated_at")
-  device           BiometricDevice           @relation(fields: [deviceId], references: [id], onDelete: Cascade)
-  school           School                    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  student          Student                   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  deviceUserId       String                    @map("device_user_id")
+  fingerprintCount   Int                       @default(1) @map("fingerprint_count")
+  status             BiometricEnrollmentStatus @default(ACTIVE)
+  consentReference   String?                   @map("consent_reference")
+  consentConfirmedBy String?                   @map("consent_confirmed_by")
+  consentConfirmedAt DateTime?                 @map("consent_confirmed_at")
+  retentionUntil     DateTime?                 @map("retention_until")
+  enrolledAt         DateTime                  @default(now()) @map("enrolled_at")
+  createdAt          DateTime                  @default(now()) @map("created_at")
+  updatedAt          DateTime                  @updatedAt @map("updated_at")
+  device             BiometricDevice           @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  school             School                    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student            Student                   @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@unique([deviceId, deviceUserId])
   @@unique([deviceId, studentId])
@@ -1575,6 +1636,55 @@ model BiometricPunch {
   @@index([schoolId, punchedAt])
   @@index([status])
   @@map("biometric_punches")
+}
+
+model AttendanceRecordHistory {
+  id           String            @id @default(uuid())
+  schoolId     String            @map("school_id")
+  attendanceId String            @map("attendance_id")
+  sessionId    String            @map("session_id")
+  studentId    String            @map("student_id")
+  action       String
+  source       AttendanceSource
+  actorId      String?           @map("actor_id")
+  actorRole    String?           @map("actor_role")
+  reason       String?
+  before       Json?
+  after        Json?
+  deviceId     String?           @map("device_id")
+  punchId      String?           @map("punch_id")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  school       School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  attendance   StudentAttendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, attendanceId, createdAt])
+  @@index([schoolId, studentId, createdAt])
+  @@map("attendance_record_history")
+}
+
+model BiometricSyncLog {
+  id         String           @id @default(uuid())
+  schoolId   String           @map("school_id")
+  deviceId   String?          @map("device_id")
+  event      String
+  status     String
+  transport  String?
+  received   Int              @default(0)
+  processed  Int              @default(0)
+  unmatched  Int              @default(0)
+  ignored    Int              @default(0)
+  duplicates Int              @default(0)
+  failed     Int              @default(0)
+  message    String?
+  ipAddress  String?          @map("ip_address")
+  metadata   Json?
+  createdAt  DateTime         @default(now()) @map("created_at")
+  school     School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  device     BiometricDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([schoolId, createdAt])
+  @@index([deviceId, createdAt])
+  @@map("biometric_sync_logs")
 }
 
 model Notification {
@@ -1910,11 +2020,23 @@ model GuardianMessageRecipient {
   sentAt           DateTime?            @map("sent_at")
   deliveredAt      DateTime?            @map("delivered_at")
   failedAt         DateTime?            @map("failed_at")
+  // Attendance alert linkage. Reusing the guardian-message rail keeps provider
+  // delivery, credit charging and delivery receipts on one path; these columns
+  // add the student/attendance context and a unique dedup key per event.
+  studentId        String?              @map("student_id")
+  attendanceId     String?              @map("attendance_id")
+  attendanceEvent  String?              @map("attendance_event")
+  dedupKey         String?              @unique @map("dedup_key")
+  scheduledFor     DateTime?            @map("scheduled_for")
+  createdAt        DateTime             @default(now()) @map("created_at")
   guardian         Guardian?            @relation(fields: [guardianId], references: [id])
   message          GuardianMessage      @relation(fields: [messageId], references: [id], onDelete: Cascade)
 
   @@index([messageId])
   @@index([providerRef])
+  @@index([attendanceId])
+  @@index([studentId])
+  @@index([scheduledFor])
   @@map("guardian_message_recipients")
 }
 
@@ -5311,6 +5433,7 @@ enum AttendanceStatus {
 enum AttendanceSource {
   MANUAL
   BIOMETRIC
+  SYSTEM
 }
 
 enum BiometricDeviceStatus {
@@ -5932,6 +6055,7 @@ enum SecurityEventType {
   LOGIN_SUCCESS
   LOGIN_FAILURE
   LOGOUT
+  PROFILE_UPDATED
   PASSWORD_CHANGED
   PASSWORD_RESET_REQUESTED
   MFA_ENABLED
@@ -6352,4 +6476,147 @@ model StudentIdCardReprint {
 
   @@index([schoolId])
   @@map("student_id_card_reprints")
+}
+
+model StudentGoal {
+  id          String    @id @default(uuid())
+  schoolId    String    @map("school_id")
+  studentId   String    @map("student_id")
+  subjectId   String?   @map("subject_id")
+  createdById String?   @map("created_by_id")
+  title       String
+  description String?
+  category    String    @default("ACADEMIC")
+  targetValue Float?    @map("target_value")
+  targetUnit  String?   @map("target_unit")
+  targetDate  DateTime? @map("target_date")
+  status      String    @default("ACTIVE")
+  completedAt DateTime? @map("completed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  school      School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student     Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject     Subject?  @relation(fields: [subjectId], references: [id])
+
+  @@index([schoolId, studentId, status])
+  @@map("student_goals")
+}
+
+model StudentAchievement {
+  id             String   @id @default(uuid())
+  schoolId       String   @map("school_id")
+  studentId      String   @map("student_id")
+  title          String
+  description    String?
+  category       String   @default("OTHER")
+  achievedOn     DateTime @map("achieved_on")
+  certificateUrl String?  @map("certificate_url")
+  status         String   @default("PUBLISHED")
+  createdById    String?  @map("created_by_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  school         School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student        Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, studentId, status])
+  @@map("student_achievements")
+}
+
+model StudentFeedback {
+  id                 String    @id @default(uuid())
+  schoolId           String    @map("school_id")
+  studentId          String    @map("student_id")
+  teacherId          String?   @map("teacher_id")
+  subjectId          String?   @map("subject_id")
+  termId             String?   @map("term_id")
+  academicYearId     String?   @map("academic_year_id")
+  title              String?
+  content            String
+  category           String    @default("FEEDBACK")
+  status             String    @default("DRAFT")
+  visibleToStudent   Boolean   @default(true) @map("visible_to_student")
+  visibleToGuardians Boolean   @default(true) @map("visible_to_guardians")
+  publishedAt        DateTime? @map("published_at")
+  createdById        String?   @map("created_by_id")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  school             School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student            Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  teacher            Teacher?  @relation(fields: [teacherId], references: [id])
+  subject            Subject?  @relation(fields: [subjectId], references: [id])
+
+  @@index([schoolId, studentId, status])
+  @@map("student_feedback")
+}
+
+model LearningResource {
+  id             String   @id @default(uuid())
+  schoolId       String   @map("school_id")
+  academicYearId String?  @map("academic_year_id")
+  termId         String?  @map("term_id")
+  classId        String?  @map("class_id")
+  sectionId      String?  @map("section_id")
+  subjectId      String?  @map("subject_id")
+  teacherId      String?  @map("teacher_id")
+  title          String
+  description    String?
+  type           String   @default("LINK")
+  url            String
+  status         String   @default("PUBLISHED")
+  createdById    String?  @map("created_by_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  school         School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  subject        Subject? @relation(fields: [subjectId], references: [id])
+  teacher        Teacher? @relation(fields: [teacherId], references: [id])
+
+  @@index([schoolId, status, classId, sectionId])
+  @@map("learning_resources")
+}
+
+model SchoolBackup {
+  id             String    @id @default(uuid())
+  schoolId       String    @map("school_id")
+  requestedById  String?   @map("requested_by_id")
+  status         String    @default("PENDING")
+  currentStage   String?   @map("current_stage")
+  filename       String?
+  stageLog       Json?     @map("stage_log")
+  counts         Json?
+  sizeBytes      Int?      @map("size_bytes")
+  checksumSha256 String?   @map("checksum_sha256")
+  errorMessage   String?   @map("error_message")
+  startedAt      DateTime? @map("started_at")
+  completedAt    DateTime? @map("completed_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@index([schoolId, createdAt])
+  @@map("school_backups")
+}
+
+model ReportShare {
+  id               String    @id @default(uuid())
+  schoolId         String    @map("school_id")
+  studentId        String    @map("student_id")
+  academicYearId   String?   @map("academic_year_id")
+  termId           String?   @map("term_id")
+  period           String    @default("TERM")
+  fromDate         DateTime? @map("from_date")
+  toDate           DateTime? @map("to_date")
+  token            String    @unique
+  status           String    @default("ACTIVE")
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdById      String?   @map("created_by_id")
+  recipientSummary Json?     @map("recipient_summary")
+  delivery         Json?
+  snapshot         Json?
+  viewCount        Int       @default(0) @map("view_count")
+  lastViewedAt     DateTime? @map("last_viewed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@index([schoolId, studentId])
+  @@map("report_shares")
 }

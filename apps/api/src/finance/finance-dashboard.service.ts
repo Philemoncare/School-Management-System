@@ -7,6 +7,7 @@ export class FinanceDashboardService {
   constructor(private prisma: PrismaService) {}
 
   async getFinancialReport(schoolId: string) {
+    await this.markOverdueInvoices(schoolId);
     const [{ metrics }, categoryTotals, recentPayments, paymentMethods] = await Promise.all([
       this.getAccountantMetrics(schoolId),
       this.prisma.invoiceItem.groupBy({
@@ -58,7 +59,22 @@ export class FinanceDashboardService {
     };
   }
 
+  private async markOverdueInvoices(schoolId: string) {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    await this.prisma.invoice.updateMany({
+      where: {
+        schoolId,
+        status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] },
+        balance: { gt: 0 },
+        dueDate: { lt: startOfToday },
+      },
+      data: { status: InvoiceStatus.OVERDUE },
+    });
+  }
+
   async getAccountantMetrics(schoolId: string) {
+    await this.markOverdueInvoices(schoolId);
     const now = new Date();
     const startOfToday = new Date(now.setHours(0, 0, 0, 0));
     const startOfWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);

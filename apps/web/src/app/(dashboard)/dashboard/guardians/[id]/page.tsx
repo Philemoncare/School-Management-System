@@ -33,6 +33,10 @@ interface Guardian {
   email?: string | null;
   phone?: string | null;
   address?: string | null;
+  smsAlertsEnabled?: boolean;
+  emailAlertsEnabled?: boolean;
+  inAppAlertsEnabled?: boolean;
+  preferredLanguage?: string | null;
   students?: Array<{
     relation?: string;
     isPrimary?: boolean;
@@ -51,6 +55,10 @@ interface EditForm {
   email: string;
   phone: string;
   address: string;
+  smsAlertsEnabled: boolean;
+  emailAlertsEnabled: boolean;
+  inAppAlertsEnabled: boolean;
+  preferredLanguage: string;
 }
 
 export default function GuardianDetailPage() {
@@ -74,6 +82,10 @@ export default function GuardianDetailPage() {
     email: '',
     phone: '',
     address: '',
+    smsAlertsEnabled: true,
+    emailAlertsEnabled: true,
+    inAppAlertsEnabled: true,
+    preferredLanguage: 'en',
   });
   const [editErrors, setEditErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState('');
@@ -225,6 +237,10 @@ export default function GuardianDetailPage() {
                   email: data.email || '',
                   phone: data.phone || '',
                   address: data.address || '',
+                  smsAlertsEnabled: data.smsAlertsEnabled !== false,
+                  emailAlertsEnabled: data.emailAlertsEnabled !== false,
+                  inAppAlertsEnabled: data.inAppAlertsEnabled !== false,
+                  preferredLanguage: data.preferredLanguage || 'en',
                 });
                 setEditOpen(true);
                 setApiError('');
@@ -348,6 +364,10 @@ function EditGuardianModal({
     email: guardian.email || '',
     phone: guardian.phone || '',
     address: guardian.address || '',
+    smsAlertsEnabled: guardian.smsAlertsEnabled !== false,
+    emailAlertsEnabled: guardian.emailAlertsEnabled !== false,
+    inAppAlertsEnabled: guardian.inAppAlertsEnabled !== false,
+    preferredLanguage: guardian.preferredLanguage || 'en',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -384,6 +404,10 @@ function EditGuardianModal({
           email: form.email.trim().toLowerCase() || undefined,
           phone: form.phone.trim() || undefined,
           address: form.address.trim() || undefined,
+          smsAlertsEnabled: form.smsAlertsEnabled,
+          emailAlertsEnabled: form.emailAlertsEnabled,
+          inAppAlertsEnabled: form.inAppAlertsEnabled,
+          preferredLanguage: form.preferredLanguage,
         }),
       });
       onClose();
@@ -498,6 +522,38 @@ function EditGuardianModal({
                     onChange={(event) => setForm({ ...form, address: event.target.value })}
                     leftIcon={<MapPin className="h-4 w-4" />}
                   />
+                </div>
+
+                <div className="rounded-xl border border-warm-200 bg-ivory-50/60 p-3 space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wide text-warm-600">
+                    Attendance alert preferences
+                  </p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-charcoal-900">
+                      <input type="checkbox" checked={form.smsAlertsEnabled} onChange={(e) => setForm({ ...form, smsAlertsEnabled: e.target.checked })} />
+                      SMS alerts
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-semibold text-charcoal-900">
+                      <input type="checkbox" checked={form.emailAlertsEnabled} onChange={(e) => setForm({ ...form, emailAlertsEnabled: e.target.checked })} />
+                      Email alerts
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-semibold text-charcoal-900">
+                      <input type="checkbox" checked={form.inAppAlertsEnabled} onChange={(e) => setForm({ ...form, inAppAlertsEnabled: e.target.checked })} />
+                      In-app alerts
+                    </label>
+                  </div>
+                  <label className="block">
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-warm-500">Preferred language</span>
+                    <select
+                      value={form.preferredLanguage}
+                      onChange={(e) => setForm({ ...form, preferredLanguage: e.target.value })}
+                      className="mt-1 w-full rounded-lg border border-warm-200 bg-card px-3 py-2 text-xs font-semibold text-charcoal-900"
+                    >
+                      <option value="en">English</option>
+                      <option value="fr">Français</option>
+                      <option value="es">Español</option>
+                    </select>
+                  </label>
                 </div>
 
                 <div className="pt-4 flex items-center gap-3">

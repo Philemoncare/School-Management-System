@@ -1,220 +1,556 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
+import { useAuth } from '@/context/auth-context';
 import {
-  SettingRow,
   SettingsError,
   SettingsLoading,
+  SettingsNotice,
   SettingsPageHeader,
   SettingsSection,
   useSettingsAccess,
 } from '@/components/settings/settings-ui';
 import { Button } from '@/components/ui/button';
+import { Input, Select } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { AlertTriangle, FileText, Lock, ShieldCheck, Users, AlertCircle, Plus } from 'lucide-react';
-
-/**
- * Security & access settings.
- *
- * Roles and audit history are edited in their own modules; this page surfaces
- * the *effective* security policy returned by `GET /security/policy` (platform
- * defaults strengthened by any school-level overrides) instead of hard-coded
- * values. Schools cannot weaken platform policy, so nothing here is editable.
- */
+import {
+  Activity,
+  Check,
+  KeyRound,
+  Loader2,
+  Lock,
+  LogOut,
+  MonitorSmartphone,
+  RefreshCw,
+  Save,
+  ShieldCheck,
+} from 'lucide-react';
 
 const MFA_LABELS: Record<string, string> = {
   OPTIONAL: 'Optional',
-  REQUIRED_FOR_ADMINS: 'Required for admins',
-  REQUIRED_FOR_ALL: 'Required for all staff',
+  REQUIRED_FOR_ADMINS: 'Required for administrators',
+  REQUIRED_FOR_ALL: 'Required for all users',
 };
+
+const EVENT_LABELS: Record<string, string> = {
+  LOGIN_SUCCESS: 'Signed in',
+  LOGIN_FAILURE: 'Failed sign-in',
+  LOGOUT: 'Signed out',
+  PROFILE_UPDATED: 'Profile updated',
+  PASSWORD_CHANGED: 'Password changed',
+  SESSION_REVOKED: 'Device signed out',
+  SECURITY_POLICY_CHANGED: 'Security policy changed',
+  MFA_ENABLED: 'Two-step verification enabled',
+  MFA_DISABLED: 'Two-step verification disabled',
+  MFA_VERIFICATION_FAILED: 'Two-step verification failed',
+  ACCOUNT_LOCKED: 'Account locked',
+  PERMISSION_DENIED: 'Access denied',
+};
+
+function formatDevice(session: any): string {
+  const agent = String(session?.userAgent || '').trim();
+  if (!agent) return 'Unknown device';
+  if (/edg/i.test(agent)) return 'Microsoft Edge';
+  if (/chrome/i.test(agent) && !/chromium/i.test(agent)) return 'Google Chrome';
+  if (/firefox/i.test(agent)) return 'Mozilla Firefox';
+  if (/safari/i.test(agent) && !/chrome/i.test(agent)) return 'Safari';
+  return agent.length > 60 ? `${agent.slice(0, 57)}…` : agent;
+}
+
+function relativeTime(value?: string) {
+  if (!value) return 'Unknown';
+  const date = new Date(value);
+  const diff = Date.now() - date.getTime();
+  const minutes = Math.round(diff / 60000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  return date.toLocaleString();
+}
+
+function Toggle({
+  checked,
+  onChange,
+  label,
+  description,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+  description: string;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="flex items-start justify-between gap-4 rounded-xl border border-warm-200 bg-card p-3">
+      <span>
+        <span className="block text-xs font-bold text-charcoal-900">{label}</span>
+        <span className="mt-0.5 block text-[11px] text-warm-500">{description}</span>
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className={`mt-0.5 relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+          checked ? 'bg-forest-700' : 'bg-warm-300'
+        } ${disabled ? 'opacity-50' : ''}`}
+      >
+        <span
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+            checked ? 'left-[22px]' : 'left-0.5'
+          }`}
+        />
+      </button>
+    </label>
+  );
+}
 
 export default function SecurityAccessPage() {
   const { canManage } = useSettingsAccess(['SCHOOL_ADMIN', 'ADMIN']);
+  const { user } = useAuth();
+  const currentSessionId = (user as any)?.sessionId;
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [policy, setPolicy] = useState<any>(null);
+  const [draft, setDraft] = useState<any>(null);
+  const [savingPolicy, setSavingPolicy] = useState(false);
+  const [policyError, setPolicyError] = useState('');
+  const [policyNotice, setPolicyNotice] = useState('');
+
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [sessionError, setSessionError] = useState('');
+  const [sessionNotice, setSessionNotice] = useState('');
+  const [sessionBusyId, setSessionBusyId] = useState<string | null>(null);
+
+  const [activity, setActivity] = useState<any[]>([]);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordNotice, setPasswordNotice] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  const loadSessions = useCallback(async () => {
+    setSessionError('');
+    try {
+      const data = await apiFetch('/users/me/sessions');
+      setSessions(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setSessionError(err?.message || 'Unable to load active sessions.');
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const data = await apiFetch('/security/policy');
-      setPolicy(data ?? null);
+      const policyData = await apiFetch('/security/policy');
+      setPolicy(policyData ?? null);
+      setDraft(policyData ?? null);
     } catch (err: any) {
       setError(err?.message || 'Unable to load security settings');
     } finally {
       setLoading(false);
     }
-  }, []);
+    await Promise.all([
+      loadSessions(),
+      apiFetch('/users/me/security/activity')
+        .then((rows) => setActivity(Array.isArray(rows) ? rows : []))
+        .catch(() => setActivity([])),
+    ]);
+  }, [loadSessions]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  if (loading) return <SettingsLoading label="Loading security settings…" />;
+  async function handleSavePolicy() {
+    if (!draft) return;
+    setPolicyError('');
+    setPolicyNotice('');
+    setSavingPolicy(true);
+    try {
+      const saved = await apiFetch('/security/policy', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          passwordMinLength: Number(draft.passwordMinLength),
+          passwordRequireUpper: Boolean(draft.passwordRequireUpper),
+          passwordRequireNumber: Boolean(draft.passwordRequireNumber),
+          passwordRequireSymbol: Boolean(draft.passwordRequireSymbol),
+          mfaEnforcement: draft.mfaEnforcement,
+          sessionTimeoutMinutes: Number(draft.sessionTimeoutMinutes),
+          idleTimeoutMinutes: Number(draft.idleTimeoutMinutes),
+          maxConcurrentSessions: Number(draft.maxConcurrentSessions),
+          lockoutThreshold: Number(draft.lockoutThreshold),
+          lockoutDurationMinutes: Number(draft.lockoutDurationMinutes),
+        }),
+      });
+      setPolicy(saved);
+      setDraft(saved);
+      setPolicyNotice('Security policy updated for your school.');
+    } catch (err: any) {
+      setPolicyError(err?.message || 'Unable to save security policy.');
+    } finally {
+      setSavingPolicy(false);
+    }
+  }
 
+  async function handleChangePassword(event: React.FormEvent) {
+    event.preventDefault();
+    setPasswordError('');
+    setPasswordNotice('');
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      setPasswordError('Please fill in your current password, new password and confirmation.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('The new password and confirmation do not match.');
+      return;
+    }
+    const minLength = Number(policy?.passwordMinLength ?? 12);
+    const problems: string[] = [];
+    if (newPassword.length < minLength) problems.push(`at least ${minLength} characters`);
+    if (policy?.passwordRequireUpper !== false && !/[A-Z]/.test(newPassword)) problems.push('an uppercase letter');
+    if (policy?.passwordRequireNumber !== false && !/[0-9]/.test(newPassword)) problems.push('a number');
+    if (policy?.passwordRequireSymbol !== false && !/[^a-zA-Z0-9]/.test(newPassword)) problems.push('a symbol');
+    if (problems.length > 0) {
+      setPasswordError(`Your new password must include ${problems.join(', ')}.`);
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      await apiFetch('/users/me/password/change', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordNotice('Password updated. Other devices were signed out; this device stays signed in.');
+      await loadSessions();
+    } catch (err: any) {
+      setPasswordError(err?.message || 'Unable to change your password. Please try again.');
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  async function handleRevokeSession(id: string) {
+    if (!window.confirm('Sign out this device? It will need to sign in again.')) return;
+    setSessionBusyId(id);
+    setSessionError('');
+    setSessionNotice('');
+    try {
+      await apiFetch(`/users/me/sessions/${id}`, { method: 'DELETE' });
+      setSessions((current) => current.filter((session) => session.id !== id));
+      setSessionNotice('The selected device was signed out.');
+    } catch (err: any) {
+      setSessionError(err?.message || 'Unable to sign out that device.');
+    } finally {
+      setSessionBusyId(null);
+    }
+  }
+
+  async function handleRevokeOthers() {
+    if (!window.confirm('Sign out all other devices? You will stay signed in on this device.')) return;
+    setSessionBusyId('others');
+    setSessionError('');
+    setSessionNotice('');
+    try {
+      await apiFetch('/users/me/sessions/revoke-others', { method: 'POST' });
+      await loadSessions();
+      setSessionNotice('All other devices were signed out.');
+    } catch (err: any) {
+      setSessionError(err?.message || 'Unable to sign out other devices.');
+    } finally {
+      setSessionBusyId(null);
+    }
+  }
+
+  if (loading) return <SettingsLoading label="Loading security settings…" />;
   if (error) {
     return <SettingsError title="Unable to load security settings" message={error} onRetry={load} />;
   }
 
-  const passwordRules = [
-    policy?.passwordRequireUpper && 'uppercase',
-    policy?.passwordRequireNumber && 'numbers',
-    policy?.passwordRequireSymbol && 'symbols',
-  ].filter(Boolean) as string[];
+  const otherSessions = sessions.filter((session) => session.id !== currentSessionId);
+  const activePolicy = draft || policy;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8">
+    <div className="space-y-6">
       <SettingsPageHeader
         title="Security & Access"
-        description="Manage staff roles, permission assignments, and school-level audit history."
-        actions={
-          canManage && (
-            <Link href="/dashboard/users">
-              <Button leftIcon={<Plus className="w-4 h-4" />}>Manage Users</Button>
-            </Link>
-          )
-        }
+        description="Control password rules, sign-in sessions and monitoring for your school. Changes apply to every account in this school."
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Roles & Permissions */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <SettingsSection
-          title="Roles & Permissions"
-          icon={ShieldCheck}
-          actions={<Badge variant="default" className="text-[10px]">School-level</Badge>}
+          title="Account Password"
+          description="Update the password you use to sign in."
+          icon={KeyRound}
         >
-          <p className="text-sm text-warm-600">
-            Define staff roles and assign permissions for school functions. Teachers and staff only
-            access modules assigned to them.
-          </p>
-          <SettingRow
-            label="Staff Roles"
-            description="Create and manage staff roles (Teacher, Accountant, Librarian, etc.)."
-            icon={Users}
-            href="/dashboard/users"
-            canManage={canManage}
-          />
-          <SettingRow
-            label="Permission Assignments"
-            description="Assign specific permissions to each role for granular access control."
-            icon={ShieldCheck}
-            href="/dashboard/users"
-            canManage={canManage}
-          />
-          <SettingRow
-            label="Account Activation"
-            description="Activate or suspend staff and teacher accounts."
-            icon={Lock}
-            href="/dashboard/users"
-            canManage={canManage}
-          />
+          {passwordNotice && <SettingsNotice kind="success" message={passwordNotice} />}
+          {passwordError && <SettingsNotice kind="error" message={passwordError} />}
+          <form onSubmit={handleChangePassword} className="space-y-3">
+            <Input
+              label="Current password"
+              type="password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              disabled={changingPassword}
+            />
+            <Input
+              label="New password"
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              disabled={changingPassword}
+              helperText={`At least ${policy?.passwordMinLength ?? 12} characters.`}
+            />
+            <Input
+              label="Confirm new password"
+              type="password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              disabled={changingPassword}
+            />
+            <Button
+              type="submit"
+              size="sm"
+              disabled={changingPassword}
+              leftIcon={changingPassword ? <Loader2 size={14} className="animate-spin" /> : <Lock size={14} />}
+            >
+              {changingPassword ? 'Updating…' : 'Update password'}
+            </Button>
+          </form>
         </SettingsSection>
 
-        {/* Activity History */}
         <SettingsSection
-          title="School Activity History"
-          icon={FileText}
-          actions={<Badge variant="default" className="text-[10px]">Audit Log</Badge>}
+          title="Active Sessions"
+          description="Devices currently signed in to your account."
+          icon={MonitorSmartphone}
+          actions={
+            <Button variant="outline" size="xs" onClick={loadSessions} disabled={sessionBusyId !== null}>
+              <RefreshCw size={13} />
+              Refresh
+            </Button>
+          }
         >
-          <p className="text-sm text-warm-600">
-            Review school-level audit events including staff actions, student changes, and
-            configuration updates.
-          </p>
-          <SettingRow
-            label="View Activity Log"
-            description="Review recent actions performed within your school workspace."
-            icon={FileText}
-            href="/dashboard/activity"
-            canManage={canManage}
-          />
-          <SettingRow
-            label="Staff Supervision"
-            description="Monitor teacher task completion and activity summaries."
-            icon={Users}
-            href="/dashboard/tasks"
-            canManage={canManage}
-          />
-        </SettingsSection>
-
-        {/* Effective Security Policy */}
-        <SettingsSection
-          title="Effective Security Policy"
-          description="Platform defaults, strengthened by your school's policy where set."
-          icon={Lock}
-        >
-          {policy ? (
-            <>
-              <div className="p-3 rounded-lg border border-warm-200 bg-ivory-50">
-                <p className="text-[10px] font-bold uppercase text-warm-500">Password Policy</p>
-                <p className="text-xs text-warm-600 mt-1">
-                  Minimum {policy.passwordMinLength ?? '—'} characters
-                  {passwordRules.length > 0 ? `; require ${passwordRules.join(', ')}` : '; no complexity rules'}
-                </p>
-              </div>
-              <div className="p-3 rounded-lg border border-warm-200 bg-ivory-50">
-                <p className="text-[10px] font-bold uppercase text-warm-500">Sessions</p>
-                <p className="text-xs text-warm-600 mt-1">
-                  {policy.idleTimeoutMinutes ?? '—'} min idle timeout ·{' '}
-                  {policy.sessionTimeoutMinutes ?? '—'} min session timeout · max{' '}
-                  {policy.maxConcurrentSessions ?? '—'} concurrent
-                </p>
-              </div>
-              <div className="p-3 rounded-lg border border-warm-200 bg-ivory-50">
-                <p className="text-[10px] font-bold uppercase text-warm-500">Lockout</p>
-                <p className="text-xs text-warm-600 mt-1">
-                  {policy.lockoutThreshold ?? '—'} failed attempts locks the account for{' '}
-                  {policy.lockoutDurationMinutes ?? '—'} minutes
-                </p>
-              </div>
-              <div className="p-3 rounded-lg border border-warm-200 bg-ivory-50">
-                <p className="text-[10px] font-bold uppercase text-warm-500">MFA Enforcement</p>
-                <p className="text-xs text-warm-600 mt-1">
-                  {MFA_LABELS[String(policy.mfaEnforcement)] || policy.mfaEnforcement || 'Not set'}
-                  {' — '}enforced by the platform administrator.
-                </p>
-              </div>
-            </>
+          {sessionNotice && <SettingsNotice kind="success" message={sessionNotice} />}
+          {sessionError && <SettingsNotice kind="error" message={sessionError} />}
+          {sessions.length === 0 ? (
+            <p className="text-sm text-warm-600">No active sessions were found.</p>
           ) : (
-            <div className="flex items-start gap-3 rounded-lg border border-warm-200 bg-ivory-50 p-3">
-              <AlertCircle size={16} className="text-warm-400 shrink-0 mt-0.5" />
-              <p className="text-xs text-warm-600">
-                No security policy could be read from the server. Retry to load the effective policy.
-              </p>
-              <Button variant="outline" size="xs" onClick={load}>Retry</Button>
+            <div className="space-y-2">
+              {sessions.map((session) => {
+                const isCurrent = session.id === currentSessionId;
+                return (
+                  <div
+                    key={session.id}
+                    className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
+                      isCurrent ? 'border-forest-200 bg-forest-50/50' : 'border-warm-200 bg-ivory-50'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-2 truncate text-xs font-bold text-charcoal-900">
+                        {formatDevice(session)}
+                        {isCurrent && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-forest-700 px-2 py-0.5 text-[9px] font-bold uppercase text-white">
+                            <Check size={9} /> This device
+                          </span>
+                        )}
+                      </p>
+                      <p className="mt-1 text-[11px] text-warm-500">
+                        {relativeTime(session.lastSeenAt)}
+                        {session.ipAddress ? ` · ${session.ipAddress}` : ''}
+                      </p>
+                    </div>
+                    {!isCurrent && (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={() => handleRevokeSession(session.id)}
+                        disabled={sessionBusyId !== null}
+                        leftIcon={<LogOut size={13} />}
+                      >
+                        {sessionBusyId === session.id ? 'Signing out…' : 'Sign out'}
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
+          )}
+          {otherSessions.length > 0 && (
+            <Button variant="outline" size="sm" onClick={handleRevokeOthers} disabled={sessionBusyId !== null}>
+              {sessionBusyId === 'others' ? 'Signing out other devices…' : 'Sign out all other devices'}
+            </Button>
           )}
         </SettingsSection>
 
-        {/* Platform Controls */}
-        <Card className="border-terracotta-200 bg-terracotta-50/50 lg:col-span-3">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-terracotta-700" /> Platform Controls
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-4">
-            <p className="text-sm text-terracotta-700 mb-3">
-              Platform-wide security configuration, global audit monitoring, and cross-school user
-              administration are managed exclusively by the Platform Super Admin.
-            </p>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 p-2 rounded-lg bg-terracotta-100/50 border border-terracotta-200/50 text-xs text-terracotta-700">
-                <span className="w-2 h-2 rounded-full bg-terracotta-500" />
-                <span>Security policy is read-only here: school settings can only strengthen platform defaults.</span>
-              </div>
-              <div className="flex items-center gap-2 p-2 rounded-lg bg-terracotta-100/50 border border-terracotta-200/50 text-xs text-terracotta-700">
-                <span className="w-2 h-2 rounded-full bg-terracotta-500" />
-                <span>School-level audit events remain private to your workspace.</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        <SettingsSection
+          title="Recent Security Activity"
+          description="Latest sign-ins and security events on your account."
+          icon={Activity}
+        >
+          {activity.length === 0 ? (
+            <p className="text-sm text-warm-600">No security activity recorded yet.</p>
+          ) : (
+            <ol className="space-y-2">
+              {activity.slice(0, 8).map((event) => (
+                <li key={event.id} className="flex items-start gap-2 rounded-xl border border-warm-200 bg-ivory-50 p-2.5">
+                  <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-forest-600" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-charcoal-900">
+                      {EVENT_LABELS[event.eventType] || String(event.eventType).replace(/_/g, ' ')}
+                    </p>
+                    <p className="text-[10px] text-warm-500">{relativeTime(event.createdAt)}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </SettingsSection>
       </div>
+
+      <SettingsSection
+        title="School Security Policy"
+        description={
+          canManage
+            ? 'Set the minimum protection rules enforced for all accounts in this school.'
+            : 'These protection rules are currently applied to your school.'
+        }
+        icon={ShieldCheck}
+        actions={
+          canManage && (
+            <Button
+              size="sm"
+              onClick={handleSavePolicy}
+              isLoading={savingPolicy}
+              leftIcon={<Save size={14} />}
+            >
+              Save policy
+            </Button>
+          )
+        }
+      >
+        {policyError && <SettingsNotice kind="error" message={policyError} />}
+        {policyNotice && <SettingsNotice kind="success" message={policyNotice} />}
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="rounded-xl border border-warm-200 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold text-charcoal-900">Password strength</p>
+              <Badge variant="default" className="text-[9px]">Required</Badge>
+            </div>
+            <Input
+              label="Minimum length"
+              type="number"
+              min={8}
+              max={128}
+              value={activePolicy?.passwordMinLength ?? 12}
+              disabled={!canManage}
+              onChange={(e) => setDraft({ ...draft, passwordMinLength: Number(e.target.value) })}
+            />
+            <Toggle
+              label="Uppercase letter"
+              description="At least one A–Z character."
+              checked={activePolicy?.passwordRequireUpper !== false}
+              disabled={!canManage}
+              onChange={(next) => setDraft({ ...draft, passwordRequireUpper: next })}
+            />
+            <Toggle
+              label="Number"
+              description="At least one digit."
+              checked={activePolicy?.passwordRequireNumber !== false}
+              disabled={!canManage}
+              onChange={(next) => setDraft({ ...draft, passwordRequireNumber: next })}
+            />
+            <Toggle
+              label="Symbol"
+              description="At least one punctuation or special character."
+              checked={activePolicy?.passwordRequireSymbol !== false}
+              disabled={!canManage}
+              onChange={(next) => setDraft({ ...draft, passwordRequireSymbol: next })}
+            />
+          </div>
+
+          <div className="rounded-xl border border-warm-200 p-4 space-y-3">
+            <p className="text-xs font-bold text-charcoal-900">Sessions & devices</p>
+            <Input
+              label="Maximum session length (minutes)"
+              type="number"
+              min={5}
+              max={1440}
+              value={activePolicy?.sessionTimeoutMinutes ?? 120}
+              disabled={!canManage}
+              onChange={(e) => setDraft({ ...draft, sessionTimeoutMinutes: Number(e.target.value) })}
+            />
+            <Input
+              label="Idle timeout (minutes)"
+              type="number"
+              min={1}
+              max={720}
+              value={activePolicy?.idleTimeoutMinutes ?? 30}
+              disabled={!canManage}
+              onChange={(e) => setDraft({ ...draft, idleTimeoutMinutes: Number(e.target.value) })}
+            />
+            <Input
+              label="Maximum devices at once"
+              type="number"
+              min={1}
+              max={50}
+              value={activePolicy?.maxConcurrentSessions ?? 5}
+              disabled={!canManage}
+              onChange={(e) => setDraft({ ...draft, maxConcurrentSessions: Number(e.target.value) })}
+            />
+          </div>
+
+          <div className="rounded-xl border border-warm-200 p-4 space-y-3">
+            <p className="text-xs font-bold text-charcoal-900">Protection & two-step verification</p>
+            <Select
+              label="Two-step verification"
+              value={String(activePolicy?.mfaEnforcement || 'OPTIONAL')}
+              disabled={!canManage}
+              onChange={(e) => setDraft({ ...draft, mfaEnforcement: e.target.value })}
+              options={Object.entries(MFA_LABELS).map(([value, label]) => ({ value, label }))}
+            />
+            <Input
+              label="Failed attempts before lockout"
+              type="number"
+              min={3}
+              max={20}
+              value={activePolicy?.lockoutThreshold ?? 5}
+              disabled={!canManage}
+              onChange={(e) => setDraft({ ...draft, lockoutThreshold: Number(e.target.value) })}
+            />
+            <Input
+              label="Lockout duration (minutes)"
+              type="number"
+              min={1}
+              max={1440}
+              value={activePolicy?.lockoutDurationMinutes ?? 30}
+              disabled={!canManage}
+              onChange={(e) => setDraft({ ...draft, lockoutDurationMinutes: Number(e.target.value) })}
+            />
+            {policy?.updatedAt && (
+              <p className="text-[10px] text-warm-500">
+                Last updated {new Date(policy.updatedAt).toLocaleString()}
+              </p>
+            )}
+          </div>
+        </div>
+      </SettingsSection>
     </div>
   );
 }

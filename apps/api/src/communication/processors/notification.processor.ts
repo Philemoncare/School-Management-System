@@ -33,7 +33,10 @@ export class NotificationProcessor extends WorkerHost {
       return this.handleProcessCommunication(job.data);
     }
     if (job.name === 'guardian-message-recipient') {
-      return this.guardianDelivery.deliver(job.data.recipientId);
+      const maxAttempts = job.opts?.attempts ?? 1;
+      return this.guardianDelivery.deliver(job.data.recipientId, {
+        throwOnRetryable: job.attemptsMade + 1 < maxAttempts,
+      });
     }
   }
 

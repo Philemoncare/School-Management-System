@@ -135,7 +135,7 @@ export default function SchoolOverviewPage() {
             Institutional Overview
           </h1>
           <p className="mt-1 text-xs font-medium text-muted-foreground">
-            Comprehensive system health, academic context, and platform entitlement metadata.
+            School health, academic context and your current subscription at a glance.
           </p>
         </div>
 
@@ -230,7 +230,7 @@ export default function SchoolOverviewPage() {
             <div className="mb-4 flex items-center gap-2">
               <ShieldCheck className="text-forest-400" size={28} />
               <span className="rounded-full border border-forest-600 bg-forest-900/80 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-sage-200">
-                Platform Subscription Entitlement
+                Current Subscription
               </span>
             </div>
             <h3 className="mb-2 text-2xl font-black text-white sm:text-3xl">

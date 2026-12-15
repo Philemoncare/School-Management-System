@@ -10,6 +10,7 @@ import { TransportModule } from '../transport/transport.module';
 import { LibraryModule } from '../library/library.module';
 import { CommunicationModule } from '../communication/communication.module';
 import { TimetableModule } from '../timetable/timetable.module';
+import { StudentProgressModule } from '../student-progress/student-progress.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { TimetableModule } from '../timetable/timetable.module';
     LibraryModule,
     CommunicationModule,
     TimetableModule,
+    StudentProgressModule,
   ],
   controllers: [ParentPortalController],
   providers: [ParentPortalService],

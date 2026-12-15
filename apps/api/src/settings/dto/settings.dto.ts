@@ -68,3 +68,32 @@ export class SetNumberingRuleDto {
   @IsBoolean()
   includeYear: boolean;
 }
+
+export class UpdateLocalizationDto {
+  @IsString()
+  @IsOptional()
+  dateFormat?: string;
+
+  @IsString()
+  @IsOptional()
+  timeFormat?: string;
+
+  @IsOptional()
+  firstDayOfWeek?: number;
+
+  @IsString()
+  @IsOptional()
+  timezone?: string;
+
+  @IsString()
+  @IsOptional()
+  currency?: string;
+
+  @IsString()
+  @IsOptional()
+  locale?: string;
+
+  @IsString()
+  @IsOptional()
+  changeReason?: string;
+}

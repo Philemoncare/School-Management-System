@@ -166,10 +166,15 @@ export function fitText(doc: any, text: string, font: string, maxSize: number, m
   return Math.max(minSize, size);
 }
 
-export function drawImageContain(doc: any, image: Img, x: number, y: number, w: number, h: number) {
+export function drawImageContain(doc: any, image: Img, x: number, y: number, w: number, h: number, options: { opacity?: number } = {}) {
   if (!image) return false;
   try {
-    doc.image(image, x, y, { fit: [w, h], align: 'center', valign: 'center' });
+    doc.image(image, x, y, {
+      fit: [w, h],
+      align: 'center',
+      valign: 'center',
+      ...(options.opacity !== undefined ? { opacity: options.opacity } : {}),
+    });
     return true;
   } catch {
     return false;

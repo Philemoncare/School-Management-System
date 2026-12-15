@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -11,8 +11,8 @@ import { Alert } from '@/components/ui/alert';
 import { ArrowLeft, Smartphone, Send, Loader2, Users, AlertCircle } from 'lucide-react';
 
 export default function SmsPage() {
-  const { activeSchoolId } = useAuth();
-  const roles = collectUserRoles(undefined, activeSchoolId);
+  const { activeSchoolId, user } = useAuth();
+  const roles = collectUserRoles(user, activeSchoolId);
   const canManage = roles.some((role) =>
     ['SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST'].includes(role),
   );
@@ -100,7 +100,7 @@ export default function SmsPage() {
     } catch (err: any) {
       if (err instanceof ApiError) {
         if (err.isServiceUnconfigured()) {
-          setError('SMS service is not configured. Please ask your administrator to set up SMS provider credentials.');
+          setError('SMS is not set up for this school yet. Please ask your school administrator to check the school sender name or contact SchooMA support.');
         } else if (err.isPermissionDenied()) {
           setError('You do not have permission to send SMS messages.');
         } else if (err.isServiceUnavailable()) {
@@ -125,9 +125,9 @@ export default function SmsPage() {
             SMS Messages
           </h1>
           <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
-            Send SMS messages to guardians, staff, or other contacts. Messages are handed to your
-            school&rsquo;s configured SMS provider; delivery is confirmed only when the provider
-            reports it back.
+            Send SMS messages to guardians, staff or other contacts. Messages are sent through
+            SchooMA&rsquo;s central SMS service; delivery is confirmed only when the mobile network
+            reports that the message arrived.
           </p>
         </div>
         <Link
@@ -140,10 +140,10 @@ export default function SmsPage() {
       </div>
 
       {smsConfigured === false && (
-        <Alert type="warning" title="SMS service not configured">
-          SMS messaging is not yet configured for this school. An administrator needs to set up
-          SMS provider credentials (Twilio, Arkesel, or Hubtel) before messages can be sent.
-          You can still draft messages, but they will not be delivered until configuration is complete.
+        <Alert type="warning" title="SMS is not set up yet">
+          SMS messaging is not yet available for this school. Your school needs an approved sender
+          name and SMS credits before messages can be sent. Ask your school administrator or
+          SchooMA support to finish setting this up.
         </Alert>
       )}
 
@@ -253,14 +253,14 @@ export default function SmsPage() {
           <div className="rounded-lg border border-warm-100 bg-ivory-50 p-4">
             <span className="text-forest-600 text-xs font-bold uppercase">Sent</span>
             <p className="mt-1 text-xs text-warm-600">
-              The message has been handed to the SMS provider.
+              The message has been handed to the SMS service.
             </p>
           </div>
           <div className="rounded-lg border border-warm-100 bg-ivory-50 p-4">
             <span className="text-emerald-600 text-xs font-bold uppercase">Delivered</span>
             <p className="mt-1 text-xs text-warm-600">
-              The provider has reported back that the message reached the recipient. This is only
-              shown once a delivery receipt is received — it is never assumed from a successful send.
+              The mobile network has confirmed the message reached the recipient. This is only
+              shown once a delivery report is received — it is never assumed from a successful send.
             </p>
           </div>
         </div>

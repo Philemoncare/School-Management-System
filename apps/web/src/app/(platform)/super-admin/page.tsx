@@ -40,6 +40,7 @@ export default function SuperAdminDashboard() {
   const [health, setHealth] = useState<any>(null);
   const [queues, setQueues] = useState<any>(null);
   const [billingSummary, setBillingSummary] = useState<any>(null);
+  const [attendanceAlerts, setAttendanceAlerts] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -47,16 +48,18 @@ export default function SuperAdminDashboard() {
   const loadAll = useCallback(async (silent = false) => {
     if (silent) setRefreshing(true);
     try {
-      const [metricsData, healthData, queueData, subscriptionsData] = await Promise.all([
+      const [metricsData, healthData, queueData, subscriptionsData, alertsData] = await Promise.all([
         apiFetch('/super-admin/dashboard/metrics'),
         apiFetch('/super-admin/monitoring/health'),
         apiFetch('/super-admin/monitoring/queues'),
         apiFetch('/super-admin/subscriptions?take=1').catch(() => null),
+        apiFetch('/super-admin/attendance/notifications/overview?days=30').catch(() => null),
       ]);
       setMetrics(metricsData);
       setHealth(healthData);
       setQueues(queueData);
       setBillingSummary(subscriptionsData?.summary ?? null);
+      setAttendanceAlerts(alertsData);
       setError('');
     } catch (err: any) {
       setError(err?.message || 'Unable to load platform metrics');
@@ -261,6 +264,27 @@ export default function SuperAdminDashboard() {
           />
         </div>
       </section>
+
+      {attendanceAlerts && (
+        <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-charcoal-900">Attendance notifications · last 30 days</h2>
+              <p className="text-xs font-medium text-warm-500">Platform-wide guardian alert delivery and SMS usage</p>
+            </div>
+            <Link href="/super-admin/attendance/notifications" className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700 hover:underline">
+              Monitor <ArrowRight size={13} />
+            </Link>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <BillingTile label="Total alerts" value={attendanceAlerts.totals?.notifications ?? 0} icon={<Activity size={15} />} href="/super-admin/attendance/notifications" />
+            <BillingTile label="Delivered" value={attendanceAlerts.totals?.byStatus?.DELIVERED ?? 0} tone="success" icon={<TrendingUp size={15} />} href="/super-admin/attendance/notifications" />
+            <BillingTile label="Failed" value={attendanceAlerts.totals?.byStatus?.FAILED ?? 0} tone="danger" icon={<AlertTriangle size={15} />} href="/super-admin/attendance/notifications" />
+            <BillingTile label="SMS credits used" value={attendanceAlerts.totals?.smsCreditsUsed ?? 0} icon={<Wallet size={15} />} href="/super-admin/attendance/notifications" />
+            <BillingTile label="Schools with alerts" value={(attendanceAlerts.schoolsWithAlerts || []).length} icon={<Building2 size={15} />} href="/super-admin/attendance/notifications" />
+          </div>
+        </section>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">

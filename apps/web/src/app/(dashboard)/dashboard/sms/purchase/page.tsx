@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
@@ -97,8 +97,8 @@ export default function SmsPurchasePage() {
           Your request for{' '}
           <strong className="text-charcoal-900">{purchaseResult.credits} SMS credits</strong> was
           recorded as <strong className="text-charcoal-900">{purchaseResult.status}</strong>. No
-          credits have been added to your balance yet - they are delivered only after the platform
-          confirms the payment.
+          credits have been added to your balance yet — they are added only after your payment has
+          been confirmed.
         </p>
         <p className="mt-2 text-xs text-warm-400">
           Track this request in the purchase history below.
@@ -130,8 +130,7 @@ export default function SmsPurchasePage() {
         <Card>
           <CardContent className="p-12 text-center">
             <p className="text-xs font-semibold text-warm-400">
-              No SMS packages are currently available. Please contact your platform
-              administrator.
+              No SMS packages are currently available. Please contact SchooMA support.
             </p>
           </CardContent>
         </Card>

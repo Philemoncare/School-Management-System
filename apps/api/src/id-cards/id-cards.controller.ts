@@ -13,6 +13,25 @@ import { IdCardsService } from './id-cards.service';
 export class IdCardsController {
   constructor(private readonly idCardsService: IdCardsService) {}
 
+  @Get('qr/health')
+  qrHealth() {
+    return this.idCardsService.qrHealth();
+  }
+
+  @Get('qr')
+  async qr(@Query('data') data: string, @Query('size') size: string, @Res() res: any) {
+    const dimension = Number(size);
+    const png = await this.idCardsService.generateQr(
+      data,
+      Number.isFinite(dimension) ? Math.max(64, Math.min(1024, dimension)) : 420,
+    );
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-QR-Engine', 'python');
+    res.setHeader('Content-Length', png.length);
+    res.end(png);
+  }
+
   @Get('template')
   getTemplate(@ActiveSchool() schoolId: string) {
     return this.idCardsService.getTemplate(schoolId);

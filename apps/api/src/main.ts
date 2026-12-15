@@ -2,7 +2,7 @@ import './env-bootstrap';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe, Logger } from '@nestjs/common';
-import { json, urlencoded } from 'express';
+import { json, text, urlencoded } from 'express';
 import { validateEnv } from './env';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { Queue, QueueEvents, Worker } from 'bullmq';
@@ -101,6 +101,19 @@ async function bootstrap() {
     }),
   );
   app.use(urlencoded({ extended: true, limit: '10mb' }));
+  // ZKTeco ADMS posts tab-separated ATTLOG payloads as text/plain.
+  app.use(text({ type: ['text/plain', 'application/octet-stream'], limit: '5mb' }));
+
+  // Fingerprint firmware always calls the fixed /iclock/* path at the host
+  // root. Map it onto the tenant-aware biometric controller before routing so
+  // a UA300/K14 can be pointed at the API without a reverse proxy rule.
+  app.use((req: any, _res: any, next: () => void) => {
+    const url = String(req.url || '');
+    if (url === '/iclock' || url.startsWith('/iclock/') || url.startsWith('/iclock?')) {
+      req.url = `/api/v1/attendance/biometric${url}`;
+    }
+    next();
+  });
 
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));

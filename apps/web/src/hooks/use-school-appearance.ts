@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 
@@ -23,35 +23,28 @@ export interface SchoolAppearance {
 export function useSchoolAppearance() {
   const { activeSchoolId, user } = useAuth();
   const [appearance, setAppearance] = useState<SchoolAppearance | null>(null);
+  const requestRef = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++requestRef.current;
     if (!activeSchoolId) {
       setAppearance(null);
       return;
     }
     try {
       const data = await apiFetch('/school-profile/appearance');
+      if (requestId !== requestRef.current) return;
       setAppearance(data && data.id === activeSchoolId ? data : null);
     } catch {
-      setAppearance(null);
+      if (requestId === requestRef.current) setAppearance(null);
     }
   }, [activeSchoolId]);
 
   useEffect(() => {
     setAppearance(null);
     if (!activeSchoolId || !user) return;
-    let cancelled = false;
-    apiFetch('/school-profile/appearance')
-      .then((data) => {
-        if (!cancelled && data?.id === activeSchoolId) setAppearance(data);
-      })
-      .catch(() => {
-        if (!cancelled) setAppearance(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeSchoolId, user]);
+    void load();
+  }, [activeSchoolId, user, load]);
 
   useEffect(() => {
     const handler = (event: Event) => {

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, UseGuards, Patch } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, UseGuards, Patch, Delete, Query } from '@nestjs/common';
 import { StudentPortalService } from './student-portal.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -6,6 +6,17 @@ import { TenantGuard } from '../auth/guards/tenant.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ActiveSchool } from '../auth/decorators/active-school.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
+
+function progressFilters(query: any) {
+  const pick = (value: any) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+  return {
+    academicYearId: pick(query?.academicYearId),
+    termId: pick(query?.termId),
+    subjectId: pick(query?.subjectId),
+    from: pick(query?.from),
+    to: pick(query?.to),
+  };
+}
 
 @Controller('student')
 @UseGuards(JwtAuthGuard, RolesGuard, TenantGuard)
@@ -21,6 +32,66 @@ export class StudentPortalController {
   @Get('profile')
   getProfile(@CurrentUser() user: any, @ActiveSchool() schoolId: string) {
     return this.studentPortalService.getProfile(user.id, schoolId);
+  }
+
+  @Patch('profile')
+  updateProfile(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Body() dto: any,
+  ) {
+    return this.studentPortalService.updateProfile(user.id, schoolId, dto);
+  }
+
+  @Get('progress')
+  getProgress(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Query() query: any,
+  ) {
+    return this.studentPortalService.getProgress(user.id, schoolId, progressFilters(query));
+  }
+
+  @Get('development')
+  getDevelopment(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Query() query: any,
+  ) {
+    return this.studentPortalService.getDevelopment(user.id, schoolId, progressFilters(query));
+  }
+
+  @Get('goals')
+  getGoals(@CurrentUser() user: any, @ActiveSchool() schoolId: string) {
+    return this.studentPortalService.getGoals(user.id, schoolId);
+  }
+
+  @Post('goals')
+  createGoal(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Body() dto: any,
+  ) {
+    return this.studentPortalService.createGoal(user.id, schoolId, dto);
+  }
+
+  @Patch('goals/:id')
+  updateGoal(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Param('id') goalId: string,
+    @Body() dto: any,
+  ) {
+    return this.studentPortalService.updateGoal(user.id, schoolId, goalId, dto);
+  }
+
+  @Delete('goals/:id')
+  deleteGoal(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Param('id') goalId: string,
+  ) {
+    return this.studentPortalService.deleteGoal(user.id, schoolId, goalId);
   }
 
   @Get('subjects')
@@ -53,7 +124,7 @@ export class StudentPortalController {
     @CurrentUser() user: any,
     @ActiveSchool() schoolId: string,
     @Param('id') assignmentId: string,
-    @Body() dto: { fileUrl: string, content: string },
+    @Body() dto: { fileUrl: string; content: string },
   ) {
     return this.studentPortalService.submitAssignment(user.id, schoolId, assignmentId, dto.fileUrl, dto.content);
   }

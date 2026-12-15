@@ -37,7 +37,7 @@ export function FeatureGate({ feature, fallback, children }: FeatureGateProps) {
           The <span className="font-bold">"{feature}"</span> module is not available on your current plan.
         </p>
         <Link
-          href="/dashboard/subscription"
+          href="/dashboard/billing"
           className="mt-6 px-4 py-2 bg-forest-700 text-white text-sm font-bold rounded-xl shadow-lg shadow-sage-200 hover:bg-forest-800 transition-all"
         >
           Upgrade Plan
@@ -70,7 +70,7 @@ export function UsageLimitNotice({ limit, current, label }: { limit: number; cur
           {current} of {limit} used. Upgrade your plan to add more.
         </p>
       </div>
-      <Link href="/dashboard/subscription" className="text-xs font-semibold uppercase tracking-wide hover:underline">
+      <Link href="/dashboard/billing" className="text-xs font-semibold uppercase tracking-wide hover:underline">
         Upgrade
       </Link>
     </div>

@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -72,7 +72,7 @@ export default function CommunicationsDashboard() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center gap-2 text-xs font-bold text-muted-foreground">
-        <Loader2 className="animate-spin text-forest-700" size={24} /> Loading Communication Control Center…
+        <Loader2 className="animate-spin text-forest-700" size={24} /> Loading communication overview…
       </div>
     );
   }
@@ -85,14 +85,14 @@ export default function CommunicationsDashboard() {
           <div className="flex items-center gap-2 mb-1">
             <Megaphone className="w-4 h-4 text-forest-700" />
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
-              Communication Control Tower
+              School Communication
             </span>
           </div>
           <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
-            Broadcast & Messaging Ops Center
+            Messages & Announcements
           </h1>
           <p className="mt-0.5 text-xs font-medium text-muted-foreground">
-            Control tower for school-wide SMS, email, and in-app guardian broadcasts and messaging logs.
+            Send school-wide SMS, email and in-app messages and review delivery history.
           </p>
         </div>
 
@@ -120,7 +120,7 @@ export default function CommunicationsDashboard() {
         <UnsupportedFeatureBanner
           reason="SERVICE_UNCONFIGURED"
           serviceName="SMS Gateway"
-          message="SMS gateway is currently unconfigured. SMS broadcasts will fail until API keys are set up by the administrator."
+          message="SMS messaging is not set up for this school yet. Ask your school administrator or SchooMA support to finish setting it up."
           compact
         />
       )}
@@ -130,7 +130,7 @@ export default function CommunicationsDashboard() {
         <StatCard
           label="Sent Today"
           value={stats?.sentToday ?? 0}
-          subtitle="Delivered messages today"
+          subtitle="Messages sent today"
           badge="Delivered"
           icon={<Send className="w-5 h-5 text-emerald-700" />}
           colorClass="bg-emerald-50 text-emerald-700 border-emerald-200"
@@ -138,7 +138,7 @@ export default function CommunicationsDashboard() {
         <StatCard
           label="Failed Today"
           value={stats?.failedToday ?? 0}
-          subtitle="Gateway & delivery errors"
+          subtitle="Messages that could not be sent"
           badge="Errors"
           icon={<XCircle className="w-5 h-5 text-terracotta-700" />}
           colorClass="bg-terracotta-50 text-terracotta-700 border-terracotta-200"
@@ -235,7 +235,7 @@ export default function CommunicationsDashboard() {
         <div className="space-y-6">
           <section className="rounded-3xl border border-warm-200/80 bg-card p-6 shadow-xs space-y-4">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-              <Smartphone size={16} className="text-forest-700" /> Channel Credit & Usage
+              <Smartphone size={16} className="text-forest-700" /> Message Usage
             </h3>
             <div className="space-y-4 pt-1">
               <UsageBar label="SMS Messages Sent" current={stats?.usage?.find((u: any) => u.channel === 'SMS')?.successfulCount || 0} limit={5000} />
@@ -244,24 +244,24 @@ export default function CommunicationsDashboard() {
           </section>
 
           <section className="rounded-3xl border border-charcoal-800 bg-charcoal-950 p-6 shadow-sm text-white space-y-4">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-sage-200">Delivery Gateway Health</h3>
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-sage-200">Message Service Status</h3>
             <div className="space-y-3 pt-1">
               <RealHealthStatus
                 label="SMS Gateway"
                 configured={smsStatus?.configured}
-                provider={smsStatus?.provider || 'Arkesel SMS Gateway'}
+                provider={smsStatus?.configured ? 'Connected' : 'Not set up'}
                 loading={checkingIntegrations}
               />
               <RealHealthStatus
                 label="Email Relay"
                 configured={emailStatus?.configured}
-                provider={emailStatus?.provider || 'SMTP Relay Engine'}
+                provider={emailStatus?.configured ? 'Connected' : 'Not set up'}
                 loading={checkingIntegrations}
               />
               <RealHealthStatus
-                label="Realtime Socket"
+                label="Live Updates"
                 configured={true}
-                provider="Socket.IO Gateway"
+                provider="Connected"
                 loading={false}
               />
             </div>
@@ -375,7 +375,7 @@ function RealHealthStatus({ label, configured, provider, loading }: { label: str
         ) : (
           <>
             <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-            <span className="font-extrabold text-amber-300 text-[10px] uppercase">Unconfigured</span>
+            <span className="font-extrabold text-amber-300 text-[10px] uppercase">Not set up</span>
           </>
         )}
       </div>

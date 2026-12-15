@@ -87,7 +87,8 @@ export class SubscriptionAccessGuard implements CanActivate {
 
     if (
       subscription.status === SubscriptionStatus.EXPIRED ||
-      subscription.status === SubscriptionStatus.SUSPENDED
+      subscription.status === SubscriptionStatus.SUSPENDED ||
+      subscription.status === SubscriptionStatus.PENDING
     ) {
       restricted = true;
     } else if (subscription.status === SubscriptionStatus.CANCELLED) {

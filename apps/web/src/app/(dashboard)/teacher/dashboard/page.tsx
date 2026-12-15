@@ -23,6 +23,7 @@ export default function TeacherDashboard() {
   const [data, setData] = useState<any>(null);
   const [workspace, setWorkspace] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [alerts, setAlerts] = useState<any>(null);
 
   useEffect(() => {
     apiFetch('/teacher-portal/dashboard')
@@ -32,6 +33,9 @@ export default function TeacherDashboard() {
     apiFetch('/teacher-portal/workspace')
       .then(setWorkspace)
       .catch(() => setWorkspace(null));
+    apiFetch('/attendance/notifications/summary?days=7')
+      .then(setAlerts)
+      .catch(() => setAlerts(null));
   }, []);
 
   return (
@@ -102,6 +106,45 @@ export default function TeacherDashboard() {
 
         {/* Sidebar */}
         <div className="space-y-8">
+           {alerts && (
+             <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm">
+               <div className="flex items-center justify-between mb-3">
+                 <h3 className="flex items-center gap-2 text-sm font-semibold text-charcoal-900">
+                   <Bell size={16} className="text-forest-700" /> Guardian Alerts
+                 </h3>
+                 <Link href="/teacher/attendance/notifications" className="text-[11px] font-semibold text-forest-700 hover:underline">
+                   History
+                 </Link>
+               </div>
+               <p className="text-[11px] font-medium text-warm-500 mb-3">Assigned classes · last 7 days</p>
+               <div className="grid grid-cols-3 gap-2 text-center">
+                 <div className="rounded-lg bg-ivory-50 p-2">
+                   <p className="text-[10px] font-bold uppercase text-warm-500">Today</p>
+                   <p className="text-base font-bold text-charcoal-900">{alerts.todayCount ?? 0}</p>
+                 </div>
+                 <div className="rounded-lg bg-ivory-50 p-2">
+                   <p className="text-[10px] font-bold uppercase text-warm-500">Delivered</p>
+                   <p className="text-base font-bold text-success-700">{alerts.byStatus?.DELIVERED ?? 0}</p>
+                 </div>
+                 <div className="rounded-lg bg-ivory-50 p-2">
+                   <p className="text-[10px] font-bold uppercase text-warm-500">Failed</p>
+                   <p className="text-base font-bold text-danger-700">{alerts.byStatus?.FAILED ?? 0}</p>
+                 </div>
+               </div>
+               {(alerts.recent || []).length > 0 && (
+                 <div className="mt-3 space-y-2">
+                   {alerts.recent.slice(0, 4).map((item: any) => (
+                     <div key={item.id} className="rounded-lg border border-warm-100 bg-ivory-50/60 p-2 text-[11px]">
+                       <p className="font-semibold text-charcoal-900">
+                         {item.studentName || 'Student'} · {item.event || 'Alert'}
+                       </p>
+                       <p className="text-warm-500">{item.channel} · {item.status}</p>
+                     </div>
+                   ))}
+                 </div>
+               )}
+             </div>
+           )}
            <TasksCard stats={data?.stats} />
            <RecentMessagesCard count={data?.stats?.unreadMessages} />
         </div>

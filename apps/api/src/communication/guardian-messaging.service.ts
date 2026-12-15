@@ -26,6 +26,8 @@ import {
   resolveGuardianAudience,
 } from '../common/utils/guardian-audience';
 import { GuardianDeliveryService } from './guardian-delivery.service';
+import { SettingsService } from '../settings/settings.service';
+import { TemplateService } from './template.service';
 
 export const GUARDIAN_MESSAGE_CHANNELS = [
   CommunicationChannel.SMS,
@@ -55,7 +57,24 @@ export class GuardianMessagingService {
     private readonly smsService: SmsService,
     private readonly delivery: GuardianDeliveryService,
     @InjectQueue('notifications') private readonly notificationQueue: Queue,
+    private readonly settingsService?: SettingsService,
+    private readonly templateService?: TemplateService,
   ) {}
+
+  private async currentDateVars(schoolId: string) {
+    if (this.settingsService) {
+      return this.settingsService.getMessageDateTimeVariables(schoolId);
+    }
+    const { messageDateTimeVariables, autoRegionalSettings } = await import('../common/utils/localization');
+    return messageDateTimeVariables(autoRegionalSettings('UTC'));
+  }
+
+  private renderMessage(template: string, variables: Record<string, any>) {
+    if (this.templateService) return this.templateService.render(template, variables);
+    return String(template || '').replace(/\{\{\s*([\w.]+)\s*\}\}/g, (match, key) =>
+      variables[key] !== undefined ? String(variables[key]) : match,
+    );
+  }
 
   /**
    * Shows exactly how many guardians a send would reach and how much SMS the
@@ -100,12 +119,18 @@ export class GuardianMessagingService {
     user?: { id: string; roles?: string[] },
   ) {
     await this.assertCanTargetAudience(schoolId, user, input.audience);
-    const content = typeof input.content === 'string' ? input.content.trim() : '';
+    const dateVars = await this.currentDateVars(schoolId);
+    const content = this.renderMessage(
+      typeof input.content === 'string' ? input.content.trim() : '',
+      dateVars,
+    );
     if (!content) throw new BadRequestException('Write the message guardians should receive.');
     if (content.length > 2000) {
       throw new BadRequestException('Keep the message under 2000 characters.');
     }
-    const subject = typeof input.subject === 'string' ? input.subject.trim() : '';
+    const subject = typeof input.subject === 'string'
+      ? this.renderMessage(input.subject.trim(), await this.currentDateVars(schoolId))
+      : '';
     if (subject.length > 200) {
       throw new BadRequestException('Keep the subject under 200 characters.');
     }
@@ -306,14 +331,20 @@ export class GuardianMessagingService {
       }>;
     },
   ) {
-    const content = typeof input.content === 'string' ? input.content.trim() : '';
+    const dateVars = await this.currentDateVars(schoolId);
+    const content = this.renderMessage(
+      typeof input.content === 'string' ? input.content.trim() : '',
+      dateVars,
+    );
     if (!content) {
       throw new BadRequestException('Message content is required.');
     }
     if (content.length > 2000) {
       throw new BadRequestException('Keep the message under 2000 characters.');
     }
-    const subject = typeof input.subject === 'string' ? input.subject.trim() : '';
+    const subject = typeof input.subject === 'string'
+      ? this.renderMessage(input.subject.trim(), dateVars)
+      : '';
 
     const rows = (Array.isArray(input.rows) ? input.rows : [])
       .map((row) => {

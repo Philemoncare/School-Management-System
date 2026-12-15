@@ -63,7 +63,7 @@ const PALETTES: { name: string; primary: string; accent: string }[] = [
 ];
 
 const TOGGLES: { key: string; label: string; hint: string; group: string }[] = [
-  { key: 'showLogo', label: 'School logo', hint: 'Logo in the report header', group: 'Identity' },
+  { key: 'showLogo', label: 'School logo', hint: 'Logo in the header and page watermark', group: 'Identity' },
   { key: 'showMotto', label: 'School motto', hint: 'Motto beneath the school name', group: 'Identity' },
   { key: 'showStudentPhoto', label: 'Student photo', hint: 'Passport photo in the student profile', group: 'Identity' },
   { key: 'showAttendance', label: 'Attendance', hint: 'Days present in the performance summary', group: 'Academic' },

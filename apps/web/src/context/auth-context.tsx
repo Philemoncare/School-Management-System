@@ -3,7 +3,10 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { apiFetch } from "../lib/api/client";
-import { collectUserRoles, isPlatformAdmin } from "../lib/auth/roles";
+import {
+  collectUserRoles,
+  defaultLandingForRoles,
+} from "../lib/auth/roles";
 
 interface AuthContextType {
   user: any;
@@ -27,16 +30,7 @@ function isPublicRoute(pathname: string) {
 
 export function getRoleLanding(userData: any, schoolId?: string | null) {
   const roles = collectUserRoles(userData, schoolId);
-
-  if (isPlatformAdmin(roles)) return "/super-admin";
-  if (roles.includes("TEACHER")) return "/teacher/dashboard";
-  if (roles.includes("ACCOUNTANT")) return "/accountant/dashboard";
-  if (roles.includes("LIBRARIAN")) return "/librarian/dashboard";
-  if (roles.includes("RECEPTIONIST")) return "/receptionist/dashboard";
-  if (roles.includes("PARENT") || roles.includes("GUARDIAN")) return "/parent/dashboard";
-  if (roles.includes("STUDENT")) return "/student/dashboard";
-
-  return "/dashboard";
+  return defaultLandingForRoles(roles);
 }
 
 export function AuthProvider({

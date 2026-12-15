@@ -6,6 +6,8 @@ import { isValidPhone, normalizePhone } from '../common/utils/phone';
 import { isUniqueViolation } from '../common/utils/prisma-errors';
 import { TeacherAccessService } from '../common/access/teacher-access.service';
 
+const ALERT_LANGUAGES = ['en', 'fr', 'es'];
+
 interface GuardianFilter {
   page?: number;
   limit?: number;
@@ -48,13 +50,20 @@ export class GuardiansService {
       );
     }
 
+    const { preferredLanguage, ...baseDto } = dto as any;
+    const language = preferredLanguage ? String(preferredLanguage).toLowerCase().slice(0, 5) : null;
+    if (language && !ALERT_LANGUAGES.includes(language)) {
+      throw new BadRequestException('Preferred language must be en, fr or es.');
+    }
+
     let guardian;
     try {
       guardian = await this.prisma.guardian.create({
         data: {
-          ...dto,
+          ...baseDto,
           email,
           phone,
+          ...(language ? { preferredLanguage: language } : {}),
         },
       });
     } catch (error) {
@@ -333,6 +342,17 @@ export class GuardiansService {
       phone = normalized;
     }
 
+    let preferredLanguage: string | null | undefined;
+    if (dto.preferredLanguage !== undefined) {
+      const raw = dto.preferredLanguage === null || dto.preferredLanguage === ''
+        ? null
+        : String(dto.preferredLanguage).trim().toLowerCase().slice(0, 5);
+      if (raw && !ALERT_LANGUAGES.includes(raw)) {
+        throw new BadRequestException('Preferred language must be en, fr or es.');
+      }
+      preferredLanguage = raw;
+    }
+
     let updated;
     try {
       updated = await this.prisma.guardian.update({
@@ -343,6 +363,10 @@ export class GuardiansService {
           ...(dto.email !== undefined ? { email: dto.email.trim().toLowerCase() || null } : {}),
           ...(phone !== undefined ? { phone } : {}),
           ...(dto.address !== undefined ? { address: dto.address.trim() || null } : {}),
+          ...(dto.smsAlertsEnabled !== undefined ? { smsAlertsEnabled: Boolean(dto.smsAlertsEnabled) } : {}),
+          ...(dto.emailAlertsEnabled !== undefined ? { emailAlertsEnabled: Boolean(dto.emailAlertsEnabled) } : {}),
+          ...(dto.inAppAlertsEnabled !== undefined ? { inAppAlertsEnabled: Boolean(dto.inAppAlertsEnabled) } : {}),
+          ...(preferredLanguage !== undefined ? { preferredLanguage } : {}),
         },
       });
     } catch (error) {

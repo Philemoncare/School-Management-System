@@ -1,4 +1,4 @@
-import {
+﻿import {
   Controller,
   Get,
   Patch,
@@ -18,6 +18,8 @@ import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import { CurrentUser } from "./decorators/current-user.decorator";
 import { SecurityEventService } from "../security/services/security-event.service";
 import { SessionService } from "../security/services/session.service";
+import { SecurityPolicyService } from "../security/services/security-policy.service";
+import { CommunicationChannel } from "@prisma/client";
 import * as argon2 from "argon2";
 
 @UseGuards(JwtAuthGuard)
@@ -27,6 +29,7 @@ export class UsersController {
     private readonly prisma: PrismaService,
     private readonly securityEventService: SecurityEventService,
     private readonly sessionService: SessionService,
+    private readonly securityPolicyService: SecurityPolicyService,
   ) {}
 
   @Get("me")
@@ -40,7 +43,7 @@ export class UsersController {
     });
     if (!fullUser) throw new UnauthorizedException();
     const { passwordHash, ...result } = fullUser;
-    return result;
+    return { ...result, sessionId: user.sessionId };
   }
 
   @Patch("me")
@@ -117,7 +120,8 @@ export class UsersController {
 
     await this.securityEventService.logEvent({
       userId: user.id,
-      eventType: "USER_PROFILE_UPDATED" as any,
+      schoolId: user.schoolId,
+      eventType: "PROFILE_UPDATED",
       metadata: {
         fields: Object.keys(updateData),
         phoneChanged: updateData.phone !== undefined,
@@ -141,9 +145,11 @@ export class UsersController {
     const matches = await argon2.verify(dbUser.passwordHash, currentPassword).catch(() => false);
     if (!matches) throw new BadRequestException("Incorrect current password");
 
-    // Enforce strong password rules
-    if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^a-zA-Z0-9])/.test(newPassword) || newPassword.length < 12) {
-      throw new BadRequestException("Password must be at least 12 characters and contain uppercase, lowercase, numbers and symbols.");
+    // Enforce the effective school security policy (editable in Security & Access).
+    const policy = await this.securityPolicyService.getEffectivePolicy(user.schoolId);
+    const policyError = this.securityPolicyService.validatePassword(newPassword, policy);
+    if (policyError) {
+      throw new BadRequestException(policyError);
     }
 
     const newHash = await argon2.hash(newPassword, {
@@ -157,6 +163,9 @@ export class UsersController {
       where: { id: user.id },
       data: { passwordHash: newHash },
     });
+
+    // Keep the current session, but sign out every other device after a password change.
+    await this.sessionService.revokeAllUserSessions(user.id, user.sessionId);
 
     await this.securityEventService.logEvent({
       userId: user.id,
@@ -175,13 +184,17 @@ export class UsersController {
 
   @Patch("me/preferences")
   async updatePreferences(@CurrentUser() user: any, @Body() dto: { key: string; value: any }) {
-    const { key, value } = dto;
+    const key = typeof dto?.key === "string" ? dto.key.trim() : "";
     if (!key) throw new BadRequestException("Key is required");
+    if (key.length > 64) throw new BadRequestException("Key is too long");
+    if (dto?.value === undefined || dto?.value === null) {
+      throw new BadRequestException("Value is required");
+    }
 
     const pref = await this.prisma.userPreference.upsert({
       where: { userId_key: { userId: user.id, key } },
-      update: { value },
-      create: { userId: user.id, key, value },
+      update: { value: dto.value },
+      create: { userId: user.id, key, value: dto.value },
     });
 
     return pref;
@@ -196,7 +209,18 @@ export class UsersController {
 
   @Patch("me/notifications/preferences")
   async updateNotificationPreferences(@CurrentUser() user: any, @Body() dto: any) {
-    const { notificationType, channel, isEnabled } = dto;
+    const notificationType =
+      typeof dto?.notificationType === "string" ? dto.notificationType.trim() : "";
+    if (!notificationType) throw new BadRequestException("notificationType is required");
+    if (notificationType.length > 80) throw new BadRequestException("notificationType is too long");
+    if (!Object.values(CommunicationChannel).includes(dto?.channel)) {
+      throw new BadRequestException("channel is not a valid notification channel");
+    }
+    if (typeof dto?.isEnabled !== "boolean") {
+      throw new BadRequestException("isEnabled must be true or false");
+    }
+    const channel = dto.channel;
+    const isEnabled = dto.isEnabled;
     const pref = await this.prisma.notificationPreference.upsert({
       where: {
         userId_notificationType_channel: {

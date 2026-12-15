@@ -148,16 +148,20 @@ export class SchoolsService {
     return school;
   }
 
-  async findAppearance(id: string) {
+  async findAppearance(id: string, includeBackground = false) {
     const school = await this.prisma.school.findUnique({
       where: { id },
       select: {
         id: true,
         name: true,
         logo: true,
-        backgroundImage: true,
-        backgroundPosition: true,
-        backgroundOverlay: true,
+        ...(includeBackground
+          ? {
+              backgroundImage: true,
+              backgroundPosition: true,
+              backgroundOverlay: true,
+            }
+          : {}),
         primaryColor: true,
         secondaryColor: true,
         updatedAt: true,
@@ -179,7 +183,14 @@ export class SchoolsService {
       action: 'SCHOOL_UPDATED',
       module: 'SCHOOLS',
       resourceId: id,
-      metadata: dto,
+      metadata: Object.fromEntries(
+        Object.entries(dto).map(([key, value]) => [
+          key,
+          typeof value === 'string' && (value.length > 300 || value.startsWith('data:'))
+            ? '[image data]'
+            : value,
+        ]),
+      ),
     });
 
     return school;

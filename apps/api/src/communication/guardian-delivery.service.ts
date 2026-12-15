@@ -28,7 +28,10 @@ export class GuardianDeliveryService {
     private readonly smsService: SmsService,
   ) {}
 
-  async deliver(recipientId: string): Promise<{ success: boolean }> {
+  async deliver(
+    recipientId: string,
+    options: { throwOnRetryable?: boolean } = {},
+  ): Promise<{ success: boolean; retryable?: boolean; code?: string }> {
     const recipient = await this.prisma.guardianMessageRecipient.findUnique({
       where: { id: recipientId },
       include: {
@@ -62,6 +65,7 @@ export class GuardianDeliveryService {
       senderId?: string;
       providerStatus?: number;
       providerResponse?: string;
+      retryable?: boolean;
     } = {
       success: false,
       reference: '',
@@ -79,11 +83,24 @@ export class GuardianDeliveryService {
         };
       } else {
         smsSegments = smsSegmentCount(message.content).segments;
-        result = await this.smsProvider.send({
-          to: recipient.phone,
-          message: message.content,
-          schoolId: message.schoolId,
+        const school = await this.prisma.school.findUnique({
+          where: { id: message.schoolId },
+          select: { smsCreditBalance: true },
         });
+        const availableCredits = Number(school?.smsCreditBalance ?? 0);
+        if (availableCredits < smsSegments) {
+          result = {
+            success: false,
+            error: `This message needs ${smsSegments} SMS credit${smsSegments === 1 ? '' : 's'}, but the school balance is ${availableCredits}. Purchase SMS credits before sending.`,
+            code: 'INSUFFICIENT_SMS_CREDITS',
+          };
+        } else {
+          result = await this.smsProvider.send({
+            to: recipient.phone,
+            message: message.content,
+            schoolId: message.schoolId,
+          });
+        }
       }
     } else if (recipient.channel === CommunicationChannel.EMAIL) {
       if (!recipient.email) {
@@ -134,6 +151,9 @@ export class GuardianDeliveryService {
               smsSenderId: result.senderId ?? null,
             }
           : {}),
+        // Clear the schedule marker once delivery has been attempted so a
+        // batch flush can never pick the same recipient up again.
+        scheduledFor: null,
       },
     });
 
@@ -141,12 +161,24 @@ export class GuardianDeliveryService {
       await this.chargeOnce(recipientId, message.schoolId, smsSegments);
     }
 
+    if (!result.success && result.retryable && options.throwOnRetryable) {
+      throw Object.assign(
+        new Error(result.error || `Delivery failed (${result.code || 'UNKNOWN'})`),
+        { retryable: true, code: result.code },
+      );
+    }
+
     await this.advanceMessage(message.id);
-    return { success: result.success };
+    return {
+      success: result.success,
+      ...(result.retryable ? { retryable: true } : {}),
+      ...(result.code ? { code: result.code } : {}),
+    };
   }
 
   private async deliverInApp(recipient: {
     userId: string | null;
+    attendanceEvent?: string | null;
     message: { schoolId: string; subject: string | null; content: string };
   }): Promise<{ success: boolean; reference?: string; error?: string; code?: string }> {
     if (!recipient.userId) {
@@ -157,13 +189,17 @@ export class GuardianDeliveryService {
       };
     }
 
+    const notificationType = recipient.attendanceEvent
+      ? `STUDENT_${recipient.attendanceEvent}`
+      : 'GUARDIAN_MESSAGE';
     const notification = await this.prisma.notification.create({
       data: {
         schoolId: recipient.message.schoolId,
         userId: recipient.userId,
-        notificationType: 'GUARDIAN_MESSAGE',
+        notificationType,
         title: recipient.message.subject?.trim() || 'Message from your school',
         content: recipient.message.content,
+        priority: recipient.attendanceEvent === 'ABSENT' ? 'HIGH' : 'NORMAL',
         status: NotificationStatus.SENT,
       },
     });
@@ -227,30 +263,31 @@ export class GuardianDeliveryService {
     }
   }
 
-  /** Advances the parent message's counters and settles its derived status. */
+  /** Recomputes the parent message's counters from recipient rows. */
   private async advanceMessage(messageId: string) {
-    await this.prisma.guardianMessage.update({
-      where: { id: messageId },
-      data: { processedJobs: { increment: 1 } },
-    });
-    const message = await this.prisma.guardianMessage.findUnique({
-      where: { id: messageId },
-      select: { totalJobs: true, processedJobs: true },
-    });
-    if (!message || message.processedJobs < message.totalJobs) return;
-
-    const [succeeded, failed] = await Promise.all([
+    const [succeeded, failed, total] = await Promise.all([
       this.prisma.guardianMessageRecipient.count({
         where: { messageId, status: { in: [DeliveryStatus.SENT, DeliveryStatus.DELIVERED] } },
       }),
       this.prisma.guardianMessageRecipient.count({
         where: { messageId, status: DeliveryStatus.FAILED },
       }),
+      this.prisma.guardianMessageRecipient.count({ where: { messageId } }),
     ]);
+    const message = await this.prisma.guardianMessage.findUnique({
+      where: { id: messageId },
+      select: { totalJobs: true },
+    });
+    if (!message) return;
+    const totalJobs = Math.max(message.totalJobs || 0, total);
 
     await this.prisma.guardianMessage.update({
       where: { id: messageId },
-      data: { succeededJobs: succeeded, failedJobs: failed },
+      data: {
+        processedJobs: succeeded + failed,
+        succeededJobs: succeeded,
+        failedJobs: failed,
+      },
     });
   }
 }

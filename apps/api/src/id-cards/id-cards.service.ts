@@ -1,8 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
+import { networkInterfaces } from 'os';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PdfService } from '../common/pdf/pdf.service';
+import { PythonClientService } from '../common/python/python-client.service';
 
 const DEFAULT_TEMPLATE = {
   orientation: 'PORTRAIT',
@@ -40,10 +42,81 @@ export class IdCardsService {
     private prisma: PrismaService,
     private audit: AuditService,
     private pdf: PdfService,
+    private python?: PythonClientService,
   ) {}
 
+  private isLocalHostname(hostname: string) {
+    const value = String(hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
+    return value === 'localhost' || value === '127.0.0.1' || value === '::1' || value === '0.0.0.0';
+  }
+
+  private detectLanIpv4() {
+    const candidates: Array<{ address: string; score: number }> = [];
+    for (const [name, entries] of Object.entries(networkInterfaces())) {
+      const lower = String(name || '').toLowerCase();
+      const virtual = /(docker|veth|vmware|virtualbox|hyper-v|vethernet|wsl|tailscale|zerotier|loopback|tun|tap|utun|bridge)/.test(lower);
+      for (const entry of entries || []) {
+        if (entry.family !== 'IPv4' || entry.internal) continue;
+        const address = entry.address;
+        if (!address || address.startsWith('127.') || address.startsWith('169.254.')) continue;
+        let score = 0;
+        if (/(wi-?fi|wireless|wlan)/.test(lower)) score += 5;
+        else if (/(ethernet|^eth|^en\d)/.test(lower)) score += 4;
+        if (address.startsWith('192.168.')) score += 2;
+        else if (address.startsWith('10.')) score += 1;
+        else if (/^172\.(1[6-9]|2\d|3[01])\./.test(address)) score += 1;
+        if (virtual) score -= 12;
+        candidates.push({ address, score });
+      }
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    return candidates[0]?.score >= 0 ? candidates[0].address : null;
+  }
+
   private verifyBaseUrl() {
-    return (process.env.APP_URL || process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+    // Printed QR codes must resolve on the public web app, not only a developer
+    // machine; PUBLIC_APP_URL/APP_URL is required for non-local deployments.
+    const configured = (
+      process.env.PUBLIC_APP_URL ||
+      process.env.APP_URL ||
+      process.env.FRONTEND_URL ||
+      'http://localhost:3000'
+    )
+      .trim()
+      .replace(/\/+$/, '');
+    try {
+      const parsed = new URL(configured);
+      if (this.isLocalHostname(parsed.hostname)) {
+        const lan = this.detectLanIpv4();
+        if (lan) {
+          // In local development a phone scanning the QR cannot reach localhost;
+          // use this machine's LAN address so same-network devices can open it.
+          parsed.hostname = lan;
+          return parsed.toString().replace(/\/+$/, '');
+        }
+      }
+    } catch {
+      // Fall through to the configured value if it cannot be parsed.
+    }
+    return configured;
+  }
+
+  async generateQr(data: string, size = 420) {
+    const value = String(data || '').trim();
+    if (!value || value.length > 2048) throw new BadRequestException('Provide QR data between 1 and 2048 characters.');
+    if (!this.python) throw new ServiceUnavailableException('Python QR service is not configured.');
+    const png = await this.python.generateQrPng(value, { size, errorCorrection: 'M' });
+    if (!png) {
+      throw new ServiceUnavailableException(
+        'The Python QR service is unavailable. Start python-services (uvicorn app:app --port 8001) and try again.',
+      );
+    }
+    return png;
+  }
+
+  qrHealth() {
+    if (!this.python) return { reachable: false, error: 'Python QR service is not configured.' };
+    return this.python.health();
   }
 
   private templateSnapshot(template: any) {
@@ -673,6 +746,8 @@ export class IdCardsService {
     const fullName = [student.firstName, student.middleName, student.lastName].filter(Boolean).join(' ');
     const verified = status === 'ACTIVE';
     const reason = verified ? null : status === 'EXPIRED' ? 'This card has expired.' : status === 'REVOKED' ? 'This card has been revoked.' : 'This card has been replaced.';
+    const snapshot = (card.templateSnapshot || {}) as any;
+    const academicYearName = card.academicYear?.name || null;
 
     return {
       verified,
@@ -682,13 +757,22 @@ export class IdCardsService {
         status,
         issueDate: card.issueDate,
         expiryDate: card.expiryDate,
-        academicYear: card.academicYear?.name || null,
+        academicYear: academicYearName,
+        theme: snapshot.theme || 'FOREST',
+        layout: snapshot.layout || 'CREST',
+        primaryColor: snapshot.primaryColor || null,
+        secondaryColor: snapshot.secondaryColor || null,
+        signatoryName: snapshot.signatoryName || null,
+        showPhoto: snapshot.showPhoto !== false,
       },
       student: {
         fullName,
         studentNumber: student.studentNumber,
         className: enrollment?.class?.name || null,
         sectionName: enrollment?.section?.name || null,
+        photoUrl: student.photoUrl || null,
+        gender: student.gender || null,
+        academicYear: academicYearName,
       },
       school: card.school,
     };

@@ -2,7 +2,17 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { RedisService } from '../redis/redis.service';
-import { UpdateSettingDto } from './dto/settings.dto';
+import { UpdateLocalizationDto, UpdateSettingDto } from './dto/settings.dto';
+import {
+  DATE_FORMATS,
+  TIME_FORMATS,
+  autoRegionalSettings,
+  formatRegionalDate,
+  formatRegionalTime,
+  isValidTimezone,
+  messageDateTimeVariables,
+  RegionalSettings,
+} from '../common/utils/localization';
 
 const DEFAULT_FEATURES = [
   {
@@ -127,6 +137,160 @@ export class SettingsService {
       await this.clearSchoolCache(schoolId, key);
       return setting;
     });
+  }
+
+  // --- Localization & Region (automatic defaults, single validated save) ---
+
+  async getLocalization(
+    schoolId: string,
+    userId?: string,
+  ): Promise<
+    RegionalSettings & {
+      now: string;
+      dateTime: string;
+      defaults: RegionalSettings;
+      overridden: boolean;
+    }
+  > {
+    const [school, settings] = await Promise.all([
+      this.prisma.school.findUnique({
+        where: { id: schoolId },
+        select: { timezone: true, currency: true },
+      }),
+      this.prisma.schoolSetting.findMany({
+        where: {
+          schoolId,
+          key: {
+            in: ['dateFormat', 'timeFormat', 'firstDayOfWeek', 'timezone', 'currency', 'locale'],
+          },
+        },
+      }),
+    ]);
+    const auto = autoRegionalSettings(school?.timezone || 'UTC', school?.currency || undefined);
+    const map = new Map(settings.map((s) => [s.key, s.value]));
+    const read = (key: string) => (map.get(key) !== undefined ? map.get(key) : undefined);
+    const tzRaw = String(read('timezone') ?? auto.timezone);
+    const timezone = isValidTimezone(tzRaw) ? tzRaw : auto.timezone;
+    const dateRaw = String(read('dateFormat') ?? auto.dateFormat);
+    const timeRaw = String(read('timeFormat') ?? auto.timeFormat);
+    const dowRaw = Number(read('firstDayOfWeek') ?? auto.firstDayOfWeek);
+    const currencyRaw = String(read('currency') ?? auto.currency).toUpperCase();
+    const localeRaw = String(read('locale') ?? auto.locale);
+    const effective: RegionalSettings = {
+      dateFormat: (DATE_FORMATS as readonly string[]).includes(dateRaw)
+        ? (dateRaw as any)
+        : auto.dateFormat,
+      timeFormat: (TIME_FORMATS as readonly string[]).includes(timeRaw)
+        ? (timeRaw as any)
+        : auto.timeFormat,
+      firstDayOfWeek: dowRaw === 0 ? 0 : 1,
+      timezone,
+      currency: /^[A-Z]{3}$/.test(currencyRaw) ? currencyRaw : auto.currency,
+      locale: localeRaw || auto.locale,
+      source: settings.length > 0 ? 'school' : 'auto',
+    };
+    const now = new Date();
+    return {
+      ...effective,
+      now: now.toISOString(),
+      dateTime: `${formatRegionalDate(now, effective)} ${formatRegionalTime(now, effective)}`,
+      defaults: auto,
+      overridden: settings.length > 0,
+    };
+  }
+
+  async updateLocalization(schoolId: string, dto: UpdateLocalizationDto, userId: string) {
+    const current = await this.getLocalization(schoolId, userId);
+    const next = { ...current };
+
+    if (dto.dateFormat !== undefined) {
+      if (!(DATE_FORMATS as readonly string[]).includes(dto.dateFormat)) {
+        throw new BadRequestException(`Date format must be one of ${DATE_FORMATS.join(', ')}.`);
+      }
+      next.dateFormat = dto.dateFormat as any;
+    }
+    if (dto.timeFormat !== undefined) {
+      if (!(TIME_FORMATS as readonly string[]).includes(dto.timeFormat)) {
+        throw new BadRequestException('Time format must be 12h or 24h.');
+      }
+      next.timeFormat = dto.timeFormat as any;
+    }
+    if (dto.firstDayOfWeek !== undefined) {
+      const dow = Number(dto.firstDayOfWeek);
+      if (![0, 1].includes(dow)) {
+        throw new BadRequestException('First day of week must be Sunday (0) or Monday (1).');
+      }
+      next.firstDayOfWeek = dow as 0 | 1;
+    }
+    if (dto.timezone !== undefined) {
+      if (!isValidTimezone(dto.timezone)) throw new BadRequestException('Select a valid timezone.');
+      next.timezone = dto.timezone;
+    }
+    if (dto.currency !== undefined) {
+      const currency = dto.currency.toUpperCase();
+      if (!/^[A-Z]{3}$/.test(currency)) {
+        throw new BadRequestException('Currency must be a 3-letter ISO code.');
+      }
+      next.currency = currency;
+    }
+    if (dto.locale !== undefined) {
+      next.locale = dto.locale.trim();
+    }
+
+    const entries: Record<string, any> = {
+      dateFormat: next.dateFormat,
+      timeFormat: next.timeFormat,
+      firstDayOfWeek: next.firstDayOfWeek,
+      timezone: next.timezone,
+      currency: next.currency,
+      locale: next.locale,
+    };
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const [key, value] of Object.entries(entries)) {
+        const setting = await tx.schoolSetting.upsert({
+          where: { schoolId_key: { schoolId, key } },
+          update: { value },
+          create: { schoolId, key, value },
+        });
+        await tx.schoolSettingVersion.create({
+          data: {
+            schoolSettingId: setting.id,
+            value,
+            changeReason: dto.changeReason || 'Localization updated',
+            createdById: userId,
+          },
+        });
+      }
+      await tx.school.update({
+        where: { id: schoolId },
+        data: { timezone: next.timezone, currency: next.currency },
+      });
+      await this.audit.log(
+        {
+          userId,
+          schoolId,
+          action: 'LOCALIZATION_UPDATED',
+          module: 'SETTINGS',
+          resourceId: schoolId,
+          metadata: entries,
+        },
+        tx,
+      );
+    });
+
+    for (const key of Object.keys(entries)) {
+      await this.clearSchoolCache(schoolId, key);
+    }
+    return this.getLocalization(schoolId, userId);
+  }
+
+  async getMessageDateTimeVariables(schoolId?: string, now = new Date()) {
+    if (!schoolId) {
+      return messageDateTimeVariables(autoRegionalSettings('UTC'), now);
+    }
+    const regional = await this.getLocalization(schoolId);
+    return messageDateTimeVariables(regional, now);
   }
 
   // --- Effective Configuration (Objective 2, 3, 24) ---

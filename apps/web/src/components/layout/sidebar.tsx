@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
@@ -18,14 +18,15 @@ import {
   HEALTH_NAV,
   NavigationSection,
 } from "@/config/navigation";
-import { LogOut, X } from "lucide-react";
+import { ChevronDown, LogOut, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrandLockup, BrandMark } from "@/components/brand/schoolma-logo";
 import { initialsOf } from "@/lib/image";
 import { Tooltip } from "@/components/ui/tooltip";
 import {
   collectUserRoles,
-  isPlatformSuperAdmin,
+  defaultLandingForRoles,
+  getPortalForRoles,
 } from "@/lib/auth/roles";
 
 interface SidebarProps {
@@ -118,29 +119,36 @@ function getNavDescription(label: string): string {
 export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
   const pathname = usePathname();
   const { user, activeSchoolId, logout } = useAuth();
+  const [sectionOverrides, setSectionOverrides] = useState<Record<string, boolean>>({});
 
   const userRoles = collectUserRoles(user, activeSchoolId);
-  const isSuperAdmin = isPlatformSuperAdmin(userRoles);
+  const portal = getPortalForRoles(userRoles);
+  const isPlatformUser = portal === "PLATFORM";
+  const homeHref = defaultLandingForRoles(userRoles);
   const activeMembership =
     user?.memberships?.find((membership: any) => membership.schoolId === activeSchoolId) ||
     user?.memberships?.[0];
   const activeSchool = activeMembership?.school;
-  const showSchoolBrand = !isSuperAdmin && Boolean(activeSchool);
+  const showSchoolBrand = !isPlatformUser && Boolean(activeSchool);
+
+  useEffect(() => {
+    setSectionOverrides({});
+  }, [activeSchoolId, user?.id]);
 
   const getNavSections = (): NavigationSection[] => {
-    // Platform super admins see ONLY the super admin portal — never school admin nav
-    if (isSuperAdmin) return SUPER_ADMIN_NAV;
+    // Platform users see only the platform console, never school navigation.
+    if (portal === "PLATFORM") return SUPER_ADMIN_NAV;
+    if (portal === "TEACHER") return TEACHER_NAV;
+    if (portal === "STUDENT") return STUDENT_NAV;
+    if (portal === "PARENT") return PARENT_NAV;
+    if (portal === "ACCOUNTANT") return ACCOUNTANT_NAV;
+    if (portal === "LIBRARIAN") return LIBRARIAN_NAV;
+    if (portal === "HR") return HR_NAV;
+    if (portal === "RECEPTIONIST") return RECEPTIONIST_NAV;
+    if (portal === "TRANSPORT") return TRANSPORT_NAV;
+    if (portal === "HEALTH") return HEALTH_NAV;
 
-    // Role-based navigation for all other roles (school admins, teachers, parents, etc.)
-    // School admins never see super admin functions
-    if (userRoles.includes("TEACHER")) return TEACHER_NAV;
-    if (userRoles.includes("STUDENT")) return STUDENT_NAV;
-    if (userRoles.includes("PARENT") || userRoles.includes("GUARDIAN")) return PARENT_NAV;
-    if (userRoles.includes("ACCOUNTANT")) return ACCOUNTANT_NAV;
-    if (userRoles.includes("LIBRARIAN")) return LIBRARIAN_NAV;
-    if (userRoles.includes("HR")) return HR_NAV;
-
-    // Default: school-scoped admin nav (SCHOOL_ADMIN, PRINCIPAL, ACCOUNTANT, etc.)
+    // Default: school-scoped admin nav (SCHOOL_ADMIN, PRINCIPAL, etc.)
     return SCHOOL_NAV;
   };
 
@@ -148,9 +156,9 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
   const visiblePaths = navSections
     .flatMap((section) => section.items)
     .filter((item) => {
-      if (!isSuperAdmin && item.href.startsWith('/super-admin')) return false;
+      if (!isPlatformUser && item.href.startsWith('/super-admin')) return false;
       if (!item.roles || item.roles.length === 0) return true;
-      return isSuperAdmin || userRoles.some((r) => item.roles?.includes(r));
+      return isPlatformUser || userRoles.some((r) => item.roles?.includes(r));
     })
     .map((item) => item.href.split('?')[0]);
 
@@ -175,7 +183,7 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
         )}
       >
         <Link
-          href={isSuperAdmin ? "/super-admin" : "/dashboard"}
+          href={homeHref}
           onClick={onClose}
           className="flex min-w-0 items-center gap-2.5 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30"
           aria-label={showSchoolBrand ? activeSchool?.name || "School home" : "SchooMA home"}
@@ -228,97 +236,133 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
             Navigation Menu
           </span>
           <span className="rounded-md bg-forest-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-forest-700 border border-forest-200">
-            {isSuperAdmin ? "Platform Console" : "School Workspace"}
+            {isPlatformUser ? "Platform Console" : "School Workspace"}
           </span>
         </div>
       )}
 
-      <div className={cn("flex-1 overflow-y-auto py-4 space-y-5 scrollbar-thin", isCollapsed ? "px-2" : "px-3")}>
+      <div className={cn("flex-1 overflow-y-auto py-4 space-y-4 scrollbar-thin", isCollapsed ? "px-2" : "px-3")}>
         {navSections.map((section, sIdx) => {
           const filteredItems = section.items.filter((item) => {
-            // Never expose super-admin-only routes to non-super-admins,
+            // Never expose super-admin-only routes to non-platform users,
             // even if they somehow appear in school-scoped nav sections
-            if (!isSuperAdmin && typeof item.href === "string" && item.href.startsWith("/super-admin")) {
+            if (!isPlatformUser && typeof item.href === "string" && item.href.startsWith("/super-admin")) {
               return false;
             }
             if (!item.roles || item.roles.length === 0) return true;
-            if (isSuperAdmin) return true;
+            if (isPlatformUser) return true;
             return userRoles.some((r) => item.roles?.includes(r));
           });
 
           if (filteredItems.length === 0) return null;
 
-          return (
-            <div key={`${section.title}-${sIdx}`} className="space-y-1.5">
-              {!isCollapsed && (
-                <h5 className="px-3 text-[11px] font-bold text-warm-500 uppercase tracking-wide">
-                  {section.title}
-                </h5>
-              )}
-              <div className="space-y-0.5">
-                {filteredItems.map((item) => {
-                  const Icon = item.icon;
-                  const itemPath = item.href.split("?")[0];
-                  const isRoot = itemPath === "/dashboard" || itemPath === "/super-admin";
-                  const matches =
-                    pathname === itemPath ||
-                    (!isRoot && pathname.startsWith(`${itemPath}/`));
-                  const moreSpecific = visiblePaths.some(
-                    (candidate) =>
-                      candidate.length > itemPath.length &&
-                      candidate.startsWith(`${itemPath}/`) &&
-                      (pathname === candidate || pathname.startsWith(`${candidate}/`)),
-                  );
-                  const active = matches && !moreSpecific;
+          const sectionKey = `${portal}-${sIdx}-${section.title}`;
+          const sectionHasActive = filteredItems.some((item) => {
+            const itemPath = item.href.split("?")[0];
+            const isRoot = itemPath === "/dashboard" || itemPath === "/super-admin";
+            return (
+              pathname === itemPath ||
+              (!isRoot && pathname.startsWith(`${itemPath}/`))
+            );
+          });
+          const isOpen =
+            isCollapsed ||
+            (sectionKey in sectionOverrides
+              ? sectionOverrides[sectionKey]
+              : sectionHasActive || sIdx === 0);
+          const sectionBodyId = `sidebar-section-${sIdx}`;
 
-                  return (
-                    <Tooltip
-                      key={item.label}
-                      content={item.label}
-                      description={getNavDescription(item.label)}
-                      position="right"
-                    >
-                      <Link
-                        href={item.href}
-                        onClick={onClose}
-                        aria-current={active ? "page" : undefined}
-                        className={cn(
-                          "sidebar-link group min-h-[40px] w-full",
-                          isCollapsed && "justify-center px-0",
-                          active
-                            ? "border border-forest-200 bg-forest-50 font-semibold text-forest-900"
-                            : "border border-transparent text-warm-600 hover:bg-warm-100 hover:text-forest-900"
-                        )}
+          return (
+            <div key={sectionKey} className="space-y-1">
+              {!isCollapsed && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSectionOverrides((previous) => ({
+                      ...previous,
+                      [sectionKey]: !isOpen,
+                    }))
+                  }
+                  aria-expanded={isOpen}
+                  aria-controls={sectionBodyId}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-left text-[11px] font-bold uppercase tracking-wide text-warm-500 transition-colors hover:bg-warm-100/70 hover:text-forest-800"
+                >
+                  <span className="truncate">{section.title}</span>
+                  <ChevronDown
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0 transition-transform duration-150",
+                      !isOpen && "-rotate-90",
+                    )}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+              {isOpen && (
+                <div id={sectionBodyId} className="space-y-0.5">
+                  {filteredItems.map((item) => {
+                    const Icon = item.icon;
+                    const itemPath = item.href.split("?")[0];
+                    const isRoot = itemPath === "/dashboard" || itemPath === "/super-admin";
+                    const matches =
+                      pathname === itemPath ||
+                      (!isRoot && pathname.startsWith(`${itemPath}/`));
+                    const moreSpecific = visiblePaths.some(
+                      (candidate) =>
+                        candidate.length > itemPath.length &&
+                        candidate.startsWith(`${itemPath}/`) &&
+                        (pathname === candidate || pathname.startsWith(`${candidate}/`)),
+                    );
+                    const active = matches && !moreSpecific;
+
+                    return (
+                      <Tooltip
+                        key={item.label}
+                        content={item.label}
+                        description={getNavDescription(item.label)}
+                        position="right"
                       >
-                        {active && (
-                          <span
-                            className="absolute left-0 top-1/2 h-5 w-[2px] -translate-y-1/2 rounded-full"
-                            style={{ background: "var(--school-primary, #174d3c)" }}
-                          />
-                        )}
-                        <Icon
+                        <Link
+                          href={item.href}
+                          onClick={onClose}
+                          aria-current={active ? "page" : undefined}
                           className={cn(
-                            "w-[17px] h-[17px] shrink-0 transition-colors",
+                            "sidebar-link group min-h-[40px] w-full",
+                            isCollapsed && "justify-center px-0",
                             active
-                              ? "text-forest-700"
-                              : "text-warm-400 group-hover:text-forest-600"
+                              ? "border border-forest-200 bg-forest-50 font-semibold text-forest-900"
+                              : "border border-transparent text-warm-600 hover:bg-warm-100 hover:text-forest-900"
                           )}
-                        />
-                        {!isCollapsed && (
-                          <>
-                            <span className="flex-1 truncate">{item.label}</span>
-                            {item.badge && (
-                              <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide bg-terracotta-100 text-terracotta-800">
-                                {item.badge}
-                              </span>
+                        >
+                          {active && (
+                            <span
+                              className="absolute left-0 top-1/2 h-5 w-[2px] -translate-y-1/2 rounded-full"
+                              style={{ background: "var(--school-primary, #174d3c)" }}
+                            />
+                          )}
+                          <Icon
+                            className={cn(
+                              "w-[17px] h-[17px] shrink-0 transition-colors",
+                              active
+                                ? "text-forest-700"
+                                : "text-warm-400 group-hover:text-forest-600"
                             )}
-                          </>
-                        )}
-                      </Link>
-                    </Tooltip>
-                  );
-                })}
-              </div>
+                          />
+                          {!isCollapsed && (
+                            <>
+                              <span className="flex-1 truncate">{item.label}</span>
+                              {item.badge && (
+                                <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide bg-terracotta-100 text-terracotta-800">
+                                  {item.badge}
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </Link>
+                      </Tooltip>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })}

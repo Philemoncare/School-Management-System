@@ -81,6 +81,7 @@ export default function ParentDashboard() {
   const recentResults: any[] = Array.isArray(summary.recentResults) ? summary.recentResults : [];
   const upcomingAssessments: any[] = Array.isArray(summary.upcomingAssessments) ? summary.upcomingAssessments : [];
   const activeStudentId = data?.activeStudentId ?? students[0]?.id ?? null;
+  const attendanceAlerts = data?.attendanceNotifications || {};
 
   if (students.length === 0) {
     return (
@@ -176,6 +177,57 @@ export default function ParentDashboard() {
           color="purple"
         />
       </div>
+
+      <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="flex items-center gap-2 text-lg font-bold text-charcoal-900">
+              <Bell size={20} className="text-terracotta-600" /> Attendance alerts for your children
+            </h2>
+            <p className="mt-0.5 text-xs font-medium text-warm-500">
+              Only notifications for your linked children are shown.
+            </p>
+          </div>
+          <span className="text-[11px] font-semibold text-warm-500">Last 30 days</span>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-xl border border-warm-100 bg-ivory-50 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-warm-500">Today</p>
+            <p className="mt-1 text-xl font-bold text-charcoal-900">{attendanceAlerts.todayCount ?? 0}</p>
+          </div>
+          <div className="rounded-xl border border-warm-100 bg-ivory-50 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-warm-500">Delivered</p>
+            <p className="mt-1 text-xl font-bold text-success-700">{attendanceAlerts.byStatus?.DELIVERED ?? 0}</p>
+          </div>
+          <div className="rounded-xl border border-warm-100 bg-ivory-50 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-warm-500">Sent</p>
+            <p className="mt-1 text-xl font-bold text-forest-700">{attendanceAlerts.byStatus?.SENT ?? 0}</p>
+          </div>
+          <div className="rounded-xl border border-warm-100 bg-ivory-50 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-warm-500">Failed</p>
+            <p className="mt-1 text-xl font-bold text-danger-700">{attendanceAlerts.byStatus?.FAILED ?? 0}</p>
+          </div>
+        </div>
+        {(attendanceAlerts.recent || []).length > 0 ? (
+          <div className="mt-4 space-y-2">
+            {attendanceAlerts.recent.slice(0, 5).map((item: any) => (
+              <div key={item.id} className="flex flex-col gap-1 rounded-xl border border-warm-100 bg-ivory-50/70 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-charcoal-900">
+                    {item.studentName || 'Student'} · {item.event || 'Attendance alert'} ({item.channel})
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-[11px] font-medium text-warm-600">{item.message}</p>
+                </div>
+                <span className="shrink-0 text-[10px] font-semibold text-warm-500">
+                  {item.createdAt ? new Date(item.createdAt).toLocaleString() : ''}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-4 text-xs font-medium text-warm-500">No attendance alerts yet for your children.</p>
+        )}
+      </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">

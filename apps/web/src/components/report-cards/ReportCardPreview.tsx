@@ -499,6 +499,30 @@ export function ReportCardPreview({
     );
   };
 
+  const watermark = showLogo && school.logo ? (
+    <div
+      aria-hidden="true"
+      style={{
+        position: 'absolute',
+        inset: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        pointerEvents: 'none',
+        userSelect: 'none',
+        zIndex: 2,
+        overflow: 'hidden',
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={school.logo}
+        alt=""
+        style={{ width: '70%', maxWidth: 560, maxHeight: '68%', objectFit: 'contain', opacity: 0.18, mixBlendMode: 'multiply' }}
+      />
+    </div>
+  ) : null;
+
   const logoMark = (size: number, opts: { bg?: string; radius?: number; pad?: number; border?: string } = {}) => {
     if (!showLogo) return null;
     const bg = opts.bg ?? '#FFFFFF';
@@ -529,7 +553,8 @@ export function ReportCardPreview({
   // ============================== EDITORIAL ==============================
   if (layout === 'EDITORIAL') {
     body = (
-      <div style={{ background: '#FFFFFF', color: ink, fontFamily: font, minHeight: 1123, padding: '40px 46px 34px', boxSizing: 'border-box', position: 'relative', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ background: '#FFFFFF', color: ink, fontFamily: font, minHeight: 1123, padding: '40px 46px 34px', boxSizing: 'border-box', position: 'relative', isolation: 'isolate', display: 'flex', flexDirection: 'column' }}>
+        {watermark}
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
           {logoMark(48, { radius: 3, border: `1px solid ${hairline}`, pad: 4 })}
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -600,7 +625,8 @@ export function ReportCardPreview({
     body = (
       <div style={{ background: '#FFFFFF', color: ink, fontFamily: font, minHeight: 1123, padding: 22, boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
         <div style={{ flex: 1, background: paper, border: `1px solid ${alpha(primary, 0.85)}`, padding: 4, display: 'flex', flexDirection: 'column' }}>
-          <div style={{ flex: 1, border: `1px solid ${alpha(accent, 0.45)}`, padding: '24px 26px 20px', position: 'relative', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ flex: 1, border: `1px solid ${alpha(accent, 0.45)}`, padding: '24px 26px 20px', position: 'relative', isolation: 'isolate', display: 'flex', flexDirection: 'column' }}>
+            {watermark}
             <div style={{ textAlign: 'center' }}>
               {logoMark(58, { bg: 'transparent', radius: 999 })}
               <div style={{ fontFamily: displayFont, fontSize: 21, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', marginTop: 8, color: primary }}>{school.name || 'School Name'}</div>
@@ -659,7 +685,8 @@ export function ReportCardPreview({
   // ============================== MODERN ==============================
   if (layout === 'MODERN') {
     body = (
-      <div style={{ background: '#FFFFFF', color: ink, fontFamily: font, minHeight: 1123, padding: 0, boxSizing: 'border-box', position: 'relative', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ background: '#FFFFFF', color: ink, fontFamily: font, minHeight: 1123, padding: 0, boxSizing: 'border-box', position: 'relative', isolation: 'isolate', display: 'flex', flexDirection: 'column' }}>
+        {watermark}
         <div style={{ margin: '26px 36px 0', borderRadius: 16, background: primary, color: onPrimary, padding: '22px 24px', position: 'relative', overflow: 'hidden' }}>
           <div style={{ position: 'absolute', right: -34, top: -46, width: 160, height: 160, borderRadius: 999, background: alpha(accent, 0.38) }} />
           <div style={{ position: 'absolute', right: 64, bottom: -66, width: 130, height: 130, borderRadius: 999, background: 'rgba(255,255,255,0.1)' }} />
@@ -717,7 +744,8 @@ export function ReportCardPreview({
 
   // ============================== MINIMAL ==============================
   body = (
-    <div style={{ background: '#FFFFFF', color: ink, fontFamily: font, minHeight: 1123, padding: '46px 58px 36px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ background: '#FFFFFF', color: ink, fontFamily: font, minHeight: 1123, padding: '46px 58px 36px', boxSizing: 'border-box', position: 'relative', isolation: 'isolate', display: 'flex', flexDirection: 'column' }}>
+      {watermark}
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 18 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
           {logoMark(34, { bg: 'transparent', pad: 0 })}

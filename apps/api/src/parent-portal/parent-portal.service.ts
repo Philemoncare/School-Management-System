@@ -1,18 +1,40 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { GuardianAccessService } from '../guardians/guardian-access.service';
+import { AttendanceNotificationService } from '../attendance/attendance-notification.service';
+import { StudentProgressService, ProgressFilters } from '../student-progress/student-progress.service';
 
 @Injectable()
 export class ParentPortalService {
   constructor(
     private prisma: PrismaService,
     private guardianAccess: GuardianAccessService,
+    private attendanceNotifications: AttendanceNotificationService,
+    private progress: StudentProgressService,
   ) {}
+
+  async getAttendanceNotifications(userId: string, schoolId: string, days = 30) {
+    const students = await this.guardianAccess.getAuthorizedStudents(userId, schoolId);
+    const studentIds = students.map((student: any) => student.id);
+    if (studentIds.length === 0) {
+      return this.attendanceNotifications.getSummary(schoolId, {
+        studentIds: [],
+        userId,
+        days,
+      });
+    }
+    return this.attendanceNotifications.getSummary(schoolId, {
+      studentIds,
+      userId,
+      days,
+    });
+  }
 
   async getDashboard(userId: string, schoolId: string) {
     const students = await this.guardianAccess.getAuthorizedStudents(userId, schoolId);
 
     if (students.length === 0) {
+      const emptyAlerts = await this.getAttendanceNotifications(userId, schoolId);
       return {
         guardian: await this.prisma.guardian.findUnique({ where: { userId } }),
         students: [],
@@ -26,6 +48,7 @@ export class ParentPortalService {
         },
         announcements: await this.getAnnouncements(schoolId, []),
         notifications: await this.getNotifications(userId, schoolId),
+        attendanceNotifications: emptyAlerts,
       };
     }
 
@@ -41,6 +64,7 @@ export class ParentPortalService {
       recentResults,
       outstandingFees,
       timetable,
+      attendanceNotifications,
     ] = await Promise.all([
       this.getAnnouncements(schoolId, studentIds),
       this.getNotifications(userId, schoolId),
@@ -49,6 +73,7 @@ export class ParentPortalService {
       this.getRecentResults(activeStudent.id),
       this.getOutstandingFees(activeStudent.id),
       this.getTodayTimetable(activeStudent.id),
+      this.getAttendanceNotifications(userId, schoolId),
     ]);
 
     return {
@@ -64,6 +89,7 @@ export class ParentPortalService {
       },
       announcements,
       notifications,
+      attendanceNotifications,
     };
   }
 
@@ -444,4 +470,26 @@ export class ParentPortalService {
 
     return { loans, reservations, fines };
   }
+  async getChildProgress(
+    userId: string,
+    schoolId: string,
+    studentId: string,
+    filters: ProgressFilters = {},
+  ) {
+    await this.guardianAccess.validateStudentAccess(userId, schoolId, studentId);
+    const progress = await this.progress.getProgress(schoolId, studentId, filters, 'guardian');
+    return { ...progress, goals: [] };
+  }
+
+  async getChildDevelopment(
+    userId: string,
+    schoolId: string,
+    studentId: string,
+    filters: ProgressFilters = {},
+  ) {
+    await this.guardianAccess.validateStudentAccess(userId, schoolId, studentId);
+    const development = await this.progress.getDevelopment(schoolId, studentId, filters, 'guardian');
+    return { ...development, goals: [], progress: { ...development.progress, goals: [] } };
+  }
+
 }

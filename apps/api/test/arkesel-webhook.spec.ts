@@ -124,6 +124,11 @@ describe('Arkesel delivery webhook', () => {
         findMany: jest.Mock;
         update: jest.Mock;
       };
+      guardianMessageRecipient: {
+        findFirst: jest.Mock;
+        findMany: jest.Mock;
+        update: jest.Mock;
+      };
     };
     let service: ArkeselWebhookService;
 
@@ -138,6 +143,11 @@ describe('Arkesel delivery webhook', () => {
       prisma = {
         notificationDelivery: {
           findFirst: jest.fn().mockResolvedValue(delivered),
+          findMany: jest.fn().mockResolvedValue([]),
+          update: jest.fn().mockResolvedValue({}),
+        },
+        guardianMessageRecipient: {
+          findFirst: jest.fn().mockResolvedValue(null),
           findMany: jest.fn().mockResolvedValue([]),
           update: jest.fn().mockResolvedValue({}),
         },
@@ -241,6 +251,74 @@ describe('Arkesel delivery webhook', () => {
       expect(prisma.notificationDelivery.update).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: 'delivery-1' } }),
       );
+    });
+
+    it('marks an accepted guardian attendance SMS as delivered', async () => {
+      prisma.notificationDelivery.findFirst.mockResolvedValue(null);
+      prisma.guardianMessageRecipient.findFirst.mockResolvedValue({
+        id: 'guardian-recipient-1',
+        status: DeliveryStatus.SENT,
+        deliveredAt: null,
+        failedAt: null,
+      });
+
+      const result = await service.handle(
+        request({ message_id: 'guardian-ref-1', status: 'delivered', recipient: '233599811870' }),
+      );
+
+      expect(result).toMatchObject({ received: true, outcome: 'delivered', matched: true });
+      expect(prisma.guardianMessageRecipient.findFirst).toHaveBeenCalledWith({
+        where: { channel: 'SMS', providerRef: 'guardian-ref-1' },
+      });
+      expect(prisma.guardianMessageRecipient.update).toHaveBeenCalledWith({
+        where: { id: 'guardian-recipient-1' },
+        data: expect.objectContaining({
+          status: DeliveryStatus.DELIVERED,
+          deliveredAt: expect.any(Date),
+          errorCode: null,
+          errorMessage: null,
+        }),
+      });
+    });
+
+    it('records a failed receipt on a guardian attendance SMS', async () => {
+      prisma.notificationDelivery.findFirst.mockResolvedValue(null);
+      prisma.guardianMessageRecipient.findFirst.mockResolvedValue({
+        id: 'guardian-recipient-1',
+        status: DeliveryStatus.SENT,
+        deliveredAt: null,
+        failedAt: null,
+      });
+
+      await service.handle(
+        request({ message_id: 'guardian-ref-1', status: 'undelivered', reason: 'Absent subscriber' }),
+      );
+
+      expect(prisma.guardianMessageRecipient.update).toHaveBeenCalledWith({
+        where: { id: 'guardian-recipient-1' },
+        data: expect.objectContaining({
+          status: DeliveryStatus.FAILED,
+          errorCode: 'PROVIDER_UNDELIVERED',
+          errorMessage: 'Absent subscriber',
+        }),
+      });
+    });
+
+    it('never turns a delivered guardian attendance SMS back into failed', async () => {
+      prisma.notificationDelivery.findFirst.mockResolvedValue(null);
+      prisma.guardianMessageRecipient.findFirst.mockResolvedValue({
+        id: 'guardian-recipient-1',
+        status: DeliveryStatus.DELIVERED,
+        deliveredAt: new Date(),
+        failedAt: null,
+      });
+
+      const result = await service.handle(
+        request({ message_id: 'guardian-ref-1', status: 'failed', reason: 'Expired' }),
+      );
+
+      expect(result.outcome).toBe('failed');
+      expect(prisma.guardianMessageRecipient.update).not.toHaveBeenCalled();
     });
 
     it('ignores an unrecognised status without touching the database', async () => {

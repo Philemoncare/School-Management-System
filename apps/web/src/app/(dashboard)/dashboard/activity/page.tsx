@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
@@ -18,24 +18,24 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/auth-context';
 
 export default function SchoolActivityPage() {
-  const { user } = useAuth();
+  const { user, activeSchoolId } = useAuth();
   const [activities, setActivities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
 
-  const activeSchool = user?.memberships?.[0]?.school;
+  const activeSchool =
+    user?.memberships?.find((membership: any) => membership.schoolId === activeSchoolId)?.school ||
+    user?.memberships?.[0]?.school;
 
   const loadData = () => {
     setError('');
-    apiFetch('/audit/logs?take=50')
+    apiFetch('/schools/dashboard/activity')
       .then((data) => setActivities(Array.isArray(data) ? data : data.items || []))
-      .catch(() => {
-        // Fallback: super-admin or fallback endpoint
-        apiFetch('/super-admin/audit?take=50')
-          .then((data) => setActivities(Array.isArray(data) ? data : data.items || []))
-          .catch((err) => setError(err.message || 'Unable to load activity history'));
+      .catch((err) => {
+        setActivities([]);
+        setError(err?.message || 'Unable to load activity history.');
       })
       .finally(() => {
         setLoading(false);
@@ -58,7 +58,7 @@ export default function SchoolActivityPage() {
     return (
       (a.action || '').toLowerCase().includes(needle) ||
       (a.module || '').toLowerCase().includes(needle) ||
-      (a.userId || a.actor?.email || '').toLowerCase().includes(needle)
+      (a.userId || a.user?.email || a.user?.firstName || '').toLowerCase().includes(needle)
     );
   });
 
@@ -185,11 +185,6 @@ export default function SchoolActivityPage() {
                       <p className="text-xs font-bold text-foreground">
                         {activity.action?.replace(/_/g, ' ') || 'SYSTEM_EVENT'}
                       </p>
-                      {activity.metadata && (
-                        <p className="text-[10px] font-mono text-muted-foreground truncate max-w-md mt-0.5">
-                          {JSON.stringify(activity.metadata)}
-                        </p>
-                      )}
                     </td>
                     <td className="px-5 py-4">
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-forest-50 text-forest-800 border border-forest-200">
@@ -197,7 +192,9 @@ export default function SchoolActivityPage() {
                       </span>
                     </td>
                     <td className="px-5 py-4 text-xs font-bold text-foreground">
-                      {activity.actor ? `${activity.actor.firstName} ${activity.actor.lastName}` : activity.userId || 'System'}
+                      {activity.user
+                        ? `${activity.user.firstName || ''} ${activity.user.lastName || ''}`.trim() || activity.user.email
+                        : 'System'}
                     </td>
                     <td className="px-5 py-4 text-right text-xs font-semibold text-muted-foreground">
                       {activity.createdAt ? new Date(activity.createdAt).toLocaleString() : '—'}

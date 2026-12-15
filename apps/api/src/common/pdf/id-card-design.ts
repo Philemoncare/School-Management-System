@@ -146,7 +146,11 @@ class IdCardRenderer {
     this.sectionName = clean(this.card.sectionName || enrollment.sectionName || this.student.enrollment?.sectionName, '');
     this.classProgramme = [this.className, this.sectionName].filter(Boolean).join('  ·  ') || '—';
     this.academicYear = clean(this.card.academicYear?.name || (typeof this.card.academicYear === 'string' ? this.card.academicYear : '') || enrollment.academicYear?.name, '—');
-    this.academicYearShort = this.academicYear.replace(/\s*academic\s*year\s*$/i, '').trim() || this.academicYear;
+    this.academicYearShort =
+      this.academicYear
+        .replace(/^\s*academic\s+year\s*:?\s*/i, '')
+        .replace(/\s*academic\s+year\s*$/i, '')
+        .trim() || this.academicYear;
     this.gender = titleCase(this.student.gender);
     this.cardNumber = clean(this.card.cardNumber, '—');
     this.issueDate = fmtDate(this.card.issueDate);

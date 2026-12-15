@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -118,7 +118,7 @@ export default function SubscriptionInvoicePage() {
         <header className="flex flex-col gap-4 border-b border-warm-200 pb-6 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-forest-700">
-              SchoolMA Platform Billing
+              SchooMA Billing
             </p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight">
               {isReceipt ? 'Payment Receipt' : 'Subscription Invoice'}

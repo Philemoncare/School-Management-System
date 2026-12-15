@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -12,11 +12,10 @@ import {
   useSettingsAccess,
 } from '@/components/settings/settings-ui';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
-  AlertTriangle, Bell, CheckCircle2, FileText, History, Loader2, Mail, Plus,
+  Bell, CheckCircle2, FileText, History, Loader2, Mail, Plus,
   RefreshCw, Send, Smartphone, XCircle, Zap,
 } from 'lucide-react';
 
@@ -66,9 +65,9 @@ const identityBadge = (status: SmsIdentity['status']) => {
 /**
  * Communication settings.
  *
- * Shows the school's real SMS credit balance (`GET /school/sms/balance`) and
- * links into the modules that own sending, history and announcements. Provider
- * credentials stay on the platform side, so nothing here is editable.
+ * Shows the school's real SMS credit balance (`GET /school/sms/balance`), the
+ * approved sender identity and links to the modules that own sending, history
+ * and announcements. Message delivery is provided centrally by SchooMA.
  */
 export default function CommunicationConfigPage() {
   const { canManage } = useSettingsAccess(['SCHOOL_ADMIN', 'ADMIN']);
@@ -154,7 +153,7 @@ export default function CommunicationConfigPage() {
       });
       setIdentity(updated as SmsIdentity);
       setIdentityNotice(
-        'Your request was saved. Messages keep using the currently approved identity until the platform administrator approves the new sender ID.',
+        'Your request was saved. Messages keep using your currently approved sender name until SchooMA approves the new one.',
       );
     } catch (err: any) {
       setIdentityFailure(err?.message || 'Unable to save the sender identity.');
@@ -254,8 +253,8 @@ export default function CommunicationConfigPage() {
         ) : identity ? (
           <>
             <p className="text-sm text-warm-600">
-              All SMS leave through the platform's central Arkesel account. Recipients see your
-              school's approved sender ID, never the platform name and never another school's.
+              SMS messages are sent through SchooMA&rsquo;s central messaging service. Recipients
+              see your school&rsquo;s approved sender name, never another school&rsquo;s.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="p-3 rounded-lg border border-warm-200 bg-ivory-50">
@@ -282,7 +281,7 @@ export default function CommunicationConfigPage() {
             {identity.hasPendingRequest && identity.status === 'APPROVED' && (
               <SettingsNotice
                 kind="success"
-                message="A new sender ID request is awaiting platform approval. Messages keep using your currently approved identity in the meantime."
+                message="A new sender name request is awaiting approval. Messages keep using your currently approved sender name in the meantime."
               />
             )}
 
@@ -291,10 +290,10 @@ export default function CommunicationConfigPage() {
                 kind="error"
                 message={
                   identity.status === 'REJECTED'
-                    ? `The requested sender ID was rejected${identity.rejectedReason ? `: ${identity.rejectedReason}` : ''}. SMS cannot be sent until a new request is approved.`
+                    ? `The requested sender name was not approved${identity.rejectedReason ? `: ${identity.rejectedReason}` : ''}. SMS cannot be sent until a new request is approved.`
                     : identity.status === 'PENDING'
-                      ? 'A sender ID request is awaiting platform approval. SMS sending is blocked until it is approved under the central Arkesel account.'
-                      : 'No sender ID has been approved yet, so school SMS cannot be sent. Request one below.'
+                      ? 'A sender name request is awaiting approval. SMS sending will be available once it is approved.'
+                      : 'No sender name has been approved yet, so school SMS cannot be sent. Request one below.'
                 }
               />
             )}
@@ -320,7 +319,7 @@ export default function CommunicationConfigPage() {
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-charcoal-700">
-                      Requested SMS sender ID
+                      SMS sender name
                     </label>
                     <Input
                       value={identityForm.senderId}
@@ -334,8 +333,8 @@ export default function CommunicationConfigPage() {
                       maxLength={11}
                     />
                     <p className="mt-1 text-[11px] text-warm-500">
-                      3-11 letters or digits. The platform must register it with Arkesel before
-                      approval.
+                      3-11 letters or digits (for example, your school&rsquo;s short name). It will be
+                      reviewed before use.
                     </p>
                   </div>
                   <div>
@@ -370,7 +369,7 @@ export default function CommunicationConfigPage() {
                       type="email"
                     />
                     <p className="mt-1 text-[11px] text-warm-500">
-                      Used only after the platform verifies it with the email provider.
+                      Optional. This address is only used once it has been verified.
                     </p>
                   </div>
                 </div>
@@ -416,8 +415,9 @@ export default function CommunicationConfigPage() {
           ))}
         </div>
         <p className="text-xs text-warm-500">
-          {usage?.creditsUsed ?? 0} SMS credit(s) used. Acceptance means Arkesel queued the message;
-          delivered is only shown once a carrier delivery report arrives.
+          {usage?.creditsUsed ?? 0} SMS credit(s) used. &ldquo;Accepted&rdquo; means the message was
+          queued for sending; &ldquo;Delivered&rdquo; is only shown once the mobile network confirms it
+          reached the recipient.
         </p>
 
         {messages.length === 0 ? (
@@ -472,8 +472,8 @@ export default function CommunicationConfigPage() {
         {/* SMS & Email */}
         <SettingsSection title="SMS & Email" icon={Mail}>
           <p className="text-sm text-warm-600">
-            Configure school-level SMS and email communication preferences. Global SMS provider
-            credentials and API keys are managed by the Platform Super Admin.
+            Send messages and announcements to guardians, students and staff, and review their
+            delivery status.
           </p>
           <SettingRow
             label="Send SMS & Email"
@@ -501,7 +501,8 @@ export default function CommunicationConfigPage() {
         {/* Feature-gated channels */}
         <SettingsSection title="Channel Availability" icon={Bell}>
           <p className="text-sm text-warm-600">
-            Which communication channels your school may use is decided by platform feature flags.
+            Check which communication tools are available to your school and review your SMS
+            balance.
           </p>
           <SettingRow
             label="Feature Access"
@@ -519,31 +520,6 @@ export default function CommunicationConfigPage() {
           />
         </SettingsSection>
 
-        {/* Platform callout */}
-        <Card className="border-sage-200 bg-sage-50/50 lg:col-span-2">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-forest-700" /> Platform-Level SMS
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-4">
-            <p className="text-sm text-forest-800 mb-3">
-              SMS gateway configuration, provider credentials (Twilio, Arkesel, etc.), and SMS
-              package pricing are controlled exclusively by the Platform Super Admin. Your school
-              can only purchase credits and send messages within its balance.
-            </p>
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 p-2 rounded-lg bg-forest-100/50 border border-forest-200/50 text-xs text-forest-800">
-                <span className="w-2 h-2 rounded-full bg-forest-500" />
-                <span>Platform SMS credentials are NOT accessible from school settings.</span>
-              </div>
-              <div className="flex items-center gap-2 p-2 rounded-lg bg-forest-100/50 border border-forest-200/50 text-xs text-forest-800">
-                <span className="w-2 h-2 rounded-full bg-forest-500" />
-                <span>SMS credit purchases and deductions are tracked per-school.</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
       </div>
     </div>
   );

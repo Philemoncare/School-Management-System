@@ -143,6 +143,8 @@ class ReportCardRenderer {
 
   // ---------- Page scaffolding ----------
 
+  private watermarkState: any = null;
+
   render() {
     const range = this.doc.bufferedPageRange();
     this.pageStart = Math.max(0, range.start + Math.max(0, range.count - 1));
@@ -156,6 +158,7 @@ class ReportCardRenderer {
     this.drawGradingKey();
     this.drawRemarks();
     this.drawSignatures();
+    this.drawWatermark();
     this.drawFooters();
   }
 
@@ -170,7 +173,36 @@ class ReportCardRenderer {
     }
   }
 
+  private drawWatermark() {
+    if (this.template.showLogo === false || !this.images.logo) return;
+    const doc = this.doc;
+    const size = Math.min(PAGE_W * 0.7, PAGE_H * 0.5, 460);
+    try {
+      if (!this.watermarkState) {
+        const dictionary = doc.ref({ Type: 'ExtGState', ca: 0.18, CA: 0.18, BM: 'Multiply' });
+        dictionary.end();
+        this.watermarkState = { name: 'GsWatermark', dictionary };
+      }
+      doc.page.ext_gstates[this.watermarkState.name] = this.watermarkState.dictionary;
+      doc.save();
+      doc.addContent(`/${this.watermarkState.name} gs`);
+      doc.image(this.images.logo, (PAGE_W - size) / 2, (PAGE_H - size) / 2, {
+        fit: [size, size],
+        align: 'center',
+        valign: 'center',
+      });
+      doc.restore();
+    } catch {
+      try {
+        doc.restore();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   private addPage() {
+    this.drawWatermark();
     this.doc.addPage({ size: 'A4', margin: 0 });
     this.pageCount += 1;
     this.drawBackdrop();

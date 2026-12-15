@@ -1,11 +1,15 @@
-import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+﻿import { Injectable, NotFoundException, UnauthorizedException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SessionStatus, UserSession } from '@prisma/client';
+import { SecurityPolicyService } from './security-policy.service';
 import * as crypto from 'crypto';
 
 @Injectable()
 export class SessionService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private policyService?: SecurityPolicyService,
+  ) {}
 
   async createSession(params: {
     userId: string;
@@ -18,8 +22,12 @@ export class SessionService {
     const token = crypto.randomBytes(40).toString('hex');
     const tokenHash = this.hashToken(token);
 
+    const policy = this.policyService
+      ? await this.policyService.getEffectivePolicy(params.schoolId)
+      : null;
+    const ttl = params.expiresInMinutes || policy?.sessionTimeoutMinutes || 120;
     const expiresAt = new Date();
-    expiresAt.setMinutes(expiresAt.getMinutes() + (params.expiresInMinutes || 60));
+    expiresAt.setMinutes(expiresAt.getMinutes() + ttl);
 
     // Parse user agent for browser/os (simplified)
     const session = await this.prisma.userSession.create({
@@ -34,6 +42,22 @@ export class SessionService {
         status: SessionStatus.ACTIVE,
       },
     });
+
+    const maxSessions = policy?.maxConcurrentSessions;
+    if (maxSessions && maxSessions > 0 && !params.expiresInMinutes) {
+      const active = await this.prisma.userSession.findMany({
+        where: { userId: params.userId, status: SessionStatus.ACTIVE, expiresAt: { gt: new Date() } },
+        orderBy: { lastSeenAt: 'desc' },
+        select: { id: true },
+      });
+      const excess = active.slice(maxSessions);
+      if (excess.length > 0) {
+        await this.prisma.userSession.updateMany({
+          where: { id: { in: excess.map((row) => row.id) } },
+          data: { status: SessionStatus.REVOKED, revokedAt: new Date(), revokeReason: 'MAX_CONCURRENT_SESSIONS' },
+        });
+      }
+    }
 
     return { token, session };
   }
@@ -98,8 +122,18 @@ export class SessionService {
 
   async getUserSessions(userId: string) {
     return this.prisma.userSession.findMany({
-      where: { userId, status: SessionStatus.ACTIVE },
+      where: { userId, status: SessionStatus.ACTIVE, expiresAt: { gt: new Date() } },
       orderBy: { lastSeenAt: 'desc' },
+      select: {
+        id: true,
+        ipAddress: true,
+        userAgent: true,
+        deviceId: true,
+        createdAt: true,
+        lastSeenAt: true,
+        expiresAt: true,
+        status: true,
+      },
     });
   }
 

@@ -8,8 +8,10 @@ import { BillingService } from './billing.service';
 import { PaymentService } from './payment.service';
 import { FinancialAdjustmentService } from './financial-adjustment.service';
 import { RefundService } from './refund.service';
+import { SettingsModule } from '../settings/settings.module';
 
 @Module({
+  imports: [SettingsModule],
   controllers: [FinanceController],
   providers: [
     FinanceService,

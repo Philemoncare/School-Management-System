@@ -20,6 +20,9 @@ import { SuperAdminBackupsController } from './controllers/super-admin-backups.c
 import { MaintenanceStatusController } from './controllers/maintenance-status.controller';
 import { SuperAdminSmsCreditsController } from './controllers/super-admin-sms-credits.controller';
 import { SuperAdminDepartmentsController } from './controllers/super-admin-departments.controller';
+import { SuperAdminBiometricController } from '../attendance/super-admin-biometric.controller';
+import { SuperAdminAttendanceNotificationsController } from '../attendance/super-admin-attendance-notifications.controller';
+import { AttendanceModule } from '../attendance/attendance.module';
 import { SupportAccessService } from './services/support-access.service';
 import { BackupService } from './services/backup.service';
 import { DataIntegrityService } from '../common/services/data-integrity.service';
@@ -31,6 +34,7 @@ import { redisConnectionConfig } from '../redis/redis-connection';
   imports: [
     AuthModule,
     SmsModule,
+    AttendanceModule,
     BullModule.registerQueue({
       name: 'notifications',
       connection: redisConnectionConfig(),
@@ -61,6 +65,8 @@ import { redisConnectionConfig } from '../redis/redis-connection';
     LaunchReadinessController,
     SuperAdminSmsCreditsController,
     SuperAdminDepartmentsController,
+    SuperAdminBiometricController,
+    SuperAdminAttendanceNotificationsController,
     SchoolMaintenanceController,
   ],
 })

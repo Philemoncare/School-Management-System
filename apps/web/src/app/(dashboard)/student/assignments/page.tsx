@@ -27,16 +27,26 @@ export default function StudentAssignments() {
   }
 
   async function handleSubmit(assignmentId: string) {
+    const content = submissionContent.trim();
+    const url = fileUrl.trim();
+    if (!content && !url) {
+      showFeedback('ERROR', 'Add your submission notes or a valid attachment link before submitting.');
+      return;
+    }
+    if (url && !/^https?:\/\/[^\s]+$/i.test(url)) {
+      showFeedback('ERROR', 'Attachment link must start with http:// or https://.');
+      return;
+    }
+    setSubmittingId(null);
     try {
+      const payload: { content?: string; fileUrl?: string } = {};
+      if (content) payload.content = content;
+      if (url) payload.fileUrl = url;
       await apiFetch(`/student/assignments/${assignmentId}/submit`, {
         method: 'POST',
-        body: JSON.stringify({
-          content: submissionContent,
-          fileUrl: fileUrl || 'https://storage.schoolplatform.example/submissions/doc.pdf'
-        }),
+        body: JSON.stringify(payload),
       });
       showFeedback('SUCCESS', 'Assignment submission recorded successfully!');
-      setSubmittingId(null);
       setSubmissionContent('');
       setFileUrl('');
       fetchAssignments();
@@ -110,7 +120,7 @@ export default function StudentAssignments() {
                       type="text"
                       value={fileUrl}
                       onChange={(e) => setFileUrl(e.target.value)}
-                      placeholder="https://link-to-your-work.com/pdf"
+                      placeholder="https://link-to-your-work.example/file.pdf"
                       className="w-full text-xs font-medium p-2.5 bg-muted/30 border border-border rounded-xl focus:outline-none focus:border-forest-600"
                     />
                   </div>

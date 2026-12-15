@@ -38,8 +38,10 @@ export class SchoolProfileController {
     'STUDENT',
   )
   @Get('appearance')
-  getAppearance(@ActiveSchool() schoolId: string) {
-    return this.schoolsService.findAppearance(schoolId);
+  getAppearance(@ActiveSchool() schoolId: string, @CurrentUser() user: any) {
+    const roles = (user?.roles ?? []).map((role: string) => String(role).toUpperCase());
+    const includeBackground = roles.includes('SCHOOL_ADMIN') || roles.includes('ADMIN');
+    return this.schoolsService.findAppearance(schoolId, includeBackground);
   }
 
   @Roles('SCHOOL_ADMIN')

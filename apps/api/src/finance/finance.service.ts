@@ -5,7 +5,7 @@ import { CreateFeeCategoryDto } from './dto/fee-category.dto';
 import { CreateFeeStructureDto } from './dto/fee-structure.dto';
 import { CreateInvoiceDto } from './dto/invoice.dto';
 import { RecordPaymentDto } from './dto/payment.dto';
-import { InvoiceStatus, PaymentStatus } from '@prisma/client';
+import { InvoiceStatus, PaymentStatus, RefundStatus } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service';
 
@@ -142,20 +142,46 @@ export class FinanceService {
     });
   }
 
-  async findAllInvoices(schoolId: string, filters: any = {}) {
-    const { search, ...rest } = filters;
-    return this.prisma.invoice.findMany({
+  private async markOverdueInvoices(schoolId: string) {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    await this.prisma.invoice.updateMany({
       where: {
         schoolId,
-        ...rest,
-        OR: search ? [
-          { invoiceNumber: { contains: search, mode: 'insensitive' } },
-          { student: { firstName: { contains: search, mode: 'insensitive' } } },
-          { student: { lastName: { contains: search, mode: 'insensitive' } } },
-        ] : undefined,
+        status: { in: [InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID] },
+        balance: { gt: 0 },
+        dueDate: { lt: startOfToday },
       },
+      data: { status: InvoiceStatus.OVERDUE },
+    });
+  }
+
+  async findAllInvoices(schoolId: string, filters: any = {}) {
+    await this.markOverdueInvoices(schoolId);
+    const search = typeof filters?.search === 'string' ? filters.search.trim() : '';
+    const where: Prisma.InvoiceWhereInput = { schoolId };
+    for (const key of ['studentId', 'academicYearId', 'termId', 'classId', 'sectionId'] as const) {
+      const value = filters?.[key];
+      if (typeof value === 'string' && value.trim()) (where as any)[key] = value.trim();
+    }
+    if (typeof filters?.status === 'string' && Object.values(InvoiceStatus).includes(filters.status as InvoiceStatus)) {
+      where.status = filters.status as InvoiceStatus;
+    }
+    if (typeof filters?.currency === 'string' && filters.currency.trim()) {
+      where.currency = filters.currency.trim().toUpperCase();
+    }
+    if (search) {
+      where.OR = [
+        { invoiceNumber: { contains: search, mode: 'insensitive' } },
+        { student: { firstName: { contains: search, mode: 'insensitive' } } },
+        { student: { lastName: { contains: search, mode: 'insensitive' } } },
+        { student: { studentNumber: { contains: search, mode: 'insensitive' } } },
+      ];
+    }
+    return this.prisma.invoice.findMany({
+      where,
       include: {
-        student: { select: { firstName: true, lastName: true, studentNumber: true } },
+        student: { select: { id: true, firstName: true, lastName: true, studentNumber: true } },
         items: true,
       },
       orderBy: { issueDate: 'desc' },
@@ -240,6 +266,7 @@ export class FinanceService {
   }
 
   async getOutstandingBalances(schoolId: string, filters: any = {}) {
+    await this.markOverdueInvoices(schoolId);
     const where: any = {
       schoolId,
       balance: { gt: 0 },
@@ -292,29 +319,46 @@ export class FinanceService {
   }
 
   async getStudentStatement(schoolId: string, studentId: string) {
+    await this.markOverdueInvoices(schoolId);
+    const student = await this.prisma.student.findFirst({
+      where: { id: studentId, schoolId },
+      select: { id: true, firstName: true, lastName: true, studentNumber: true },
+    });
+    if (!student) throw new NotFoundException('Student not found');
+
     const [invoices, payments] = await Promise.all([
       this.prisma.invoice.findMany({
-        where: { studentId, schoolId },
-        include: { items: true },
+        where: { studentId, schoolId, status: { notIn: [InvoiceStatus.VOID, InvoiceStatus.CANCELLED] } },
+        include: { items: true, allocations: true },
         orderBy: { issueDate: 'desc' },
       }),
       this.prisma.payment.findMany({
         where: { studentId, schoolId },
-        include: { allocations: true },
+        include: { allocations: true, refunds: true },
         orderBy: { paymentDate: 'desc' },
       }),
     ]);
 
     const totalInvoiced = invoices.reduce((acc, i) => acc.add(i.totalAmount), new Prisma.Decimal(0));
-    const totalPaid = payments.reduce((acc, p) => acc.add(p.amount), new Prisma.Decimal(0));
+    const totalPaid = payments
+      .filter((p) => p.status === PaymentStatus.SUCCESS || p.status === PaymentStatus.REFUNDED)
+      .reduce((acc, p) => acc.add(p.amount), new Prisma.Decimal(0));
+    const totalRefunded = payments
+      .flatMap((p) => p.refunds)
+      .filter((r) => r.status === RefundStatus.COMPLETED)
+      .reduce((acc, r) => acc.add(r.amount), new Prisma.Decimal(0));
+    const outstanding = invoices.reduce((acc, i) => acc.add(i.balance), new Prisma.Decimal(0));
 
     return {
+      student,
       invoices,
       payments,
       summary: {
         totalInvoiced,
         totalPaid,
-        balance: totalInvoiced.sub(totalPaid),
+        totalRefunded,
+        netPaid: totalPaid.sub(totalRefunded),
+        balance: outstanding,
       },
     };
   }

@@ -7,6 +7,11 @@ import { PaymentService } from './payment.service';
 import { RefundService } from './refund.service';
 import { FinancialAdjustmentService } from './financial-adjustment.service';
 import { LedgerService } from './ledger.service';
+import { CreateFeeCategoryDto, UpdateFeeCategoryDto } from './dto/fee-category.dto';
+import { CreateFeeStructureDto, UpdateFeeStructureDto } from './dto/fee-structure.dto';
+import { CreateInvoiceDto } from './dto/invoice.dto';
+import { RecordPaymentDto } from './dto/payment.dto';
+import { BulkBillingDto, ProcessRefundDto, CreateAdjustmentDto } from './dto/operations.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
@@ -43,7 +48,7 @@ export class FinanceController {
 
   @Roles('ACCOUNTANT', 'SCHOOL_ADMIN')
   @Post('fee-categories')
-  createCategory(@ActiveSchool() schoolId: string, @Body() dto: any, @CurrentUser() user: any) {
+  createCategory(@ActiveSchool() schoolId: string, @Body() dto: CreateFeeCategoryDto, @CurrentUser() user: any) {
     return this.feeService.createCategory(schoolId, dto, user.id);
   }
 
@@ -52,7 +57,7 @@ export class FinanceController {
   updateCategory(
     @ActiveSchool() schoolId: string,
     @Param('id') id: string,
-    @Body() dto: any,
+    @Body() dto: UpdateFeeCategoryDto,
     @CurrentUser() user: any,
   ) {
     return this.feeService.updateCategory(schoolId, id, dto, user.id);
@@ -66,7 +71,7 @@ export class FinanceController {
 
   @Roles('ACCOUNTANT', 'SCHOOL_ADMIN')
   @Post('fee-structures')
-  createStructure(@ActiveSchool() schoolId: string, @Body() dto: any, @CurrentUser() user: any) {
+  createStructure(@ActiveSchool() schoolId: string, @Body() dto: CreateFeeStructureDto, @CurrentUser() user: any) {
     return this.feeService.createStructure(schoolId, dto, user.id);
   }
 
@@ -75,7 +80,7 @@ export class FinanceController {
   updateStructure(
     @ActiveSchool() schoolId: string,
     @Param('id') id: string,
-    @Body() dto: any,
+    @Body() dto: UpdateFeeStructureDto,
     @CurrentUser() user: any,
   ) {
     return this.feeService.updateStructure(schoolId, id, dto, user.id);
@@ -84,13 +89,13 @@ export class FinanceController {
   // Invoices & Billing
   @Roles('ACCOUNTANT', 'SCHOOL_ADMIN')
   @Post('invoices')
-  createInvoice(@ActiveSchool() schoolId: string, @Body() dto: any, @CurrentUser() user: any) {
+  createInvoice(@ActiveSchool() schoolId: string, @Body() dto: CreateInvoiceDto, @CurrentUser() user: any) {
     return this.billingService.createIndividualInvoice(schoolId, dto, user.id);
   }
 
   @Roles('ACCOUNTANT', 'SCHOOL_ADMIN')
   @Post('billing/bulk')
-  startBulkBilling(@ActiveSchool() schoolId: string, @Body() dto: any, @CurrentUser() user: any) {
+  startBulkBilling(@ActiveSchool() schoolId: string, @Body() dto: BulkBillingDto, @CurrentUser() user: any) {
     return this.billingService.startBulkBilling(schoolId, dto, user.id);
   }
 
@@ -110,7 +115,7 @@ export class FinanceController {
   // Payments
   @Roles('ACCOUNTANT', 'SCHOOL_ADMIN')
   @Post('payments/record')
-  recordPayment(@ActiveSchool() schoolId: string, @Body() dto: any, @CurrentUser() user: any) {
+  recordPayment(@ActiveSchool() schoolId: string, @Body() dto: RecordPaymentDto, @CurrentUser() user: any) {
     return this.paymentService.recordManualPayment(schoolId, dto, user.id);
   }
 
@@ -129,13 +134,13 @@ export class FinanceController {
   // Refunds & Adjustments
   @Roles('ACCOUNTANT', 'SCHOOL_ADMIN')
   @Post('refunds')
-  processRefund(@ActiveSchool() schoolId: string, @Body() dto: any, @CurrentUser() user: any) {
+  processRefund(@ActiveSchool() schoolId: string, @Body() dto: ProcessRefundDto, @CurrentUser() user: any) {
     return this.refundService.processRefund(schoolId, dto, user.id);
   }
 
   @Roles('ACCOUNTANT', 'SCHOOL_ADMIN')
   @Post('adjustments')
-  createAdjustment(@ActiveSchool() schoolId: string, @Body() dto: any, @CurrentUser() user: any) {
+  createAdjustment(@ActiveSchool() schoolId: string, @Body() dto: CreateAdjustmentDto, @CurrentUser() user: any) {
     return this.adjustmentService.createAdjustment(schoolId, dto, user.id);
   }
 

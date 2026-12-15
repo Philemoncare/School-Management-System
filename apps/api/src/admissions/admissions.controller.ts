@@ -9,6 +9,8 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import {
   CreateCampaignDto,
+  UpdateCampaignDto,
+  CreateStaffApplicationDto,
   SubmitApplicationDto,
   UpdateApplicationStatusDto,
   CreateDecisionDto,
@@ -20,23 +22,38 @@ import {
 export class AdmissionsController {
   constructor(private readonly admissionsService: AdmissionsService) {}
 
-  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN')
+  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
   @Get('dashboard')
   getDashboard(@ActiveSchool() schoolId: string) {
     return this.admissionsService.getDashboardMetrics(schoolId);
   }
 
   // Campaigns
-  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN')
+  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
   @Get('campaigns')
   getCampaigns(@ActiveSchool() schoolId: string) {
     return this.admissionsService.findAllCampaigns(schoolId);
   }
 
-  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN')
+  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL')
   @Post('campaigns')
-  createCampaign(@ActiveSchool() schoolId: string, @Body() dto: CreateCampaignDto) {
-    return this.admissionsService.createCampaign(schoolId, dto);
+  createCampaign(
+    @ActiveSchool() schoolId: string,
+    @Body() dto: CreateCampaignDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.admissionsService.createCampaign(schoolId, dto, user.id);
+  }
+
+  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL')
+  @Patch('campaigns/:id')
+  updateCampaign(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateCampaignDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.admissionsService.updateCampaign(schoolId, id, dto, user.id);
   }
 
   // Public application flow
@@ -56,19 +73,29 @@ export class AdmissionsController {
   }
 
   // Applications Management
-  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN')
+  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
   @Get('applications')
   getApplications(@ActiveSchool() schoolId: string, @Query() filters: any) {
     return this.admissionsService.findAllApplications(schoolId, filters);
   }
 
-  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN')
+  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
+  @Post('applications')
+  createStaffApplication(
+    @ActiveSchool() schoolId: string,
+    @Body() dto: CreateStaffApplicationDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.admissionsService.createStaffApplication(schoolId, dto, user.id);
+  }
+
+  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
   @Get('applications/:id')
   getApplication(@ActiveSchool() schoolId: string, @Param('id') id: string) {
     return this.admissionsService.findOneApplication(schoolId, id);
   }
 
-  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN')
+  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL')
   @Patch('applications/:id/status')
   updateStatus(
     @ActiveSchool() schoolId: string,
@@ -79,7 +106,7 @@ export class AdmissionsController {
     return this.admissionsService.updateApplicationStatus(schoolId, id, dto, user.id);
   }
 
-  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN')
+  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL')
   @Post('applications/:id/decision')
   makeDecision(
     @ActiveSchool() schoolId: string,
@@ -90,7 +117,7 @@ export class AdmissionsController {
     return this.admissionsService.makeDecision(schoolId, id, dto, user.id);
   }
 
-  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN')
+  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL')
   @Post('applications/:id/offer')
   issueOffer(
     @ActiveSchool() schoolId: string,
@@ -107,7 +134,7 @@ export class AdmissionsController {
     return this.admissionsService.acceptOffer(id);
   }
 
-  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN')
+  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL')
   @Post('applications/:id/confirm')
   confirmAdmission(
     @ActiveSchool() schoolId: string,

@@ -157,3 +157,99 @@ export class ScheduleInterviewDto {
   @IsOptional()
   location?: string;
 }
+
+export class UpdateCampaignDto {
+  @IsString()
+  @IsOptional()
+  name?: string;
+
+  @IsString()
+  @IsOptional()
+  description?: string;
+
+  @IsDate()
+  @IsOptional()
+  @Type(() => Date)
+  startDate?: Date;
+
+  @IsDate()
+  @IsOptional()
+  @Type(() => Date)
+  endDate?: Date;
+
+  @IsDate()
+  @IsOptional()
+  @Type(() => Date)
+  applicationOpenDate?: Date;
+
+  @IsDate()
+  @IsOptional()
+  @Type(() => Date)
+  applicationCloseDate?: Date;
+
+  @IsNumber()
+  @IsOptional()
+  applicationFee?: number;
+
+  @IsString()
+  @IsOptional()
+  instructions?: string;
+
+  @IsEnum(CampaignStatus)
+  @IsOptional()
+  status?: CampaignStatus;
+}
+
+export class CreateStaffApplicationDto {
+  @IsUUID()
+  @IsNotEmpty()
+  academicYearId: string;
+
+  @IsUUID()
+  @IsNotEmpty()
+  classId: string;
+
+  @IsUUID()
+  @IsOptional()
+  campaignId?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  firstName: string;
+
+  @IsString()
+  @IsOptional()
+  middleName?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  lastName: string;
+
+  @IsDate()
+  @Type(() => Date)
+  dateOfBirth: Date;
+
+  @IsString()
+  @IsNotEmpty()
+  gender: string;
+
+  @IsString()
+  @IsNotEmpty()
+  guardianFirstName: string;
+
+  @IsString()
+  @IsNotEmpty()
+  guardianLastName: string;
+
+  @IsString()
+  @IsNotEmpty()
+  guardianRelationship: string;
+
+  @IsString()
+  @IsNotEmpty()
+  guardianPhone: string;
+
+  @IsEmail()
+  @IsOptional()
+  guardianEmail?: string;
+}

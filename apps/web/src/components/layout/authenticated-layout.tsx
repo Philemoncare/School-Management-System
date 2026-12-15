@@ -100,8 +100,6 @@ export function AuthenticatedLayout({
 
   const primaryColor = appearance?.primaryColor || '#174d3c';
   const secondaryColor = appearance?.secondaryColor || '#c66a4a';
-  const overlay = Math.min(100, Math.max(0, Number(appearance?.backgroundOverlay ?? 78)));
-  const hasBackground = Boolean(appearance?.backgroundImage);
 
   return (
     <div
@@ -150,27 +148,6 @@ export function AuthenticatedLayout({
           id="main-content"
           className="relative flex-1 overflow-y-auto overflow-x-hidden scroll-smooth bg-background"
         >
-          {hasBackground && appearance?.backgroundImage && (
-            <div
-              className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
-              aria-hidden="true"
-              data-school-background={appearance.id}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={appearance.backgroundImage}
-                alt=""
-                className="h-full w-full scale-[1.02] object-cover blur-[2px]"
-                style={{ objectPosition: appearance.backgroundPosition || 'center' }}
-              />
-              <div
-                className="absolute inset-0"
-                style={{
-                  backgroundColor: `rgba(248, 246, 240, ${(overlay / 100).toFixed(2)})`,
-                }}
-              />
-            </div>
-          )}
           <div className="relative z-10 mx-auto max-w-[1440px] p-3 sm:p-5 lg:p-6">
             <div className="mb-2.5 sm:mb-4">
               <Breadcrumbs />

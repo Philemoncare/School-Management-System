@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
+import { apiFetchBlob } from '@/lib/api/client';
 
 const THEME_PALETTE: Record<string, { primary: string; accent: string }> = {
   FOREST: { primary: '#1F4D3A', accent: '#C97B4A' },
@@ -22,21 +22,27 @@ function QrImage({ value, size = 72 }: { value: string; size?: number }) {
   const [src, setSrc] = useState('');
   useEffect(() => {
     let active = true;
+    let objectUrl = '';
     if (!value) {
       setSrc('');
       return () => {
         active = false;
       };
     }
-    QRCode.toDataURL(value, { width: Math.max(120, size * 3), margin: 0, errorCorrectionLevel: 'M' })
-      .then((url) => {
-        if (active) setSrc(url);
+    // QR generation is handled in real time by the Python QR service through
+    // the API so live previews and printed ID cards share the same engine.
+    apiFetchBlob(`/id-cards/qr?data=${encodeURIComponent(value)}&size=${Math.max(160, size * 3)}`)
+      .then(({ blob }) => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(blob);
+        setSrc(objectUrl);
       })
       .catch(() => {
         if (active) setSrc('');
       });
     return () => {
       active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [value, size]);
   if (!src) {
@@ -58,6 +64,14 @@ function cardStudent(card: any) {
     student.fullName ||
     [student.firstName, student.middleName, student.lastName].filter(Boolean).join(' ') ||
     'Student name';
+  const rawAcademicYear = String(
+    card?.academicYear?.name || card?.academicYear || 'Academic year',
+  );
+  const academicYear =
+    rawAcademicYear
+      .replace(/^\s*academic\s+year\s*:?\s*/i, '')
+      .replace(/\s*academic\s+year\s*$/i, '')
+      .trim() || rawAcademicYear;
   return {
     fullName,
     studentNumber: student.studentNumber || 'STU-0000',
@@ -65,7 +79,7 @@ function cardStudent(card: any) {
     gender: student.gender || card?.gender || null,
     className: card?.enrollment?.className || card?.className || 'Class',
     sectionName: card?.enrollment?.sectionName || card?.sectionName || null,
-    academicYear: card?.academicYear?.name || card?.academicYear || 'Academic year',
+    academicYear,
   };
 }
 
@@ -402,8 +416,7 @@ export function CardVisual({
           <Logo x={8} y={8} size={19} bg="#FFFFFF" radius={4} pad={2} />
           {T(schoolName, 32, 8.5, W - 40, { size: 7, weight: 700, color: onPrimary, lines: 2, lineHeight: 1.1 })}
           {showMotto && motto ? T(motto, 32, 24, W - 40, { size: 4.7, italic: true, color: rgba(onPrimary, 0.78), single: true }) : null}
-          {T(statement, 10, 45, W - 20, { size: 5.3, color: '#3E443F', lines: 3, lineHeight: 1.45 })}
-          {T('SCHOOL CONTACT', 10, 77, 86, { size: 4.4, weight: 700, color: primary, single: true, spacing: 0.8 })}
+          {T(statement, 10, 45, W - 20, { size: 4.9, color: '#3E443F', lines: 4, lineHeight: 1.38 })}          {T('SCHOOL CONTACT', 10, 77, 86, { size: 4.4, weight: 700, color: primary, single: true, spacing: 0.8 })}
           {T('ADDRESS', 10, 85, 86, { size: 3.9, weight: 700, color: '#8A918B', single: true })}
           {T(address || '—', 10, 89.5, 86, { size: 5.1, color: '#2C322D', single: true })}
           {T('PHONE', 10, 101.5, 86, { size: 3.9, weight: 700, color: '#8A918B', single: true })}
@@ -430,14 +443,11 @@ export function CardVisual({
             ['EXPIRES', expiryDate],
             ['ACADEMIC YEAR', academicYear],
           ].map(([label, value], index) => {
-            const col = index % 2;
-            const row = Math.floor(index / 2);
-            const fx = 15 + col * 44;
-            const fy = 159 + row * 14;
+            const fy = 158.6 + index * 7.6;
             return (
               <React.Fragment key={label}>
-                {T(label, fx, fy, 37, { size: 3.8, weight: 700, color: '#7E857F', single: true })}
-                {T(value, fx, fy + 4.8, 37, { size: 4.9, weight: 700, single: true })}
+                {T(label, 14, fy, 25, { size: 3.4, weight: 700, color: '#7E857F', single: true, spacing: 0.2 })}
+                {T(value, 41, fy - 0.4, 53, { size: 4.5, weight: 700, single: true })}
               </React.Fragment>
             );
           })}
@@ -457,7 +467,7 @@ export function CardVisual({
           {T(schoolName, 33, 8, 150, { size: 8, weight: 700, color: onPrimary, lines: 2, lineHeight: 1.1 })}
           {showMotto && motto ? T(motto, 33, 21, 150, { size: 4.8, italic: true, color: rgba(onPrimary, 0.78), single: true }) : null}
           {T('IDENTITY CARD · REVERSE', W - 92, 14, 82, { size: 5, weight: 700, color: rgba(onPrimary, 0.72), align: 'right', single: true, spacing: 0.7 })}
-          {T(statement, 11, 38, 138, { size: 5.1, color: '#3E443F', lines: 3, lineHeight: 1.35 })}
+          {T(statement, 11, 36, 138, { size: 4.8, color: '#3E443F', lines: 4, lineHeight: 1.3 })}
           {T('SCHOOL CONTACT', 11, 63, 138, { size: 4.1, weight: 700, color: primary, single: true, spacing: 0.7 })}
           {T([address, phone, email].filter(Boolean).join('  ·  ') || '—', 11, 69, 138, { size: 4.9, color: '#2C322D', lines: 2, lineHeight: 1.25 })}
           {showEmergency && emergencyText ? (

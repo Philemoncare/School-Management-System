@@ -149,7 +149,7 @@ export default function StudentBookDetailPage() {
                  </button>
                )}
                <Link
-                 href="/student/library/loans"
+                 href="/student/library"
                  className="w-full bg-card border border-warm-200 text-warm-700 p-6 rounded-xl font-semibold text-xs uppercase tracking-wide hover:bg-ivory-50 transition-all shadow-sm flex items-center justify-center gap-3"
                >
                   <ArrowRight size={18} /> View my loans

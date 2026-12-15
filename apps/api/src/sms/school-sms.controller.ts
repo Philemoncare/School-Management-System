@@ -29,6 +29,7 @@ export class SchoolSmsController {
 
   /** The school's approved sender identity (never another school's). */
   @Get('identity')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ACCOUNTANT')
   getIdentity(@ActiveSchool() schoolId: string) {
     return this.identity.getIdentity(schoolId);
   }
@@ -48,6 +49,7 @@ export class SchoolSmsController {
   }
 
   @Get('usage')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ACCOUNTANT')
   getUsage(
     @ActiveSchool() schoolId: string,
     @Query('from') from?: string,
@@ -57,6 +59,7 @@ export class SchoolSmsController {
   }
 
   @Get('messages')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ACCOUNTANT')
   getMessages(
     @ActiveSchool() schoolId: string,
     @Query('status') status?: string,
@@ -73,21 +76,25 @@ export class SchoolSmsController {
   }
 
   @Get('packages')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ACCOUNTANT')
   getAvailablePackages() {
     return this.smsService.getAvailableSmsPackages();
   }
 
   @Get('balance')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ACCOUNTANT')
   getBalance(@ActiveSchool() schoolId: string) {
     return this.smsService.getSchoolSmsBalance(schoolId);
   }
 
   @Get('transactions')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ACCOUNTANT')
   getTransactions(@ActiveSchool() schoolId: string) {
     return this.smsService.getRecentSmsTransactions(schoolId);
   }
 
   @Get('purchases')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ACCOUNTANT')
   getPurchases(@ActiveSchool() schoolId: string) {
     return this.smsService.getSchoolSmsPurchases(schoolId);
   }

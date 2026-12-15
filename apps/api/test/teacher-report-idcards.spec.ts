@@ -1704,8 +1704,11 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
       'verified',
     ]);
     expect(Object.keys(newVerify.body.student).sort()).toEqual([
+      'academicYear',
       'className',
       'fullName',
+      'gender',
+      'photoUrl',
       'sectionName',
       'studentNumber',
     ]);
@@ -1714,6 +1717,9 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
       studentNumber: state.students.ama.student.studentNumber,
       className: 'JHS 1 Gold',
       sectionName: 'Gold',
+      photoUrl: DATA_PNG,
+      gender: state.students.ama.student.gender,
+      academicYear: '2025/2026 Academic Year',
     });
     expect(newVerify.body.school).toEqual({
       id: state.schoolA.id,
@@ -1844,10 +1850,16 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
       studentNumber: yaw.student.studentNumber,
       className: 'Basic 1',
       sectionName: 'Blue',
+      photoUrl: DATA_PNG,
+      gender: null,
+      academicYear: '2025/2026 Academic Year',
     });
     expect(Object.keys(verifyB.body.student).sort()).toEqual([
+      'academicYear',
       'className',
       'fullName',
+      'gender',
+      'photoUrl',
       'sectionName',
       'studentNumber',
     ]);
