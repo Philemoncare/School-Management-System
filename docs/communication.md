@@ -61,3 +61,12 @@ a tunnel (ngrok, cloudflared) forwards to the API.
 
 ## Audit & Tracking
 Every notification and delivery attempt is logged in the database (`NotificationDelivery`). This allows administrators to troubleshoot failed messages and monitor platform-wide communication volume.
+
+## Central account and sender identities
+
+All SMS goes through the platform's single Arkesel account. The Super Admin
+manages that account (balance, credentials, enable/disable) from
+`/super-admin/sms`; each school presents its own approved sender ID. See
+[sms-gateway.md](./sms-gateway.md) for the credential handling and controls, and
+[school-registration.md](./school-registration.md) for how a school requests a
+sender ID.

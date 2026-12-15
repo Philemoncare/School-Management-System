@@ -21,7 +21,7 @@ export interface ArkeselConfig {
   countryCode: string;
   timeoutMs: number;
   /** Which env var supplied the key, so logs can distinguish prod from dev. */
-  keySource: 'production' | 'sandbox' | 'generic' | 'none';
+  keySource: 'production' | 'sandbox' | 'generic' | 'none' | 'database';
 }
 
 const trim = (value: string | undefined): string => (value || '').trim();

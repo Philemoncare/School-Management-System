@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   Patch,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -15,13 +16,18 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import {
   PLATFORM_OPERATOR_ROLES,
   PLATFORM_READ_ROLES,
+  PLATFORM_SUPER_ROLES,
 } from '../auth/platform-roles';
-import {
-  arkeselConfigGaps,
-  resolveArkeselConfig,
-} from '../common/utils/sms-gateway';
 import { SchoolSmsIdentityService } from '../sms/school-sms-identity.service';
+import {
+  SetSmsGatewayEnabledDto,
+  UpdateSmsGatewayDto,
+} from '../sms/dto/sms-gateway.dto';
 import { ReviewSenderIdentityDto } from '../sms/dto/sms-sender.dto';
+import { SmsGatewaySettingsService } from '../sms/sms-gateway-settings.service';
+
+/** Bound for a balance check the dashboard is actively waiting on. */
+const DASHBOARD_BALANCE_TIMEOUT_MS = 8_000;
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('super-admin/sms')
@@ -29,6 +35,7 @@ export class SuperAdminSmsController {
   constructor(
     private readonly identity: SchoolSmsIdentityService,
     private readonly smsProvider: SmsProvider,
+    private readonly gateway: SmsGatewaySettingsService,
   ) {}
 
   /** Central dashboard: totals, per-school usage, sender records, gateway. */
@@ -83,22 +90,81 @@ export class SuperAdminSmsController {
   }
 
   /**
-   * Central Arkesel connectivity. Proves the platform credential works and
-   * shows the wallet the platform owns; schools never see this balance as
-   * their own because they are billed from their school credit ledger.
+   * The central Arkesel account as the Super Admin sees it.
+   *
+   * The balance in this response is fetched live from Arkesel's balance
+   * endpoint and cached; SchoolMA's own usage counters never stand in for it.
+   * A failed check keeps the last successful reading and reports the error.
+   */
+  @Get('gateway')
+  @Roles(...PLATFORM_READ_ROLES)
+  async getGateway() {
+    const balance = await this.smsProvider.getBalance(DASHBOARD_BALANCE_TIMEOUT_MS);
+    const view = await this.gateway.recordBalance(balance);
+    return {
+      ...view,
+      balanceCheck: {
+        ok: !balance.error && typeof balance.balance === 'number',
+        checkedAt: new Date().toISOString(),
+        error: balance.error ?? null,
+      },
+    };
+  }
+
+  /** Live connection test used by the "Test connection" action. */
+  @Post('gateway/test')
+  @Roles(...PLATFORM_OPERATOR_ROLES)
+  async testGateway() {
+    const startedAt = Date.now();
+    const balance = await this.smsProvider.getBalance(DASHBOARD_BALANCE_TIMEOUT_MS);
+    const view = await this.gateway.recordBalance(balance);
+    return {
+      ok: !balance.error && typeof balance.balance === 'number',
+      latencyMs: Date.now() - startedAt,
+      provider: 'arkesel',
+      balance,
+      gateway: view,
+    };
+  }
+
+  /**
+   * Update the platform credential, sender, base URL or low-balance threshold.
+   * The key is encrypted before storage and only its last four characters are
+   * ever returned.
+   */
+  @Patch('gateway')
+  @Roles(...PLATFORM_SUPER_ROLES)
+  updateGateway(@Body() dto: UpdateSmsGatewayDto, @CurrentUser() user: any) {
+    return this.gateway.update(dto, user.id);
+  }
+
+  /**
+   * Enable or disable SMS for the whole platform. Disabling requires
+   * `confirmDisable: true` because it stops every school's messages at once.
+   */
+  @Patch('gateway/enabled')
+  @Roles(...PLATFORM_SUPER_ROLES)
+  setGatewayEnabled(@Body() dto: SetSmsGatewayEnabledDto, @CurrentUser() user: any) {
+    return this.gateway.setEnabled(dto.enabled, user.id, dto.confirmDisable === true);
+  }
+
+  /**
+   * Backwards-compatible connectivity summary for older dashboard clients.
    */
   @Get('connectivity')
   @Roles(...PLATFORM_READ_ROLES)
   async getConnectivity() {
-    const config = resolveArkeselConfig();
-    const balance = await this.smsProvider.getBalance();
+    const balance = await this.smsProvider.getBalance(DASHBOARD_BALANCE_TIMEOUT_MS);
+    const view = await this.gateway.recordBalance(balance);
     return {
       provider: 'arkesel',
-      configured: arkeselConfigGaps(config).length === 0,
-      missingConfiguration: arkeselConfigGaps(config),
-      keySource: config.keySource,
-      defaultSenderId: config.senderId || null,
-      countryCode: config.countryCode,
+      enabled: view.enabled,
+      configured: view.configured,
+      missingConfiguration: view.missingConfiguration,
+      keySource: view.apiKey.source,
+      maskedApiKey: view.apiKey.masked,
+      defaultSenderId: view.senderId,
+      countryCode: view.countryCode,
       balance,
     };
   }

@@ -1,12 +1,15 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { SmsProvider, SmsOptions, SmsSendResult, SmsBalanceResult } from './sms.provider';
 import {
-  ArkeselConfig,
   arkeselConfigError,
   resolveArkeselConfig,
   toMsisdn as normalizeMsisdn,
 } from '../../common/utils/sms-gateway';
 import { SchoolSmsIdentityService } from '../../sms/school-sms-identity.service';
+import {
+  GatewayRuntime,
+  SmsGatewaySettingsService,
+} from '../../sms/sms-gateway-settings.service';
 
 /**
  * Arkesel SMS gateway (https://sms.arkesel.com).
@@ -34,19 +37,32 @@ export class ArkeselSmsProvider extends SmsProvider {
     // supplies it at runtime; when present it is the authority on which sender
     // identity a school is allowed to use.
     @Optional() private readonly identity?: SchoolSmsIdentityService,
+    // Optional for the same reason: when present, it owns the platform
+    // credential and the on/off switch the Super Admin controls.
+    @Optional() private readonly settings?: SmsGatewaySettingsService,
   ) {
     super();
   }
 
-  private config(): ArkeselConfig {
-    return resolveArkeselConfig();
+  /**
+   * The credential and switch currently in force. Falls back to the environment
+   * so the integration works before the platform settings row exists, and so
+   * unit tests can drive it with env vars only.
+   */
+  private async runtime(): Promise<GatewayRuntime> {
+    if (this.settings) return this.settings.runtime();
+    return {
+      enabled: true,
+      config: resolveArkeselConfig(),
+      keyFromDatabase: false,
+    };
   }
 
   /**
    * Resolves the sender for this send.
    *
    * School messages never fall back to the platform sender: an unapproved
-   * school must fail loudly rather than let recipients see SchoolMA or, worse,
+   * school must fail loudly rather than let recipients see SchooMA or, worse,
    * another school's identity.
    */
   private async resolveSender(
@@ -107,7 +123,17 @@ export class ArkeselSmsProvider extends SmsProvider {
   }
 
   async send(options: SmsOptions): Promise<SmsSendResult> {
-    const config = this.config();
+    const runtime = await this.runtime();
+    if (!runtime.enabled) {
+      return {
+        success: false,
+        accepted: false,
+        code: 'SMS_GATEWAY_DISABLED',
+        error:
+          'The central SMS gateway is disabled by the platform administrator. No message was sent for any school.',
+      };
+    }
+    const config = runtime.config;
 
     // The API key is the only strictly global requirement: the sender can come
     // from the school's approved identity rather than the platform default.
@@ -116,8 +142,10 @@ export class ArkeselSmsProvider extends SmsProvider {
         success: false,
         accepted: false,
         code: 'SERVICE_UNCONFIGURED',
-        error: arkeselConfigError(config) ||
-          'The central Arkesel API key is not configured. No message was sent.',
+        error:
+          (runtime.keyError ? `${runtime.keyError} ` : '') +
+          (arkeselConfigError(config) ||
+            'The central Arkesel API key is not configured. No message was sent.'),
       };
     }
 
@@ -227,16 +255,25 @@ export class ArkeselSmsProvider extends SmsProvider {
    * bought from Arkesel, not any individual school's credit balance; it is only
    * ever exposed to platform staff.
    */
-  async getBalance(): Promise<SmsBalanceResult> {
-    const config = this.config();
+  async getBalance(timeoutMs?: number): Promise<SmsBalanceResult> {
+    const runtime = await this.runtime();
+    const config = runtime.config;
     if (!config.apiKey) {
-      return { configured: false, error: 'No Arkesel API key is configured for this deployment.' };
+      return {
+        configured: false,
+        error:
+          (runtime.keyError ? `${runtime.keyError} ` : '') +
+          'No Arkesel API key is configured for this deployment.',
+      };
     }
 
     try {
       const response = await fetch(
         `${config.baseUrl}/sms/api?action=check-balance&api_key=${encodeURIComponent(config.apiKey)}&response=json`,
-        { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(config.timeoutMs) },
+        {
+          headers: { accept: 'application/json' },
+          signal: AbortSignal.timeout(timeoutMs ?? config.timeoutMs),
+        },
       );
       const raw = await response.text();
       if (!response.ok) {

@@ -55,7 +55,8 @@ export interface SmsBalanceResult {
 
 export abstract class SmsProvider {
   abstract send(options: SmsOptions): Promise<SmsSendResult>;
-  abstract getBalance(): Promise<SmsBalanceResult>;
+  /** `timeoutMs` lets the dashboard bound a balance check it is waiting on. */
+  abstract getBalance(timeoutMs?: number): Promise<SmsBalanceResult>;
 }
 
 /**
@@ -101,7 +102,8 @@ export class ConsoleSmsProvider extends SmsProvider {
     };
   }
 
-  async getBalance(): Promise<SmsBalanceResult> {
+  async getBalance(timeoutMs?: number): Promise<SmsBalanceResult> {
+    void timeoutMs;
     return {
       configured: false,
       error: 'No SMS provider is configured for this deployment.',

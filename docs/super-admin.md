@@ -31,6 +31,19 @@ The Super Admin Command Center is the high-level control plane for the multi-ten
 - **Access Control**: Platform-level roles (`SUPER_ADMIN`, `SUPPORT`, `AUDITOR`).
 - **Safety**: Support for bulk session revocation and account disabling.
 
+### 5. SMS Gateway & Arkesel Account
+- **Balance**: live reading from Arkesel's balance endpoint with the last
+  successful check time and a configurable low-balance alert.
+- **Credentials**: the Super Admin manages the central API key, platform sender
+  and base URL from the dashboard; the key is encrypted at rest, masked in every
+  response, and never sent to the browser.
+- **Controls**: enable/disable SMS for the whole platform behind an explicit
+  warning, with a connection test and provider error reporting.
+- **Sender identities**: approval queue per school; every message records the
+  sender identity that was actually used.
+
+See [sms-gateway.md](./sms-gateway.md) for endpoints, storage and verification.
+
 ## Technical Architecture
 - **API**: NestJS controllers with `@Roles('SUPER_ADMIN')` guards.
 - **Frontend**: Next.js routes within the `(dashboard)/super-admin` group.

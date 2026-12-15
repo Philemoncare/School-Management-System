@@ -10,8 +10,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { showFeedback } from '@/components/layout/global-feedback';
 import {
-  Activity, ArrowLeft, CheckCircle2, Clock, Loader2, Mail, Phone, RefreshCw,
-  Search, Send, ShieldCheck, Smartphone, XCircle,
+  Activity, AlertTriangle, ArrowLeft, CheckCircle2, Clock, KeyRound, Loader2, Mail,
+  Phone, Power, RefreshCw, Search, Send, ShieldCheck, Smartphone, Wallet, XCircle,
 } from 'lucide-react';
 
 interface Overview {
@@ -80,20 +80,34 @@ interface MessageRow {
   failedAt: string | null;
 }
 
-interface Connectivity {
-  provider: string;
+interface GatewayView {
+  provider: 'arkesel';
+  enabled: boolean;
   configured: boolean;
   missingConfiguration: string[];
-  keySource: string;
-  defaultSenderId: string | null;
-  countryCode: string;
-  balance: {
+  apiKey: {
     configured: boolean;
-    balance?: number;
-    accountName?: string;
-    country?: string;
-    error?: string;
+    source: 'database' | 'environment' | 'none';
+    masked: string | null;
+    last4: string | null;
+    error: string | null;
   };
+  senderId: string | null;
+  senderIdSource: 'database' | 'environment' | 'none';
+  baseUrl: string;
+  countryCode: string;
+  lowBalanceThreshold: number;
+  balance: {
+    value: number | null;
+    checkedAt: string | null;
+    accountName: string | null;
+    error: string | null;
+    low: boolean;
+    threshold: number;
+  };
+  updatedAt: string | null;
+  updatedById: string | null;
+  balanceCheck?: { ok: boolean; checkedAt: string; error: string | null };
 }
 
 const statusBadge = (status: string) => {
@@ -114,10 +128,22 @@ export default function SuperAdminSmsPage() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [identities, setIdentities] = useState<SenderIdentity[]>([]);
   const [messages, setMessages] = useState<MessageRow[]>([]);
-  const [connectivity, setConnectivity] = useState<Connectivity | null>(null);
+  const [gateway, setGateway] = useState<GatewayView | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+
+  const [testingGateway, setTestingGateway] = useState(false);
+  const [credentialModal, setCredentialModal] = useState(false);
+  const [savingCredentials, setSavingCredentials] = useState(false);
+  const [credentialForm, setCredentialForm] = useState({
+    apiKey: '',
+    senderId: '',
+    baseUrl: '',
+    lowBalanceThreshold: '',
+  });
+  const [disableModal, setDisableModal] = useState(false);
+  const [togglingGateway, setTogglingGateway] = useState(false);
 
   const [search, setSearch] = useState('');
   const [identityStatus, setIdentityStatus] = useState('');
@@ -146,17 +172,15 @@ export default function SuperAdminSmsPage() {
       if (from) query.set('from', from);
       if (to) query.set('to', to);
 
-      const [overviewResult, identityResult, connectivityResult] =
-        await Promise.allSettled([
-          apiFetch(`/super-admin/sms/overview?${query.toString()}`),
-          apiFetch(
-            `/super-admin/sms/sender-identities?${new URLSearchParams({
-              ...(search ? { search } : {}),
-              ...(identityStatus ? { status: identityStatus } : {}),
-            }).toString()}`,
-          ),
-          apiFetch('/super-admin/sms/connectivity'),
-        ]);
+      const [overviewResult, identityResult] = await Promise.allSettled([
+        apiFetch(`/super-admin/sms/overview?${query.toString()}`),
+        apiFetch(
+          `/super-admin/sms/sender-identities?${new URLSearchParams({
+            ...(search ? { search } : {}),
+            ...(identityStatus ? { status: identityStatus } : {}),
+          }).toString()}`,
+        ),
+      ]);
 
       if (overviewResult.status === 'fulfilled') {
         setOverview(overviewResult.value as Overview);
@@ -167,17 +191,25 @@ export default function SuperAdminSmsPage() {
       if (identityResult.status === 'fulfilled') {
         setIdentities(((identityResult.value as any)?.items as SenderIdentity[]) || []);
       }
-
-      setConnectivity(
-        connectivityResult.status === 'fulfilled'
-          ? (connectivityResult.value as Connectivity)
-          : null,
-      );
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, [from, to, search, identityStatus]);
+
+  /**
+   * The gateway read performs a live Arkesel balance check, so it is kept out of
+   * the filter-driven loader; otherwise every keystroke in the search box would
+   * call the provider.
+   */
+  const loadGateway = useCallback(async () => {
+    try {
+      const result = await apiFetch('/super-admin/sms/gateway');
+      setGateway(result as GatewayView);
+    } catch (err: any) {
+      setError(err?.message || 'Unable to load the Arkesel gateway.');
+    }
+  }, []);
 
   const loadMessages = useCallback(async () => {
     const query = new URLSearchParams();
@@ -197,6 +229,10 @@ export default function SuperAdminSmsPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    void loadGateway();
+  }, [loadGateway]);
 
   useEffect(() => {
     loadMessages();
@@ -247,6 +283,111 @@ export default function SuperAdminSmsPage() {
     }
   }
 
+  async function refreshBalance() {
+    setTestingGateway(true);
+    try {
+      const result = (await apiFetch('/super-admin/sms/gateway/test', {
+        method: 'POST',
+      })) as any;
+      setGateway({
+        ...(result.gateway as GatewayView),
+        balanceCheck: {
+          ok: Boolean(result.ok),
+          checkedAt: new Date().toISOString(),
+          error: result.balance?.error ?? null,
+        },
+      });
+      showFeedback(
+        result.ok ? 'SUCCESS' : 'ERROR',
+        result.ok
+          ? `Arkesel responded in ${result.latencyMs} ms. Account balance: ${result.balance?.balance} credits.`
+          : result.balance?.error || 'Arkesel could not be reached.',
+      );
+    } catch (err: any) {
+      showFeedback('ERROR', err?.message || 'Unable to reach the Arkesel gateway.');
+    } finally {
+      setTestingGateway(false);
+    }
+  }
+
+  function openCredentialModal() {
+    setCredentialForm({
+      apiKey: '',
+      senderId: gateway?.senderId || '',
+      baseUrl: gateway?.baseUrl || '',
+      lowBalanceThreshold: String(gateway?.lowBalanceThreshold ?? 50),
+    });
+    setCredentialModal(true);
+  }
+
+  async function saveCredentials() {
+    setSavingCredentials(true);
+    try {
+      const payload: Record<string, unknown> = {};
+      const apiKey = credentialForm.apiKey.trim();
+      if (apiKey) payload.apiKey = apiKey;
+      const senderId = credentialForm.senderId.trim().toUpperCase();
+      if (senderId !== (gateway?.senderId || '')) payload.senderId = senderId;
+      const baseUrl = credentialForm.baseUrl.trim();
+      if (baseUrl !== (gateway?.baseUrl || '')) payload.baseUrl = baseUrl;
+      const threshold = Number(credentialForm.lowBalanceThreshold);
+      if (
+        credentialForm.lowBalanceThreshold.trim() !== '' &&
+        Number.isFinite(threshold) &&
+        threshold !== gateway?.lowBalanceThreshold
+      ) {
+        payload.lowBalanceThreshold = threshold;
+      }
+
+      if (!Object.keys(payload).length) {
+        setCredentialModal(false);
+        return;
+      }
+
+      const updated = (await apiFetch('/super-admin/sms/gateway', {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      })) as GatewayView;
+      setGateway({ ...updated, balanceCheck: gateway?.balanceCheck });
+      setCredentialModal(false);
+      showFeedback(
+        'SUCCESS',
+        payload.apiKey
+          ? 'Arkesel credentials saved. Run “Test connection” to confirm the new key.'
+          : 'Arkesel gateway settings saved.',
+      );
+    } catch (err: any) {
+      showFeedback('ERROR', err?.message || 'Unable to save the gateway settings.');
+    } finally {
+      setSavingCredentials(false);
+    }
+  }
+
+  async function changeGatewayState(enabled: boolean) {
+    setTogglingGateway(true);
+    try {
+      const updated = (await apiFetch('/super-admin/sms/gateway/enabled', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          enabled,
+          ...(enabled ? {} : { confirmDisable: true }),
+        }),
+      })) as GatewayView;
+      setGateway({ ...updated, balanceCheck: gateway?.balanceCheck });
+      setDisableModal(false);
+      showFeedback(
+        'SUCCESS',
+        enabled
+          ? 'Central SMS gateway enabled. Schools can send through their approved sender IDs again.'
+          : 'Central SMS gateway disabled. No school can send SMS until it is re-enabled.',
+      );
+    } catch (err: any) {
+      showFeedback('ERROR', err?.message || 'Unable to change the gateway state.');
+    } finally {
+      setTogglingGateway(false);
+    }
+  }
+
   const pendingCount = useMemo(
     () => identities.filter((identity) => identity.hasPendingRequest).length,
     [identities],
@@ -273,7 +414,10 @@ export default function SuperAdminSmsPage() {
         <Button
           variant="outline"
           leftIcon={<RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />}
-          onClick={() => load(true)}
+          onClick={() => {
+            load(true);
+            void loadGateway();
+          }}
           disabled={refreshing}
         >
           Refresh
@@ -292,58 +436,198 @@ export default function SuperAdminSmsPage() {
         </div>
       ) : (
         <>
-          {/* Gateway */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-sm">
-                <ShieldCheck size={16} /> Arkesel gateway
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div>
-                <p className="text-[10px] font-bold uppercase text-warm-500">Credential</p>
-                <p className="mt-1 text-sm font-semibold">
-                  {connectivity?.configured ? (
-                    <span className="text-forest-700">Configured centrally</span>
-                  ) : (
-                    <span className="text-red-600">Not configured</span>
+          {gateway && !gateway.enabled && (
+            <div className="rounded-xl border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">
+              <AlertTriangle size={14} className="mr-1 inline" />
+              SMS is disabled for the entire platform. No school can send until the gateway is
+              re-enabled.
+            </div>
+          )}
+          {gateway?.balance.error && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              <AlertTriangle size={14} className="mr-1 inline" />
+              Live balance check failed: {gateway.balance.error}
+              {gateway.balance.value !== null &&
+                ` Showing the last successful reading${gateway.balance.checkedAt ? ` from ${new Date(gateway.balance.checkedAt).toLocaleString()}` : ''}.`}
+            </div>
+          )}
+          {gateway?.balance.low && (
+            <div className="rounded-xl border border-danger-200 bg-danger-50 p-3 text-sm text-danger-700">
+              <AlertTriangle size={14} className="mr-1 inline" />
+              Arkesel balance is {gateway.balance.value} credits, at or below the{' '}
+              {gateway.balance.threshold}-credit alert threshold. Top up the central account before
+              school messages start failing.
+            </div>
+          )}
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* Provider balance */}
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <Wallet size={16} /> Arkesel account balance
+                </CardTitle>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  leftIcon={
+                    <RefreshCw size={14} className={testingGateway ? 'animate-spin' : ''} />
+                  }
+                  onClick={refreshBalance}
+                  disabled={testingGateway}
+                >
+                  Check now
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <div className="flex items-end gap-2">
+                  <p className="text-3xl font-black text-charcoal-900">
+                    {gateway?.balance.value ?? '—'}
+                  </p>
+                  <p className="pb-1 text-xs text-warm-500">credits</p>
+                  {gateway && (
+                    <Badge
+                      variant={gateway.balance.low ? 'destructive' : 'outline'}
+                      className="mb-1 text-[10px] font-bold"
+                    >
+                      {gateway.balance.low ? 'Low balance' : 'Healthy'}
+                    </Badge>
                   )}
-                </p>
+                </div>
                 <p className="text-[11px] text-warm-500">
-                  Key source: {connectivity?.keySource || 'none'}
+                  Fetched from Arkesel&apos;s account-balance endpoint. This is the provider
+                  wallet, never a SchoolMA estimate — school consumption is tracked separately
+                  below.
                 </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase text-warm-500">Provider wallet</p>
-                <p className="mt-1 text-sm font-semibold">
-                  {connectivity?.balance?.balance ?? '—'} credits
-                </p>
+                <div className="grid gap-1 text-xs text-warm-600">
+                  <p>
+                    <span className="font-semibold">Account:</span>{' '}
+                    {gateway?.balance.accountName || '—'}
+                  </p>
+                  <p>
+                    <span className="font-semibold">Last successful check:</span>{' '}
+                    {gateway?.balance.checkedAt
+                      ? new Date(gateway.balance.checkedAt).toLocaleString()
+                      : 'never'}
+                  </p>
+                  <p>
+                    <span className="font-semibold">Low-balance alert at:</span>{' '}
+                    {gateway?.balance.threshold ?? 50} credits
+                  </p>
+                  {gateway?.balance.error && (
+                    <p className="text-red-600">Last error: {gateway.balance.error}</p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Credentials & controls */}
+            <Card>
+              <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2 text-sm">
+                  <ShieldCheck size={16} /> Central gateway &amp; API credentials
+                </CardTitle>
+                <Badge
+                  variant={gateway?.enabled ? 'outline' : 'destructive'}
+                  className="text-[10px] font-bold"
+                >
+                  {gateway?.enabled ? 'Gateway enabled' : 'Gateway disabled'}
+                </Badge>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid gap-2 text-xs text-warm-600 sm:grid-cols-2">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase text-warm-500">API key</p>
+                    <p className="mt-0.5 font-mono text-sm text-charcoal-900">
+                      {gateway?.apiKey.masked || 'Not set'}
+                    </p>
+                    <p className="text-[11px] text-warm-500">
+                      Source: {gateway?.apiKey.source || 'none'} · stored encrypted on the backend
+                    </p>
+                    {gateway?.apiKey.error && (
+                      <p className="text-[11px] text-red-600">{gateway.apiKey.error}</p>
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase text-warm-500">
+                      Platform sender
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold text-charcoal-900">
+                      {gateway?.senderId || '—'}
+                    </p>
+                    <p className="text-[11px] text-warm-500">
+                      Source: {gateway?.senderIdSource || 'none'} · platform messages only
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase text-warm-500">Base URL</p>
+                    <p className="mt-0.5 break-all text-[11px] text-charcoal-900">
+                      {gateway?.baseUrl || '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase text-warm-500">Country</p>
+                    <p className="mt-0.5 text-sm font-semibold text-charcoal-900">
+                      +{gateway?.countryCode || '233'}
+                    </p>
+                  </div>
+                </div>
+
+                {gateway?.apiKey.error && (
+                  <p className="rounded-lg bg-amber-50 p-2 text-[11px] text-amber-800">
+                    {gateway.apiKey.error}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    leftIcon={<KeyRound size={13} />}
+                    onClick={openCredentialModal}
+                  >
+                    Manage credentials
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    leftIcon={
+                      <ShieldCheck size={13} className={testingGateway ? 'animate-pulse' : ''} />
+                    }
+                    onClick={refreshBalance}
+                    disabled={testingGateway}
+                  >
+                    {testingGateway ? 'Testing…' : 'Test connection'}
+                  </Button>
+                  {gateway?.enabled ? (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      className="border-danger-200 text-danger-700"
+                      leftIcon={<Power size={13} />}
+                      onClick={() => setDisableModal(true)}
+                    >
+                      Disable SMS
+                    </Button>
+                  ) : (
+                    <Button
+                      size="xs"
+                      leftIcon={<Power size={13} />}
+                      onClick={() => changeGatewayState(true)}
+                      disabled={togglingGateway}
+                    >
+                      {togglingGateway ? 'Enabling…' : 'Enable SMS'}
+                    </Button>
+                  )}
+                </div>
+
                 <p className="text-[11px] text-warm-500">
-                  {connectivity?.balance?.accountName || connectivity?.balance?.error || '—'}
+                  Keys never reach the browser: the dashboard only ever receives a masked value.
+                  All Arkesel calls are made by the SchoolMA backend.
                 </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase text-warm-500">Default sender</p>
-                <p className="mt-1 text-sm font-semibold">
-                  {connectivity?.defaultSenderId || '—'}
-                </p>
-                <p className="text-[11px] text-warm-500">
-                  Platform messages only; school SMS uses the school's approved ID.
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase text-warm-500">Country</p>
-                <p className="mt-1 text-sm font-semibold">
-                  +{connectivity?.countryCode || '233'}
-                </p>
-                <p className="text-[11px] text-warm-500">
-                  {connectivity?.missingConfiguration?.length
-                    ? `Missing: ${connectivity.missingConfiguration.join(', ')}`
-                    : 'All required settings present'}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
+              </CardContent>
+            </Card>
+          </div>
 
           {/* Totals */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
@@ -731,6 +1015,126 @@ export default function SuperAdminSmsPage() {
             />
           </div>
         )}
+      </Modal>
+      <Modal
+        isOpen={credentialModal}
+        onClose={() => setCredentialModal(false)}
+        title="Central Arkesel credentials"
+        footerActions={
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setCredentialModal(false)}
+              disabled={savingCredentials}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={saveCredentials}
+              disabled={savingCredentials}
+              leftIcon={savingCredentials ? <Loader2 size={14} className="animate-spin" /> : undefined}
+            >
+              Save credentials
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="text-xs font-semibold">Arkesel API key</label>
+            <Input
+              type="password"
+              autoComplete="off"
+              value={credentialForm.apiKey}
+              onChange={(event) =>
+                setCredentialForm((current) => ({ ...current, apiKey: event.target.value }))
+              }
+              placeholder={gateway?.apiKey.masked || 'Paste the new API key'}
+            />
+            <p className="mt-1 text-[11px] text-warm-500">
+              Stored encrypted on the backend and never returned in clear text. Leave blank to
+              keep the current key.
+            </p>
+          </div>
+          <div>
+            <label className="text-xs font-semibold">Platform sender ID (optional)</label>
+            <Input
+              value={credentialForm.senderId}
+              onChange={(event) =>
+                setCredentialForm((current) => ({
+                  ...current,
+                  senderId: event.target.value.toUpperCase(),
+                }))
+              }
+              maxLength={11}
+              placeholder={gateway?.senderId || 'SchooMA'}
+            />
+            <p className="mt-1 text-[11px] text-warm-500">
+              Used only for platform messages (sign-in codes, alerts). School SMS uses each
+              school&apos;s approved sender. Leave blank to use the environment value.
+            </p>
+          </div>
+          <div>
+            <label className="text-xs font-semibold">API base URL</label>
+            <Input
+              value={credentialForm.baseUrl}
+              onChange={(event) =>
+                setCredentialForm((current) => ({ ...current, baseUrl: event.target.value }))
+              }
+              placeholder="https://sms.arkesel.com"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold">Low-balance alert threshold (credits)</label>
+            <Input
+              type="number"
+              min={0}
+              value={credentialForm.lowBalanceThreshold}
+              onChange={(event) =>
+                setCredentialForm((current) => ({
+                  ...current,
+                  lowBalanceThreshold: event.target.value,
+                }))
+              }
+            />
+            <p className="mt-1 text-[11px] text-warm-500">
+              The dashboard warns when the live Arkesel balance falls to or below this value.
+            </p>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={disableModal}
+        onClose={() => setDisableModal(false)}
+        title="Disable SMS for every school?"
+        footerActions={
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setDisableModal(false)}>
+              Keep SMS enabled
+            </Button>
+            <Button
+              className="bg-danger-600 text-white hover:bg-danger-700"
+              onClick={() => changeGatewayState(false)}
+              disabled={togglingGateway}
+              leftIcon={togglingGateway ? <Loader2 size={14} className="animate-spin" /> : undefined}
+            >
+              Disable SMS now
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-2 text-sm text-warm-700">
+          <p>
+            This is a platform-wide change: <strong>every school</strong> stops sending SMS
+            immediately, including announcements, fee reminders and guardian messages.
+          </p>
+          <p>
+            Schools keep their approved sender IDs, credit balances and history. Messages
+            attempted while the gateway is off are recorded as failed and do not consume credits.
+          </p>
+          <p>Re-enable the gateway as soon as the outbound issue is resolved.</p>
+        </div>
       </Modal>
     </div>
   );

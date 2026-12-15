@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ServiceUnconfiguredException } from '../exceptions/unsupported-feature.exception';
 import {
   arkeselConfigGaps,
@@ -6,6 +6,7 @@ import {
 } from '../utils/sms-gateway';
 import { resolveEmailProviderKind } from '../../communication/providers/email.provider';
 import { resolvePaystackConfig } from '../../payments/paystack.client';
+import { SmsGatewaySettingsService } from '../../sms/sms-gateway-settings.service';
 
 export type IntegrationName = 'SMS' | 'EMAIL' | 'PAYMENTS' | 'STORAGE' | 'REDIS' | 'WHATSAPP';
 
@@ -21,24 +22,34 @@ export interface IntegrationCheckResult {
 export class IntegrationStatusService {
   private readonly logger = new Logger(IntegrationStatusService.name);
 
+  constructor(
+    // Optional: the dashboard-managed credential is only known after a send or
+    // a gateway read has warmed the settings cache.
+    @Optional() private readonly smsGateway?: SmsGatewaySettingsService,
+  ) {}
+
   checkSms(): IntegrationCheckResult {
-    const config = resolveArkeselConfig();
+    const runtime = this.smsGateway?.peek();
+    const config = runtime?.config ?? resolveArkeselConfig();
     const provider = process.env.SMS_PROVIDER || 'Arkesel';
     const missing = arkeselConfigGaps(config);
 
     // A gateway is only "configured" when the provider that CommunicationModule
     // actually selected would accept a send. Key alone is not enough: without a
     // registered sender ID Arkesel rejects every message.
-    const configured = missing.length === 0;
+    const disabled = runtime ? !runtime.enabled : false;
+    const configured = missing.length === 0 && !disabled;
 
     return {
       service: 'SMS',
       configured,
       provider,
       missingConfig: missing,
-      message: configured
-        ? `SMS gateway is active via ${provider}${config.keySource === 'sandbox' ? ' (sandbox credentials - development sends only)' : ''}.`
-        : `SMS sending is not available: ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} not configured, so messages will not be delivered.`,
+      message: disabled
+        ? 'SMS sending is disabled for every school by the platform administrator.'
+        : configured
+          ? `SMS gateway is active via ${provider}${config.keySource === 'sandbox' ? ' (sandbox credentials - development sends only)' : ''}.`
+          : `SMS sending is not available: ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} not configured, so messages will not be delivered.`,
     };
   }
 

@@ -2588,6 +2588,33 @@ enum SmsSenderStatus {
   REJECTED
 }
 
+/// The platform-owned Arkesel account, controlled by the Super Admin.
+///
+/// One row (`central`) holds the credential the dashboard manages. The API key
+/// is stored encrypted (AES-256-GCM) and is never returned by any endpoint; the
+/// last four characters are kept separately so the UI can show which key is
+/// active. `last_balance*` is a cache of the provider's own wallet balance — it
+/// is only ever overwritten by a successful balance response, never by
+/// SchoolMA's internal usage arithmetic.
+model SmsGatewaySettings {
+  id                  String    @id @default("central")
+  enabled             Boolean   @default(true)
+  apiKeyCiphertext    String?   @map("api_key_ciphertext")
+  apiKeyLast4         String?   @map("api_key_last4")
+  senderId            String?   @map("sender_id")
+  baseUrl             String?   @map("base_url")
+  lowBalanceThreshold Int       @default(50) @map("low_balance_threshold")
+  lastBalance         Int?      @map("last_balance")
+  lastBalanceAt       DateTime? @map("last_balance_at")
+  lastBalanceAccount  String?   @map("last_balance_account")
+  lastBalanceError    String?   @map("last_balance_error")
+  updatedById         String?   @map("updated_by_id")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  @@map("sms_gateway_settings")
+}
+
 enum PurchaseStatus {
   PENDING
   COMPLETED
