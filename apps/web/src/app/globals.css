@@ -20,6 +20,19 @@
     @apply border-border;
   }
 
+  /* Admin School Workspace Dynamic Branding Theme */
+  [data-school-workspace="true"] {
+    --school-primary: var(--school-primary, #174d3c);
+    --school-secondary: var(--school-secondary, #c66a4a);
+  }
+
+  /* SuperAdmin Portal Strict Theme Isolation - Never affected by school branding */
+  [data-platform-workspace="true"],
+  [data-platform-workspace="true"] * {
+    --school-primary: #174d3c !important;
+    --school-secondary: #c66a4a !important;
+  }
+
   html {
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;

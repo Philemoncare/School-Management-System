@@ -23,6 +23,11 @@ model School {
   principalName            String?                   @map("principal_name")
   motto                    String?
   stampUrl                 String?                   @map("stamp_url")
+  // Attendance policy shared by manual roll call and fingerprint devices.
+  // `attendanceStartTime` is the school clock local to `timezone` and
+  // `attendanceLateGraceMinutes` is how long after it a pupil is still early.
+  attendanceStartTime      String?                   @default("07:30") @map("attendance_start_time")
+  attendanceLateGraceMinutes Int                     @default(15) @map("attendance_late_grace_minutes")
   // Tenant-scoped dashboard appearance. Stored on the school so two schools can
   // never share a background, logo or palette.
   backgroundImage          String?                   @map("background_image")

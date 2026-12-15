@@ -20,6 +20,17 @@ import { useAuth } from '@/context/auth-context';
 /** Keys persisted in the SchoolSetting table (PATCH /schools/me stores extras as KV). */
 const EXTRA_KEYS = ['schoolType', 'schoolCategory', 'headteacherName', 'website'] as const;
 
+const SCHOOL_THEME_PRESETS = [
+  { name: 'Forest Emerald', primary: '#174d3c', secondary: '#c66a4a' },
+  { name: 'Deep Ocean Navy', primary: '#0f3854', secondary: '#38bdf8' },
+  { name: 'Royal Indigo', primary: '#2e1065', secondary: '#a855f7' },
+  { name: 'Crimson Burgundy', primary: '#65121b', secondary: '#f97316' },
+  { name: 'Terracotta Amber', primary: '#7c2d12', secondary: '#f59e0b' },
+  { name: 'Slate Teal', primary: '#0f766e', secondary: '#14b8a6' },
+  { name: 'Midnight Dark', primary: '#18181b', secondary: '#10b981' },
+  { name: 'Sapphire Blue', primary: '#1e40af', secondary: '#3b82f6' },
+];
+
 const TIMEZONES = [
   'UTC',
   'Africa/Accra',
@@ -516,6 +527,45 @@ export default function SchoolProfilePage() {
                   Higher values wash the photograph toward ivory for stronger text contrast.
                 </p>
               </div>
+            </div>
+          </div>
+
+          {/* Preset Theme Selection */}
+          <div className="space-y-2">
+            <label className="block text-xs font-extrabold uppercase tracking-wider text-charcoal-800">
+              Preset Brand Themes
+            </label>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {SCHOOL_THEME_PRESETS.map((preset) => {
+                const isSelected =
+                  (form.primaryColor || '#174d3c').toLowerCase() === preset.primary.toLowerCase() &&
+                  (form.secondaryColor || '#c66a4a').toLowerCase() === preset.secondary.toLowerCase();
+                return (
+                  <button
+                    key={preset.name}
+                    type="button"
+                    disabled={!canManage}
+                    onClick={() =>
+                      setForm((previous: any) => ({
+                        ...previous,
+                        primaryColor: preset.primary,
+                        secondaryColor: preset.secondary,
+                      }))
+                    }
+                    className={`flex items-center gap-2 rounded-xl border p-2 text-left transition-all ${
+                      isSelected
+                        ? 'border-forest-700 bg-forest-50/60 ring-2 ring-forest-600/30'
+                        : 'border-warm-200 bg-card hover:border-warm-300'
+                    }`}
+                  >
+                    <div className="flex h-5 w-5 shrink-0 overflow-hidden rounded-full border border-warm-200">
+                      <span className="h-full w-1/2" style={{ backgroundColor: preset.primary }} />
+                      <span className="h-full w-1/2" style={{ backgroundColor: preset.secondary }} />
+                    </div>
+                    <span className="truncate text-[11px] font-bold text-charcoal-800">{preset.name}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

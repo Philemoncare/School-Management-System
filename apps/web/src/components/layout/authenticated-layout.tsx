@@ -105,6 +105,8 @@ export function AuthenticatedLayout({
 
   return (
     <div
+      data-school-workspace="true"
+      data-school-id={appearance?.id || 'default'}
       className="flex h-screen bg-background overflow-hidden font-sans selection:bg-terracotta-200 selection:text-forest-900"
       style={{
         ['--school-primary' as any]: primaryColor,

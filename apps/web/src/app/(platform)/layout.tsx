@@ -112,7 +112,11 @@ export default function PlatformLayout({ children }: PlatformLayoutProps) {
   if (!isAuthenticated) return null;
 
   return (
-    <div className="flex h-screen bg-background overflow-hidden font-sans selection:bg-terracotta-200 selection:text-forest-900">
+    <div
+      data-platform-workspace="true"
+      data-platform-portal="true"
+      className="flex h-screen bg-background overflow-hidden font-sans selection:bg-terracotta-200 selection:text-forest-900"
+    >
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[200] focus:rounded-xl focus:bg-forest-900 focus:px-4 focus:py-2.5 focus:text-xs focus:font-bold focus:text-ivory-100 focus:shadow-panel"
