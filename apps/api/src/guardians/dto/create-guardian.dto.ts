@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, IsUUID, IsBoolean } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsOptional, IsString, IsUUID, IsBoolean, MaxLength } from 'class-validator';
 
 export class CreateGuardianDto {
   @IsString()
@@ -14,8 +14,9 @@ export class CreateGuardianDto {
   email?: string;
 
   @IsString()
-  @IsOptional()
-  phone?: string;
+  @IsNotEmpty()
+  @MaxLength(32)
+  phone: string;
 
   @IsString()
   @IsOptional()

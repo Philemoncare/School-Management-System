@@ -8,6 +8,7 @@ import {
   ForbiddenException,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   Request,
   Logger,
 } from "@nestjs/common";
@@ -22,6 +23,8 @@ import { nextClassLevel, sortClasses } from "../academics/class-order";
 import { AccountState } from "@prisma/client";
 import { randomBytes } from "crypto";
 import * as argon2 from "argon2";
+import { isValidPhone, normalizePhone } from "../common/utils/phone";
+import { isUniqueViolation } from "../common/utils/prisma-errors";
 
 @UseGuards(JwtAuthGuard, TenantGuard, RolesGuard)
 @Roles("SCHOOL_ADMIN", "PRINCIPAL", "SUPER_ADMIN")
@@ -87,7 +90,20 @@ export class SchoolsMeController {
   async updateSchoolSettings(@Request() req: any, @Body() body: any) {
     const schoolId = this.extractSchoolId(req);
 
-    const { name, phone, address, email, timezone, currency, logo, ...customSettings } = body;
+    const {
+      name,
+      phone,
+      address,
+      email,
+      timezone,
+      currency,
+      logo,
+      signatureUrl,
+      principalName,
+      motto,
+      stampUrl,
+      ...customSettings
+    } = body;
 
     const updatedSchool = await this.prisma.school.update({
       where: { id: schoolId },
@@ -99,6 +115,20 @@ export class SchoolsMeController {
         ...(timezone && { timezone }),
         ...(currency && { currency }),
         ...(logo !== undefined ? { logo: logo || null } : {}),
+        // Branding for printed report cards and student ID cards. Empty strings
+        // clear the value so a school can remove a stale signature or name.
+        ...(signatureUrl !== undefined
+          ? { signatureUrl: String(signatureUrl || "").trim() || null }
+          : {}),
+        ...(principalName !== undefined
+          ? { principalName: String(principalName || "").trim() || null }
+          : {}),
+        ...(motto !== undefined
+          ? { motto: String(motto || "").trim() || null }
+          : {}),
+        ...(stampUrl !== undefined
+          ? { stampUrl: String(stampUrl || "").trim() || null }
+          : {}),
       },
     });
 
@@ -144,6 +174,23 @@ export class SchoolsMeController {
     const schoolId = this.extractSchoolId(req);
     const { firstName, lastName, email, phone, employeeId, specialization, departmentId } = body;
 
+    const normalizedPhone = normalizePhone(phone);
+    if (!normalizedPhone) {
+      throw new BadRequestException("A phone number is required for every teacher.");
+    }
+    if (!isValidPhone(normalizedPhone)) {
+      throw new BadRequestException("Enter a valid phone number (7 to 15 digits).");
+    }
+    const phoneOwner = await this.prisma.teacher.findFirst({
+      where: { phone: normalizedPhone },
+      select: { firstName: true, lastName: true },
+    });
+    if (phoneOwner) {
+      throw new ConflictException(
+        `This phone number is already registered to ${phoneOwner.firstName} ${phoneOwner.lastName}. Every teacher needs a unique number.`,
+      );
+    }
+
     let user = null;
     let createdUserEmail: string | null = null;
     if (email) {
@@ -162,7 +209,7 @@ export class SchoolsMeController {
             email: normalizedEmail,
             firstName,
             lastName,
-            phone: phone || null,
+            phone: normalizedPhone,
             passwordHash,
             accountState: AccountState.ACTIVE,
             emailVerified: new Date(),
@@ -190,18 +237,27 @@ export class SchoolsMeController {
       }
     }
 
-    const teacher = await this.prisma.teacher.create({
-      data: {
-        schoolId,
-        userId: user?.id || null,
-        firstName,
-        lastName,
-        employeeId: employeeId || `TCH${Date.now().toString().slice(-4)}`,
-        specialization,
-        departmentId,
-        status: "ACTIVE",
-      },
-    });
+    let teacher;
+    try {
+      teacher = await this.prisma.teacher.create({
+        data: {
+          schoolId,
+          userId: user?.id || null,
+          firstName,
+          lastName,
+          employeeId: employeeId || `TCH${Date.now().toString().slice(-4)}`,
+          specialization,
+          departmentId,
+          phone: normalizedPhone,
+          status: "ACTIVE",
+        },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException("This phone number or email is already registered. Every teacher needs a unique phone number.");
+      }
+      throw error;
+    }
 
     await this.audit.log({
       userId: req.user.id,
@@ -235,7 +291,7 @@ export class SchoolsMeController {
   @Post("students")
   async createStudent(@Request() req: any, @Body() body: any) {
     const schoolId = this.extractSchoolId(req);
-    const { firstName, lastName, studentNumber, admissionNumber, dateOfBirth, gender, classId, sectionId } = body;
+    const { firstName, lastName, studentNumber, admissionNumber, dateOfBirth, gender, photoUrl, classId, sectionId } = body;
 
     const generatedNumber = studentNumber || `STD${Date.now().toString().slice(-6)}`;
     const student = await this.prisma.student.create({
@@ -248,6 +304,7 @@ export class SchoolsMeController {
         admissionDate: new Date(),
         dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : new Date("2012-01-01"),
         gender: gender || "OTHER",
+        ...(photoUrl ? { photoUrl: String(photoUrl).trim() || null } : {}),
         status: "ACTIVE",
       },
     });
@@ -298,6 +355,7 @@ export class SchoolsMeController {
   async createStaff(@Request() req: any, @Body() body: any) {
     const schoolId = this.extractSchoolId(req);
     const { firstName, lastName, email, phone, designation, employeeId, departmentId } = body;
+    const normalizedPhone = normalizePhone(phone);
 
     let user = null;
     let createdUserEmail: string | null = null;
@@ -317,7 +375,7 @@ export class SchoolsMeController {
             email: normalizedEmail,
             firstName,
             lastName,
-            phone: phone || null,
+            phone: normalizedPhone,
             passwordHash,
             accountState: AccountState.ACTIVE,
             emailVerified: new Date(),
@@ -342,6 +400,7 @@ export class SchoolsMeController {
         employeeId: employeeId || `STF${Date.now().toString().slice(-4)}`,
         designation,
         departmentId,
+        phone: normalizedPhone,
         status: "ACTIVE",
       },
     });

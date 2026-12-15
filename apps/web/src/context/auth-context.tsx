@@ -19,6 +19,11 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const PUBLIC_ROUTES = ['/', '/login', '/register-school', '/forgot-password', '/reset-password', '/verify-email', '/register'];
+const PUBLIC_PREFIXES = ['/verify/student-card'];
+
+function isPublicRoute(pathname: string) {
+  return PUBLIC_ROUTES.includes(pathname) || PUBLIC_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
 
 export function getRoleLanding(userData: any, schoolId?: string | null) {
   const roles = collectUserRoles(userData, schoolId);
@@ -61,7 +66,7 @@ export function AuthProvider({
       document.cookie = "auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;";
     }
 
-    if (redirect && !PUBLIC_ROUTES.includes(pathname)) {
+    if (redirect && !isPublicRoute(pathname)) {
       router.push("/login");
     }
   }, [pathname, router]);
@@ -90,7 +95,7 @@ export function AuthProvider({
       }
     } catch (err) {
       // If we're on a public route, don't force logout/redirect
-      if (!PUBLIC_ROUTES.includes(pathname)) {
+      if (!isPublicRoute(pathname)) {
         logout(true);
       } else {
         setUser(null);

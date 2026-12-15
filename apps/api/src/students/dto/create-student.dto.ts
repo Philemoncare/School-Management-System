@@ -5,6 +5,7 @@ import {
   IsDate,
   IsEnum,
   IsUUID,
+  MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { StudentStatus } from '@prisma/client';
@@ -45,6 +46,13 @@ export class CreateStudentDto {
   @IsString()
   @IsOptional()
   gender?: string;
+
+  // Optional official portrait (https URL or downscaled data URL) used on the
+  // student ID card and report card.
+  @IsString()
+  @IsOptional()
+  @MaxLength(2_000_000)
+  photoUrl?: string;
 
   @IsEnum(StudentStatus)
   @IsOptional()

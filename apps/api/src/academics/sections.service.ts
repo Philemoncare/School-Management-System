@@ -1,4 +1,5 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import { Injectable, ConflictException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { TeacherAccessService } from '../common/access/teacher-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateSectionDto, UpdateSectionDto } from './dto/section.dto';
@@ -8,6 +9,7 @@ export class SectionsService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private access: TeacherAccessService,
   ) {}
 
   async create(schoolId: string, dto: CreateSectionDto, actorId: string) {
@@ -37,11 +39,22 @@ export class SectionsService {
     return section;
   }
 
-  async findByClass(schoolId: string, classId: string) {
+  async findByClass(schoolId: string, classId: string, actor?: { id: string; roles?: string[] }) {
+    let sectionIds: string[] | undefined;
+    if (actor) {
+      const scope = await this.access.resolve(schoolId, actor);
+      if (!scope.unrestricted) {
+        if (!scope.classIds.includes(classId)) {
+          throw new ForbiddenException('You can only view sections for classes assigned to you.');
+        }
+        sectionIds = scope.sectionIds;
+      }
+    }
     return this.prisma.section.findMany({
       where: {
         classId,
         class: { schoolId },
+        ...(sectionIds ? { id: { in: sectionIds } } : {}),
       },
       orderBy: { name: 'asc' },
     });

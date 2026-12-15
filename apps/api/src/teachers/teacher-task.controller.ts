@@ -16,37 +16,120 @@ import { TenantGuard } from '../auth/guards/tenant.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { ActiveSchool } from '../auth/decorators/active-school.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import {
+  IsDateString,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 
 export class CreateTeacherTaskDto {
+  @IsString()
+  @IsNotEmpty()
   title: string;
+
+  @IsOptional()
+  @IsString()
   description?: string;
+
+  @IsString()
+  @IsNotEmpty()
   category: string;
+
+  @IsOptional()
+  @IsString()
   priority?: string;
+
+  @IsOptional()
+  @IsString()
   instructions?: string;
+
+  @IsString()
+  @IsNotEmpty()
   assignedToId: string;
+
+  @IsOptional()
+  @IsString()
   classId?: string;
+
+  @IsOptional()
+  @IsString()
   sectionId?: string;
+
+  @IsOptional()
+  @IsString()
   subjectId?: string;
+
+  @IsOptional()
+  @IsString()
   academicYearId?: string;
+
+  @IsOptional()
+  @IsString()
   termId?: string;
+
+  @IsDateString()
   startDate: string;
+
+  @IsDateString()
   dueDate: string;
 }
 
 export class UpdateTeacherTaskDto {
+  @IsOptional()
+  @IsString()
   title?: string;
+
+  @IsOptional()
+  @IsString()
   description?: string;
+
+  @IsOptional()
+  @IsString()
   category?: string;
+
+  @IsOptional()
+  @IsString()
   priority?: string;
+
+  @IsOptional()
+  @IsString()
   status?: string;
+
+  @IsOptional()
+  @IsString()
   instructions?: string;
+
+  @IsOptional()
+  @IsString()
   classId?: string;
+
+  @IsOptional()
+  @IsString()
   sectionId?: string;
+
+  @IsOptional()
+  @IsString()
   subjectId?: string;
+
+  @IsOptional()
+  @IsString()
   academicYearId?: string;
+
+  @IsOptional()
+  @IsString()
   termId?: string;
+
+  @IsOptional()
+  @IsDateString()
   startDate?: string;
+
+  @IsOptional()
+  @IsDateString()
   dueDate?: string;
+
+  @IsOptional()
+  @IsString()
   completionNote?: string;
 }
 
@@ -99,8 +182,8 @@ export class TeacherTaskController {
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'TEACHER')
   @Get('stats')
-  getStats(@ActiveSchool() schoolId: string) {
-    return this.taskService.getStats(schoolId);
+  getStats(@ActiveSchool() schoolId: string, @CurrentUser() user: any) {
+    return this.taskService.getStats(schoolId, user?.id);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'TEACHER')
@@ -108,8 +191,9 @@ export class TeacherTaskController {
   getTeacherSummary(
     @ActiveSchool() schoolId: string,
     @Param('teacherId') teacherId: string,
+    @CurrentUser() user: any,
   ) {
-    return this.taskService.getTeacherTaskSummary(schoolId, teacherId);
+    return this.taskService.getTeacherTaskSummary(schoolId, teacherId, user?.id);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'TEACHER')

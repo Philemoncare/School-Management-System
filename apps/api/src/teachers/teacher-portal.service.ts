@@ -1,10 +1,14 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AssessmentStatus } from '@prisma/client';
+import { AuditService } from '../audit/audit.service';
 
 @Injectable()
 export class TeacherPortalService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private audit: AuditService,
+  ) {}
 
   /**
    * A teacher can change their own profile photo. We accept either an https
@@ -30,6 +34,13 @@ export class TeacherPortalService {
       where: { id: teacher.id },
       data: { photoUrl: value || null },
       select: { id: true, photoUrl: true },
+    });
+    await this.audit.log({
+      userId,
+      schoolId,
+      action: 'TEACHER_PHOTO_UPDATED',
+      module: 'TEACHERS',
+      resourceId: teacher.id,
     });
     return updated;
   }
@@ -67,15 +78,29 @@ export class TeacherPortalService {
     // Unique student count across all assigned classes/sections
     const sectionIds = assignments.map(a => a.sectionId).filter(Boolean) as string[];
     const studentCount = await this.prisma.enrollment.count({
-      where: { sectionId: { in: sectionIds }, status: 'ACTIVE' }
+      where: { schoolId, sectionId: { in: sectionIds }, status: 'ACTIVE' }
     });
 
     const pendingAssessments = await this.prisma.assessment.count({
       where: {
         schoolId,
-        subjectId: { in: assignments.map(a => a.subjectId) },
-        classId: { in: assignments.map(a => a.section.classId) },
-        status: { in: [AssessmentStatus.DRAFT, AssessmentStatus.SUBMISSION_OPEN] }
+        status: {
+          in: [
+            AssessmentStatus.DRAFT,
+            AssessmentStatus.SCHEDULED,
+            AssessmentStatus.OPEN,
+            AssessmentStatus.SUBMISSION_OPEN,
+          ],
+        },
+        ...(assignments.length
+          ? {
+              OR: assignments.map((a) => ({
+                classId: a.section.classId,
+                subjectId: a.subjectId,
+                OR: [{ sectionId: a.sectionId }, { sectionId: null }],
+              })),
+            }
+          : { subjectId: { in: [] as string[] } }),
       }
     });
 
@@ -118,7 +143,7 @@ export class TeacherPortalService {
     const sectionIds = assignments.map(a => a.sectionId).filter(Boolean) as string[];
 
     return this.prisma.enrollment.findMany({
-      where: { sectionId: { in: sectionIds }, status: 'ACTIVE' },
+      where: { schoolId, sectionId: { in: sectionIds }, status: 'ACTIVE' },
       include: {
         student: true,
         class: true,
@@ -184,8 +209,23 @@ export class TeacherPortalService {
       this.prisma.assessment.count({
         where: {
           schoolId,
-          subjectId: { in: assignments.map((item) => item.subjectId) },
-          status: { in: [AssessmentStatus.DRAFT, AssessmentStatus.SUBMISSION_OPEN] },
+          status: {
+            in: [
+              AssessmentStatus.DRAFT,
+              AssessmentStatus.SCHEDULED,
+              AssessmentStatus.OPEN,
+              AssessmentStatus.SUBMISSION_OPEN,
+            ],
+          },
+          ...(assignments.length
+            ? {
+                OR: assignments.map((item) => ({
+                  classId: item.section.classId,
+                  subjectId: item.subjectId,
+                  OR: [{ sectionId: item.sectionId }, { sectionId: null }],
+                })),
+              }
+            : { subjectId: { in: [] as string[] } }),
         },
       }),
     ]);
@@ -273,7 +313,7 @@ export class TeacherPortalService {
       throw new NotFoundException('Teaching assignment not found.');
     }
 
-    return this.prisma.classAssignment.create({
+    const created = await this.prisma.classAssignment.create({
       data: {
         schoolId,
         academicYearId: teachingAssignment.academicYearId,
@@ -293,5 +333,18 @@ export class TeacherPortalService {
         _count: { select: { submissions: true } },
       },
     });
+    await this.audit.log({
+      userId,
+      schoolId,
+      action: 'CLASS_ASSIGNMENT_CREATED',
+      module: 'TEACHER_PORTAL',
+      resourceId: created.id,
+      metadata: {
+        classId: created.classId,
+        subjectId: created.subjectId,
+        title: created.title,
+      },
+    });
+    return created;
   }
 }

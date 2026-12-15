@@ -3,7 +3,7 @@
 import { showFeedback } from '@/components/layout/global-feedback';
 
 import React, { useEffect, useState } from 'react';
-import { apiFetch } from '@/lib/api/client';
+import { apiFetch, apiFetchBlob } from '@/lib/api/client';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/input';
 import {
@@ -15,6 +15,9 @@ import {
   Settings2,
   AlertCircle,
   Send,
+  Download,
+  Eye,
+  Palette,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -28,6 +31,7 @@ export default function BatchReportCardGeneration() {
   const [classes, setClasses] = useState<any[]>([]);
   const [years, setYears] = useState<any[]>([]);
   const [terms, setTerms] = useState<any[]>([]);
+  const [school, setSchool] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -35,6 +39,8 @@ export default function BatchReportCardGeneration() {
   const [publishing, setPublishing] = useState(false);
   const [publishResult, setPublishResult] = useState<any>(null);
   const [success, setSuccess] = useState<any>(null);
+  const [batchCards, setBatchCards] = useState<any[]>([]);
+  const [downloading, setDownloading] = useState(false);
   const [form, setForm] = useState<BatchForm>({
     academicYearId: '',
     termId: '',
@@ -53,6 +59,11 @@ export default function BatchReportCardGeneration() {
         apiFetch('/classes'),
         apiFetch('/academic-years'),
       ]);
+      // Branding (logo, signature, principal name) makes every printed card an
+      // official school document. It is optional: cards still print without it.
+      apiFetch('/schools/me')
+        .then(setSchool)
+        .catch(() => setSchool(null));
       const yearList = Array.isArray(yearsData) ? yearsData : [];
       setClasses(Array.isArray(classesData) ? classesData : []);
       setYears(yearList);
@@ -101,6 +112,13 @@ export default function BatchReportCardGeneration() {
         body: JSON.stringify(form),
       });
       setSuccess(res);
+      const params = new URLSearchParams({
+        academicYearId: form.academicYearId,
+        classId: form.classId,
+      });
+      if (form.termId) params.set('termId', form.termId);
+      const cards = await apiFetch(`/results/report-cards?${params.toString()}`).catch(() => []);
+      setBatchCards(Array.isArray(cards) ? cards : []);
     } catch (err: any) {
       showFeedback(
         'ERROR',
@@ -131,7 +149,7 @@ export default function BatchReportCardGeneration() {
         showFeedback('ERROR', 'Allow pop-ups to open the printable report card batch.');
         return;
       }
-      printWindow.document.write(buildPrintableBatch(list, form));
+      printWindow.document.write(buildPrintableBatch(list, school));
       printWindow.document.close();
       printWindow.focus();
       printWindow.onload = () => printWindow.print();
@@ -147,6 +165,29 @@ export default function BatchReportCardGeneration() {
       showFeedback('ERROR', err?.message || 'Could not load the generated report cards.');
     } finally {
       setPrinting(false);
+    }
+  }
+
+  async function downloadBatchPdf() {
+    if (!form.academicYearId || !form.classId) return;
+    setDownloading(true);
+    try {
+      const params = new URLSearchParams({ academicYearId: form.academicYearId, classId: form.classId });
+      if (form.termId) params.set('termId', form.termId);
+      const { blob, filename } = await apiFetchBlob(`/results/report-cards/batch/pdf?${params.toString()}`);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename || 'report-cards-batch.pdf';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      showFeedback('SUCCESS', 'Batch PDF downloaded.');
+    } catch (err: any) {
+      showFeedback('ERROR', err?.message || 'Could not download the batch PDF.');
+    } finally {
+      setDownloading(false);
     }
   }
 
@@ -193,6 +234,14 @@ export default function BatchReportCardGeneration() {
             Official terminal academic record generation
           </p>
         </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Link href="/dashboard/report-cards/template">
+          <Button variant="outline" size="sm" leftIcon={<Palette size={15} />}>Design template</Button>
+        </Link>
+        <Link href="/dashboard/report-cards">
+          <Button variant="outline" size="sm" leftIcon={<FileText size={15} />}>Report cards archive</Button>
+        </Link>
       </div>
 
       {loadError && (
@@ -304,13 +353,21 @@ export default function BatchReportCardGeneration() {
             </p>
           )}
 
-          <div className="flex flex-col justify-center gap-3 pt-2 sm:flex-row">
+          <div className="flex flex-col justify-center gap-3 pt-2 sm:flex-row sm:flex-wrap">
             <Button
               onClick={openPrintableBatch}
               isLoading={printing}
               leftIcon={<Printer size={18} />}
             >
               Open printable batch
+            </Button>
+            <Button
+              variant="outline"
+              onClick={downloadBatchPdf}
+              isLoading={downloading}
+              leftIcon={<Download size={18} />}
+            >
+              Download batch PDF
             </Button>
             <Button
               variant="outline"
@@ -330,10 +387,42 @@ export default function BatchReportCardGeneration() {
               Generate another batch
             </Button>
           </div>
+          {batchCards.length > 0 && (
+            <div className="mx-auto max-w-2xl overflow-hidden rounded-xl border border-warm-200 text-left">
+              <div className="flex items-center justify-between bg-ivory-50 px-4 py-2">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-warm-600">
+                  Preview generated cards
+                </p>
+                <Link href="/dashboard/report-cards" className="text-[11px] font-semibold text-forest-700">
+                  Open archive
+                </Link>
+              </div>
+              <div className="max-h-56 divide-y divide-warm-100 overflow-y-auto">
+                {batchCards.map((card) => (
+                  <div key={card.id} className="flex items-center justify-between px-4 py-2 text-xs">
+                    <span className="font-semibold text-charcoal-900">
+                      {card.student?.firstName} {card.student?.lastName}
+                      <span className="ml-2 font-mono text-[10px] text-warm-500">{card.student?.studentNumber}</span>
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/dashboard/report-cards/preview?studentId=${card.studentId}&academicYearId=${card.academicYearId}${card.termId ? `&termId=${card.termId}` : ''}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-warm-200 bg-card px-2 py-1 text-[11px] font-semibold text-forest-700 hover:bg-sage-50"
+                      >
+                        <Eye size={12} /> Preview
+                      </Link>
+                      <span className="rounded-full bg-sage-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-forest-800">
+                        {card.status}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <p className="text-[11px] font-medium leading-relaxed text-warm-400">
-            “Open printable batch” opens every generated card in a print-ready window. Use your
-            browser’s print dialogue to save the batch as a PDF. Cards stay in GENERATED status until
-            you publish them.
+            Preview each card before publishing. Cards stay in GENERATED status until an administrator
+            approves and publishes them; published cards become read-only and can be downloaded as PDFs.
           </p>
         </div>
       )}
@@ -350,11 +439,20 @@ function escapeHtml(value: any): string {
     .replace(/'/g, '&#39;');
 }
 
-function buildPrintableBatch(cards: any[], form: BatchForm): string {
+function buildPrintableBatch(cards: any[], school?: any): string {
   const first = cards[0];
   const heading = `${escapeHtml(first?.class?.name ?? 'Class')} • ${escapeHtml(
     first?.term?.name ?? 'Term',
   )} • ${escapeHtml(first?.academicYear?.name ?? 'Academic year')}`;
+
+  const schoolName = escapeHtml(school?.name ?? 'School');
+  const schoolLogo = school?.logo ? escapeHtml(school.logo) : '';
+  const schoolContact = [school?.address, school?.phone, school?.email]
+    .filter(Boolean)
+    .map((value: any) => escapeHtml(value))
+    .join(' · ');
+  const principalName = escapeHtml(school?.principalName ?? '');
+  const signature = school?.signatureUrl ? escapeHtml(school.signatureUrl) : '';
 
   const body = cards
     .map((card) => {
@@ -363,39 +461,100 @@ function buildPrintableBatch(cards: any[], form: BatchForm): string {
         .map(
           (snapshot: any) => `
             <tr>
-              <td>${escapeHtml(snapshot.subject?.name ?? 'Subject')}</td>
-              <td>${escapeHtml(snapshot.score ?? '—')}</td>
-              <td>${escapeHtml(snapshot.grade ?? '—')}</td>
-              <td>${escapeHtml(snapshot.gradePoint ?? '—')}</td>
+              <td class="subject-name">${escapeHtml(snapshot.subject?.name ?? 'Subject')}</td>
+              <td class="num">${escapeHtml(snapshot.score ?? '—')}</td>
+              <td class="num grade">${escapeHtml(snapshot.grade ?? '—')}</td>
+              <td class="num">${escapeHtml(snapshot.gradePoint ?? '—')}</td>
+              <td class="remark">${escapeHtml(snapshot.teacherComment ?? '')}</td>
             </tr>`,
         )
         .join('');
 
+      const photo = card.student?.photoUrl
+        ? `<img class="photo" src="${escapeHtml(card.student.photoUrl)}" alt="Student photo" />`
+        : `<div class="photo photo-placeholder">${escapeHtml(
+            `${(card.student?.firstName ?? '')[0] ?? ''}${(card.student?.lastName ?? '')[0] ?? ''}`.toUpperCase() || '?',
+          )}</div>`;
+
+      const studentName = `${card.student?.firstName ?? ''} ${card.student?.lastName ?? ''}`.trim();
+
+      const attendance =
+        card.attendanceDays != null || card.totalTeachingDays != null
+          ? `${escapeHtml(card.attendanceDays ?? '—')} / ${escapeHtml(card.totalTeachingDays ?? '—')}`
+          : '—';
+
       return `
         <section class="card">
-          <header>
-            <div>
-              <h2>${escapeHtml(card.student?.firstName ?? '')} ${escapeHtml(
-                card.student?.lastName ?? '',
-              )}</h2>
-              <p>Student number: ${escapeHtml(card.student?.studentNumber ?? '—')}</p>
+          <header class="school-head">
+            ${schoolLogo ? `<img class="logo" src="${schoolLogo}" alt="${schoolName} logo" />` : `<div class="logo logo-placeholder">${escapeHtml(schoolName[0] ?? 'S')}</div>`}
+            <div class="school-id">
+              <h1>${schoolName}</h1>
+              ${schoolContact ? `<p class="contact">${schoolContact}</p>` : ''}
+              <p class="doc-title">Terminal Report Card</p>
+              <p class="period">${escapeHtml(card.term?.name ?? '—')} · ${escapeHtml(card.academicYear?.name ?? '—')}</p>
             </div>
-            <div class="meta">
-              <p>Rank: ${escapeHtml(card.rank ?? '—')}</p>
-              <p>Status: ${escapeHtml(card.status ?? '—')}</p>
-            </div>
+            <div class="photo-wrap">${photo}</div>
           </header>
+
+          <div class="identity">
+            <div>
+              <span class="label">Student</span>
+              <strong>${escapeHtml(studentName || '—')}</strong>
+            </div>
+            <div>
+              <span class="label">Student number</span>
+              <strong>${escapeHtml(card.student?.studentNumber ?? '—')}</strong>
+            </div>
+            <div>
+              <span class="label">Class</span>
+              <strong>${escapeHtml(card.class?.name ?? '—')}</strong>
+            </div>
+            <div>
+              <span class="label">Attendance</span>
+              <strong>${attendance}</strong>
+            </div>
+            <div>
+              <span class="label">Rank</span>
+              <strong>${escapeHtml(card.rank ?? '—')}</strong>
+            </div>
+          </div>
+
           <div class="totals">
             <div><span>Average</span><strong>${escapeHtml(card.averagePercentage ?? '—')}%</strong></div>
             <div><span>Overall score</span><strong>${escapeHtml(card.overallScore ?? '—')}</strong></div>
             <div><span>GPA</span><strong>${escapeHtml(card.gpa ?? '—')}</strong></div>
           </div>
+
           <table>
             <thead>
-              <tr><th>Subject</th><th>Score (%)</th><th>Grade</th><th>Grade point</th></tr>
+              <tr><th>Subject</th><th class="num">Score (%)</th><th class="num">Grade</th><th class="num">Grade point</th><th>Teacher remark</th></tr>
             </thead>
-            <tbody>${rows || '<tr><td colspan="4">No subject snapshots recorded.</td></tr>'}</tbody>
+            <tbody>${rows || '<tr><td colspan="5">No subject results recorded.</td></tr>'}</tbody>
           </table>
+
+          <div class="comments">
+            <div>
+              <span class="label">Class teacher's comment</span>
+              <p>${escapeHtml(card.teacherComment ?? '—')}</p>
+            </div>
+            <div>
+              <span class="label">Principal's comment</span>
+              <p>${escapeHtml(card.principalComment ?? '—')}</p>
+            </div>
+          </div>
+
+          <footer class="sign">
+            <div class="sign-line">
+              ${signature ? `<img class="signature" src="${signature}" alt="Principal signature" />` : '<span class="sign-space"></span>'}
+              <span class="sign-rule"></span>
+              <span class="sign-name">${principalName || 'Head of School'}</span>
+              <span class="sign-role">Principal / Head of School</span>
+            </div>
+            <div class="sign-date">
+              <span class="sign-rule"></span>
+              <span class="sign-name">Date</span>
+            </div>
+          </footer>
         </section>`;
     })
     .join('');
@@ -407,28 +566,56 @@ function buildPrintableBatch(cards: any[], form: BatchForm): string {
 <title>Report card batch</title>
 <style>
   * { box-sizing: border-box; }
-  body { font-family: Georgia, 'Times New Roman', serif; margin: 0; padding: 24px; color: #17251d; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; padding: 24px; color: #17251d; background: #f6f4ec; }
   .batch-head { margin-bottom: 20px; border-bottom: 2px solid #14532d; padding-bottom: 12px; }
-  .card { border: 1px solid #d6d3c8; border-radius: 10px; padding: 20px; margin-bottom: 24px; page-break-after: always; }
+  .batch-head h1 { font-size: 20px; margin: 0 0 4px; }
+  .batch-head p { margin: 0; font-size: 12px; color: #5c5a50; }
+  .card { background: #fff; border: 1px solid #d6d3c8; border-radius: 14px; padding: 26px; margin-bottom: 24px; page-break-after: always; }
   .card:last-child { page-break-after: auto; }
-  header { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid #e8e4d8; padding-bottom: 12px; }
-  h2 { font-size: 18px; margin: 0 0 4px; }
-  p { margin: 0; font-size: 12px; color: #5c5a50; }
-  .meta p { text-align: right; }
-  .totals { display: flex; gap: 24px; margin: 16px 0; }
-  .totals div { background: #f4f1e8; border-radius: 8px; padding: 10px 14px; min-width: 110px; }
-  .totals span { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #6b6a60; }
-  .totals strong { font-size: 16px; }
+  .school-head { display: flex; align-items: center; gap: 18px; border-bottom: 3px solid #14532d; padding-bottom: 16px; }
+  .logo { width: 68px; height: 68px; object-fit: contain; border-radius: 12px; }
+  .logo-placeholder { display: flex; align-items: center; justify-content: center; background: #14532d; color: #fff; font-size: 28px; font-weight: 700; }
+  .school-id { flex: 1; min-width: 0; }
+  .school-id h1 { font-size: 21px; margin: 0; letter-spacing: .01em; color: #0f3d24; }
+  .school-id .contact { font-size: 10.5px; color: #6b6a60; margin: 3px 0 0; }
+  .school-id .doc-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .14em; margin: 8px 0 0; color: #b45309; }
+  .school-id .period { font-size: 11px; color: #5c5a50; margin: 2px 0 0; }
+  .photo-wrap { flex: 0 0 auto; }
+  .photo { width: 76px; height: 90px; object-fit: cover; border-radius: 10px; border: 2px solid #14532d; }
+  .photo-placeholder { display: flex; align-items: center; justify-content: center; background: #eef2ed; color: #14532d; font-size: 26px; font-weight: 700; }
+  .identity { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 16px 0; }
+  .identity div { background: #f4f1e8; border-radius: 9px; padding: 9px 12px; }
+  .label { display: block; font-size: 9px; text-transform: uppercase; letter-spacing: .08em; color: #6b6a60; margin-bottom: 3px; }
+  .identity strong { font-size: 13px; }
+  .totals { display: flex; gap: 14px; margin-bottom: 16px; }
+  .totals div { flex: 1; background: #0f3d24; color: #fff; border-radius: 9px; padding: 10px 14px; }
+  .totals span { display: block; font-size: 9px; text-transform: uppercase; letter-spacing: .08em; color: #a7d3b8; }
+  .totals strong { font-size: 17px; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th { text-align: left; text-transform: uppercase; font-size: 10px; letter-spacing: .05em; color: #6b6a60; border-bottom: 1px solid #d6d3c8; padding: 8px 6px; }
-  td { padding: 8px 6px; border-bottom: 1px solid #efecdf; }
-  @media print { body { padding: 0; } .card { border: none; padding: 0; } }
+  th { text-align: left; text-transform: uppercase; font-size: 9px; letter-spacing: .06em; color: #6b6a60; border-bottom: 1px solid #d6d3c8; padding: 8px 6px; }
+  td { padding: 8px 6px; border-bottom: 1px solid #efecdf; vertical-align: top; }
+  .num { text-align: right; white-space: nowrap; }
+  .grade { font-weight: 700; color: #0f3d24; }
+  .remark { color: #5c5a50; font-size: 11px; }
+  .comments { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 18px 0; }
+  .comments p { margin: 4px 0 0; font-size: 12px; color: #333; min-height: 20px; }
+  .sign { display: flex; justify-content: space-between; gap: 40px; margin-top: 30px; }
+  .sign-line, .sign-date { display: flex; flex-direction: column; min-width: 220px; }
+  .signature { height: 40px; object-fit: contain; align-self: flex-start; margin-bottom: -6px; }
+  .sign-space { height: 34px; }
+  .sign-rule { border-top: 1px solid #333; margin-top: 2px; }
+  .sign-name { font-size: 12px; font-weight: 600; margin-top: 4px; }
+  .sign-role { font-size: 10px; color: #6b6a60; }
+  @media print {
+    body { padding: 0; background: #fff; }
+    .batch-head { display: none; }
+    .card { border: none; border-radius: 0; padding: 12px 0; margin: 0; box-shadow: none; }
+  }
 </style>
 </head>
 <body>
   <div class="batch-head">
-    <h1>Report card batch</h1>
+    <h1>${schoolName} — Report card batch</h1>
     <p>${heading}</p>
   </div>
   ${body}

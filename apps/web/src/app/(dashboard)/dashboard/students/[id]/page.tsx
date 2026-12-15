@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { apiFetch } from '@/lib/api/client';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { fileToDataUrl } from '@/lib/image';
 import {
   ArrowLeft,
   BookOpen,
@@ -21,6 +22,7 @@ import {
   Edit3,
   FileText,
   GraduationCap,
+  ImagePlus,
   Loader2,
   Mail,
   PencilLine,
@@ -85,6 +87,12 @@ export default function StudentProfilePage() {
   const { user, activeSchoolId } = useAuth();
   const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
   const canManage = roles.some((role) => ['SCHOOL_ADMIN', 'PRINCIPAL'].includes(role));
+  const canViewFinance =
+    canManage ||
+    roles.some((role) =>
+      ['SCHOOL_ADMIN', 'PRINCIPAL', 'ACCOUNTANT', 'BURSAR', 'FINANCE_OFFICER', 'SUPER_ADMIN'].includes(role),
+    ) ||
+    !roles.includes('TEACHER');
   const canLinkGuardian = roles.some((role) =>
     ['SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST'].includes(role),
   );
@@ -93,6 +101,9 @@ export default function StudentProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<TabKey>('overview');
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState('');
 
   const [editOpen, setEditOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
@@ -129,6 +140,41 @@ export default function StudentProfilePage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  async function savePhoto(photoUrl: string) {
+    if (!studentId) return;
+    setPhotoBusy(true);
+    setPhotoError('');
+    try {
+      await apiFetch(`/students/${studentId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ photoUrl }),
+      });
+      showFeedback('SUCCESS', photoUrl ? 'Student photo updated.' : 'Student photo removed.');
+      await load();
+    } catch (err: any) {
+      const message = err?.message || 'Could not update the student photo.';
+      setPhotoError(message);
+      showFeedback('ERROR', message);
+    } finally {
+      setPhotoBusy(false);
+      if (photoInputRef.current) photoInputRef.current.value = '';
+    }
+  }
+
+  async function handlePhotoFile(file: File | undefined) {
+    if (!file) return;
+    setPhotoError('');
+    try {
+      // Square head-and-shoulders portrait, small enough to store inline.
+      const dataUrl = await fileToDataUrl(file, { maxSize: 400, quality: 0.85 });
+      await savePhoto(dataUrl);
+    } catch (err: any) {
+      const message = err?.message || 'Could not use that image.';
+      setPhotoError(message);
+      showFeedback('ERROR', message);
+    }
+  }
 
   useEffect(() => {
     if (!studentId) return;
@@ -279,7 +325,7 @@ export default function StudentProfilePage() {
     { key: 'overview', label: 'Overview', icon: <User size={15} /> },
     { key: 'academics', label: 'Academics', icon: <BookOpen size={15} /> },
     { key: 'attendance', label: 'Attendance', icon: <ClipboardCheck size={15} /> },
-    { key: 'finance', label: 'Finance', icon: <CreditCard size={15} /> },
+    ...(canViewFinance ? [{ key: 'finance' as TabKey, label: 'Finance', icon: <CreditCard size={15} /> }] : []),
   ];
 
   return (
@@ -305,8 +351,57 @@ export default function StudentProfilePage() {
       <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex items-start gap-4">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-sage-100 text-xl font-bold text-forest-800">
-              {initials(student.firstName, student.lastName)}
+            <div className="flex shrink-0 flex-col items-center gap-2">
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-warm-200 bg-sage-100 text-2xl font-bold text-forest-800">
+                {student.photoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={student.photoUrl}
+                    alt={fullName}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  initials(student.firstName, student.lastName)
+                )}
+              </div>
+              {canManage && (
+                <div className="flex flex-col items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    disabled={photoBusy}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-warm-200 bg-card px-2.5 py-1 text-[11px] font-semibold text-charcoal-900 transition hover:bg-warm-50 disabled:opacity-60"
+                  >
+                    {photoBusy ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <ImagePlus size={12} />
+                    )}
+                    {student.photoUrl ? 'Change photo' : 'Upload photo'}
+                  </button>
+                  {student.photoUrl && !photoBusy && (
+                    <button
+                      type="button"
+                      onClick={() => savePhoto('')}
+                      className="text-[11px] font-semibold text-warm-500 transition hover:text-danger-600"
+                    >
+                      Remove photo
+                    </button>
+                  )}
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(event) => handlePhotoFile(event.target.files?.[0])}
+                  />
+                  {photoError && (
+                    <span className="max-w-[120px] text-center text-[10px] font-semibold text-danger-600">
+                      {photoError}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -350,8 +445,8 @@ export default function StudentProfilePage() {
           )}
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat label="Outstanding" value={money(finance.invoiceBalance, currency)} />
+        <div className={`mt-6 grid grid-cols-2 gap-3 ${canViewFinance ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
+          {canViewFinance && <Stat label="Outstanding" value={money(finance.invoiceBalance, currency)} />}
           <Stat
             label="Attendance"
             value={attendance.rate == null ? 'No records' : `${attendance.rate}%`}
@@ -665,7 +760,7 @@ export default function StudentProfilePage() {
         </div>
       )}
 
-      {tab === 'finance' && (
+      {canViewFinance && tab === 'finance' && (
         <div role="tabpanel" id="panel-finance" aria-labelledby="tab-finance" className="space-y-4">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Stat label="Invoiced" value={money(finance.invoiceTotal, currency)} />
@@ -926,8 +1021,27 @@ function EditStudentModal({
     admissionDate: student.admissionDate ? String(student.admissionDate).slice(0, 10) : '',
     admissionNumber: student.admissionNumber ?? '',
   });
+  const [photoUrl, setPhotoUrl] = useState<string>(student.photoUrl ?? '');
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const editPhotoInput = useRef<HTMLInputElement | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  async function handleEditPhoto(file: File | undefined) {
+    if (!file) return;
+    setPhotoError('');
+    setPhotoBusy(true);
+    try {
+      const dataUrl = await fileToDataUrl(file, { maxSize: 400, quality: 0.85 });
+      setPhotoUrl(dataUrl);
+    } catch (err: any) {
+      setPhotoError(err?.message || 'Could not use that image.');
+    } finally {
+      setPhotoBusy(false);
+      if (editPhotoInput.current) editPhotoInput.current.value = '';
+    }
+  }
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -949,6 +1063,7 @@ function EditStudentModal({
           dateOfBirth: form.dateOfBirth || undefined,
           admissionDate: form.admissionDate || undefined,
           admissionNumber: form.admissionNumber.trim() || undefined,
+          photoUrl: photoUrl || '',
         }),
       });
       showFeedback('SUCCESS', 'Student details updated.');
@@ -979,6 +1094,50 @@ function EditStudentModal({
     >
       <form id="edit-student-form" onSubmit={save} className="space-y-4">
         {error && <p role="alert" className="rounded-lg bg-danger-50 p-3 text-xs font-semibold text-danger-700">{error}</p>}
+        <div className="flex items-center gap-4 rounded-xl border border-warm-200 bg-ivory-50 p-3">
+          <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-warm-200 bg-sage-100 text-lg font-bold text-forest-800">
+            {photoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={photoUrl} alt="Student photo preview" className="h-full w-full object-cover" />
+            ) : (
+              initials(student.firstName, student.lastName)
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-charcoal-900">Student photo</p>
+            <p className="text-[11px] leading-snug text-warm-500">
+              Used on the student ID card and report card. A clear portrait works best.
+            </p>
+            {photoError && <p className="mt-1 text-[11px] font-semibold text-danger-600">{photoError}</p>}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => editPhotoInput.current?.click()}
+                disabled={photoBusy}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-warm-200 bg-card px-3 py-1.5 text-xs font-semibold text-charcoal-900 transition hover:bg-warm-50 disabled:opacity-60"
+              >
+                {photoBusy ? <Loader2 size={13} className="animate-spin" /> : <ImagePlus size={13} />}
+                {photoUrl ? 'Change photo' : 'Upload photo'}
+              </button>
+              {photoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setPhotoUrl('')}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-warm-500 transition hover:text-danger-600"
+                >
+                  <Trash2 size={13} /> Remove
+                </button>
+              )}
+            </div>
+            <input
+              ref={editPhotoInput}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(event) => handleEditPhoto(event.target.files?.[0])}
+            />
+          </div>
+        </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input label="First name *" required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
           <Input label="Last name *" required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
@@ -1113,6 +1272,14 @@ function GuardianModal({
       setError('First name, last name and relationship are required.');
       return;
     }
+    if (!form.phone.trim()) {
+      setError('A phone number is required for every guardian.');
+      return;
+    }
+    if (!/^\+?[\d\s\-()]{7,}$/.test(form.phone.trim())) {
+      setError('Enter a valid phone number.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -1122,7 +1289,7 @@ function GuardianModal({
           firstName: form.firstName.trim(),
           lastName: form.lastName.trim(),
           email: form.email.trim() || undefined,
-          phone: form.phone.trim() || undefined,
+          phone: form.phone.trim(),
         }),
       });
       await apiFetch(`/guardians/link/${studentId}`, {
@@ -1165,7 +1332,7 @@ function GuardianModal({
           <Input label="First name *" required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
           <Input label="Last name *" required value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
           <Input label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          <Input label="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+          <Input label="Phone *" type="tel" required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           <Input label="Relationship *" required placeholder="e.g. Mother, Father, Uncle" value={form.relation} onChange={(e) => setForm({ ...form, relation: e.target.value })} />
           <label className="flex items-center gap-2 self-end pb-2 text-xs font-semibold text-warm-700">
             <input

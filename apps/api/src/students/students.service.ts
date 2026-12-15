@@ -13,6 +13,8 @@ import { UpdateStudentDto } from './dto/update-student.dto';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import { EnrollmentStatus, Prisma, StudentStatus } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service';
+import { TeacherAccessService } from '../common/access/teacher-access.service';
+import { IdCardsService } from '../id-cards/id-cards.service';
 
 const STUDENT_ENROLLMENT_INCLUDE = {
   class: true,
@@ -29,6 +31,8 @@ export class StudentsService {
     private gateway: CommunicationGateway,
     private settings: SettingsService,
     private notifications: NotificationsService,
+    private access: TeacherAccessService,
+    private idCards: IdCardsService,
   ) {}
 
   /**
@@ -156,12 +160,19 @@ export class StudentsService {
       schoolId,
     );
 
+    // Automatically issue a student ID card for every registered student.
+    try {
+      await this.idCards.ensureCardForStudent(schoolId, created.student.id, created.enrollment?.academicYearId, actorId);
+    } catch {
+      // Card issuance must never block student registration; the ID cards page reconciles missing cards on load.
+    }
+
     this.gateway.broadcastToSchool(schoolId, 'STUDENT_CREATED', created.student);
 
     return { ...created.student, enrollment: created.enrollment };
   }
 
-  async findAll(schoolId: string, pagination: PaginationDto) {
+  async findAll(schoolId: string, pagination: PaginationDto, actor?: { id: string; roles?: string[] }) {
     const { page = 1, limit = 20, search } = pagination;
     const skip = (page - 1) * limit;
 
@@ -179,6 +190,22 @@ export class StudentsService {
           }
         : {}),
     };
+
+    if (actor) {
+      const scope = await this.access.resolve(schoolId, actor);
+      if (!scope.unrestricted) {
+        if (scope.sectionIds.length === 0) {
+          return { items: [], meta: { total: 0, page, limit, totalPages: 1 } };
+        }
+        where.AND = [
+          {
+            enrollments: {
+              some: { schoolId, sectionId: { in: scope.sectionIds } },
+            },
+          },
+        ];
+      }
+    }
 
     const [items, total] = await Promise.all([
       this.prisma.student.findMany({
@@ -214,7 +241,11 @@ export class StudentsService {
     };
   }
 
-  async findOne(schoolId: string, id: string) {
+  async findOne(schoolId: string, id: string, actor?: { id: string; roles?: string[] }) {
+    if (actor) {
+      const scope = await this.access.resolve(schoolId, actor);
+      await this.access.assertStudentAccess(schoolId, scope, id);
+    }
     const student = await this.prisma.student.findFirst({
       where: { id, schoolId },
       include: {
@@ -243,8 +274,10 @@ export class StudentsService {
    * Everything the student profile screen needs, from real records:
    * placement, finance position, attendance and published results.
    */
-  async getOverview(schoolId: string, id: string) {
-    const student = await this.findOne(schoolId, id);
+  async getOverview(schoolId: string, id: string, actor?: { id: string; roles?: string[] }) {
+    const student = await this.findOne(schoolId, id, actor);
+    const scope = actor ? await this.access.resolve(schoolId, actor) : null;
+    const restricted = scope ? !scope.unrestricted : false;
     const currentEnrollment = student.enrollments.find((e) => e.status === EnrollmentStatus.ACTIVE) ?? null;
     const enrollmentFilter = currentEnrollment ? { enrollmentId: currentEnrollment.id } : {};
 
@@ -308,16 +341,27 @@ export class StudentsService {
     return {
       student,
       currentEnrollment,
-      finance: {
-        currency: invoices[0]?.currency ?? null,
-        invoiceTotal,
-        invoicePaid,
-        invoiceBalance,
-        invoiceCount: invoices.length,
-        invoices: invoices.slice(0, 10),
-        payments: payments.slice(0, 10),
-        lastPaymentAt: payments[0]?.paymentDate ?? null,
-      },
+      finance: restricted
+        ? {
+            currency: null,
+            invoiceTotal: 0,
+            invoicePaid: 0,
+            invoiceBalance: 0,
+            invoiceCount: 0,
+            invoices: [],
+            payments: [],
+            lastPaymentAt: null,
+          }
+        : {
+            currency: invoices[0]?.currency ?? null,
+            invoiceTotal,
+            invoicePaid,
+            invoiceBalance,
+            invoiceCount: invoices.length,
+            invoices: invoices.slice(0, 10),
+            payments: payments.slice(0, 10),
+            lastPaymentAt: payments[0]?.paymentDate ?? null,
+          },
       attendance: {
         ...attendance,
         rate:
@@ -370,6 +414,9 @@ export class StudentsService {
         admissionDate: dto.admissionDate,
         dateOfBirth: dto.dateOfBirth,
         gender: dto.gender,
+        ...(dto.photoUrl !== undefined
+          ? { photoUrl: dto.photoUrl.trim() || null }
+          : {}),
         status: dto.status,
         userId: dto.userId,
       },

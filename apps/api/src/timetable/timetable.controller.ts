@@ -15,11 +15,15 @@ import {
   CreateCalendarEventDto
 } from './dto/timetable.dto';
 import { EntryStatus } from '@prisma/client';
+import { TeacherAccessService } from '../common/access/teacher-access.service';
 
 @UseGuards(JwtAuthGuard, RolesGuard, TenantGuard)
 @Controller('timetable')
 export class TimetableController {
-  constructor(private readonly timetableService: TimetableService) {}
+  constructor(
+    private readonly timetableService: TimetableService,
+    private readonly access: TeacherAccessService,
+  ) {}
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TIMETABLE_OFFICER')
   @Get('dashboard')
@@ -77,6 +81,15 @@ export class TimetableController {
         classId: enrollment.classId,
         sectionId: enrollment.sectionId,
         status: EntryStatus.PUBLISHED
+      });
+    }
+
+    const scope = await this.access.resolve(schoolId, user);
+    if (scope.isTeacher && !scope.isManager) {
+      if (!scope.teacherId) return [];
+      return this.timetableService.findAllEntries(schoolId, {
+        ...filters,
+        teacherId: scope.teacherId,
       });
     }
 

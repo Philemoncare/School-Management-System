@@ -25,14 +25,14 @@ export class SubjectsController {
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER', 'TIMETABLE_OFFICER', 'ACADEMIC_COORDINATOR')
   @Get()
-  findAll(@ActiveSchool() schoolId: string) {
-    return this.subjectsService.findAll(schoolId);
+  findAll(@ActiveSchool() schoolId: string, @CurrentUser() user: any) {
+    return this.subjectsService.findAll(schoolId, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Get(':id')
-  findOne(@ActiveSchool() schoolId: string, @Param('id') id: string) {
-    return this.subjectsService.findOne(schoolId, id);
+  findOne(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any) {
+    return this.subjectsService.findOne(schoolId, id, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL')

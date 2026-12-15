@@ -7,6 +7,8 @@ import { EnrollmentStatus, Prisma, StudentStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { AuditService } from '../audit/audit.service';
+import { isValidPhone, normalizePhone } from '../common/utils/phone';
+import { isUniqueViolation } from '../common/utils/prisma-errors';
 
 /**
  * Bulk student import.
@@ -49,6 +51,17 @@ const FIELD_ALIASES: Record<string, string[]> = {
     'enrolment date',
   ],
   gender: ['gender', 'sex'],
+  photoUrl: [
+    'photo url',
+    'photourl',
+    'photo',
+    'photo link',
+    'picture',
+    'picture url',
+    'image',
+    'image url',
+    'passport photo',
+  ],
   studentNumber: [
     'student number',
     'studentnumber',
@@ -373,6 +386,7 @@ export class StudentImportService {
           admissionDate,
           dateOfBirth: dateOfBirth as Date,
           gender: values.gender || null,
+          photoUrl: this.normalizePhotoUrl(values.photoUrl),
           status,
         },
       });
@@ -425,7 +439,11 @@ export class StudentImportService {
     },
   ) {
     const conditions: Prisma.GuardianWhereInput[] = [];
-    if (guardian.phone) conditions.push({ phone: guardian.phone });
+    const guardianPhone = normalizePhone(guardian.phone);
+    if (!guardianPhone || !isValidPhone(guardianPhone)) {
+      throw new Error('A valid guardian phone number is required.');
+    }
+    conditions.push({ phone: guardianPhone });
     if (guardian.email) conditions.push({ email: guardian.email.toLowerCase() });
 
     if (conditions.length > 0) {
@@ -433,7 +451,7 @@ export class StudentImportService {
       if (existing) {
         // Fill in missing contact details rather than creating a near-duplicate.
         const updates: Prisma.GuardianUpdateInput = {};
-        if (!existing.phone && guardian.phone) updates.phone = guardian.phone;
+        if (!existing.phone && guardianPhone) updates.phone = guardianPhone;
         if (!existing.email && guardian.email) updates.email = guardian.email.toLowerCase();
         if (!existing.address && guardian.address) updates.address = guardian.address;
         if (Object.keys(updates).length > 0) {
@@ -443,15 +461,22 @@ export class StudentImportService {
       }
     }
 
-    return tx.guardian.create({
-      data: {
-        firstName: guardian.firstName || 'Guardian',
-        lastName: guardian.lastName || '',
-        phone: guardian.phone || null,
-        email: guardian.email ? guardian.email.toLowerCase() : null,
-        address: guardian.address || null,
-      },
-    });
+    try {
+      return await tx.guardian.create({
+        data: {
+          firstName: guardian.firstName || 'Guardian',
+          lastName: guardian.lastName || '',
+          phone: guardianPhone,
+          email: guardian.email ? guardian.email.toLowerCase() : null,
+          address: guardian.address || null,
+        },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new Error('This guardian phone number is already registered to another guardian.');
+      }
+      throw error;
+    }
   }
 
   private guardianName(values: Record<string, string>) {
@@ -593,6 +618,27 @@ export class StudentImportService {
       warnings.push(`Status "${values.status}" is not recognised; the student will be active.`);
     }
 
+    const rawPhotoUrl = text(values.photoUrl);
+    if (rawPhotoUrl && !this.normalizePhotoUrl(rawPhotoUrl)) {
+      warnings.push(
+        'Photo URL was ignored: use an http(s) image link or an uploaded data:image URL.',
+      );
+    }
+
+    const hasGuardian =
+      Boolean(text(values.guardianFirstName)) ||
+      Boolean(text(values.guardianLastName)) ||
+      Boolean(text(values.guardianName)) ||
+      Boolean(text(values.guardianEmail)) ||
+      Boolean(text(values.guardianPhone));
+    if (hasGuardian) {
+      if (!text(values.guardianPhone)) {
+        errors.push('Guardian phone number is required.');
+      } else if (!isValidPhone(values.guardianPhone)) {
+        errors.push('Guardian phone number is not valid. Use a phone number with 7 to 15 digits.');
+      }
+    }
+
     const normalizedValues: Record<string, string> = {
       firstName,
       middleName: text(values.middleName),
@@ -600,6 +646,7 @@ export class StudentImportService {
       dateOfBirth: toIsoDate(dateOfBirth),
       admissionDate: toIsoDate(parseDate(values.admissionDate) ?? new Date()),
       gender: normalizeGender(values.gender),
+      photoUrl: this.normalizePhotoUrl(values.photoUrl) || '',
       studentNumber,
       admissionNumber,
       status: STATUS_VALUES.has(values.status?.toUpperCase() as StudentStatus)
@@ -631,6 +678,15 @@ export class StudentImportService {
       warnings,
       resolved: { academicYearId, classId, sectionId, termId },
     };
+  }
+
+  private normalizePhotoUrl(value: unknown): string | null {
+    const raw = text(value);
+    if (!raw) return null;
+    if (/^https?:\/\//i.test(raw) || /^data:image\//i.test(raw)) {
+      return raw.length <= 2_000_000 ? raw : null;
+    }
+    return null;
   }
 
   private resolveClass(

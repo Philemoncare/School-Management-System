@@ -12,6 +12,7 @@ import { showFeedback } from '@/components/layout/global-feedback';
 import {
   ChevronLeft,
   ChevronRight,
+  CreditCard,
   GraduationCap,
   Loader2,
   Plus,
@@ -53,6 +54,9 @@ export default function StudentsListPage() {
   const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
   const canCreate = roles.some((role) =>
     ['SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST'].includes(role),
+  );
+  const canPrintIdCards = roles.some((role) =>
+    ['SCHOOL_ADMIN', 'PRINCIPAL'].includes(role),
   );
 
   const [items, setItems] = useState<StudentRow[]>([]);
@@ -112,6 +116,15 @@ export default function StudentsListPage() {
         </div>
         {canCreate && (
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            {canPrintIdCards && (
+              <Link
+                href="/dashboard/id-cards"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-warm-200 bg-card px-3.5 py-2 text-xs font-bold text-warm-600 shadow-xs transition-colors hover:bg-warm-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30 sm:w-auto"
+              >
+                <CreditCard size={15} />
+                ID Cards
+              </Link>
+            )}
             <Link
               href="/dashboard/students/import"
               className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-warm-200 bg-card px-3.5 py-2 text-xs font-bold text-warm-600 shadow-xs transition-colors hover:bg-warm-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30 sm:w-auto"

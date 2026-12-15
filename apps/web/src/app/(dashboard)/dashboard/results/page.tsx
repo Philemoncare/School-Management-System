@@ -29,6 +29,8 @@ export default function ResultsCommandCenter() {
   const [years, setYears] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState<string | null>(null);
+  const [history, setHistory] = useState<any[]>([]);
+  const [reportCards, setReportCards] = useState<any[]>([]);
 
   // Form states for bulk calculation
   const [config, setConfig] = useState({
@@ -37,16 +39,26 @@ export default function ResultsCommandCenter() {
     classId: ''
   });
 
+  async function loadResultInsights() {
+    const [historyData, cardsData] = await Promise.all([
+      apiFetch('/results/history').catch(() => []),
+      apiFetch('/results/report-cards').catch(() => []),
+    ]);
+    setHistory(Array.isArray(historyData) ? historyData : []);
+    setReportCards(Array.isArray(cardsData) ? cardsData : []);
+  }
+
   useEffect(() => {
     Promise.all([
       apiFetch('/classes'),
       apiFetch('/academic-years')
     ]).then(([classesData, yearsData]) => {
-      setClasses(classesData);
-      setYears(yearsData);
-      if (yearsData.length > 0) {
+      setClasses(Array.isArray(classesData) ? classesData : []);
+      setYears(Array.isArray(yearsData) ? yearsData : []);
+      if (Array.isArray(yearsData) && yearsData.length > 0) {
         setConfig(prev => ({ ...prev, academicYearId: yearsData.find((y: any) => y.isCurrent)?.id || yearsData[0].id }));
       }
+      return loadResultInsights();
     }).catch(console.error).finally(() => setLoading(false));
   }, []);
 
@@ -59,6 +71,7 @@ export default function ResultsCommandCenter() {
         body: JSON.stringify(config)
       });
       showFeedback('SUCCESS', 'Results calculated and ranked successfully');
+      loadResultInsights();
     } catch (err) {
       console.error(err);
       showFeedback('ERROR', 'Calculation failed');
@@ -77,6 +90,7 @@ export default function ResultsCommandCenter() {
         body: JSON.stringify(config)
       });
       showFeedback('SUCCESS', 'Results published successfully');
+      loadResultInsights();
     } catch (err) {
       console.error(err);
       showFeedback('ERROR', 'Publication failed');
@@ -157,9 +171,21 @@ export default function ResultsCommandCenter() {
                  <Link href="/dashboard/results/history" className="text-[11px] font-semibold text-forest-700 uppercase tracking-wide flex items-center gap-1">Full History <ChevronRight size={14}/></Link>
               </div>
               <div className="space-y-4">
-                 <PublicationItem label="Grade 10 - Science" time="2 hours ago" status="PUBLISHED" count={42} />
-                 <PublicationItem label="Grade 12 - Mathematics" time="Yesterday" status="LOCKED" count={128} />
-                 <PublicationItem label="JHS 3 - Final Mock" time="3 days ago" status="PUBLISHED" count={95} />
+                {history.length === 0 ? (
+                  <p className="rounded-xl border border-warm-100 bg-ivory-50 p-6 text-center text-xs font-semibold text-warm-500">
+                    No results have been published yet. Calculate and publish a class to see it here.
+                  </p>
+                ) : (
+                  history.slice(0, 5).map((group: any) => (
+                    <PublicationItem
+                      key={group.id}
+                      label={`${group.class?.name || 'Class'}${group.term?.name ? ` · ${group.term.name}` : ''}${group.academicYear?.name ? ` · ${group.academicYear.name}` : ''}`}
+                      time={group.lastPublishedAt ? new Date(group.lastPublishedAt).toLocaleDateString() : 'Not published'}
+                      status={group.locked > 0 && group.published === 0 ? 'LOCKED' : group.published > 0 ? 'PUBLISHED' : 'GENERATED'}
+                      count={group.published || group.generated || group.totalStudents || 0}
+                    />
+                  ))
+                )}
               </div>
            </section>
         </div>
@@ -170,18 +196,51 @@ export default function ResultsCommandCenter() {
                  <TrendingUp className="text-sage-400" /> Academic Analytics
               </h3>
               <div className="space-y-6">
-                 <div className="p-5 bg-card/5 rounded-2xl border border-white/5">
-                    <p className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide mb-1">Overall Pass Rate</p>
-                    <p className="text-3xl font-semibold">94.2%</p>
-                    <div className="mt-3 h-1.5 bg-card/10 rounded-full overflow-hidden">
-                       <div className="h-full bg-forest-500 w-[94.2%]" />
-                    </div>
-                 </div>
-                 <div className="p-5 bg-card/5 rounded-2xl border border-white/5">
-                    <p className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide mb-1">Top Subject</p>
-                    <p className="text-xl font-semibold">English Literature</p>
-                    <p className="text-[11px] font-bold text-warm-500 uppercase mt-1">Average: 82.4%</p>
-                 </div>
+                 {(() => {
+                   const scored = reportCards.filter((card: any) => card.averagePercentage != null);
+                   const passRate = scored.length > 0
+                     ? (scored.filter((card: any) => Number(card.averagePercentage) >= 50).length / scored.length) * 100
+                     : null;
+                   const subjectTotals = new Map<string, { total: number; count: number }>();
+                   for (const card of reportCards) {
+                     for (const snapshot of card.subjectSnapshots || []) {
+                       const name = snapshot.subject?.name || 'Subject';
+                       const current = subjectTotals.get(name) || { total: 0, count: 0 };
+                       current.total += Number(snapshot.score ?? snapshot.totalScore ?? 0);
+                       current.count += 1;
+                       subjectTotals.set(name, current);
+                     }
+                   }
+                   const topSubject = [...subjectTotals.entries()]
+                     .map(([name, value]) => ({ name, average: value.count ? value.total / value.count : 0 }))
+                     .sort((a, b) => b.average - a.average)[0];
+                   if (scored.length === 0) {
+                     return (
+                       <p className="rounded-2xl border border-white/10 bg-card/5 p-5 text-xs font-semibold text-warm-300">
+                         Analytics appear once published results and report cards exist for your school.
+                       </p>
+                     );
+                   }
+                   return (
+                     <>
+                       <div className="p-5 bg-card/5 rounded-2xl border border-white/5">
+                          <p className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide mb-1">Overall Pass Rate</p>
+                          <p className="text-3xl font-semibold">{passRate != null ? `${passRate.toFixed(1)}%` : '—'}</p>
+                          <div className="mt-3 h-1.5 bg-card/10 rounded-full overflow-hidden">
+                             <div className="h-full bg-forest-500" style={{ width: `${Math.min(passRate || 0, 100)}%` }} />
+                          </div>
+                          <p className="mt-2 text-[10px] font-semibold uppercase text-warm-400">{scored.length} report card{scored.length === 1 ? '' : 's'} analysed</p>
+                       </div>
+                       <div className="p-5 bg-card/5 rounded-2xl border border-white/5">
+                          <p className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide mb-1">Top Subject</p>
+                          <p className="text-xl font-semibold">{topSubject?.name || '—'}</p>
+                          <p className="text-[11px] font-bold text-warm-500 uppercase mt-1">
+                            Average: {topSubject ? `${topSubject.average.toFixed(1)}%` : '—'}
+                          </p>
+                       </div>
+                     </>
+                   );
+                 })()}
               </div>
            </section>
 

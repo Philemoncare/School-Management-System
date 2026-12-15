@@ -1,4 +1,5 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import { Injectable, ConflictException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { TeacherAccessService } from '../common/access/teacher-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateClassDto, UpdateClassDto } from './dto/class.dto';
@@ -9,6 +10,7 @@ export class ClassesService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private access: TeacherAccessService,
   ) {}
 
   async create(schoolId: string, dto: CreateClassDto, actorId: string) {
@@ -43,9 +45,14 @@ export class ClassesService {
     return clazz;
   }
 
-  async findAll(schoolId: string) {
+  async findAll(schoolId: string, actor?: { id: string; roles?: string[] }) {
+    let classIds: string[] | undefined;
+    if (actor) {
+      const scope = await this.access.resolve(schoolId, actor);
+      if (!scope.unrestricted) classIds = scope.classIds;
+    }
     const classes = await this.prisma.class.findMany({
-      where: { schoolId },
+      where: { schoolId, ...(classIds ? { id: { in: classIds } } : {}) },
       orderBy: [{ level: 'asc' }, { name: 'asc' }],
       include: {
         _count: { select: { sections: true, enrollments: true } },
@@ -54,7 +61,13 @@ export class ClassesService {
     return sortClasses(classes);
   }
 
-  async findOne(schoolId: string, id: string) {
+  async findOne(schoolId: string, id: string, actor?: { id: string; roles?: string[] }) {
+    if (actor) {
+      const scope = await this.access.resolve(schoolId, actor);
+      if (!scope.unrestricted && !scope.classIds.includes(id)) {
+        throw new ForbiddenException('You can only view classes assigned to you.');
+      }
+    }
     const clazz = await this.prisma.class.findFirst({
       where: { id, schoolId },
       include: {

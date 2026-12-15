@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api/client';
@@ -9,7 +9,8 @@ import { collectUserRoles } from '@/lib/auth/roles';
 import { Input, Select } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { showFeedback } from '@/components/layout/global-feedback';
-import { ArrowLeft, GraduationCap, Loader2, Save, Upload, UserPlus, Mail, Phone, Users } from 'lucide-react';
+import { ArrowLeft, GraduationCap, ImagePlus, Loader2, Save, Trash2, Upload, UserPlus, Mail, Phone, Users } from 'lucide-react';
+import { fileToDataUrl } from '@/lib/image';
 
 interface Option {
   id: string;
@@ -47,6 +48,7 @@ export default function NewStudentPage() {
     admissionNumber: '',
     admissionDate: today(),
     studentNumber: '',
+    photoUrl: '',
     academicYearId: '',
     termId: '',
     classId: '',
@@ -63,6 +65,24 @@ export default function NewStudentPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [guardianTab, setGuardianTab] = useState<'none' | 'new' | 'existing'>('none');
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+
+  async function handlePhotoFile(file: File | undefined) {
+    if (!file) return;
+    setPhotoError('');
+    setPhotoBusy(true);
+    try {
+      const dataUrl = await fileToDataUrl(file, { maxSize: 400, quality: 0.85 });
+      setForm((previous) => ({ ...previous, photoUrl: dataUrl }));
+    } catch (err: any) {
+      setPhotoError(err?.message || 'Could not use that image.');
+    } finally {
+      setPhotoBusy(false);
+      if (photoInputRef.current) photoInputRef.current.value = '';
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -175,6 +195,11 @@ export default function NewStudentPage() {
       if (!form.guardianFirstName.trim()) errors.guardianFirstName = 'Guardian first name is required.';
       if (!form.guardianLastName.trim()) errors.guardianLastName = 'Guardian last name is required.';
       if (!form.guardianRelationship.trim()) errors.guardianRelationship = 'Relationship is required.';
+      if (!form.guardianPhone.trim()) {
+        errors.guardianPhone = 'A unique phone number is required for every guardian.';
+      } else if (!/^\+?[\d\s\-()]{7,}$/.test(form.guardianPhone.trim())) {
+        errors.guardianPhone = 'Enter a valid phone number.';
+      }
     }
 
     setFieldErrors(errors);
@@ -206,6 +231,7 @@ export default function NewStudentPage() {
       if (form.middleName.trim()) payload.middleName = form.middleName.trim();
       if (form.admissionNumber.trim()) payload.admissionNumber = form.admissionNumber.trim();
       if (form.studentNumber.trim()) payload.studentNumber = form.studentNumber.trim();
+      if (form.photoUrl) payload.photoUrl = form.photoUrl;
 
       const created = await apiFetch('/students', {
         method: 'POST',
@@ -222,7 +248,7 @@ export default function NewStudentPage() {
               firstName: form.guardianFirstName.trim(),
               lastName: form.guardianLastName.trim(),
               email: form.guardianEmail.trim() || undefined,
-              phone: form.guardianPhone.trim() || undefined,
+              phone: form.guardianPhone.trim(),
             }),
           });
           await apiFetch(`/guardians/link/${studentId}`, {
@@ -338,6 +364,61 @@ export default function NewStudentPage() {
               <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-warm-600">
                 <GraduationCap size={16} /> Student details
               </h2>
+              <div className="flex items-center gap-4 rounded-xl border border-warm-200 bg-ivory-50 p-3">
+                <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-warm-200 bg-sage-100 text-lg font-bold text-forest-800">
+                  {form.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={form.photoUrl}
+                      alt="Student photo preview"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    `${form.firstName[0] ?? ''}${form.lastName[0] ?? ''}`.toUpperCase() || 'ST'
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-charcoal-900">Student photo</p>
+                  <p className="text-[11px] leading-snug text-warm-500">
+                    Optional now, and also used on the student ID card and report card. You can
+                    upload or change it later from the student profile.
+                  </p>
+                  {photoError && (
+                    <p className="mt-1 text-[11px] font-semibold text-danger-600">{photoError}</p>
+                  )}
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => photoInputRef.current?.click()}
+                      disabled={photoBusy}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-warm-200 bg-card px-3 py-1.5 text-xs font-semibold text-charcoal-900 transition hover:bg-warm-50 disabled:opacity-60"
+                    >
+                      {photoBusy ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <ImagePlus size={13} />
+                      )}
+                      {form.photoUrl ? 'Change photo' : 'Upload photo'}
+                    </button>
+                    {form.photoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setForm((previous) => ({ ...previous, photoUrl: '' }))}
+                        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-warm-500 transition hover:text-danger-600"
+                      >
+                        <Trash2 size={13} /> Remove
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(event) => handlePhotoFile(event.target.files?.[0])}
+                  />
+                </div>
+              </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Input
                   label="First name *"
@@ -575,10 +656,12 @@ export default function NewStudentPage() {
                     onChange={(event) => setForm({ ...form, guardianEmail: event.target.value })}
                   />
                   <Input
-                    label="Phone"
+                    label="Phone *"
+                    required
                     placeholder="+233 24 000 0000"
                     value={form.guardianPhone}
-                    helperText="Used for SMS messages."
+                    error={fieldErrors.guardianPhone}
+                    helperText="Required and must not be used by another guardian."
                     onChange={(event) => setForm({ ...form, guardianPhone: event.target.value })}
                   />
                   <div className="col-span-1 sm:col-span-1 lg:col-span-1 flex items-center gap-2 pt-6">

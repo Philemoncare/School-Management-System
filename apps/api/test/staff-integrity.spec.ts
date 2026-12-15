@@ -76,7 +76,7 @@ describe('StaffService data integrity (unit)', () => {
 
     const createdData = prisma.staff.create.mock.calls[0][0].data;
     expect(createdData.email).toBe('ph@school.edu'); // trimmed + lowercased
-    expect(createdData.phone).toBe('+233 123 456'); // trimmed
+    expect(createdData.phone).toBe('+233123456'); // canonically normalised
     expect(createdData.gender).toBe('MALE'); // standardised
     expect(createdData.employmentType).toBe('FULL_TIME'); // standardised
     expect(createdData.dateOfBirth).toBeInstanceOf(Date);
@@ -157,7 +157,7 @@ describe('StaffService data integrity (unit)', () => {
     expect(prisma.staff.create).not.toHaveBeenCalled();
     const data = prisma.teacher.create.mock.calls[0][0].data;
     expect(data.email).toBe('kofi@school.edu');
-    expect(data.phone).toBe('0244 000 111');
+    expect(data.phone).toBe('+233244000111');
     expect(data.gender).toBe('FEMALE');
     expect(data.specialization).toBe('Mathematics Teacher');
     expect(data.dateOfJoining).toBeInstanceOf(Date);

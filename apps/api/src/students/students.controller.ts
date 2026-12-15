@@ -52,27 +52,30 @@ export class StudentsController {
   @Get()
   findAll(
     @ActiveSchool() schoolId: string,
-    @Query() pagination: PaginationDto
+    @Query() pagination: PaginationDto,
+    @CurrentUser() user: any,
   ) {
-    return this.studentsService.findAll(schoolId, pagination);
+    return this.studentsService.findAll(schoolId, pagination, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER', 'ACCOUNTANT')
   @Get(':id/overview')
   getOverview(
     @ActiveSchool() schoolId: string,
-    @Param('id') id: string
+    @Param('id') id: string,
+    @CurrentUser() user: any,
   ) {
-    return this.studentsService.getOverview(schoolId, id);
+    return this.studentsService.getOverview(schoolId, id, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER', 'ACCOUNTANT')
   @Get(':id')
   findOne(
     @ActiveSchool() schoolId: string,
-    @Param('id') id: string
+    @Param('id') id: string,
+    @CurrentUser() user: any,
   ) {
-    return this.studentsService.findOne(schoolId, id);
+    return this.studentsService.findOne(schoolId, id, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL')

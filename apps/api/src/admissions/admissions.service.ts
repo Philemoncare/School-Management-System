@@ -14,6 +14,8 @@ import { OutboxService } from '../workflow/events/outbox.service';
 import { DomainEvent } from '../workflow/events/domain-event';
 import { SettingsService } from '../settings/settings.service';
 import { sortClasses } from '../academics/class-order';
+import { isValidPhone, normalizePhone } from '../common/utils/phone';
+import { isUniqueViolation } from '../common/utils/prisma-errors';
 
 @Injectable()
 export class AdmissionsService {
@@ -390,21 +392,40 @@ export class AdmissionsService {
 
       // 2. Link Guardians
       for (const appGuardian of application.guardians) {
-        // Find or create guardian
-        let guardian = await tx.guardian.findFirst({
-          where: { email: appGuardian.email }
-        });
+        // Find or create guardian; every guardian needs a valid unique phone.
+        const guardianPhone = normalizePhone(appGuardian.phone);
+        if (!guardianPhone || !isValidPhone(guardianPhone)) {
+          throw new BadRequestException(
+            `A valid phone number is required for guardian ${appGuardian.firstName || ''} ${appGuardian.lastName || ''}.`.replace(/\s+/g, ' ').trim(),
+          );
+        }
+        const appGuardianEmail = appGuardian.email?.trim().toLowerCase() || undefined;
+        const orConditions: Prisma.GuardianWhereInput[] = [];
+        if (appGuardianEmail) orConditions.push({ email: appGuardianEmail });
+        orConditions.push({ phone: guardianPhone });
+        let guardian = await tx.guardian.findFirst({ where: { OR: orConditions } });
 
         if (!guardian) {
-          guardian = await tx.guardian.create({
-            data: {
-              firstName: appGuardian.firstName,
-              lastName: appGuardian.lastName,
-              email: appGuardian.email,
-              phone: appGuardian.phone,
-              address: appGuardian.address
+          try {
+            guardian = await tx.guardian.create({
+              data: {
+                firstName: appGuardian.firstName,
+                lastName: appGuardian.lastName,
+                email: appGuardianEmail,
+                phone: guardianPhone,
+                address: appGuardian.address
+              }
+            });
+          } catch (error) {
+            if (isUniqueViolation(error)) {
+              guardian = await tx.guardian.findFirst({ where: { OR: orConditions } });
+              if (!guardian) {
+                throw new ConflictException('This guardian phone number is already registered to another guardian.');
+              }
+            } else {
+              throw error;
             }
-          });
+          }
         }
 
         await tx.studentGuardian.create({

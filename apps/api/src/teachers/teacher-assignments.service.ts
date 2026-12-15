@@ -2,12 +2,14 @@ import { Injectable, ConflictException, NotFoundException } from '@nestjs/common
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateTeacherAssignmentDto } from './dto/teacher-assignment.dto';
+import { TeacherAccessService } from '../common/access/teacher-access.service';
 
 @Injectable()
 export class TeacherAssignmentsService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private access: TeacherAccessService,
   ) {}
 
   async create(schoolId: string, dto: CreateTeacherAssignmentDto, actorId: string) {
@@ -52,9 +54,20 @@ export class TeacherAssignmentsService {
     return assignment;
   }
 
-  async findAll(schoolId: string) {
+  async findAll(schoolId: string, actor?: { id: string; roles?: string[] }) {
+    let teacherId: string | undefined;
+    if (actor) {
+      const scope = await this.access.resolve(schoolId, actor);
+      if (!scope.unrestricted) {
+        if (!scope.teacherId) return [];
+        teacherId = scope.teacherId;
+      }
+    }
     return this.prisma.teacherAssignment.findMany({
-      where: { academicYear: { schoolId } },
+      where: {
+        academicYear: { schoolId },
+        ...(teacherId ? { teacherId } : {}),
+      },
       include: {
         teacher: true,
         subject: true,

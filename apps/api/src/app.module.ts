@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { AppController } from "./app.controller";
 import { PrismaModule } from "./prisma/prisma.module";
+import { AccessModule } from "./common/access/access.module";
 import { FrontOfficeModule } from "./front-office/front-office.module";
 import { HealthModule } from "./health/health.module";
 import { AuthModule } from "./auth/auth.module";
@@ -18,6 +19,7 @@ import { AttendanceModule } from "./attendance/attendance.module";
 import { AssessmentsModule } from "./assessments/assessments.module";
 import { GradingModule } from "./grading/grading.module";
 import { ResultsModule } from "./results/results.module";
+import { IdCardsModule } from "./id-cards/id-cards.module";
 import { FinanceModule } from "./finance/finance.module";
 import { NotificationsModule } from "./notifications/notifications.module";
 import { SubscriptionsModule } from "./subscriptions/subscriptions.module";
@@ -54,6 +56,7 @@ import { redisConnectionConfig } from "./redis/redis-connection";
 @Module({
   imports: [
     PrismaModule,
+    AccessModule,
     AuthModule,
     AuditModule,
     SchoolsModule,
@@ -67,6 +70,7 @@ import { redisConnectionConfig } from "./redis/redis-connection";
     AssessmentsModule,
     GradingModule,
     ResultsModule,
+    IdCardsModule,
     FinanceModule,
     NotificationsModule,
     SubscriptionsModule,

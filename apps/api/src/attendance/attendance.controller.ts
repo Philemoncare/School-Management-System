@@ -22,37 +22,40 @@ export class AttendanceController {
     @Body() dto: CreateAttendanceSessionDto,
     @CurrentUser() user: any
   ) {
-    return this.attendanceService.createSession(schoolId, dto, user.id);
+    return this.attendanceService.createSession(schoolId, dto, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Get('records')
-  findRecords(@ActiveSchool() schoolId: string, @Query() filters: any) {
-    return this.attendanceService.findRecords(schoolId, filters);
+  findRecords(@ActiveSchool() schoolId: string, @Query() filters: any, @CurrentUser() user: any) {
+    return this.attendanceService.findRecords(schoolId, filters, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Get('sessions')
   findSessions(
     @ActiveSchool() schoolId: string,
-    @Query() filters: any
+    @Query() filters: any,
+    @CurrentUser() user: any,
   ) {
-    return this.attendanceService.findSessions(schoolId, filters);
+    return this.attendanceService.findSessions(schoolId, filters, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Get('sessions/:id')
   getSession(
     @ActiveSchool() schoolId: string,
-    @Param('id') id: string
+    @Param('id') id: string,
+    @CurrentUser() user: any,
   ) {
-    return this.attendanceService.getSessionWithRecords(schoolId, id);
+    return this.attendanceService.getSessionWithRecords(schoolId, id, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Get('eligible-students')
   getEligibleStudentsForClass(
     @ActiveSchool() schoolId: string,
+    @CurrentUser() user: any,
     @Query('classId') classId: string,
     @Query('sectionId') sectionId?: string,
     @Query('academicYearId') academicYearId?: string,
@@ -62,6 +65,7 @@ export class AttendanceController {
       classId,
       sectionId || undefined,
       academicYearId || undefined,
+      user,
     );
   }
 
@@ -69,9 +73,10 @@ export class AttendanceController {
   @Get('sessions/:id/eligible-students')
   getEligibleStudents(
     @ActiveSchool() schoolId: string,
-    @Param('id') id: string
+    @Param('id') id: string,
+    @CurrentUser() user: any,
   ) {
-    return this.attendanceService.getEligibleStudents(schoolId, id);
+    return this.attendanceService.getEligibleStudents(schoolId, id, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
@@ -82,7 +87,7 @@ export class AttendanceController {
     @Body() dto: MarkAttendanceDto,
     @CurrentUser() user: any
   ) {
-    return this.attendanceService.markAttendance(schoolId, id, dto, user.id);
+    return this.attendanceService.markAttendance(schoolId, id, dto, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
@@ -93,7 +98,7 @@ export class AttendanceController {
     @Body() dto: BulkMarkAttendanceDto,
     @CurrentUser() user: any
   ) {
-    return this.attendanceService.bulkMarkAttendance(schoolId, id, dto, user.id);
+    return this.attendanceService.bulkMarkAttendance(schoolId, id, dto, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
@@ -103,7 +108,7 @@ export class AttendanceController {
     @Param('id') id: string,
     @CurrentUser() user: any
   ) {
-    return this.attendanceService.updateSessionStatus(schoolId, id, AttendanceSessionStatus.COMPLETED, user.id);
+    return this.attendanceService.updateSessionStatus(schoolId, id, AttendanceSessionStatus.COMPLETED, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
@@ -113,6 +118,6 @@ export class AttendanceController {
     @Param('id') id: string,
     @CurrentUser() user: any
   ) {
-    return this.attendanceService.updateSessionStatus(schoolId, id, AttendanceSessionStatus.LOCKED, user.id);
+    return this.attendanceService.updateSessionStatus(schoolId, id, AttendanceSessionStatus.LOCKED, user);
   }
 }

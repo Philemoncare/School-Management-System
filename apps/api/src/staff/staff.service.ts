@@ -12,6 +12,8 @@ import { OutboxService } from '../workflow/events/outbox.service';
 import { DomainEvent } from '../workflow/events/domain-event';
 import { CreateStaffDto, UpdateStaffDto, GENDER_VALUES, EMPLOYMENT_TYPES } from './dto/create-staff.dto';
 import { computeStaffCompletion, deriveAccountStatus } from './staff-profile.util';
+import { isValidPhone, normalizePhone } from '../common/utils/phone';
+import { isUniqueViolation } from '../common/utils/prisma-errors';
 
 @Injectable()
 export class StaffService {
@@ -72,7 +74,7 @@ export class StaffService {
   private buildCreateDetails(dto: CreateStaffDto) {
     return {
       email: this.normalizeEmail(dto.email),
-      phone: this.clean(dto.phone),
+      phone: normalizePhone(dto.phone),
       altPhone: this.clean(dto.altPhone),
       address: this.clean(dto.address),
       gender: this.normalizeGender(dto.gender),
@@ -96,7 +98,7 @@ export class StaffService {
   private buildUpdateDetails(dto: UpdateStaffDto) {
     const data: Record<string, unknown> = {};
     if (dto.email !== undefined) data.email = this.normalizeEmail(dto.email);
-    if (dto.phone !== undefined) data.phone = this.clean(dto.phone);
+    if (dto.phone !== undefined) data.phone = normalizePhone(dto.phone);
     if (dto.altPhone !== undefined) data.altPhone = this.clean(dto.altPhone);
     if (dto.address !== undefined) data.address = this.clean(dto.address);
     if (dto.gender !== undefined) data.gender = this.normalizeGender(dto.gender);
@@ -312,6 +314,25 @@ export class StaffService {
       }
     }
 
+    const phone = normalizePhone(dto.phone);
+    if (!phone) {
+      throw new BadRequestException('A phone number is required for every teacher.');
+    }
+    if (!isValidPhone(phone)) {
+      throw new BadRequestException('Enter a valid phone number (7 to 15 digits).');
+    }
+    const phoneOwner = await this.prisma.teacher.findFirst({
+      where: { phone },
+      select: { firstName: true, lastName: true, schoolId: true },
+    });
+    if (phoneOwner) {
+      throw new ConflictException(
+        phoneOwner.schoolId === schoolId
+          ? `This phone number is already registered to ${phoneOwner.firstName} ${phoneOwner.lastName}. Every teacher needs a unique number.`
+          : `This phone number is already registered to a teacher at another school. Every teacher needs a unique number.`,
+      );
+    }
+
     const { department, position } = await this.validateDepartmentAndPosition(
       schoolId,
       dto.departmentId,
@@ -325,7 +346,9 @@ export class StaffService {
     const contractEndDate = this.parseDate(dto.contractEndDate);
     const responsibilities = this.clean(dto.responsibilities);
 
-    const teacher = await this.prisma.$transaction(async (tx) => {
+    let teacher;
+    try {
+    teacher = await this.prisma.$transaction(async (tx) => {
       const created = await tx.teacher.create({
         data: {
           schoolId,
@@ -338,7 +361,7 @@ export class StaffService {
           departmentId: department?.id ?? null,
           positionId: position?.id ?? null,
           email,
-          phone: this.clean(dto.phone),
+          phone,
           address: this.clean(dto.address),
           gender: this.normalizeGender(dto.gender),
           dateOfBirth: this.parseDate(dto.dateOfBirth),
@@ -375,6 +398,12 @@ export class StaffService {
 
       return created;
     });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('This phone number or email is already registered. Every teacher needs a unique phone number.');
+      }
+      throw error;
+    }
 
     await this.audit.log({
       userId: actorId,

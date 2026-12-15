@@ -1,7 +1,10 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreateGuardianDto, LinkGuardianDto, UpdateLinkGuardianDto } from './dto/create-guardian.dto';
+import { isValidPhone, normalizePhone } from '../common/utils/phone';
+import { isUniqueViolation } from '../common/utils/prisma-errors';
+import { TeacherAccessService } from '../common/access/teacher-access.service';
 
 interface GuardianFilter {
   page?: number;
@@ -14,11 +17,19 @@ export class GuardiansService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private access: TeacherAccessService,
   ) {}
 
-  async create(dto: CreateGuardianDto, actorId: string) {
+  async create(dto: CreateGuardianDto, actorId: string, schoolId?: string) {
     const email = dto.email?.trim().toLowerCase();
-    
+    const phone = normalizePhone(dto.phone);
+    if (!phone) {
+      throw new BadRequestException('A phone number is required for every guardian.');
+    }
+    if (!isValidPhone(phone)) {
+      throw new BadRequestException('Enter a valid phone number (7 to 15 digits).');
+    }
+
     // Check for duplicate email
     if (email) {
       const existing = await this.prisma.guardian.findFirst({ where: { email } });
@@ -27,18 +38,39 @@ export class GuardiansService {
       }
     }
 
-    const guardian = await this.prisma.guardian.create({
-      data: {
-        ...dto,
-        email,
-      },
+    const phoneOwner = await this.prisma.guardian.findFirst({
+      where: { phone },
+      select: { firstName: true, lastName: true },
     });
+    if (phoneOwner) {
+      throw new ConflictException(
+        `This phone number is already registered to ${phoneOwner.firstName} ${phoneOwner.lastName}. Every guardian needs a unique number.`,
+      );
+    }
+
+    let guardian;
+    try {
+      guardian = await this.prisma.guardian.create({
+        data: {
+          ...dto,
+          email,
+          phone,
+        },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('This phone number or email is already registered to another guardian. Every guardian needs a unique phone number.');
+      }
+      throw error;
+    }
 
     await this.audit.log({
       userId: actorId,
+      schoolId,
       action: 'GUARDIAN_CREATED',
       module: 'GUARDIANS',
       resourceId: guardian.id,
+      metadata: { phoneRegistered: true },
     });
 
     return guardian;
@@ -86,7 +118,27 @@ export class GuardiansService {
     return link;
   }
 
-  async findByStudent(schoolId: string, studentId: string) {
+  async findByStudent(schoolId: string, studentId: string, actor?: { id: string; roles?: string[] }) {
+    if (actor) {
+      const scope = await this.access.resolve(schoolId, actor);
+      const names = scope.roleNames;
+      if (scope.isTeacher && !scope.isManager) {
+        await this.access.assertStudentAccess(schoolId, scope, studentId);
+      } else if (names.includes('GUARDIAN') && !scope.isManager) {
+        const link = await this.prisma.studentGuardian.findFirst({
+          where: { studentId, student: { schoolId }, guardian: { userId: actor.id } },
+          select: { studentId: true },
+        });
+        if (!link) throw new ForbiddenException('You can only view guardians for your own children.');
+      } else if (names.includes('STUDENT') && !scope.isManager) {
+        const student = await this.prisma.student.findFirst({
+          where: { id: studentId, schoolId, userId: actor.id },
+          select: { id: true },
+        });
+        if (!student) throw new ForbiddenException('You can only view guardians linked to your own record.');
+      }
+    }
+
     return this.prisma.studentGuardian.findMany({
       where: {
         studentId,
@@ -219,9 +271,14 @@ export class GuardiansService {
     };
   }
 
-  async findOne(id: string) {
-    const guardian = await this.prisma.guardian.findUnique({
-      where: { id },
+  async findOne(id: string, schoolId?: string) {
+    const guardian = await this.prisma.guardian.findFirst({
+      where: {
+        id,
+        ...(schoolId
+          ? { students: { some: { student: { schoolId } } } }
+          : {}),
+      },
       include: {
         students: {
           include: {
@@ -234,9 +291,14 @@ export class GuardiansService {
     return guardian;
   }
 
-  async update(id: string, dto: any, actorId: string) {
-    const guardian = await this.prisma.guardian.findUnique({
-      where: { id },
+  async update(id: string, dto: any, actorId: string, schoolId?: string) {
+    const guardian = await this.prisma.guardian.findFirst({
+      where: {
+        id,
+        ...(schoolId
+          ? { students: { some: { student: { schoolId } } } }
+          : {}),
+      },
     });
     if (!guardian) throw new NotFoundException('Guardian not found');
 
@@ -248,30 +310,71 @@ export class GuardiansService {
       }
     }
 
-    const updated = await this.prisma.guardian.update({
-      where: { id },
-      data: {
-        ...(dto.firstName !== undefined ? { firstName: dto.firstName.trim() } : {}),
-        ...(dto.lastName !== undefined ? { lastName: dto.lastName.trim() } : {}),
-        ...(dto.email !== undefined ? { email: dto.email.trim().toLowerCase() || null } : {}),
-        ...(dto.phone !== undefined ? { phone: dto.phone.trim() || null } : {}),
-        ...(dto.address !== undefined ? { address: dto.address.trim() || null } : {}),
-      },
-    });
+    let phone: string | undefined;
+    if (dto.phone !== undefined) {
+      const normalized = normalizePhone(dto.phone);
+      if (!normalized) {
+        throw new BadRequestException('A phone number is required for every guardian.');
+      }
+      if (!isValidPhone(normalized)) {
+        throw new BadRequestException('Enter a valid phone number (7 to 15 digits).');
+      }
+      if (normalized !== guardian.phone) {
+        const phoneOwner = await this.prisma.guardian.findFirst({
+          where: { phone: normalized, NOT: { id } },
+          select: { firstName: true, lastName: true },
+        });
+        if (phoneOwner) {
+          throw new ConflictException(
+            `This phone number is already registered to ${phoneOwner.firstName} ${phoneOwner.lastName}. Every guardian needs a unique number.`,
+          );
+        }
+      }
+      phone = normalized;
+    }
+
+    let updated;
+    try {
+      updated = await this.prisma.guardian.update({
+        where: { id },
+        data: {
+          ...(dto.firstName !== undefined ? { firstName: dto.firstName.trim() } : {}),
+          ...(dto.lastName !== undefined ? { lastName: dto.lastName.trim() } : {}),
+          ...(dto.email !== undefined ? { email: dto.email.trim().toLowerCase() || null } : {}),
+          ...(phone !== undefined ? { phone } : {}),
+          ...(dto.address !== undefined ? { address: dto.address.trim() || null } : {}),
+        },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('This phone number or email is already registered to another guardian. Every guardian needs a unique phone number.');
+      }
+      throw error;
+    }
 
     await this.audit.log({
       userId: actorId,
+      schoolId,
       action: 'GUARDIAN_UPDATED',
       module: 'GUARDIANS',
       resourceId: id,
+      metadata: {
+        changedFields: Object.keys(dto || {}),
+        phoneChanged: phone !== undefined && phone !== guardian.phone,
+      },
     });
 
     return updated;
   }
 
-  async remove(id: string, actorId: string) {
-    const guardian = await this.prisma.guardian.findUnique({
-      where: { id },
+  async remove(id: string, actorId: string, schoolId?: string) {
+    const guardian = await this.prisma.guardian.findFirst({
+      where: {
+        id,
+        ...(schoolId
+          ? { students: { some: { student: { schoolId } } } }
+          : {}),
+      },
       include: {
         students: true
       }
@@ -286,6 +389,7 @@ export class GuardiansService {
 
     await this.audit.log({
       userId: actorId,
+      schoolId,
       action: 'GUARDIAN_DELETED',
       module: 'GUARDIANS',
       resourceId: id,

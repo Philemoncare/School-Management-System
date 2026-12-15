@@ -15,6 +15,8 @@ import { OutboxService } from '../workflow/events/outbox.service';
 import { DomainEvent } from '../workflow/events/domain-event';
 import { AccountState, InvitationStatus, Role } from '@prisma/client';
 import { EmailProvider } from '../communication/providers/email.provider';
+import { isValidPhone, normalizePhone } from '../common/utils/phone';
+import { isUniqueViolation } from '../common/utils/prisma-errors';
 
 const INVITE_TTL_DAYS = 7;
 
@@ -50,11 +52,29 @@ export class TeachersService {
 
     const email = dto.email.trim().toLowerCase();
 
+    const phone = normalizePhone(dto.phone);
+    if (!phone) {
+      throw new BadRequestException('A phone number is required for every teacher.');
+    }
+    if (!isValidPhone(phone)) {
+      throw new BadRequestException('Enter a valid phone number (7 to 15 digits).');
+    }
+
     const existingTeacherByEmail = await this.prisma.teacher.findFirst({
       where: { schoolId, email },
     });
     if (existingTeacherByEmail) {
       throw new ConflictException('A teacher with this email already exists in this school.');
+    }
+
+    const phoneOwner = await this.prisma.teacher.findFirst({
+      where: { phone },
+      select: { id: true, firstName: true, lastName: true },
+    });
+    if (phoneOwner) {
+      throw new ConflictException(
+        `This phone number is already registered to ${phoneOwner.firstName} ${phoneOwner.lastName}. Every teacher needs a unique number.`,
+      );
     }
 
     const existingUser = await this.prisma.user.findFirst({
@@ -80,14 +100,15 @@ export class TeachersService {
     const token = require('node:crypto').randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000);
 
-    return this.prisma.$transaction(async (tx) => {
+    try {
+    return await this.prisma.$transaction(async (tx) => {
       const teacher = await tx.teacher.create({
         data: {
           firstName: dto.firstName,
           middleName: dto.middleName || null,
           lastName: dto.lastName,
           email,
-          phone: dto.phone || null,
+          phone,
           employeeId,
           specialization: dto.specialization || null,
           status: dto.status || 'ACTIVE',
@@ -184,6 +205,12 @@ export class TeachersService {
         message: 'Teacher record created. An invitation has been sent to the teacher\'s email address. They must accept the invitation to activate their account.',
       };
     });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('This phone number or email is already registered. Every teacher needs a unique phone number.');
+      }
+      throw error;
+    }
   }
 
   private async getSchoolName(tx: any, schoolId: string): Promise<string> {
@@ -294,6 +321,28 @@ export class TeachersService {
       if (duplicate) throw new ConflictException('Employee ID already exists');
     }
 
+    let phone: string | null | undefined = undefined;
+    if (dto.phone !== undefined) {
+      phone = normalizePhone(dto.phone);
+      if (!phone) {
+        throw new BadRequestException('A phone number is required for every teacher.');
+      }
+      if (!isValidPhone(phone)) {
+        throw new BadRequestException('Enter a valid phone number (7 to 15 digits).');
+      }
+      if (phone !== teacher.phone) {
+        const phoneOwner = await this.prisma.teacher.findFirst({
+          where: { phone, NOT: { id } },
+          select: { firstName: true, lastName: true },
+        });
+        if (phoneOwner) {
+          throw new ConflictException(
+            `This phone number is already registered to ${phoneOwner.firstName} ${phoneOwner.lastName}. Every teacher needs a unique number.`,
+          );
+        }
+      }
+    }
+
     const departmentId =
       dto.departmentId === undefined ? undefined : dto.departmentId || null;
     const positionId = dto.positionId === undefined ? undefined : dto.positionId || null;
@@ -322,7 +371,9 @@ export class TeachersService {
       }
     }
 
-    const updated = await this.prisma.teacher.update({
+    let updated;
+    try {
+      updated = await this.prisma.teacher.update({
       where: { id },
       data: {
         ...(firstName ? { firstName } : {}),
@@ -340,22 +391,35 @@ export class TeachersService {
           ? { photoUrl: dto.photoUrl?.trim() || null }
           : {}),
         ...(email ? { email } : {}),
-        ...(dto.phone !== undefined ? { phone: dto.phone?.trim() || null } : {}),
+        ...(phone !== undefined ? { phone } : {}),
         ...(dto.status ? { status: dto.status } : {}),
       },
       include: { department: true, position: true, user: true },
     });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException('This phone number is already registered. Every teacher needs a unique phone number.');
+      }
+      throw error;
+    }
 
-    if (teacher.userId && (email || dto.phone !== undefined)) {
-      await this.prisma.user.update({
-        where: { id: teacher.userId },
-        data: {
-          ...(email ? { email } : {}),
-          ...(dto.phone !== undefined ? { phone: dto.phone?.trim() || null } : {}),
-          ...(firstName ? { firstName } : {}),
-          ...(lastName ? { lastName } : {}),
-        },
-      });
+    if (teacher.userId && (email || phone !== undefined)) {
+      try {
+        await this.prisma.user.update({
+          where: { id: teacher.userId },
+          data: {
+            ...(email ? { email } : {}),
+            ...(phone !== undefined ? { phone } : {}),
+            ...(firstName ? { firstName } : {}),
+            ...(lastName ? { lastName } : {}),
+          },
+        });
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          throw new ConflictException('This phone number or email is already used by another user account.');
+        }
+        throw error;
+      }
     }
 
     await this.audit.log({
@@ -364,7 +428,11 @@ export class TeachersService {
       action: 'TEACHER_UPDATED',
       module: 'TEACHERS',
       resourceId: id,
-      metadata: { employeeId: updated.employeeId },
+      metadata: {
+        employeeId: updated.employeeId,
+        changedFields: Object.keys(dto || {}),
+        phoneChanged: phone !== undefined && phone !== teacher.phone,
+      },
     });
 
     return updated;

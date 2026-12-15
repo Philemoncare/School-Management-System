@@ -16,7 +16,10 @@ import {
   Loader2,
   Trophy,
   AlertCircle,
+  Send,
 } from 'lucide-react';
+
+const EDITABLE_STATUSES = ['DRAFT', 'SCHEDULED', 'OPEN', 'SUBMISSION_OPEN'];
 
 export default function TeacherAssessmentsPage() {
   const [assessments, setAssessments] = useState<any[]>([]);
@@ -29,6 +32,7 @@ export default function TeacherAssessmentsPage() {
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [submittingId, setSubmittingId] = useState<string | null>(null);
 
   const loadAssessments = useCallback(async () => {
     setLoading(true);
@@ -49,6 +53,21 @@ export default function TeacherAssessmentsPage() {
   useEffect(() => {
     loadAssessments();
   }, [loadAssessments]);
+
+  async function submitForReview(assessment: any) {
+    setSubmittingId(assessment.id);
+    try {
+      await apiFetch(`/assessments/${assessment.id}/submit`, { method: 'POST' });
+      setAssessments((prev) =>
+        prev.map((item) => (item.id === assessment.id ? { ...item, status: 'SUBMITTED' } : item)),
+      );
+      showFeedback('SUCCESS', `“${assessment.name}” submitted for admin review.`);
+    } catch (err: any) {
+      showFeedback('ERROR', err?.message || 'Could not submit the assessment for review.');
+    } finally {
+      setSubmittingId(null);
+    }
+  }
 
   useEffect(() => {
     Promise.allSettled([
@@ -230,12 +249,25 @@ export default function TeacherAssessmentsPage() {
                       </span>
                     </td>
                     <td className="px-5 py-5 text-right">
-                      <Link
-                        href={`/teacher/assessments/${assessment.id}/scores`}
-                        className="inline-flex items-center gap-2 rounded-xl border border-warm-200 bg-card px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-forest-700 shadow-sm transition-all hover:border-forest-700 hover:bg-forest-700 hover:text-white"
-                      >
-                        Enter scores <ChevronRight size={14} />
-                      </Link>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {EDITABLE_STATUSES.includes(String(assessment.status)) && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => submitForReview(assessment)}
+                            isLoading={submittingId === assessment.id}
+                            leftIcon={<Send size={13} />}
+                          >
+                            Submit for review
+                          </Button>
+                        )}
+                        <Link
+                          href={`/teacher/assessments/${assessment.id}/scores`}
+                          className="inline-flex items-center gap-2 rounded-xl border border-warm-200 bg-card px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-forest-700 shadow-sm transition-all hover:border-forest-700 hover:bg-forest-700 hover:text-white"
+                        >
+                          Enter scores <ChevronRight size={14} />
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}

@@ -13,7 +13,7 @@ import {
   SettingsSection,
   useSettingsAccess,
 } from '@/components/settings/settings-ui';
-import { Building2, Mail, Globe, ShieldCheck, ImagePlus, Loader2, Trash2 } from 'lucide-react';
+import { Building2, Mail, Globe, ShieldCheck, ImagePlus, Loader2, Trash2, PenTool } from 'lucide-react';
 import { fileToDataUrl, initialsOf } from '@/lib/image';
 import { useAuth } from '@/context/auth-context';
 
@@ -41,7 +41,19 @@ const CURRENCIES = ['USD', 'GHS', 'NGN', 'KES', 'EUR', 'GBP'];
  */
 const EMPTY_FORM: Record<string, string> = EXTRA_KEYS.reduce(
   (acc, key) => ({ ...acc, [key]: '' }),
-  { name: '', email: '', phone: '', address: '', timezone: 'UTC', currency: 'USD', logo: '' },
+  {
+    name: '',
+    email: '',
+    phone: '',
+    address: '',
+    timezone: 'UTC',
+    currency: 'USD',
+    logo: '',
+    signatureUrl: '',
+    principalName: '',
+    motto: '',
+    stampUrl: '',
+  },
 );
 
 export default function SchoolProfilePage() {
@@ -82,6 +94,12 @@ export default function SchoolProfilePage() {
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoError, setLogoError] = useState('');
+  const signatureInputRef = useRef<HTMLInputElement | null>(null);
+  const [signatureBusy, setSignatureBusy] = useState(false);
+  const [signatureError, setSignatureError] = useState('');
+  const stampInputRef = useRef<HTMLInputElement | null>(null);
+  const [stampBusy, setStampBusy] = useState(false);
+  const [stampError, setStampError] = useState('');
 
   async function handleLogoFile(file: File | undefined) {
     if (!file) return;
@@ -97,6 +115,36 @@ export default function SchoolProfilePage() {
       if (logoInputRef.current) logoInputRef.current.value = '';
     }
   }
+
+  async function handleSignatureFile(file: File | undefined) {
+    if (!file) return;
+    setSignatureError('');
+    setSignatureBusy(true);
+    try {
+      // Signatures are wide, so keep more width than the square logo.
+      const dataUrl = await fileToDataUrl(file, { maxSize: 480, quality: 0.9 });
+      setForm((previous: any) => ({ ...previous, signatureUrl: dataUrl }));
+    } catch (err: any) {
+      setSignatureError(err?.message || 'Could not use that image.');
+    } finally {
+      setSignatureBusy(false);
+      if (signatureInputRef.current) signatureInputRef.current.value = '';
+    }
+  }
+  async function handleStampFile(file: File | undefined) {
+    if (!file) return;
+    setStampError('');
+    setStampBusy(true);
+    try {
+      const dataUrl = await fileToDataUrl(file, { maxSize: 320, quality: 0.9 });
+      setForm((previous: any) => ({ ...previous, stampUrl: dataUrl }));
+    } catch (err: any) {
+      setStampError(err?.message || 'Could not use that image.');
+    } finally {
+      setStampBusy(false);
+      if (stampInputRef.current) stampInputRef.current.value = '';
+    }
+  }
   useEffect(() => {
     if (!school) return;
     setForm({
@@ -107,6 +155,10 @@ export default function SchoolProfilePage() {
       timezone: school.timezone || 'UTC',
       currency: school.currency || 'USD',
       logo: school.logo || '',
+      signatureUrl: school.signatureUrl || '',
+      principalName: school.principalName || '',
+      motto: school.motto || '',
+      stampUrl: school.stampUrl || '',
       ...initial,
     });
   }, [school, initial]);
@@ -281,6 +333,134 @@ export default function SchoolProfilePage() {
               accept="image/*"
               className="hidden"
               onChange={(event) => handleLogoFile(event.target.files?.[0])}
+            />
+          </div>
+        </SettingsSection>
+
+        <SettingsSection
+          title="Printing & Branding"
+          description="Used on official report cards and student ID cards."
+          icon={PenTool}
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Input
+              label="Principal / Head of School"
+              value={form.principalName || ''}
+              disabled={!canManage}
+              onChange={setField('principalName')}
+              placeholder="Name printed above the signature"
+            />
+            <Input
+              label="School Motto"
+              value={form.motto || ''}
+              disabled={!canManage}
+              onChange={setField('motto')}
+              placeholder="Printed on report cards and ID cards"
+            />
+          </div>
+          <div className="flex flex-col gap-4 rounded-2xl border border-warm-200 bg-ivory-50 p-4 sm:flex-row sm:items-center">
+            <div className="flex h-16 w-36 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-warm-200 bg-card">
+              {form.signatureUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={form.signatureUrl}
+                  alt="Principal signature preview"
+                  className="h-full w-full object-contain p-2"
+                />
+              ) : (
+                <span className="text-[11px] font-semibold text-warm-400">No signature</span>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-charcoal-900">Principal signature</p>
+              <p className="text-[11px] leading-snug text-warm-500">
+                A transparent PNG works best. It is printed above the principal&apos;s name on
+                report cards.
+              </p>
+              {signatureError && (
+                <p className="mt-1 text-[11px] font-semibold text-danger-600">{signatureError}</p>
+              )}
+              {canManage && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => signatureInputRef.current?.click()}
+                    disabled={signatureBusy}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-warm-200 bg-card px-3 py-1.5 text-xs font-semibold text-charcoal-900 transition hover:bg-warm-50 disabled:opacity-60"
+                  >
+                    {signatureBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <ImagePlus className="h-3.5 w-3.5" />
+                    )}
+                    {form.signatureUrl ? 'Change signature' : 'Upload signature'}
+                  </button>
+                  {form.signatureUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((previous: any) => ({ ...previous, signatureUrl: '' }))
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-warm-500 transition hover:text-danger-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Remove
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+            <input
+              ref={signatureInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(event) => handleSignatureFile(event.target.files?.[0])}
+            />
+          </div>
+          <div className="flex flex-col gap-4 rounded-2xl border border-warm-200 bg-ivory-50 p-4 sm:flex-row sm:items-center">
+            <div className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-warm-200 bg-card">
+              {form.stampUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={form.stampUrl} alt="School stamp preview" className="h-full w-full object-contain p-2" />
+              ) : (
+                <span className="text-[11px] font-semibold text-warm-400">No stamp</span>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-charcoal-900">Official school stamp</p>
+              <p className="text-[11px] leading-snug text-warm-500">
+                Optional stamp image printed beside the signature on report cards and ID cards.
+              </p>
+              {stampError && <p className="mt-1 text-[11px] font-semibold text-danger-600">{stampError}</p>}
+              {canManage && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => stampInputRef.current?.click()}
+                    disabled={stampBusy}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-warm-200 bg-card px-3 py-1.5 text-xs font-semibold text-charcoal-900 transition hover:bg-warm-50 disabled:opacity-60"
+                  >
+                    {stampBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />}
+                    {form.stampUrl ? 'Change stamp' : 'Upload stamp'}
+                  </button>
+                  {form.stampUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setForm((previous: any) => ({ ...previous, stampUrl: '' }))}
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-warm-500 transition hover:text-danger-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Remove
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+            <input
+              ref={stampInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(event) => handleStampFile(event.target.files?.[0])}
             />
           </div>
         </SettingsSection>

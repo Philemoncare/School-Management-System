@@ -200,3 +200,56 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}) {
     return body;
   }
 }
+
+export async function apiFetchBlob(
+  endpoint: string,
+  options: RequestInit = {},
+): Promise<{ blob: Blob; filename: string | null }> {
+  const schoolId =
+    typeof window !== "undefined" ? localStorage.getItem("schoolId") : null;
+  const token =
+    typeof window !== "undefined" ? localStorage.getItem("token") : null;
+  const supportGrantId =
+    typeof window !== "undefined"
+      ? localStorage.getItem("supportGrantId")
+      : null;
+  const headers = new Headers(options.headers);
+  if (schoolId) headers.set("x-school-id", schoolId);
+  if (supportGrantId) headers.set("x-support-grant-id", supportGrantId);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${endpoint}`, {
+      ...options,
+      credentials: "include",
+      headers,
+    });
+  } catch {
+    throw new ApiError(
+      "Cannot reach the SchooMA API. Check your connection and try again.",
+      0,
+      "NETWORK_ERROR",
+    );
+  }
+  if (!response.ok) {
+    if (response.status === 401) handleUnauthorized(endpoint);
+    const rawBody = await response.text().catch(() => "");
+    let error: any = {};
+    if (rawBody) {
+      try {
+        error = JSON.parse(rawBody);
+      } catch {
+        error = { message: rawBody };
+      }
+    }
+    const errorMsg = Array.isArray(error.message)
+      ? error.message.join(". ")
+      : error.message || error.error || response.statusText || "Download failed";
+    throw new ApiError(errorMsg, response.status, error.code, error.details ?? error.errors);
+  }
+  const disposition = response.headers.get("content-disposition") || "";
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+  const filename = match ? decodeURIComponent(match[1]) : null;
+  return { blob: await response.blob(), filename };
+}

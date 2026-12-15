@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, UseGuards, Query } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, UseGuards, Query, Res } from '@nestjs/common';
 import { ResultsService } from './results.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -8,11 +8,15 @@ import { ActiveSchool } from '../auth/decorators/active-school.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CreateExamPeriodDto, CreateExamSessionDto } from './dto/examination.dto';
 import { GenerateReportCardsDto } from './dto/report-card.dto';
+import { ReportCardService } from './report-card.service';
 
 @UseGuards(JwtAuthGuard, RolesGuard, TenantGuard)
 @Controller('results')
 export class ResultsController {
-  constructor(private readonly resultsService: ResultsService) {}
+  constructor(
+    private readonly resultsService: ResultsService,
+    private readonly reportCardService: ReportCardService,
+  ) {}
 
   // Examination Periods
   @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR')
@@ -53,26 +57,82 @@ export class ResultsController {
   }
 
   // Report Cards
-  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR')
-  @Post('report-cards/generate')
-  generateReportCards(@ActiveSchool() schoolId: string, @Body() dto: GenerateReportCardsDto, @CurrentUser() user: any) {
-    return this.resultsService.generateReportCards(schoolId, dto, user.id);
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Get('report-cards/template')
+  getReportCardTemplate(@ActiveSchool() schoolId: string) {
+    return this.reportCardService.getTemplate(schoolId);
   }
 
-  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR')
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Patch('report-cards/template')
+  updateReportCardTemplate(@ActiveSchool() schoolId: string, @Body() body: any, @CurrentUser() user: any) {
+    return this.reportCardService.updateTemplate(schoolId, body || {}, user.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL', 'TEACHER')
+  @Get('report-cards/preview')
+  previewReportCard(@ActiveSchool() schoolId: string, @Query() query: any, @CurrentUser() user: any) {
+    return this.reportCardService.preview(schoolId, query, user);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Post('report-cards/generate')
+  generateReportCards(@ActiveSchool() schoolId: string, @Body() dto: GenerateReportCardsDto, @CurrentUser() user: any) {
+    return this.reportCardService.generateReportCards(schoolId, dto, user.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
   @Patch('report-cards/publish')
   publishReportCards(
     @ActiveSchool() schoolId: string,
     @Body() body: { classId?: string; academicYearId?: string; termId?: string },
     @CurrentUser() user: any,
   ) {
-    return this.resultsService.publishReportCards(schoolId, body || {}, user.id);
+    return this.reportCardService.publishReportCards(schoolId, body || {}, user.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Get('report-cards/batch/pdf')
+  async downloadReportCardsBatchPdf(@ActiveSchool() schoolId: string, @Query() filters: any, @Res() res: any) {
+    const { buffer, filename } = await this.reportCardService.renderBatchPdf(schoolId, filters);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.end(buffer);
   }
 
   @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
   @Get('report-cards')
   getReportCards(@ActiveSchool() schoolId: string, @Query() filters: any) {
-    return this.resultsService.findReportCards(schoolId, filters);
+    return this.reportCardService.findReportCards(schoolId, filters);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL', 'TEACHER')
+  @Patch('report-cards/:id')
+  updateReportCard(@ActiveSchool() schoolId: string, @Param('id') id: string, @Body() body: any, @CurrentUser() user: any) {
+    return this.reportCardService.updateReportCard(schoolId, id, body || {}, user);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Patch('report-cards/:id/publish')
+  publishReportCard(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any) {
+    return this.reportCardService.publishSingleReportCard(schoolId, id, user.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Patch('report-cards/:id/lock')
+  lockReportCard(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any) {
+    return this.reportCardService.lockReportCard(schoolId, id, user.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL', 'TEACHER')
+  @Get('report-cards/:id/pdf')
+  async downloadReportCardPdf(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any, @Res() res: any) {
+    const { buffer, filename } = await this.reportCardService.renderSinglePdf(schoolId, id, user);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.end(buffer);
   }
 
   @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
@@ -83,15 +143,15 @@ export class ResultsController {
 
   @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL', 'TEACHER')
   @Get('subject-results')
-  getSubjectResults(@ActiveSchool() schoolId: string, @Query() filters: any) {
-    return this.resultsService.findSubjectResults(schoolId, filters);
+  getSubjectResults(@ActiveSchool() schoolId: string, @Query() filters: any, @CurrentUser() user: any) {
+    return this.resultsService.findSubjectResults(schoolId, filters, user);
   }
 
   // Result corrections
   @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL', 'TEACHER')
   @Get('corrections')
-  getCorrections(@ActiveSchool() schoolId: string, @Query() filters: any) {
-    return this.resultsService.findCorrectionRequests(schoolId, filters);
+  getCorrections(@ActiveSchool() schoolId: string, @Query() filters: any, @CurrentUser() user: any) {
+    return this.resultsService.findCorrectionRequests(schoolId, filters, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL', 'TEACHER')
@@ -101,7 +161,7 @@ export class ResultsController {
     @Body() dto: { subjectResultId: string; newScore: number; reason: string },
     @CurrentUser() user: any,
   ) {
-    return this.resultsService.createCorrectionRequest(schoolId, dto, user.id);
+    return this.resultsService.createCorrectionRequest(schoolId, dto, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')

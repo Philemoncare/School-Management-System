@@ -15,8 +15,12 @@ export class GuardiansController {
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
   @Post()
-  create(@Body() dto: CreateGuardianDto, @CurrentUser() user: any) {
-    return this.guardiansService.create(dto, user.id);
+  create(
+    @ActiveSchool() schoolId: string,
+    @Body() dto: CreateGuardianDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.guardiansService.create(dto, user.id, schoolId);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
@@ -41,13 +45,14 @@ export class GuardiansController {
     return this.guardiansService.findAll(schoolId, { page: page ? parseInt(page, 10) : undefined, limit: limit ? parseInt(limit, 10) : undefined, search });
   }
 
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER', 'PARENT')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER', 'PARENT', 'GUARDIAN', 'STUDENT')
   @Get('student/:studentId')
   findByStudent(
     @ActiveSchool() schoolId: string,
-    @Param('studentId') studentId: string
+    @Param('studentId') studentId: string,
+    @CurrentUser() user: any,
   ) {
-    return this.guardiansService.findByStudent(schoolId, studentId);
+    return this.guardiansService.findByStudent(schoolId, studentId, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
@@ -76,18 +81,27 @@ export class GuardiansController {
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
   @Get(':id')
   findOne(@ActiveSchool() schoolId: string, @Param('id') id: string) {
-    return this.guardiansService.findOne(id);
+    return this.guardiansService.findOne(id, schoolId);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
   @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: any, @CurrentUser() user: any) {
-    return this.guardiansService.update(id, dto, user.id);
+  update(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Body() dto: any,
+    @CurrentUser() user: any,
+  ) {
+    return this.guardiansService.update(id, dto, user.id, schoolId);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
   @Delete(':id')
-  remove(@Param('id') id: string, @CurrentUser() user: any) {
-    return this.guardiansService.remove(id, user.id);
+  remove(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @CurrentUser() user: any,
+  ) {
+    return this.guardiansService.remove(id, user.id, schoolId);
   }
 }

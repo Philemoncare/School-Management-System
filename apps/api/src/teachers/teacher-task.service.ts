@@ -210,6 +210,21 @@ export class TeacherTaskService {
 
     const skip = (page - 1) * limit;
 
+    // Teachers act on their own workload: "me" means the signed-in user and a
+    // teacher can never list someone else's tasks. Administrators may scope to
+    // a specific assignee or leave the filter empty to see the whole school.
+    const actor = await this.prisma.user.findFirst({
+      where: { id: actorId, memberships: { some: { schoolId } } },
+      include: { userRoles: { include: { role: true } } },
+    });
+    if (!actor) throw new ForbiddenException('Access denied');
+    const isTaskAdmin =
+      actor.userRoles?.some((ur) =>
+        ['SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER'].includes(ur.role.name),
+      ) ?? false;
+    const requestedOwner = assignedToId === 'me' ? actorId : assignedToId;
+    const scopedOwner = isTaskAdmin ? requestedOwner : actorId;
+
     const where: Prisma.TeacherTaskWhereInput = {
       schoolId,
       ...(search
@@ -224,7 +239,7 @@ export class TeacherTaskService {
       ...(status ? { status } : {}),
       ...(priority ? { priority } : {}),
       ...(category ? { category } : {}),
-      ...(assignedToId ? { assignedToId } : {}),
+      ...(scopedOwner ? { assignedToId: scopedOwner } : {}),
       ...(classId ? { classId } : {}),
       ...(sectionId ? { sectionId } : {}),
       ...(subjectId ? { subjectId } : {}),
@@ -508,7 +523,23 @@ export class TeacherTaskService {
     return { success: true };
   }
 
-  async getStats(schoolId: string) {
+  async getStats(schoolId: string, actorId?: string) {
+    // Teachers only see the numbers for their own tasks.
+    let ownerId: string | undefined;
+    if (actorId) {
+      const actor = await this.prisma.user.findFirst({
+        where: { id: actorId, memberships: { some: { schoolId } } },
+        include: { userRoles: { include: { role: true } } },
+      });
+      if (!actor) throw new ForbiddenException('Access denied');
+      const isTaskAdmin =
+        actor.userRoles?.some((ur) =>
+          ['SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER'].includes(ur.role.name),
+        ) ?? false;
+      if (!isTaskAdmin) ownerId = actorId;
+    }
+    const scope = ownerId ? { schoolId, assignedToId: ownerId } : { schoolId };
+
     const [
       total,
       pending,
@@ -519,31 +550,31 @@ export class TeacherTaskService {
       returnedForRevision,
       cancelled,
     ] = await Promise.all([
-      this.prisma.teacherTask.count({ where: { schoolId } }),
+      this.prisma.teacherTask.count({ where: scope }),
       this.prisma.teacherTask.count({
-        where: { schoolId, status: 'ASSIGNED' as any },
+        where: { ...scope, status: 'ASSIGNED' as any },
       }),
       this.prisma.teacherTask.count({
-        where: { schoolId, status: 'IN_PROGRESS' as any },
+        where: { ...scope, status: 'IN_PROGRESS' as any },
       }),
       this.prisma.teacherTask.count({
-        where: { schoolId, status: 'COMPLETED' as any },
+        where: { ...scope, status: 'COMPLETED' as any },
       }),
       this.prisma.teacherTask.count({
         where: {
-          schoolId,
+          ...scope,
           status: { notIn: ['COMPLETED', 'CANCELLED'] as any },
           dueDate: { lt: new Date() },
         },
       }),
       this.prisma.teacherTask.count({
-        where: { schoolId, status: 'SUBMITTED_FOR_REVIEW' as any },
+        where: { ...scope, status: 'SUBMITTED_FOR_REVIEW' as any },
       }),
       this.prisma.teacherTask.count({
-        where: { schoolId, status: 'RETURNED_FOR_REVISION' as any },
+        where: { ...scope, status: 'RETURNED_FOR_REVISION' as any },
       }),
       this.prisma.teacherTask.count({
-        where: { schoolId, status: 'CANCELLED' as any },
+        where: { ...scope, status: 'CANCELLED' as any },
       }),
     ]);
 
@@ -559,9 +590,37 @@ export class TeacherTaskService {
     };
   }
 
-  async getTeacherTaskSummary(schoolId: string, teacherId: string) {
+  async getTeacherTaskSummary(schoolId: string, teacherId: string, actorId?: string) {
+    const teacherRecord = await this.prisma.teacher.findFirst({
+      where: { id: teacherId, schoolId },
+      select: { id: true, userId: true },
+    });
+    const targetUserId = teacherRecord?.userId || teacherId;
+
+    if (actorId) {
+      const actor = await this.prisma.user.findFirst({
+        where: { id: actorId, memberships: { some: { schoolId } } },
+        include: { userRoles: { include: { role: true } } },
+      });
+      if (!actor) throw new ForbiddenException('Access denied');
+      const isTaskAdmin =
+        actor.userRoles?.some((ur) =>
+          ['SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER'].includes(ur.role.name),
+        ) ?? false;
+      const actorTeacher = await this.prisma.teacher.findFirst({
+        where: { userId: actorId, schoolId },
+        select: { id: true },
+      });
+      if (
+        !isTaskAdmin &&
+        actorId !== targetUserId &&
+        actorTeacher?.id !== teacherId
+      ) {
+        throw new ForbiddenException('You can only view your own task summary');
+      }
+    }
     const tasks = await this.prisma.teacherTask.findMany({
-      where: { schoolId, assignedToId: teacherId },
+      where: { schoolId, assignedToId: targetUserId },
       orderBy: [{ dueDate: 'asc' }],
       include: {
         class: { select: { id: true, name: true, code: true } },

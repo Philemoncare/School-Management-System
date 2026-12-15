@@ -3,26 +3,61 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { BulkEnterScoresDto, EnterScoreDto } from './dto/score.dto';
 import { AssessmentStatus, ScoreStatus } from '@prisma/client';
+import { TeacherAccessService, TeacherScope } from '../common/access/teacher-access.service';
+
+const EDITABLE_STATUSES: AssessmentStatus[] = [
+  AssessmentStatus.DRAFT,
+  AssessmentStatus.SCHEDULED,
+  AssessmentStatus.OPEN,
+  AssessmentStatus.SUBMISSION_OPEN,
+];
 
 @Injectable()
 export class ScoresService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private access: TeacherAccessService,
   ) {}
 
-  async getEligibleStudents(schoolId: string, assessmentId: string) {
+  private assertAssessmentAccess(
+    scope: TeacherScope,
+    assessment: { classId: string; sectionId?: string | null; subjectId: string },
+  ) {
+    this.access.assertCovers(
+      scope,
+      {
+        classId: assessment.classId,
+        sectionId: assessment.sectionId || undefined,
+        subjectId: assessment.subjectId,
+      },
+      'You can only manage scores for classes and subjects assigned to you.',
+    );
+  }
+
+  private sectionFilter(scope: TeacherScope, assessment: { sectionId?: string | null }) {
+    if (assessment.sectionId) return assessment.sectionId;
+    if (!scope.unrestricted) return { in: scope.sectionIds };
+    return undefined;
+  }
+
+  async getEligibleStudents(schoolId: string, assessmentId: string, actor?: { id: string; roles?: string[] }) {
     const assessment = await this.prisma.assessment.findFirst({
       where: { id: assessmentId, schoolId },
     });
     if (!assessment) throw new NotFoundException('Assessment not found');
+
+    const scope = actor
+      ? await this.access.resolve(schoolId, actor)
+      : await this.access.resolve(schoolId, { id: '' });
+    if (!scope.unrestricted) this.assertAssessmentAccess(scope, assessment);
 
     return this.prisma.enrollment.findMany({
       where: {
         schoolId,
         academicYearId: assessment.academicYearId,
         classId: assessment.classId,
-        sectionId: assessment.sectionId || undefined,
+        sectionId: this.sectionFilter(scope, assessment),
         status: 'ACTIVE',
       },
       include: {
@@ -31,7 +66,7 @@ export class ScoresService {
     });
   }
 
-  async getScores(schoolId: string, assessmentId: string) {
+  async getScores(schoolId: string, assessmentId: string, actor?: { id: string; roles?: string[] }) {
     const assessment = await this.prisma.assessment.findFirst({
       where: { id: assessmentId, schoolId },
       include: {
@@ -45,27 +80,42 @@ export class ScoresService {
     });
     if (!assessment) throw new NotFoundException('Assessment not found');
 
+    const scope = actor
+      ? await this.access.resolve(schoolId, actor)
+      : await this.access.resolve(schoolId, { id: '' });
+    if (!scope.unrestricted) this.assertAssessmentAccess(scope, assessment);
+
+    const enrollmentWhere: any = {
+      schoolId,
+      academicYearId: assessment.academicYearId,
+      classId: assessment.classId,
+      ...(assessment.sectionId ? { sectionId: assessment.sectionId } : {}),
+      status: 'ACTIVE',
+    };
+    if (!scope.unrestricted && !assessment.sectionId) {
+      enrollmentWhere.sectionId = { in: scope.sectionIds };
+    }
+
     const [scores, eligible] = await Promise.all([
       this.prisma.studentAssessmentScore.findMany({
         where: { assessmentId, schoolId, assessmentComponentId: null },
         include: { student: true },
       }),
       this.prisma.enrollment.findMany({
-        where: {
-          schoolId,
-          academicYearId: assessment.academicYearId,
-          classId: assessment.classId,
-          ...(assessment.sectionId ? { sectionId: assessment.sectionId } : {}),
-          status: 'ACTIVE',
-        },
+        where: enrollmentWhere,
         include: { student: true },
         orderBy: { student: { lastName: 'asc' } },
       }),
     ]);
 
+    const allowedStudentIds = new Set(eligible.map((enrollment) => enrollment.studentId));
+    const visibleScores = scope.unrestricted
+      ? scores
+      : scores.filter((score) => allowedStudentIds.has(score.studentId));
+
     return {
       assessment,
-      scores: scores.map((score) => ({
+      scores: visibleScores.map((score) => ({
         id: score.id,
         studentId: score.studentId,
         rawScore: score.rawScore,
@@ -82,14 +132,20 @@ export class ScoresService {
     };
   }
 
-  async bulkEnterScores(schoolId: string, assessmentId: string, dto: BulkEnterScoresDto, actorId: string) {
+  async bulkEnterScores(schoolId: string, assessmentId: string, dto: BulkEnterScoresDto, actor: { id: string; roles?: string[] }) {
+    const actorId = actor.id;
     const assessment = await this.prisma.assessment.findFirst({
       where: { id: assessmentId, schoolId },
     });
     if (!assessment) throw new NotFoundException('Assessment not found');
 
-    if (assessment.status === AssessmentStatus.LOCKED) {
-      throw new ForbiddenException('Assessment is locked');
+    const scope = await this.access.resolve(schoolId, actor);
+    if (!scope.unrestricted) this.assertAssessmentAccess(scope, assessment);
+
+    if (!EDITABLE_STATUSES.includes(assessment.status)) {
+      throw new ForbiddenException(
+        `Scores cannot be changed while this assessment is ${assessment.status}.`,
+      );
     }
 
     return this.prisma.$transaction(async (tx) => {
@@ -101,7 +157,11 @@ export class ScoresService {
             studentId: scoreDto.studentId,
             academicYearId: assessment.academicYearId,
             classId: assessment.classId,
-            ...(assessment.sectionId ? { sectionId: assessment.sectionId } : {}),
+            ...(assessment.sectionId
+              ? { sectionId: assessment.sectionId }
+              : !scope.unrestricted
+                ? { sectionId: { in: scope.sectionIds } }
+                : {}),
             schoolId,
             status: 'ACTIVE',
           },
@@ -159,7 +219,7 @@ export class ScoresService {
         action: 'SCORES_BULK_ENTERED',
         module: 'ASSESSMENTS',
         resourceId: assessmentId,
-        metadata: { count: results.length },
+        metadata: { count: results.length, assessmentStatus: assessment.status },
       });
 
       return results;

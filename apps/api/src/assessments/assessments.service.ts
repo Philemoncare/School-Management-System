@@ -4,13 +4,57 @@ import { AuditService } from '../audit/audit.service';
 import { CreateAssessmentDto, UpdateAssessmentDto } from './dto/assessment.dto';
 import { CreateAssessmentTypeDto, UpdateAssessmentTypeDto } from './dto/assessment-type.dto';
 import { AssessmentStatus, Prisma, ScoreStatus } from '@prisma/client';
+import { TeacherAccessService } from '../common/access/teacher-access.service';
+
+const EDITABLE_STATUSES: AssessmentStatus[] = [
+  AssessmentStatus.DRAFT,
+  AssessmentStatus.SCHEDULED,
+  AssessmentStatus.OPEN,
+  AssessmentStatus.SUBMISSION_OPEN,
+];
+
+const MANAGER_TRANSITIONS: Record<AssessmentStatus, AssessmentStatus[]> = {
+  DRAFT: [AssessmentStatus.SCHEDULED, AssessmentStatus.OPEN, AssessmentStatus.SUBMISSION_OPEN, AssessmentStatus.SUBMITTED, AssessmentStatus.CANCELLED],
+  SCHEDULED: [AssessmentStatus.OPEN, AssessmentStatus.SUBMISSION_OPEN, AssessmentStatus.SUBMITTED, AssessmentStatus.CANCELLED],
+  OPEN: [AssessmentStatus.SUBMISSION_OPEN, AssessmentStatus.SUBMITTED, AssessmentStatus.CANCELLED],
+  SUBMISSION_OPEN: [AssessmentStatus.SUBMITTED, AssessmentStatus.OPEN, AssessmentStatus.CANCELLED],
+  SUBMITTED: [AssessmentStatus.UNDER_REVIEW, AssessmentStatus.APPROVED, AssessmentStatus.SUBMISSION_OPEN, AssessmentStatus.DRAFT, AssessmentStatus.CANCELLED],
+  UNDER_REVIEW: [AssessmentStatus.APPROVED, AssessmentStatus.SUBMISSION_OPEN, AssessmentStatus.DRAFT, AssessmentStatus.CANCELLED],
+  APPROVED: [AssessmentStatus.PUBLISHED, AssessmentStatus.UNDER_REVIEW],
+  PUBLISHED: [AssessmentStatus.LOCKED],
+  LOCKED: [],
+  CANCELLED: [],
+};
+
+const TEACHER_SUBMITTABLE_FROM: AssessmentStatus[] = [
+  AssessmentStatus.DRAFT,
+  AssessmentStatus.SCHEDULED,
+  AssessmentStatus.OPEN,
+  AssessmentStatus.SUBMISSION_OPEN,
+];
 
 @Injectable()
 export class AssessmentsService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private access: TeacherAccessService,
   ) {}
+
+  private assertAssessmentAccess(
+    scope: Awaited<ReturnType<TeacherAccessService['resolve']>>,
+    assessment: { classId: string; sectionId?: string | null; subjectId: string },
+  ) {
+    this.access.assertCovers(
+      scope,
+      {
+        classId: assessment.classId,
+        sectionId: assessment.sectionId || undefined,
+        subjectId: assessment.subjectId,
+      },
+      'You can only manage assessments for classes and subjects assigned to you.',
+    );
+  }
 
   // Assessment Types
   async createType(schoolId: string, dto: CreateAssessmentTypeDto, actorId: string) {
@@ -87,7 +131,14 @@ export class AssessmentsService {
   }
 
   // Assessments
-  async create(schoolId: string, dto: CreateAssessmentDto, actorId: string) {
+  async create(schoolId: string, dto: CreateAssessmentDto, actor: { id: string; roles?: string[] }) {
+    const actorId = actor.id;
+    const scope = await this.access.resolve(schoolId, actor);
+    this.access.assertCovers(
+      scope,
+      { classId: dto.classId, sectionId: dto.sectionId || undefined, subjectId: dto.subjectId },
+      'You can only create assessments for classes and subjects assigned to you.',
+    );
     // Verify entities
     const [year, clazz, subject, assessmentType] = await Promise.all([
       this.prisma.academicYear.findFirst({ where: { id: dto.academicYearId, schoolId } }),
@@ -159,6 +210,7 @@ export class AssessmentsService {
         code,
         name,
         schoolId,
+        createdBy: actorId,
         ...(dto.description ? { description: dto.description.trim() } : {}),
       },
       include: { assessmentType: true, class: true, section: true, subject: true },
@@ -176,8 +228,23 @@ export class AssessmentsService {
     return assessment;
   }
 
-  async findAll(schoolId: string, filters: any = {}) {
+  async findAll(schoolId: string, filters: any = {}, actor?: { id: string; roles?: string[] }) {
     const where: Prisma.AssessmentWhereInput = { schoolId };
+    if (actor) {
+      const scope = await this.access.resolve(schoolId, actor);
+      if (!scope.unrestricted) {
+        if (scope.assignments.length === 0) return [];
+        where.AND = [
+          {
+            OR: scope.assignments.map((a) => ({
+              classId: a.classId,
+              subjectId: a.subjectId,
+              OR: [{ sectionId: a.sectionId }, { sectionId: null }],
+            })),
+          },
+        ];
+      }
+    }
     const stringFilters = [
       'academicYearId',
       'termId',
@@ -215,7 +282,7 @@ export class AssessmentsService {
     });
   }
 
-  async findOne(schoolId: string, id: string) {
+  async findOne(schoolId: string, id: string, actor?: { id: string; roles?: string[] }) {
     const assessment = await this.prisma.assessment.findFirst({
       where: { id, schoolId },
       include: {
@@ -230,15 +297,33 @@ export class AssessmentsService {
       },
     });
     if (!assessment) throw new NotFoundException('Assessment not found');
+    if (actor) {
+      const scope = await this.access.resolve(schoolId, actor);
+      this.assertAssessmentAccess(scope, assessment);
+    }
     return assessment;
   }
 
-  async update(schoolId: string, id: string, dto: UpdateAssessmentDto, actorId: string) {
+  async update(schoolId: string, id: string, dto: UpdateAssessmentDto, actor: { id: string; roles?: string[] }) {
+    const actorId = actor.id;
     const assessment = await this.prisma.assessment.findFirst({ where: { id, schoolId } });
     if (!assessment) throw new NotFoundException('Assessment not found');
 
-    if (assessment.status === AssessmentStatus.LOCKED) {
-      throw new ForbiddenException('Cannot update a locked assessment');
+    const scope = await this.access.resolve(schoolId, actor);
+    this.assertAssessmentAccess(scope, assessment);
+
+    if (!EDITABLE_STATUSES.includes(assessment.status)) {
+      throw new ForbiddenException(
+        `This assessment is ${assessment.status} and can no longer be edited. Reopen it before making changes.`,
+      );
+    }
+
+    if (!scope.unrestricted) {
+      this.assertAssessmentAccess(scope, {
+        classId: (dto as any).classId ?? assessment.classId,
+        sectionId: (dto as any).sectionId ?? assessment.sectionId,
+        subjectId: (dto as any).subjectId ?? assessment.subjectId,
+      });
     }
 
     const updated = await this.prisma.assessment.update({
@@ -257,9 +342,35 @@ export class AssessmentsService {
     return updated;
   }
 
-  async updateStatus(schoolId: string, id: string, status: AssessmentStatus, actorId: string) {
+  async updateStatus(schoolId: string, id: string, status: AssessmentStatus, actor: { id: string; roles?: string[] }) {
+    const actorId = actor.id;
     const assessment = await this.prisma.assessment.findFirst({ where: { id, schoolId } });
     if (!assessment) throw new NotFoundException('Assessment not found');
+
+    if (!Object.values(AssessmentStatus).includes(status)) {
+      throw new BadRequestException('Unknown assessment status.');
+    }
+    if (assessment.status === status) return assessment;
+
+    const scope = await this.access.resolve(schoolId, actor);
+    if (!scope.unrestricted) {
+      this.assertAssessmentAccess(scope, assessment);
+      if (status !== AssessmentStatus.SUBMITTED) {
+        throw new ForbiddenException('Teachers can only submit assessments for review.');
+      }
+      if (!TEACHER_SUBMITTABLE_FROM.includes(assessment.status)) {
+        throw new ForbiddenException(
+          `This assessment is already ${assessment.status} and cannot be submitted again.`,
+        );
+      }
+    } else {
+      const allowed = MANAGER_TRANSITIONS[assessment.status] ?? [];
+      if (!allowed.includes(status)) {
+        throw new BadRequestException(
+          `Cannot move an assessment from ${assessment.status} to ${status}.`,
+        );
+      }
+    }
 
     const updated = await this.prisma.assessment.update({
       where: { id },
@@ -272,6 +383,7 @@ export class AssessmentsService {
       action: `ASSESSMENT_STATUS_${status}`,
       module: 'ASSESSMENTS',
       resourceId: id,
+      metadata: { previousStatus: assessment.status, newStatus: status },
     });
 
     return updated;

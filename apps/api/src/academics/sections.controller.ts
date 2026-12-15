@@ -27,9 +27,10 @@ export class SectionsController {
   @Get('by-class/:classId')
   findByClass(
     @ActiveSchool() schoolId: string,
-    @Param('classId') classId: string
+    @Param('classId') classId: string,
+    @CurrentUser() user: any,
   ) {
-    return this.sectionsService.findByClass(schoolId, classId);
+    return this.sectionsService.findByClass(schoolId, classId, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL')

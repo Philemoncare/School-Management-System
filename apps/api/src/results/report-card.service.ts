@@ -1,28 +1,802 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { PdfService } from '../common/pdf/pdf.service';
+import { TeacherAccessService } from '../common/access/teacher-access.service';
+import { OutboxService } from '../workflow/events/outbox.service';
+import { DomainEvent } from '../workflow/events/domain-event';
+
+const MANAGER_ROLES = new Set(['SCHOOL_ADMIN', 'PRINCIPAL', 'ACADEMIC_COORDINATOR', 'SUPER_ADMIN', 'PLATFORM_SUPER_ADMIN']);
+
+const DEFAULT_TEMPLATE = {
+  layout: 'EDITORIAL',
+  fontFamily: 'MODERN',
+  primaryColor: '#1F4D3A',
+  accentColor: '#C97B4A',
+  showLogo: true,
+  showMotto: true,
+  showStudentPhoto: true,
+  showAttendance: true,
+  showPosition: true,
+  showPromotionStatus: true,
+  showClassTeacherRemark: true,
+  showHeadTeacherRemark: true,
+  showSubjectRemarks: true,
+  showGradingKey: true,
+  showSignatures: true,
+  showStamp: true,
+  footerNote: null as string | null,
+  config: null as any,
+};
 
 @Injectable()
 export class ReportCardService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private audit: AuditService,
+    private pdf: PdfService,
+    private access: TeacherAccessService,
+    private outbox: OutboxService,
+  ) {}
 
-  async getReportCard(studentId: string, academicYearId: string, termId?: string) {
-    return this.prisma.reportCard.findUnique({
-      where: {
-        studentId_academicYearId_termId: {
-          studentId,
-          academicYearId,
-          termId: termId || null
-        }
+  // ---------- Template ----------
+
+  async getTemplate(schoolId: string) {
+    const existing = await this.prisma.reportCardTemplate.findUnique({ where: { schoolId } });
+    return { ...DEFAULT_TEMPLATE, ...(existing || {}) };
+  }
+
+  async updateTemplate(schoolId: string, dto: any, actorId: string) {
+    const data: any = {};
+    if (dto.layout !== undefined) {
+      const layout = String(dto.layout).toUpperCase();
+      if (!['EDITORIAL', 'HERITAGE', 'CLASSIC', 'MODERN', 'MINIMAL'].includes(layout)) {
+        throw new BadRequestException('layout must be one of EDITORIAL, HERITAGE, MODERN, MINIMAL (CLASSIC maps to HERITAGE)');
+      }
+      data.layout = layout;
+    }
+    if (dto.fontFamily !== undefined) {
+      const fontFamily = String(dto.fontFamily).toUpperCase();
+      if (!['MODERN', 'CLASSIC', 'TECH'].includes(fontFamily)) {
+        throw new BadRequestException('fontFamily must be one of MODERN, CLASSIC, TECH');
+      }
+      data.fontFamily = fontFamily;
+    }
+    for (const key of ['primaryColor', 'accentColor']) {
+      if (dto[key] !== undefined) {
+        if (!/^#[0-9a-fA-F]{6}$/.test(String(dto[key]))) throw new BadRequestException(`${key} must be a hex colour like #1F4D3A`);
+        data[key] = String(dto[key]);
+      }
+    }
+    const boolKeys = [
+      'showLogo', 'showMotto', 'showStudentPhoto', 'showAttendance', 'showPosition', 'showPromotionStatus',
+      'showClassTeacherRemark', 'showHeadTeacherRemark', 'showSubjectRemarks', 'showGradingKey', 'showSignatures', 'showStamp',
+    ];
+    for (const key of boolKeys) {
+      if (dto[key] !== undefined) data[key] = Boolean(dto[key]);
+    }
+    if (dto.footerNote !== undefined) data.footerNote = dto.footerNote ? String(dto.footerNote).slice(0, 500) : null;
+    if (dto.promotionThreshold !== undefined) {
+      const threshold = Number(dto.promotionThreshold);
+      if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100) throw new BadRequestException('promotionThreshold must be between 0 and 100');
+      data.config = { ...((dto.config && typeof dto.config === 'object') ? dto.config : {}), promotionThreshold: threshold };
+    } else if (dto.config !== undefined) {
+      data.config = dto.config;
+    }
+    if (dto.config !== undefined && dto.promotionThreshold === undefined) data.config = dto.config;
+
+    const template = await this.prisma.reportCardTemplate.upsert({
+      where: { schoolId },
+      update: { ...data, updatedById: actorId },
+      create: {
+        schoolId,
+        ...DEFAULT_TEMPLATE,
+        ...data,
+        footerNote: data.footerNote ?? null,
+        config: data.config ?? undefined,
+        updatedById: actorId,
       },
+    });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'REPORT_CARD_TEMPLATE_UPDATED',
+      module: 'RESULTS',
+      resourceId: template.id,
+      metadata: { changedFields: Object.keys(data) },
+    });
+    return template;
+  }
+
+  // ---------- Shared data builders ----------
+
+  private templateSnapshot(template: any) {
+    return {
+      layout: template.layout,
+      fontFamily: template.fontFamily || 'MODERN',
+      primaryColor: template.primaryColor,
+      accentColor: template.accentColor,
+      showLogo: template.showLogo,
+      showMotto: template.showMotto,
+      showStudentPhoto: template.showStudentPhoto,
+      showAttendance: template.showAttendance,
+      showPosition: template.showPosition,
+      showPromotionStatus: template.showPromotionStatus,
+      showClassTeacherRemark: template.showClassTeacherRemark,
+      showHeadTeacherRemark: template.showHeadTeacherRemark,
+      showSubjectRemarks: template.showSubjectRemarks,
+      showGradingKey: template.showGradingKey,
+      showSignatures: template.showSignatures,
+      showStamp: template.showStamp,
+      footerNote: template.footerNote,
+      config: template.config ?? null,
+    };
+  }
+
+  private async schoolSnapshot(schoolId: string) {
+    const school = await this.prisma.school.findUnique({
+      where: { id: schoolId },
+      select: { id: true, name: true, code: true, logo: true, address: true, phone: true, email: true, motto: true, principalName: true, signatureUrl: true, stampUrl: true },
+    });
+    if (!school) throw new NotFoundException('School not found');
+    return school;
+  }
+
+  private async gradingKey(schoolId: string) {
+    const scale = await this.prisma.gradingScale.findFirst({
+      where: { schoolId, status: true },
+      include: { gradeBands: { orderBy: { minimumPercentage: 'desc' } } },
+      orderBy: { name: 'asc' },
+    });
+    return (scale?.gradeBands || []).map((b) => ({
+      grade: b.grade,
+      minimumPercentage: b.minimumPercentage,
+      maximumPercentage: b.maximumPercentage,
+      remark: b.remark,
+      gradePoint: b.gradePoint,
+    }));
+  }
+
+  private async attendanceSummary(schoolId: string, studentId: string, academicYearId: string, termId?: string | null) {
+    const records = await this.prisma.studentAttendance.findMany({
+      where: {
+        schoolId,
+        studentId,
+        session: {
+          academicYearId,
+          ...(termId ? { termId } : {}),
+          status: { not: 'CANCELLED' },
+        },
+      },
+      select: { status: true },
+    });
+    if (records.length === 0) return { attendanceDays: null as number | null, totalTeachingDays: null as number | null };
+    const present = records.filter((r) => ['PRESENT', 'LATE', 'LEFT_EARLY'].includes(r.status)).length;
+    return { attendanceDays: present, totalTeachingDays: records.length };
+  }
+
+  private async classTeacherName(schoolId: string, sectionId?: string | null, academicYearId?: string, termId?: string | null) {
+    if (!sectionId || !academicYearId) return null;
+    const termFilter = termId ? { OR: [{ termId }, { termId: null }] } : { termId: null };
+    const baseWhere: any = { section: { class: { schoolId } }, sectionId, academicYearId, status: 'ACTIVE', ...termFilter };
+    let assignment = await this.prisma.teacherAssignment.findFirst({
+      where: { ...baseWhere, designation: 'CLASS_TEACHER' },
+      include: { teacher: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!assignment) {
+      assignment = await this.prisma.teacherAssignment.findFirst({
+        where: baseWhere,
+        include: { teacher: true },
+        orderBy: { createdAt: 'asc' },
+      });
+    }
+    if (!assignment?.teacher) return null;
+    const t = assignment.teacher;
+    return [t.firstName, t.middleName, t.lastName].filter(Boolean).join(' ');
+  }
+
+  private async subjectBreakdown(schoolId: string, studentId: string, academicYearId: string, termId: string | null, subjectId: string) {
+    const scores = await this.prisma.studentAssessmentScore.findMany({
+      where: {
+        schoolId,
+        studentId,
+        percentage: { not: null },
+        assessment: {
+          schoolId,
+          academicYearId,
+          subjectId,
+          status: 'PUBLISHED',
+          ...(termId ? { termId } : {}),
+        },
+      },
+      include: { assessment: { include: { assessmentType: true } } },
+    });
+
+    // Aggregate component scores per assessment first.
+    const perAssessment = new Map<string, { category: string; total: number; count: number }>();
+    for (const s of scores) {
+      if (s.percentage === null || s.percentage === undefined) continue;
+      const category = s.assessment?.assessmentType?.category || 'CONTINUOUS_ASSESSMENT';
+      const entry = perAssessment.get(s.assessmentId) || { category, total: 0, count: 0 };
+      entry.total += Number(s.percentage);
+      entry.count += 1;
+      perAssessment.set(s.assessmentId, entry);
+    }
+
+    const buckets: Record<'exercise' | 'assignment' | 'continuous' | 'exam', number[]> = {
+      exercise: [], assignment: [], continuous: [], exam: [],
+    };
+    for (const entry of perAssessment.values()) {
+      const avg = entry.count > 0 ? entry.total / entry.count : null;
+      if (avg === null) continue;
+      switch (entry.category) {
+        case 'QUIZ':
+          buckets.exercise.push(avg);
+          break;
+        case 'ASSIGNMENT':
+        case 'PROJECT':
+        case 'PRACTICAL':
+          buckets.assignment.push(avg);
+          break;
+        case 'FINAL_EXAM':
+        case 'MOCK':
+          buckets.exam.push(avg);
+          break;
+        default:
+          buckets.continuous.push(avg);
+      }
+    }
+    const average = (values: number[]) =>
+      values.length > 0 ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 10) / 10 : null;
+
+    return {
+      classExerciseScore: average(buckets.exercise),
+      assignmentScore: average(buckets.assignment),
+      continuousScore: average(buckets.continuous),
+      examScore: average(buckets.exam),
+    };
+  }
+
+  private async resolveEnrollment(schoolId: string, studentId: string, academicYearId: string, termId?: string | null) {
+    let enrollment = await this.prisma.enrollment.findFirst({
+      where: { schoolId, studentId, academicYearId, ...(termId ? { termId } : {}) },
+      include: { class: true, section: true, academicYear: true, term: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!enrollment) {
+      enrollment = await this.prisma.enrollment.findFirst({
+        where: { schoolId, studentId, academicYearId },
+        include: { class: true, section: true, academicYear: true, term: true },
+        orderBy: { createdAt: 'desc' },
+      });
+    }
+    return enrollment;
+  }
+
+  private promotionThreshold(template: any) {
+    const value = template?.config && typeof template.config === 'object' ? Number(template.config.promotionThreshold) : NaN;
+    return Number.isFinite(value) && value >= 0 && value <= 100 ? value : 50;
+  }
+
+  private cardFixtures(card: any, school: any, template: any, extra: any = {}) {
+    return {
+      id: card.id,
+      status: card.status,
+      school,
+      template,
+      student: card.student,
+      className: card.class?.name,
+      sectionName: extra.sectionName || null,
+      class: card.class,
+      academicYear: card.academicYear,
+      term: card.term,
+      overallScore: card.overallScore,
+      averagePercentage: card.averagePercentage,
+      gpa: card.gpa,
+      rank: card.rank,
+      totalStudents: extra.totalStudents ?? null,
+      attendanceDays: card.attendanceDays,
+      totalTeachingDays: card.totalTeachingDays,
+      promotionStatus: card.promotionStatus,
+      nextClass: card.nextClass,
+      teacherComment: card.teacherComment,
+      principalComment: card.principalComment,
+      classTeacherName: card.classTeacherName,
+      headTeacherName: card.headTeacherName,
+      issueDate: card.issueDate,
+      approvedAt: card.approvedAt,
+      publishedAt: card.publishedAt,
+      subjectSnapshots: (card.subjectSnapshots || []).map((s: any) => ({
+        subjectId: s.subjectId,
+        subject: s.subject,
+        subjectName: s.subject?.name,
+        score: s.score,
+        classExerciseScore: s.classExerciseScore,
+        assignmentScore: s.assignmentScore,
+        continuousScore: s.continuousScore,
+        examScore: s.examScore,
+        totalScore: s.totalScore ?? s.score,
+        grade: s.grade,
+        gradePoint: s.gradePoint,
+        teacherComment: s.teacherComment,
+        remark: s.teacherComment,
+      })),
+      gradingKey: extra.gradingKey || [],
+    };
+  }
+
+  private async sectionNameFor(schoolId: string, studentId: string, academicYearId: string, termId?: string | null) {
+    const enrollment = await this.resolveEnrollment(schoolId, studentId, academicYearId, termId);
+    return { sectionName: enrollment?.section?.name || null, totalStudents: null as number | null, enrollment };
+  }
+
+  // ---------- Preview ----------
+
+  async preview(schoolId: string, query: any, actor: { id: string; roles?: string[] }) {
+    const { studentId, academicYearId, termId } = query || {};
+    if (!studentId || !academicYearId) throw new BadRequestException('studentId and academicYearId are required');
+    const scope = await this.access.resolve(schoolId, actor);
+    if (scope.isTeacher && !scope.isManager) await this.access.assertStudentAccess(schoolId, scope, studentId);
+
+    const student = await this.prisma.student.findFirst({ where: { id: studentId, schoolId } });
+    if (!student) throw new NotFoundException('Student not found');
+    const academicYear = await this.prisma.academicYear.findFirst({ where: { id: academicYearId, schoolId } });
+    if (!academicYear) throw new NotFoundException('Academic year not found');
+    const term = termId ? await this.prisma.term.findFirst({ where: { id: termId, academicYearId } }) : null;
+
+    const existing = await this.prisma.reportCard.findFirst({
+      where: { schoolId, studentId, academicYearId, ...(termId ? { termId } : { termId: null }) },
       include: {
         student: true,
+        class: true,
         academicYear: true,
         term: true,
-        class: true,
-        subjectSnapshots: {
-          include: { subject: true }
-        }
-      }
+        subjectSnapshots: { include: { subject: true } },
+      },
     });
+    const school = await this.schoolSnapshot(schoolId);
+    const template = await this.getTemplate(schoolId);
+    const gradingKey = await this.gradingKey(schoolId);
+    const sectionInfo = await this.sectionNameFor(schoolId, studentId, academicYearId, termId);
+
+    if (existing) {
+      const snapshotSchool = (existing.schoolSnapshot as any) || school;
+      const snapshotTemplate = (existing.templateSnapshot as any) || template;
+      return this.cardFixtures(existing, { ...school, ...snapshotSchool }, { ...template, ...snapshotTemplate }, {
+        sectionName: sectionInfo.sectionName,
+        totalStudents: (await this.prisma.overallResult.findFirst({ where: { schoolId, studentId, academicYearId, ...(termId ? { termId } : {}) } }))?.totalStudents,
+        gradingKey: (existing.schoolSnapshot as any)?.gradingKey || gradingKey,
+      });
+    }
+
+    const overall = await this.prisma.overallResult.findFirst({
+      where: { schoolId, studentId, academicYearId, ...(termId ? { termId } : {}), status: 'PUBLISHED' },
+    });
+    if (!overall) throw new BadRequestException('No published results exist for this student in the selected period.');
+
+    const subjectResults = await this.prisma.subjectResult.findMany({
+      where: { schoolId, studentId, academicYearId, ...(termId ? { termId } : { termId: null }), status: 'PUBLISHED' },
+      include: { subject: true },
+      orderBy: { subject: { name: 'asc' } },
+    });
+    const enrollment = sectionInfo.enrollment;
+    const attendance = await this.attendanceSummary(schoolId, studentId, academicYearId, termId);
+    const classTeacher = await this.classTeacherName(schoolId, enrollment?.sectionId, academicYearId, termId);
+    const threshold = this.promotionThreshold(template);
+    const subjectSnapshots = [];
+    for (const sr of subjectResults) {
+      const breakdown = await this.subjectBreakdown(schoolId, studentId, academicYearId, termId || null, sr.subjectId);
+      subjectSnapshots.push({
+        subjectId: sr.subjectId,
+        subject: sr.subject,
+        subjectName: sr.subject?.name,
+        score: sr.percentage,
+        ...breakdown,
+        totalScore: sr.percentage,
+        grade: sr.grade,
+        gradePoint: sr.gradePoint,
+        teacherComment: sr.remark,
+        remark: sr.remark,
+      });
+    }
+
+    return this.cardFixtures(
+      {
+        status: 'PREVIEW',
+        student,
+        class: enrollment?.class,
+        academicYear,
+        term,
+        overallScore: overall.totalScore,
+        averagePercentage: overall.averagePercentage,
+        gpa: overall.averageGradePoint,
+        rank: overall.position,
+        attendanceDays: attendance.attendanceDays,
+        totalTeachingDays: attendance.totalTeachingDays,
+        promotionStatus: overall.averagePercentage >= threshold ? 'PROMOTED' : 'NOT PROMOTED',
+        nextClass: null,
+        teacherComment: overall.remark || null,
+        principalComment: null,
+        classTeacherName: classTeacher,
+        headTeacherName: school.principalName || 'Head Teacher',
+        issueDate: new Date(),
+        subjectSnapshots,
+      },
+      { ...school, gradingKey },
+      template,
+      { sectionName: sectionInfo.sectionName, totalStudents: overall.totalStudents, gradingKey },
+    );
+  }
+
+  // ---------- Generation / approval ----------
+
+  async generateReportCards(schoolId: string, dto: any, actorId: string) {
+    const { classId, academicYearId, termId, studentIds } = dto || {};
+    if (!classId || !academicYearId) throw new BadRequestException('classId and academicYearId are required');
+
+    const where: any = { schoolId, classId, academicYearId, status: 'PUBLISHED' };
+    if (termId) where.termId = termId;
+    else where.termId = null;
+    if (Array.isArray(studentIds) && studentIds.length > 0) where.studentId = { in: studentIds };
+
+    const overallResults = await this.prisma.overallResult.findMany({
+      where,
+      include: { student: true },
+      orderBy: { student: { lastName: 'asc' } },
+    });
+    if (overallResults.length === 0) {
+      throw new BadRequestException('No published results found for the selected class and period. Publish subject results first.');
+    }
+
+    const school = await this.schoolSnapshot(schoolId);
+    const template = await this.getTemplate(schoolId);
+    const gradingKey = await this.gradingKey(schoolId);
+    const threshold = this.promotionThreshold(template);
+    const schoolSnap = { ...school, gradingKey };
+    const templateSnap = this.templateSnapshot(template);
+
+    let generated = 0;
+    let skipped = 0;
+    for (const res of overallResults) {
+      const targetTermId = res.termId || null;
+      const key = { studentId: res.studentId, academicYearId: res.academicYearId, termId: targetTermId };
+      const existing = await this.prisma.reportCard.findUnique({
+        where: { studentId_academicYearId_termId: key },
+      });
+      if (existing && ['PUBLISHED', 'LOCKED'].includes(existing.status)) {
+        skipped += 1;
+        continue;
+      }
+
+      const enrollment = await this.resolveEnrollment(schoolId, res.studentId, res.academicYearId, targetTermId);
+      const subjectResults = await this.prisma.subjectResult.findMany({
+        where: { schoolId, studentId: res.studentId, academicYearId: res.academicYearId, ...(targetTermId ? { termId: targetTermId } : { termId: null }), status: 'PUBLISHED' },
+        include: { subject: true },
+        orderBy: { subject: { name: 'asc' } },
+      });
+      const attendance = await this.attendanceSummary(schoolId, res.studentId, res.academicYearId, targetTermId);
+      const classTeacher = await this.classTeacherName(schoolId, enrollment?.sectionId || res.sectionId, res.academicYearId, targetTermId);
+      const promotionStatus = res.averagePercentage >= threshold ? 'PROMOTED' : 'NOT PROMOTED';
+
+      const cardData = {
+        schoolId,
+        studentId: res.studentId,
+        academicYearId: res.academicYearId,
+        termId: targetTermId,
+        classId: res.classId || enrollment?.classId,
+        overallScore: res.totalScore,
+        averagePercentage: res.averagePercentage,
+        gpa: res.averageGradePoint,
+        rank: res.position,
+        classTeacherName: classTeacher,
+        headTeacherName: school.principalName || 'Head Teacher',
+        attendanceDays: attendance.attendanceDays,
+        totalTeachingDays: attendance.totalTeachingDays,
+        promotionStatus,
+        schoolSnapshot: schoolSnap,
+        templateSnapshot: templateSnap,
+        status: 'GENERATED' as const,
+      };
+
+      const card = await this.prisma.reportCard.upsert({
+        where: { studentId_academicYearId_termId: key },
+        update: cardData,
+        create: cardData,
+      });
+
+      for (const sr of subjectResults) {
+        const breakdown = await this.subjectBreakdown(schoolId, res.studentId, res.academicYearId, targetTermId, sr.subjectId);
+        await this.prisma.reportCardSubjectResultSnapshot.upsert({
+          where: { reportCardId_subjectId: { reportCardId: card.id, subjectId: sr.subjectId } },
+          update: {
+            score: sr.percentage,
+            ...breakdown,
+            totalScore: sr.percentage,
+            grade: sr.grade,
+            gradePoint: sr.gradePoint,
+          },
+          create: {
+            reportCardId: card.id,
+            subjectId: sr.subjectId,
+            score: sr.percentage,
+            ...breakdown,
+            totalScore: sr.percentage,
+            grade: sr.grade,
+            gradePoint: sr.gradePoint,
+            teacherComment: sr.remark || null,
+          },
+        });
+      }
+      generated += 1;
+    }
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'REPORT_CARDS_GENERATED',
+      module: 'RESULTS',
+      metadata: { classId, academicYearId, termId: termId || null, generated, skipped },
+    });
+
+    return {
+      message: `${generated} report card${generated === 1 ? '' : 's'} generated${skipped ? `, ${skipped} already published and left unchanged` : ''}`,
+      generated,
+      skipped,
+      total: overallResults.length,
+    };
+  }
+
+  async publishReportCards(schoolId: string, filters: { classId?: string; academicYearId?: string; termId?: string; studentIds?: string[] } = {}, actorId?: string) {
+    const { classId, academicYearId, termId, studentIds } = filters || {};
+    const where: any = { schoolId, status: 'GENERATED' };
+    if (classId) where.classId = classId;
+    if (academicYearId) where.academicYearId = academicYearId;
+    if (termId) where.termId = termId;
+    if (Array.isArray(studentIds) && studentIds.length > 0) where.studentId = { in: studentIds };
+
+    const cards = await this.prisma.reportCard.findMany({ where });
+    if (cards.length === 0) {
+      return { published: 0, message: 'No generated report cards matched this batch' };
+    }
+
+    const school = await this.schoolSnapshot(schoolId);
+    const template = await this.getTemplate(schoolId);
+    const gradingKey = await this.gradingKey(schoolId);
+    const schoolSnap = { ...school, gradingKey };
+    const templateSnap = this.templateSnapshot(template);
+
+    const now = new Date();
+    await this.prisma.$transaction(
+      cards.map((card) =>
+        this.prisma.reportCard.update({
+          where: { id: card.id },
+          data: {
+            status: 'PUBLISHED',
+            publishedAt: now,
+            approvedAt: now,
+            approvedById: actorId || null,
+            issueDate: card.issueDate || now,
+            schoolSnapshot: schoolSnap,
+            templateSnapshot: templateSnap,
+          },
+        }),
+      ),
+    );
+
+    await this.outbox.dispatch(
+      new DomainEvent('REPORT_CARDS_PUBLISHED', 'CLASS', classId || schoolId, { classId, academicYearId, termId, count: cards.length }, schoolId, actorId),
+    );
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'REPORT_CARDS_PUBLISHED',
+      module: 'RESULTS',
+      metadata: { classId, academicYearId, termId, count: cards.length },
+    });
+
+    return {
+      published: cards.length,
+      message: `${cards.length} report card${cards.length === 1 ? '' : 's'} approved and published`,
+    };
+  }
+
+  async publishSingleReportCard(schoolId: string, id: string, actorId: string) {
+    const card = await this.prisma.reportCard.findFirst({ where: { id, schoolId } });
+    if (!card) throw new NotFoundException('Report card not found');
+    if (card.status === 'PUBLISHED') throw new BadRequestException('Report card is already published');
+    if (card.status === 'LOCKED') throw new BadRequestException('Report card is locked');
+    if (card.status !== 'GENERATED') throw new BadRequestException('Only generated report cards can be approved and published');
+    const result = await this.publishReportCards(schoolId, { academicYearId: card.academicYearId, termId: card.termId || undefined, studentIds: [card.studentId] }, actorId);
+    return result;
+  }
+
+  async updateReportCard(schoolId: string, id: string, dto: any, actor: { id: string; roles?: string[] }) {
+    const card = await this.prisma.reportCard.findFirst({
+      where: { id, schoolId },
+      include: { subjectSnapshots: { include: { subject: true } } },
+    });
+    if (!card) throw new NotFoundException('Report card not found');
+    if (['PUBLISHED', 'LOCKED'].includes(card.status)) {
+      throw new ForbiddenException('Approved report cards cannot be modified. Submit a result correction request instead.');
+    }
+    const roles: string[] = actor.roles || [];
+    const isManager = roles.some((r) => MANAGER_ROLES.has(r));
+    const scope = await this.access.resolve(schoolId, actor);
+    if (!isManager && scope.isTeacher) {
+      await this.access.assertStudentAccess(schoolId, scope, card.studentId);
+    }
+
+    const data: any = {};
+    if (dto.teacherComment !== undefined) data.teacherComment = dto.teacherComment ? String(dto.teacherComment).slice(0, 2000) : null;
+    if (dto.principalComment !== undefined) {
+      if (!isManager) throw new ForbiddenException('Only school administrators can edit the head teacher remark');
+      data.principalComment = dto.principalComment ? String(dto.principalComment).slice(0, 2000) : null;
+    }
+    if (dto.promotionStatus !== undefined) {
+      if (!isManager) throw new ForbiddenException('Only school administrators can change the promotion status');
+      data.promotionStatus = dto.promotionStatus ? String(dto.promotionStatus).slice(0, 80) : null;
+    }
+    if (dto.nextClass !== undefined) {
+      if (!isManager) throw new ForbiddenException('Only school administrators can change the next class');
+      data.nextClass = dto.nextClass ? String(dto.nextClass).slice(0, 120) : null;
+    }
+
+    if (Object.keys(data).length > 0) {
+      await this.prisma.reportCard.update({ where: { id: card.id }, data });
+    }
+
+    if (Array.isArray(dto.subjectRemarks)) {
+      for (const item of dto.subjectRemarks) {
+        if (!item?.subjectId) continue;
+        if (!isManager && scope.isTeacher && !scope.subjectIds.includes(item.subjectId)) {
+          throw new ForbiddenException('You can only remark on subjects assigned to you');
+        }
+        const snapshot = card.subjectSnapshots.find((s) => s.subjectId === item.subjectId);
+        if (!snapshot) continue;
+        await this.prisma.reportCardSubjectResultSnapshot.update({
+          where: { id: snapshot.id },
+          data: { teacherComment: item.teacherComment ? String(item.teacherComment).slice(0, 500) : null },
+        });
+      }
+    }
+
+    await this.audit.log({
+      userId: actor.id,
+      schoolId,
+      action: 'REPORT_CARD_UPDATED',
+      module: 'RESULTS',
+      resourceId: card.id,
+      metadata: { changedFields: Object.keys(data), subjectRemarks: Array.isArray(dto.subjectRemarks) ? dto.subjectRemarks.length : 0 },
+    });
+
+    return this.prisma.reportCard.findFirst({
+      where: { id: card.id, schoolId },
+      include: { student: true, class: true, academicYear: true, term: true, subjectSnapshots: { include: { subject: true } } },
+    });
+  }
+
+  async lockReportCard(schoolId: string, id: string, actorId: string) {
+    const card = await this.prisma.reportCard.findFirst({ where: { id, schoolId } });
+    if (!card) throw new NotFoundException('Report card not found');
+    if (card.status === 'LOCKED') throw new BadRequestException('Report card is already locked');
+    if (card.status !== 'PUBLISHED') throw new BadRequestException('Only approved and published report cards can be locked');
+    const updated = await this.prisma.reportCard.update({
+      where: { id: card.id },
+      data: { status: 'LOCKED', lockedAt: new Date() },
+    });
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'REPORT_CARD_LOCKED',
+      module: 'RESULTS',
+      resourceId: card.id,
+    });
+    return updated;
+  }
+
+  // ---------- Listing / archive ----------
+
+  async findReportCards(schoolId: string, filters: any = {}) {
+    const where: any = { schoolId };
+    if (filters.academicYearId) where.academicYearId = filters.academicYearId;
+    if (filters.termId) where.termId = filters.termId;
+    if (filters.classId) where.classId = filters.classId;
+    if (filters.studentId) where.studentId = filters.studentId;
+    if (filters.status) where.status = filters.status;
+    if (filters.search) {
+      where.student = {
+        OR: [
+          { firstName: { contains: filters.search, mode: 'insensitive' } },
+          { lastName: { contains: filters.search, mode: 'insensitive' } },
+          { studentNumber: { contains: filters.search, mode: 'insensitive' } },
+        ],
+      };
+    }
+    return this.prisma.reportCard.findMany({
+      where,
+      include: {
+        student: true,
+        class: true,
+        academicYear: true,
+        term: true,
+        subjectSnapshots: { include: { subject: true } },
+      },
+      orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+      take: 500,
+    });
+  }
+
+  // ---------- PDF ----------
+
+  private async hydrateCardData(card: any) {
+    const liveSchool = await this.schoolSnapshot(card.schoolId);
+    const liveTemplate = await this.getTemplate(card.schoolId);
+    const liveGrading = await this.gradingKey(card.schoolId);
+    const snapshotSchool = (card.schoolSnapshot as any) || {};
+    const snapshotTemplate = (card.templateSnapshot as any) || {};
+    const school = {
+      ...liveSchool,
+      ...snapshotSchool,
+      gradingKey: snapshotSchool.gradingKey || liveGrading,
+    };
+    const template = { ...liveTemplate, ...snapshotTemplate };
+    const info = await this.sectionNameFor(card.schoolId, card.studentId, card.academicYearId, card.termId);
+    return this.cardFixtures(card, school, template, {
+      sectionName: info.sectionName,
+      totalStudents: (await this.prisma.overallResult.findFirst({
+        where: { schoolId: card.schoolId, studentId: card.studentId, academicYearId: card.academicYearId, ...(card.termId ? { termId: card.termId } : {}) },
+      }))?.totalStudents,
+      gradingKey: school.gradingKey,
+    });
+  }
+
+  private async loadCardForPdf(schoolId: string, id: string, actor?: { id: string; roles?: string[] }) {
+    const card = await this.prisma.reportCard.findFirst({
+      where: { id, schoolId },
+      include: { student: true, class: true, academicYear: true, term: true, subjectSnapshots: { include: { subject: true } } },
+    });
+    if (!card) throw new NotFoundException('Report card not found');
+    if (actor) {
+      const scope = await this.access.resolve(schoolId, actor);
+      if (scope.isTeacher && !scope.isManager) await this.access.assertStudentAccess(schoolId, scope, card.studentId);
+    }
+    return card;
+  }
+
+  async renderSinglePdf(schoolId: string, id: string, actor?: { id: string; roles?: string[] }) {
+    const card = await this.loadCardForPdf(schoolId, id, actor);
+    if (!['PUBLISHED', 'LOCKED'].includes(card.status) && !card.subjectSnapshots.length) {
+      throw new BadRequestException('Generate the report card before downloading it.');
+    }
+    const data = await this.hydrateCardData(card);
+    const buffer = await this.pdf.renderReportCardPdf(data);
+    const fullName = [card.student?.firstName, card.student?.lastName].filter(Boolean).join('_') || 'student';
+    return { buffer, filename: `report-card-${card.academicYear?.code || 'year'}-${fullName}.pdf` };
+  }
+
+  async renderBatchPdf(schoolId: string, filters: any = {}) {
+    const cards = await this.prisma.reportCard.findMany({
+      where: this.reportCardFilter(schoolId, filters),
+      include: { student: true, class: true, academicYear: true, term: true, subjectSnapshots: { include: { subject: true } } },
+      orderBy: [{ class: { name: 'asc' } }, { student: { lastName: 'asc' } }],
+    });
+    if (cards.length === 0) throw new BadRequestException('No report cards found for the selected batch.');
+    const dataList = [];
+    for (const card of cards) dataList.push(await this.hydrateCardData(card));
+    const buffer = await this.pdf.renderReportCardsPdf(dataList);
+    return { buffer, filename: `report-cards-${new Date().toISOString().slice(0, 10)}.pdf`, count: cards.length };
+  }
+
+  private reportCardFilter(schoolId: string, filters: any = {}) {
+    const where: any = { schoolId };
+    if (filters.academicYearId) where.academicYearId = filters.academicYearId;
+    if (filters.termId) where.termId = filters.termId;
+    if (filters.classId) where.classId = filters.classId;
+    if (filters.studentId) where.studentId = filters.studentId;
+    if (filters.status) where.status = filters.status;
+    if (Array.isArray(filters.studentIds) && filters.studentIds.length > 0) where.studentId = { in: filters.studentIds };
+    return where;
   }
 }

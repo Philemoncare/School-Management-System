@@ -25,8 +25,8 @@ export class TeacherAssignmentsController {
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Get()
-  findAll(@ActiveSchool() schoolId: string) {
-    return this.assignmentsService.findAll(schoolId);
+  findAll(@ActiveSchool() schoolId: string, @CurrentUser() user: any) {
+    return this.assignmentsService.findAll(schoolId, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL')

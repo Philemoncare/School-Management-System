@@ -59,7 +59,9 @@ export default function AddGuardianPage() {
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       next.email = 'Please enter a valid email address.';
     }
-    if (form.phone.trim() && !/^\+?[\d\s\-()]{7,}$/.test(form.phone.trim())) {
+    if (!form.phone.trim()) {
+      next.phone = 'A phone number is required for every guardian.';
+    } else if (!/^\+?[\d\s\-()]{7,}$/.test(form.phone.trim())) {
       next.phone = 'Please enter a valid phone number.';
     }
     setErrors(next);
@@ -90,7 +92,7 @@ export default function AddGuardianPage() {
           firstName: form.firstName.trim(),
           lastName: form.lastName.trim(),
           email: form.email.trim().toLowerCase() || undefined,
-          phone: form.phone.trim() || undefined,
+          phone: form.phone.trim(),
           address: form.address.trim() || undefined,
         }),
       });
@@ -191,16 +193,17 @@ export default function AddGuardianPage() {
 
           <div className="space-y-2">
             <label className="block text-xs font-bold uppercase tracking-wide text-warm-500">
-              Phone number
+              Phone number <span className="text-danger-500">*</span>
             </label>
             <Input
               type="tel"
+              required
               value={form.phone}
               error={errors.phone}
               onChange={(event) => setForm({ ...form, phone: event.target.value })}
               leftIcon={<Phone className="h-4 w-4" />}
               placeholder="+233 20 000 0000"
-              helperText="Optional contact number for the guardian."
+              helperText="Required and must not be used by another guardian."
             />
             {errors.phone && (
               <p className="text-[10px] text-danger-600">{errors.phone}</p>

@@ -47,61 +47,61 @@ export class AssessmentsController {
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Post()
   create(@ActiveSchool() schoolId: string, @Body() dto: CreateAssessmentDto, @CurrentUser() user: any) {
-    return this.assessmentsService.create(schoolId, dto, user.id);
+    return this.assessmentsService.create(schoolId, dto, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Get()
-  findAll(@ActiveSchool() schoolId: string, @Query() filters: any) {
-    return this.assessmentsService.findAll(schoolId, filters);
+  findAll(@ActiveSchool() schoolId: string, @Query() filters: any, @CurrentUser() user: any) {
+    return this.assessmentsService.findAll(schoolId, filters, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Get(':id')
-  findOne(@ActiveSchool() schoolId: string, @Param('id') id: string) {
-    return this.assessmentsService.findOne(schoolId, id);
+  findOne(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any) {
+    return this.assessmentsService.findOne(schoolId, id, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Patch(':id')
   update(@ActiveSchool() schoolId: string, @Param('id') id: string, @Body() dto: UpdateAssessmentDto, @CurrentUser() user: any) {
-    return this.assessmentsService.update(schoolId, id, dto, user.id);
+    return this.assessmentsService.update(schoolId, id, dto, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Patch(':id/status')
   updateStatus(@ActiveSchool() schoolId: string, @Param('id') id: string, @Body('status') status: any, @CurrentUser() user: any) {
-    return this.assessmentsService.updateStatus(schoolId, id, status, user.id);
+    return this.assessmentsService.updateStatus(schoolId, id, status, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Post(':id/submit')
   submit(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any) {
-    return this.assessmentsService.updateStatus(schoolId, id, 'SUBMITTED', user.id);
+    return this.assessmentsService.updateStatus(schoolId, id, 'SUBMITTED', user);
   }
 
-  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
   @Post(':id/publish')
   publish(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any) {
-    return this.assessmentsService.updateStatus(schoolId, id, 'PUBLISHED', user.id);
+    return this.assessmentsService.updateStatus(schoolId, id, 'PUBLISHED', user);
   }
 
   // Scores
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Get(':id/scores')
-  getScores(@ActiveSchool() schoolId: string, @Param('id') id: string) {
-    return this.scoresService.getScores(schoolId, id);
+  getScores(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any) {
+    return this.scoresService.getScores(schoolId, id, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Get(':id/eligible-students')
-  getEligibleStudents(@ActiveSchool() schoolId: string, @Param('id') id: string) {
-    return this.scoresService.getEligibleStudents(schoolId, id);
+  getEligibleStudents(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any) {
+    return this.scoresService.getEligibleStudents(schoolId, id, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER')
   @Post(':id/bulk-mark')
   bulkMark(@ActiveSchool() schoolId: string, @Param('id') id: string, @Body() dto: BulkEnterScoresDto, @CurrentUser() user: any) {
-    return this.scoresService.bulkEnterScores(schoolId, id, dto, user.id);
+    return this.scoresService.bulkEnterScores(schoolId, id, dto, user);
   }
 }

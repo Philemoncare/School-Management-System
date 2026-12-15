@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { TeacherAccessService } from '../common/access/teacher-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { ResultCalculationService } from './result-calculation.service';
@@ -16,6 +17,7 @@ export class ResultsService {
     private audit: AuditService,
     private calculation: ResultCalculationService,
     private outbox: OutboxService,
+    private access: TeacherAccessService,
   ) {}
 
   // Examination Periods
@@ -309,8 +311,19 @@ export class ResultsService {
   }
 
   // Individual subject results (used to pick a record for correction)
-  async findSubjectResults(schoolId: string, filters: any = {}) {
+  async findSubjectResults(schoolId: string, filters: any = {}, actor?: { id: string; roles?: string[] }) {
     const where: any = { schoolId };
+    if (actor) {
+      const scope = await this.access.resolve(schoolId, actor);
+      if (!scope.unrestricted) {
+        if (scope.assignments.length === 0) return [];
+        where.AND = [
+          { subjectId: { in: scope.subjectIds } },
+          { classId: { in: scope.classIds } },
+          { OR: [{ sectionId: { in: scope.sectionIds } }, { sectionId: null }] },
+        ];
+      }
+    }
     if (filters.academicYearId) where.academicYearId = filters.academicYearId;
     if (filters.termId) where.termId = filters.termId;
     if (filters.classId) where.classId = filters.classId;
@@ -332,9 +345,19 @@ export class ResultsService {
     });
   }
 
-  async findCorrectionRequests(schoolId: string, filters: any = {}) {
+  async findCorrectionRequests(schoolId: string, filters: any = {}, actor?: { id: string; roles?: string[] }) {
     const where: any = { schoolId };
     if (filters.status) where.status = filters.status;
+    if (actor) {
+      const scope = await this.access.resolve(schoolId, actor);
+      if (!scope.unrestricted) {
+        if (scope.assignments.length === 0) return [];
+        where.subjectResult = {
+          subjectId: { in: scope.subjectIds },
+          classId: { in: scope.classIds },
+        };
+      }
+    }
 
     return this.prisma.resultCorrectionRequest.findMany({
       where,
@@ -352,8 +375,9 @@ export class ResultsService {
   async createCorrectionRequest(
     schoolId: string,
     dto: { subjectResultId: string; newScore: number; reason: string },
-    actorId: string,
+    actor: { id: string; roles?: string[] },
   ) {
+    const actorId = actor.id;
     if (!dto?.subjectResultId) throw new BadRequestException('subjectResultId is required');
     const newScore = Number(dto.newScore);
     if (!Number.isFinite(newScore) || newScore < 0 || newScore > 100) {
@@ -368,6 +392,17 @@ export class ResultsService {
       include: { student: true, subject: true },
     });
     if (!subjectResult) throw new NotFoundException('Subject result not found');
+
+    const scope = await this.access.resolve(schoolId, actor);
+    this.access.assertCovers(
+      scope,
+      {
+        classId: subjectResult.classId,
+        sectionId: subjectResult.sectionId || undefined,
+        subjectId: subjectResult.subjectId,
+      },
+      'You can only request corrections for subjects and classes assigned to you.',
+    );
 
     const openRequest = await this.prisma.resultCorrectionRequest.findFirst({
       where: { subjectResultId: subjectResult.id, status: 'PENDING' },

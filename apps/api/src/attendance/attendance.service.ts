@@ -6,6 +6,7 @@ import { CommunicationGateway } from '../communication/gateways/communication.ga
 import { CreateAttendanceSessionDto, UpdateAttendanceSessionDto } from './dto/attendance-session.dto';
 import { MarkAttendanceDto, BulkMarkAttendanceDto } from './dto/student-attendance.dto';
 import { AttendanceSessionStatus, AttendanceStatus, NotificationPriority } from '@prisma/client';
+import { TeacherAccessService, TeacherScope } from '../common/access/teacher-access.service';
 
 @Injectable()
 export class AttendanceService {
@@ -14,9 +15,32 @@ export class AttendanceService {
     private audit: AuditService,
     private comms: CommunicationService,
     private gateway: CommunicationGateway,
+    private access: TeacherAccessService,
   ) {}
 
-  async createSession(schoolId: string, dto: CreateAttendanceSessionDto, actorId: string) {
+  private assertSessionAccess(scope: TeacherScope, session: { classId: string; sectionId?: string | null; subjectId?: string | null }) {
+    this.access.assertCovers(
+      scope,
+      {
+        classId: session.classId,
+        sectionId: session.sectionId || undefined,
+        subjectId: session.subjectId || undefined,
+      },
+      'You can only manage attendance for classes and subjects assigned to you.',
+    );
+  }
+
+  async createSession(schoolId: string, dto: CreateAttendanceSessionDto, actor: { id: string; roles?: string[] }) {
+    const actorId = actor.id;
+    const scope = await this.access.resolve(schoolId, actor);
+    this.access.assertCovers(
+      scope,
+      { classId: dto.classId, sectionId: dto.sectionId || undefined, subjectId: dto.subjectId || undefined },
+      'You can only record attendance for classes and subjects assigned to you.',
+    );
+    if (!scope.unrestricted && !dto.sectionId) {
+      throw new BadRequestException('Select a section assigned to you when recording attendance.');
+    }
     // Verify entities belong to the school
     const academicYear = await this.prisma.academicYear.findFirst({ where: { id: dto.academicYearId, schoolId } });
     if (!academicYear) throw new NotFoundException('Academic year not found');
@@ -53,6 +77,7 @@ export class AttendanceService {
         ...dto,
         schoolId,
         createdBy: actorId,
+        ...(scope.unrestricted ? {} : { teacherId: scope.teacherId }),
       },
     });
 
@@ -77,11 +102,21 @@ export class AttendanceService {
     classId: string,
     sectionId?: string,
     academicYearId?: string,
+    actor?: { id: string; roles?: string[] },
   ) {
     if (!classId) throw new BadRequestException('classId is required');
 
     const clazz = await this.prisma.class.findFirst({ where: { id: classId, schoolId } });
     if (!clazz) throw new NotFoundException('Class not found');
+
+    const scope = actor ? await this.access.resolve(schoolId, actor) : null;
+    if (scope && !scope.unrestricted) {
+      this.access.assertCovers(
+        scope,
+        { classId, sectionId: sectionId || undefined },
+        'You can only view attendance lists for classes assigned to you.',
+      );
+    }
 
     let yearId = academicYearId;
     if (!yearId) {
@@ -109,7 +144,7 @@ export class AttendanceService {
         schoolId,
         academicYearId: yearId,
         classId,
-        sectionId: sectionId || undefined,
+        sectionId: sectionId || (scope && !scope.unrestricted ? { in: scope.sectionIds } : undefined),
         status: 'ACTIVE',
       },
       include: {
@@ -122,11 +157,14 @@ export class AttendanceService {
     });
   }
 
-  async getEligibleStudents(schoolId: string, sessionId: string) {
+  async getEligibleStudents(schoolId: string, sessionId: string, actor?: { id: string; roles?: string[] }) {
     const session = await this.prisma.attendanceSession.findFirst({
       where: { id: sessionId, schoolId },
     });
     if (!session) throw new NotFoundException('Attendance session not found');
+
+    const scope = actor ? await this.access.resolve(schoolId, actor) : null;
+    if (scope && !scope.unrestricted) this.assertSessionAccess(scope, session);
 
     // Find students enrolled in this class/section for this academic year
     return this.prisma.enrollment.findMany({
@@ -134,7 +172,8 @@ export class AttendanceService {
         schoolId,
         academicYearId: session.academicYearId,
         classId: session.classId,
-        sectionId: session.sectionId || undefined,
+        sectionId:
+          session.sectionId || (scope && !scope.unrestricted ? { in: scope.sectionIds } : undefined),
         status: 'ACTIVE',
       },
       include: {
@@ -143,27 +182,34 @@ export class AttendanceService {
     });
   }
 
-  async markAttendance(schoolId: string, sessionId: string, dto: MarkAttendanceDto, actorId: string) {
+  async markAttendance(schoolId: string, sessionId: string, dto: MarkAttendanceDto, actor: { id: string; roles?: string[] }) {
+    const actorId = actor.id;
     const session = await this.prisma.attendanceSession.findFirst({
       where: { id: sessionId, schoolId },
     });
     if (!session) throw new NotFoundException('Attendance session not found');
 
+    const scope = await this.access.resolve(schoolId, actor);
+    if (!scope.unrestricted) this.assertSessionAccess(scope, session);
+
     if (session.status === AttendanceSessionStatus.LOCKED) {
       throw new ForbiddenException('Attendance session is locked');
     }
 
-    // Verify enrollment
+    // Verify enrollment in the session's class/section
     const enrollment = await this.prisma.enrollment.findFirst({
       where: {
         studentId: dto.studentId,
         academicYearId: session.academicYearId,
         schoolId,
+        classId: session.classId,
+        sectionId:
+          session.sectionId || (!scope.unrestricted ? { in: scope.sectionIds } : undefined),
         status: 'ACTIVE',
       },
     });
 
-    if (!enrollment) throw new BadRequestException('Student not enrolled for this period');
+    if (!enrollment) throw new BadRequestException('Student not enrolled for this session');
 
     const attendance = await this.prisma.studentAttendance.upsert({
       where: {
@@ -244,11 +290,15 @@ export class AttendanceService {
     }
   }
 
-  async bulkMarkAttendance(schoolId: string, sessionId: string, dto: BulkMarkAttendanceDto, actorId: string) {
+  async bulkMarkAttendance(schoolId: string, sessionId: string, dto: BulkMarkAttendanceDto, actor: { id: string; roles?: string[] }) {
+    const actorId = actor.id;
     const session = await this.prisma.attendanceSession.findFirst({
       where: { id: sessionId, schoolId },
     });
     if (!session) throw new NotFoundException('Attendance session not found');
+
+    const scope = await this.access.resolve(schoolId, actor);
+    if (!scope.unrestricted) this.assertSessionAccess(scope, session);
 
     if (session.status === AttendanceSessionStatus.LOCKED) {
       throw new ForbiddenException('Attendance session is locked');
@@ -262,6 +312,9 @@ export class AttendanceService {
             studentId: record.studentId,
             academicYearId: session.academicYearId,
             schoolId,
+            classId: session.classId,
+            sectionId:
+              session.sectionId || (!scope.unrestricted ? { in: scope.sectionIds } : undefined),
             status: 'ACTIVE',
           },
         });
@@ -318,11 +371,15 @@ export class AttendanceService {
     });
   }
 
-  async updateSessionStatus(schoolId: string, id: string, status: AttendanceSessionStatus, actorId: string) {
+  async updateSessionStatus(schoolId: string, id: string, status: AttendanceSessionStatus, actor: { id: string; roles?: string[] }) {
+    const actorId = actor.id;
     const session = await this.prisma.attendanceSession.findFirst({
       where: { id, schoolId },
     });
     if (!session) throw new NotFoundException('Session not found');
+
+    const scope = await this.access.resolve(schoolId, actor);
+    if (!scope.unrestricted) this.assertSessionAccess(scope, session);
 
     const updated = await this.prisma.attendanceSession.update({
       where: { id },
@@ -340,11 +397,12 @@ export class AttendanceService {
     return updated;
   }
 
-  async findRecords(schoolId: string, filters: any = {}) {
+  async findRecords(schoolId: string, filters: any = {}, actor?: { id: string; roles?: string[] }) {
     const { search, status, classId, startDate, endDate } = filters;
     const dateFilter: any = {};
     if (startDate) dateFilter.gte = new Date(startDate);
     if (endDate) dateFilter.lte = new Date(endDate);
+    const scope = actor ? await this.access.resolve(schoolId, actor) : null;
 
     return this.prisma.studentAttendance.findMany({
       where: {
@@ -363,6 +421,7 @@ export class AttendanceService {
           schoolId,
           classId: classId || undefined,
           date: Object.keys(dateFilter).length ? dateFilter : undefined,
+          ...(scope && !scope.unrestricted ? { sectionId: { in: scope.sectionIds } } : {}),
         },
       },
       include: {
@@ -380,11 +439,16 @@ export class AttendanceService {
     });
   }
 
-  async findSessions(schoolId: string, filters: any = {}) {
+  async findSessions(schoolId: string, filters: any = {}, actor?: { id: string; roles?: string[] }) {
     const where: any = { schoolId };
     for (const key of ['classId', 'sectionId', 'subjectId', 'academicYearId', 'termId', 'status'] as const) {
       const value = filters?.[key];
       if (typeof value === 'string' && value.trim()) where[key] = value.trim();
+    }
+    const scope = actor ? await this.access.resolve(schoolId, actor) : null;
+    if (scope && !scope.unrestricted) {
+      if (where.sectionId && !scope.sectionIds.includes(where.sectionId)) return [];
+      where.sectionId = { in: scope.sectionIds };
     }
 
     const date = typeof filters?.date === 'string' ? filters.date.trim() : '';
@@ -411,7 +475,7 @@ export class AttendanceService {
     });
   }
 
-  async getSessionWithRecords(schoolId: string, id: string) {
+  async getSessionWithRecords(schoolId: string, id: string, actor?: { id: string; roles?: string[] }) {
     const session = await this.prisma.attendanceSession.findFirst({
       where: { id, schoolId },
       include: {
@@ -426,6 +490,10 @@ export class AttendanceService {
       },
     });
     if (!session) throw new NotFoundException('Session not found');
+    if (actor) {
+      const scope = await this.access.resolve(schoolId, actor);
+      if (!scope.unrestricted) this.assertSessionAccess(scope, session);
+    }
     return session;
   }
 }

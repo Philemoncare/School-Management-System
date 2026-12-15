@@ -9,7 +9,10 @@ import {
   UseGuards,
   UnauthorizedException,
   BadRequestException,
+  ConflictException,
 } from "@nestjs/common";
+import { isValidPhone, normalizePhone } from "../common/utils/phone";
+import { isUniqueViolation } from "../common/utils/prisma-errors";
 import { PrismaService } from "../prisma/prisma.service";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import { CurrentUser } from "./decorators/current-user.decorator";
@@ -47,16 +50,78 @@ export class UsersController {
     for (const key of allowedFields) {
       if (dto[key] !== undefined) updateData[key] = dto[key];
     }
+    if (updateData.phone !== undefined) {
+      const normalized = normalizePhone(updateData.phone);
+      if (!normalized || !isValidPhone(normalized)) {
+        throw new BadRequestException("Enter a valid phone number (7 to 15 digits).");
+      }
+      updateData.phone = normalized;
+    }
 
-    const updated = await this.prisma.user.update({
-      where: { id: user.id },
-      data: updateData,
-    });
+    let updated;
+    try {
+      updated = await this.prisma.$transaction(async (tx) => {
+        if (updateData.phone) {
+          const teacher = await tx.teacher.findFirst({
+            where: { userId: user.id },
+            select: { id: true, phone: true },
+          });
+          if (teacher && teacher.phone !== updateData.phone) {
+            const owner = await tx.teacher.findFirst({
+              where: { phone: updateData.phone, NOT: { id: teacher.id } },
+              select: { firstName: true, lastName: true },
+            });
+            if (owner) {
+              throw new ConflictException(
+                `This phone number is already registered to ${owner.firstName} ${owner.lastName}. Every teacher needs a unique number.`,
+              );
+            }
+            await tx.teacher.update({
+              where: { id: teacher.id },
+              data: { phone: updateData.phone },
+            });
+          }
+
+          const guardian = await tx.guardian.findFirst({
+            where: { userId: user.id },
+            select: { id: true, phone: true },
+          });
+          if (guardian && guardian.phone !== updateData.phone) {
+            const owner = await tx.guardian.findFirst({
+              where: { phone: updateData.phone, NOT: { id: guardian.id } },
+              select: { firstName: true, lastName: true },
+            });
+            if (owner) {
+              throw new ConflictException(
+                `This phone number is already registered to ${owner.firstName} ${owner.lastName}. Every guardian needs a unique number.`,
+              );
+            }
+            await tx.guardian.update({
+              where: { id: guardian.id },
+              data: { phone: updateData.phone },
+            });
+          }
+        }
+
+        return tx.user.update({
+          where: { id: user.id },
+          data: updateData,
+        });
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException("This phone number is already in use by another account.");
+      }
+      throw error;
+    }
 
     await this.securityEventService.logEvent({
       userId: user.id,
       eventType: "USER_PROFILE_UPDATED" as any,
-      metadata: { fields: Object.keys(updateData) },
+      metadata: {
+        fields: Object.keys(updateData),
+        phoneChanged: updateData.phone !== undefined,
+      },
     });
 
     const { passwordHash, ...result } = updated;

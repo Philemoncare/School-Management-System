@@ -176,10 +176,12 @@ export default function NewStaffPage() {
       errors.email = 'Enter a valid email address.';
     }
     if (
-      form.phone.trim() &&
-      !/^[+()\d\s-]{6,20}$/.test(form.phone.trim())
+      (form.isTeacher || form.phone.trim()) &&
+      !/^[+()\d\s-]{7,20}$/.test(form.phone.trim())
     ) {
-      errors.phone = 'Enter a valid phone number.';
+      errors.phone = form.isTeacher
+        ? 'A unique phone number is required for every teacher.'
+        : 'Enter a valid phone number.';
     }
     if (
       form.contractEndDate &&
@@ -401,6 +403,12 @@ export default function NewStaffPage() {
               placeholder="+233 24 000 0000"
               value={form.phone}
               error={fieldErrors.phone}
+              required={form.isTeacher}
+              helperText={
+                form.isTeacher
+                  ? 'Required and must not be used by another teacher.'
+                  : 'Optional for non-teaching staff.'
+              }
               onChange={(event) => set('phone', event.target.value)}
             />
             <Input

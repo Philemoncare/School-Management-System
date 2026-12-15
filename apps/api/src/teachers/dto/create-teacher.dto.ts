@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, IsUUID, IsEnum, IsPhoneNumber, IsDateString, IsInt, Min, Max } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsOptional, IsString, IsUUID, IsEnum, IsDateString, IsInt, Min, Max, MaxLength } from 'class-validator';
 import { StaffStatus } from '@prisma/client';
 
 export class CreateTeacherDto {
@@ -31,8 +31,9 @@ export class CreateTeacherDto {
   email: string;
 
   @IsString()
-  @IsOptional()
-  phone?: string;
+  @IsNotEmpty()
+  @MaxLength(32)
+  phone: string;
 
   @IsUUID()
   @IsOptional()

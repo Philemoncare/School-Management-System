@@ -39,14 +39,14 @@ export class ClassesController {
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER', 'RECEPTIONIST', 'TIMETABLE_OFFICER', 'ACADEMIC_COORDINATOR')
   @Get()
-  findAll(@ActiveSchool() schoolId: string) {
-    return this.classesService.findAll(schoolId);
+  findAll(@ActiveSchool() schoolId: string, @CurrentUser() user: any) {
+    return this.classesService.findAll(schoolId, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER', 'TIMETABLE_OFFICER', 'ACADEMIC_COORDINATOR')
   @Get(':id')
-  findOne(@ActiveSchool() schoolId: string, @Param('id') id: string) {
-    return this.classesService.findOne(schoolId, id);
+  findOne(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any) {
+    return this.classesService.findOne(schoolId, id, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
