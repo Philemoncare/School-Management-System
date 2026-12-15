@@ -148,6 +148,25 @@ export class SchoolsService {
     return school;
   }
 
+  async findAppearance(id: string) {
+    const school = await this.prisma.school.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        logo: true,
+        backgroundImage: true,
+        backgroundPosition: true,
+        backgroundOverlay: true,
+        primaryColor: true,
+        secondaryColor: true,
+        updatedAt: true,
+      },
+    });
+    if (!school) throw new NotFoundException('School not found');
+    return school;
+  }
+
   async update(id: string, dto: UpdateSchoolDto, actorId: string) {
     const school = await this.prisma.school.update({
       where: { id },

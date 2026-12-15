@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useAuth } from '../context/auth-context';
 
@@ -30,7 +30,11 @@ export function useRealtime() {
 
     const client = io(resolveWebSocketUrl(), {
       auth: { token },
-      transports: ['websocket'],
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 10000,
     });
 
     client.on('connect', () => {
@@ -39,8 +43,10 @@ export function useRealtime() {
       if (schoolId) {
         client.emit('join-school', schoolId);
       }
+      client.emit('join-platform');
     });
     client.on('disconnect', () => setIsConnected(false));
+    client.on('connect_error', () => setIsConnected(false));
 
     socketRef.current = client;
     setSocket(client);

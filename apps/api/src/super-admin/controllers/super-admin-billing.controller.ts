@@ -24,12 +24,16 @@ export class SuperAdminBillingController {
     @Query('take') take?: string,
     @Query('search') search?: string,
     @Query('status') status?: PlatformInvoiceStatus,
+    @Query('schoolId') schoolId?: string,
+    @Query('planId') planId?: string,
   ) {
     return this.superAdminService.getInvoices({
       skip: skip ? parseInt(skip, 10) : undefined,
       take: take ? parseInt(take, 10) : undefined,
       search,
       status,
+      schoolId,
+      planId,
     });
   }
 
@@ -44,6 +48,8 @@ export class SuperAdminBillingController {
     @Query('mode') mode?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('schoolId') schoolId?: string,
+    @Query('planId') planId?: string,
   ) {
     return this.superAdminService.getPayments({
       skip: skip ? parseInt(skip, 10) : undefined,
@@ -55,6 +61,8 @@ export class SuperAdminBillingController {
       mode,
       from,
       to,
+      schoolId,
+      planId,
     });
   }
 

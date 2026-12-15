@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api/client';
 import {
   Flag,
@@ -90,7 +91,11 @@ const FEATURE_TEMPLATES = [
 ];
 
 export default function PlatformSettingsPage() {
-  const [tab, setTab] = useState<Tab>('settings');
+  const pathname = usePathname();
+  const router = useRouter();
+  const [tab, setTabState] = useState<Tab>(() =>
+    pathname?.endsWith('/features') ? 'features' : 'settings',
+  );
   const [settings, setSettings] = useState<any[]>([]);
   const [features, setFeatures] = useState<any[]>([]);
   const [schools, setSchools] = useState<any[]>([]);
@@ -107,8 +112,19 @@ export default function PlatformSettingsPage() {
   const [featureForm, setFeatureForm] = useState<any>({ name: '', description: '', isEnabled: false, allSchools: false, schoolIds: [] });
 
   useEffect(() => {
+    setTabState(pathname?.endsWith('/features') ? 'features' : 'settings');
+  }, [pathname]);
+
+  useEffect(() => {
     loadAll();
   }, []);
+
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    router.replace(
+      next === 'features' ? '/super-admin/settings/features' : '/super-admin/settings',
+    );
+  };
 
   async function loadAll() {
     setLoading(true);

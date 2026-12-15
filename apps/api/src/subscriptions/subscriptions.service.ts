@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { BillingService } from './billing.service';
+import { CommunicationGateway } from '../communication/gateways/communication.gateway';
 import {
   BillingInterval,
   CreditSource,
@@ -33,7 +34,43 @@ export class SubscriptionsService {
     private prisma: PrismaService,
     private audit: AuditService,
     private billing: BillingService,
+    private readonly realtime: CommunicationGateway,
   ) {}
+
+  private publishSubscriptionUpdate(
+    schoolId: string,
+    subscription: any,
+    eventType: string,
+    message: string,
+  ) {
+    if (!this.realtime || !schoolId) return;
+    const payload = {
+      schoolId,
+      eventType,
+      subscriptionId: subscription?.id ?? null,
+      subscriptionStatus: subscription?.status ?? null,
+      planId: subscription?.planId ?? null,
+      planName: subscription?.plan?.name ?? null,
+      planCode: subscription?.plan?.code ?? null,
+      currentPeriodStart: subscription?.currentPeriodStart ?? null,
+      currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
+      scheduledPlanId: subscription?.scheduledPlanId ?? null,
+      scheduledChangeKind: subscription?.scheduledChangeKind ?? null,
+      timestamp: new Date().toISOString(),
+    };
+    try {
+      this.realtime.broadcastToSchool(schoolId, 'subscription.updated', payload);
+      this.realtime.broadcastToPlatform('platform.subscription.updated', payload);
+      this.realtime.broadcastToSchool(schoolId, 'subscription.notification', {
+        type: eventType === 'SUBSCRIPTION_CANCELLED' ? 'warning' : 'success',
+        title: 'Subscription updated',
+        message,
+        payload,
+      });
+    } catch {
+      // Realtime delivery is best-effort; the database remains the source of truth.
+    }
+  }
 
   // --- 1. CORE POLICIES ---
 
@@ -131,6 +168,12 @@ export class SubscriptionsService {
         resourceId: currentSub.id,
         metadata: auditMetadata,
       });
+      this.publishSubscriptionUpdate(
+        schoolId,
+        updated,
+        'SUBSCRIPTION_UPGRADED',
+        `Your plan was changed to ${newPricing.plan.name}.`,
+      );
 
       return { subscription: updated, invoice: null, requiresPayment: false, proration };
     }
@@ -214,6 +257,12 @@ export class SubscriptionsService {
         effectiveDate: currentSub.currentPeriodEnd,
       },
     });
+    this.publishSubscriptionUpdate(
+      schoolId,
+      updated,
+      'SUBSCRIPTION_DOWNGRADE_SCHEDULED',
+      `Downgrade to ${newPricing.plan.name} is scheduled for the end of the current billing period.`,
+    );
 
     return updated;
   }
@@ -251,6 +300,14 @@ export class SubscriptionsService {
       resourceId: sub.id,
       metadata: { reason },
     });
+    this.publishSubscriptionUpdate(
+      schoolId,
+      updated,
+      'SUBSCRIPTION_CANCELLED',
+      mode === 'IMMEDIATE'
+        ? 'Your subscription was cancelled immediately. Billing remains available for renewal.'
+        : 'Your subscription will cancel at the end of the current billing period.',
+    );
 
     return updated;
   }

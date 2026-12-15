@@ -16,6 +16,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { CommunicationGateway } from '../communication/gateways/communication.gateway';
 import { BillingService } from '../subscriptions/billing.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import {
@@ -26,6 +27,7 @@ import {
 } from './paystack.client';
 import {
   PLATFORM_CURRENCY,
+  formatGhs,
   fromPesewas,
   resolvePesewas,
   toPesewas,
@@ -83,7 +85,77 @@ export class PaymentsService {
     private readonly paystack: PaystackClient,
     private readonly billing: BillingService,
     private readonly subscriptions: SubscriptionsService,
+    private readonly realtime: CommunicationGateway,
   ) {}
+
+  private buildBillingPayload(
+    schoolId: string,
+    input: {
+      eventType: string;
+      payment?: any;
+      invoice?: any;
+      subscription?: any;
+      paymentStatus?: string;
+      reason?: string | null;
+    },
+  ) {
+    const payment = input.payment;
+    const invoice = input.invoice;
+    const subscription = input.subscription;
+    const plan = subscription?.plan;
+    return {
+      schoolId,
+      eventType: input.eventType,
+      paymentReference: payment?.paymentReference ?? null,
+      paymentStatus: input.paymentStatus ?? payment?.status ?? null,
+      amountPesewas: payment
+        ? resolvePesewas(payment.amountPesewas, payment.amount)
+        : null,
+      amount: payment
+        ? fromPesewas(resolvePesewas(payment.amountPesewas, payment.amount))
+        : null,
+      currency: PLATFORM_CURRENCY,
+      invoiceId: invoice?.id ?? payment?.invoiceId ?? null,
+      invoiceNumber: invoice?.invoiceNumber ?? null,
+      invoiceStatus: invoice?.status ?? null,
+      subscriptionId: subscription?.id ?? payment?.subscriptionId ?? null,
+      subscriptionStatus: subscription?.status ?? null,
+      planId: subscription?.planId ?? plan?.id ?? null,
+      planName: plan?.name ?? subscription?.planName ?? null,
+      planCode: plan?.code ?? subscription?.planCode ?? null,
+      currentPeriodStart: subscription?.currentPeriodStart ?? null,
+      currentPeriodEnd: subscription?.currentPeriodEnd ?? null,
+      scheduledPlanId: subscription?.scheduledPlanId ?? null,
+      scheduledChangeKind: subscription?.scheduledChangeKind ?? null,
+      failureReason: input.reason ?? payment?.failureReason ?? null,
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  private publishBillingUpdate(
+    schoolId: string,
+    payload: Record<string, any>,
+    notification?: { type: 'success' | 'error' | 'warning' | 'info'; title: string; message: string },
+  ) {
+    if (!this.realtime || !schoolId) return;
+    try {
+      this.realtime.broadcastToSchool(schoolId, 'billing.updated', payload);
+      this.realtime.broadcastToSchool(schoolId, 'subscription.updated', payload);
+      this.realtime.broadcastToPlatform('platform.billing.updated', payload);
+      this.realtime.broadcastToPlatform('platform.subscription.updated', payload);
+      if (payload.paymentStatus || payload.paymentReference) {
+        this.realtime.broadcastToPlatform('platform.payment.updated', payload);
+      }
+      if (notification) {
+        this.realtime.broadcastToSchool(schoolId, 'subscription.notification', {
+          ...notification,
+          payload,
+        });
+      }
+    } catch (error: any) {
+      this.logger.warn(`Realtime billing broadcast failed: ${error?.message || error}`);
+    }
+  }
 
   getGatewayStatus() {
     return this.paystack.getPublicStatus();
@@ -356,6 +428,26 @@ export class PaymentsService {
         resourceId: payment.id,
         metadata: { reference: payment.paymentReference, status: transaction.status, source },
       });
+      this.publishBillingUpdate(
+        payment.schoolId,
+        this.buildBillingPayload(payment.schoolId, {
+          eventType: terminal ? 'PAYMENT_FAILED' : 'PAYMENT_PENDING',
+          payment: updated,
+          invoice: payment.invoice,
+          subscription: payment.subscription,
+          paymentStatus: updated.status,
+          reason: updated.failureReason,
+        }),
+        terminal
+          ? {
+              type: 'error',
+              title: 'Mobile Money payment failed',
+              message:
+                updated.failureReason ||
+                'The payment was not completed. You can retry from Subscription & Billing.',
+            }
+          : undefined,
+      );
       return {
         status: transaction.status,
         payment: this.serializePayment(updated),
@@ -599,6 +691,23 @@ export class PaymentsService {
       };
     }
 
+    const planName = result.subscription?.plan?.name || 'subscription';
+    this.publishBillingUpdate(
+      payment.schoolId,
+      this.buildBillingPayload(payment.schoolId, {
+        eventType: 'PAYMENT_SUCCESS',
+        payment: result.payment,
+        invoice: result.invoice,
+        subscription: result.subscription,
+        paymentStatus: 'SUCCESS',
+      }),
+      {
+        type: 'success',
+        title: 'Payment confirmed',
+        message: `Payment of ${formatGhs(payment.amountPesewas)} was verified. Your ${planName} plan is active.`,
+      },
+    );
+
     return {
       status: 'success',
       alreadyVerified: false,
@@ -632,6 +741,22 @@ export class PaymentsService {
       resourceId: payment.id,
       metadata: { reference: payment.paymentReference, reason },
     });
+    this.publishBillingUpdate(
+      payment.schoolId,
+      this.buildBillingPayload(payment.schoolId, {
+        eventType: 'PAYMENT_FAILED',
+        payment: { ...payment, status: PlatformPaymentStatus.FAILED, failureReason: reason },
+        invoice: payment.invoice,
+        subscription: payment.subscription,
+        paymentStatus: PlatformPaymentStatus.FAILED,
+        reason,
+      }),
+      {
+        type: 'error',
+        title: 'Payment verification failed',
+        message: reason,
+      },
+    );
   }
 
   async handleWebhook(
@@ -798,6 +923,26 @@ export class PaymentsService {
         resourceId: payment.id,
         metadata: { reference },
       });
+      this.publishBillingUpdate(
+        payment.schoolId,
+        this.buildBillingPayload(payment.schoolId, {
+          eventType: 'PAYMENT_FAILED',
+          payment: {
+            ...payment,
+            status: PlatformPaymentStatus.FAILED,
+            failureReason: 'Simulated Mobile Money decline (developer mode).',
+          },
+          invoice: payment.invoice,
+          subscription: payment.subscription,
+          paymentStatus: PlatformPaymentStatus.FAILED,
+          reason: 'Simulated Mobile Money decline (developer mode).',
+        }),
+        {
+          type: 'error',
+          title: 'Mobile Money payment failed',
+          message: 'The simulated payment was declined. You can retry payment.',
+        },
+      );
       return { status: 'failed', reference };
     }
 

@@ -19,6 +19,29 @@ export class SchoolProfileController {
     return this.schoolsService.findOne(schoolId);
   }
 
+  /**
+   * Tenant-scoped appearance payload used by the workspace shell. It only
+   * returns branding for the active school resolved by TenantGuard, so one
+   * school's background/logo can never bleed into another school's session.
+   */
+  @Roles(
+    'SCHOOL_ADMIN',
+    'ADMIN',
+    'PRINCIPAL',
+    'TEACHER',
+    'ACCOUNTANT',
+    'HR_OFFICER',
+    'LIBRARIAN',
+    'RECEPTIONIST',
+    'NURSE',
+    'GUARDIAN',
+    'STUDENT',
+  )
+  @Get('appearance')
+  getAppearance(@ActiveSchool() schoolId: string) {
+    return this.schoolsService.findAppearance(schoolId);
+  }
+
   @Roles('SCHOOL_ADMIN')
   @Patch()
   updateProfile(

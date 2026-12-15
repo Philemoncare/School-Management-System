@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, UseGuards, Query, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Put, Delete, Body, Param, UseGuards, Query, BadRequestException } from '@nestjs/common';
 import { HRService } from './hr.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -9,6 +9,9 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import {
   CreateDepartmentDto,
   UpdateDepartmentDto,
+  UpdateDepartmentStatusDto,
+  DepartmentMemberDto,
+  DepartmentAssignmentsDto,
   CreatePositionDto,
   UpdatePositionDto,
   CreateLeaveTypeDto,
@@ -36,14 +39,26 @@ export class HRController {
 
   // Departments
   @Get('departments')
-  getDepartments(@ActiveSchool() schoolId: string) {
-    return this.hrService.findAllDepartments(schoolId);
+  getDepartments(
+    @ActiveSchool() schoolId: string,
+    @Query('includeInactive') includeInactive?: string,
+  ) {
+    return this.hrService.findAllDepartments(schoolId, includeInactive !== 'false');
   }
 
   @Roles('HR_OFFICER', 'SCHOOL_ADMIN')
   @Post('departments')
-  createDepartment(@ActiveSchool() schoolId: string, @Body() dto: CreateDepartmentDto) {
-    return this.hrService.createDepartment(schoolId, dto);
+  createDepartment(
+    @ActiveSchool() schoolId: string,
+    @Body() dto: CreateDepartmentDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.hrService.createDepartment(schoolId, dto, user?.id);
+  }
+
+  @Get('departments/:id')
+  getDepartment(@ActiveSchool() schoolId: string, @Param('id') id: string) {
+    return this.hrService.getDepartmentDetail(schoolId, id);
   }
 
   @Roles('HR_OFFICER', 'SCHOOL_ADMIN')
@@ -52,8 +67,81 @@ export class HRController {
     @ActiveSchool() schoolId: string,
     @Param('id') id: string,
     @Body() dto: UpdateDepartmentDto,
+    @CurrentUser() user: any,
   ) {
-    return this.hrService.updateDepartment(schoolId, id, dto);
+    return this.hrService.updateDepartment(schoolId, id, dto, user?.id);
+  }
+
+  @Roles('HR_OFFICER', 'SCHOOL_ADMIN')
+  @Patch('departments/:id/status')
+  setDepartmentStatus(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateDepartmentStatusDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.hrService.setDepartmentStatus(schoolId, id, dto.isActive, user?.id);
+  }
+
+  @Roles('HR_OFFICER', 'SCHOOL_ADMIN')
+  @Post('departments/:id/members')
+  assignDepartmentMember(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Body() dto: DepartmentMemberDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.hrService.assignDepartmentMember(
+      schoolId,
+      id,
+      dto.memberType,
+      dto.memberId,
+      user?.id,
+    );
+  }
+
+  @Roles('HR_OFFICER', 'SCHOOL_ADMIN')
+  @Delete('departments/:id/members/:memberType/:memberId')
+  removeDepartmentMember(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Param('memberType') memberType: string,
+    @Param('memberId') memberId: string,
+    @CurrentUser() user: any,
+  ) {
+    const normalized = String(memberType || '').toUpperCase();
+    if (!['TEACHER', 'STAFF'].includes(normalized)) {
+      throw new BadRequestException('Member type must be TEACHER or STAFF.');
+    }
+    return this.hrService.removeDepartmentMember(
+      schoolId,
+      id,
+      normalized as 'TEACHER' | 'STAFF',
+      memberId,
+      user?.id,
+    );
+  }
+
+  @Roles('HR_OFFICER', 'SCHOOL_ADMIN')
+  @Put('departments/:id/subjects')
+  setDepartmentSubjects(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Body() dto: DepartmentAssignmentsDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.hrService.setDepartmentSubjects(schoolId, id, dto.subjectIds || [], user?.id);
+  }
+
+  @Roles('HR_OFFICER', 'SCHOOL_ADMIN')
+  @Put('departments/:id/classes')
+  setDepartmentClasses(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Body() dto: DepartmentAssignmentsDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.hrService.setDepartmentClasses(schoolId, id, dto.classIds || [], user?.id);
   }
 
   // Positions

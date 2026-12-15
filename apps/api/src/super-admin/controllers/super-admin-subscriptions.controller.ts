@@ -20,6 +20,10 @@ export class SuperAdminSubscriptionsController {
     @Query('take') take?: string,
     @Query('search') search?: string,
     @Query('status') status?: string,
+    @Query('schoolId') schoolId?: string,
+    @Query('planId') planId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ) {
     const parsedStatus =
       status && Object.values(SubscriptionStatus).includes(status as SubscriptionStatus)
@@ -31,6 +35,10 @@ export class SuperAdminSubscriptionsController {
       take: take ? parseInt(take, 10) : undefined,
       search,
       status: parsedStatus,
+      schoolId,
+      planId,
+      from,
+      to,
     });
   }
 

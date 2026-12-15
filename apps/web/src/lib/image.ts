@@ -67,3 +67,37 @@ export function initialsOf(first?: string | null, last?: string | null): string 
     .map((part) => part[0]?.toUpperCase() || '')
     .join('');
 }
+
+/**
+ * Reads a wide image (for example a school building photograph), preserves its
+ * aspect ratio, downscales it to a sensible width for web backgrounds and
+ * returns a JPEG data URL stored on the school record.
+ */
+export async function backgroundToDataUrl(
+  file: File,
+  options: { maxWidth?: number; maxHeight?: number; quality?: number } = {},
+): Promise<string> {
+  const { maxWidth = 1600, maxHeight = 1000, quality = 0.76 } = options;
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Choose an image file (PNG, JPG or WebP).');
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    throw new Error('That image is larger than 8 MB. Please choose a smaller one.');
+  }
+
+  const source = await readAsDataUrl(file);
+  const image = await loadImage(source);
+  const scale = Math.min(1, maxWidth / image.width, maxHeight / image.height);
+  const width = Math.max(1, Math.round(image.width * scale));
+  const height = Math.max(1, Math.round(image.height * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Could not prepare this image.');
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, width, height);
+  context.drawImage(image, 0, 0, width, height);
+  return canvas.toDataURL('image/jpeg', quality);
+}

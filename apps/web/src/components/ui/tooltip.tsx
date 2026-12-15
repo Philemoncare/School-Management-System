@@ -9,6 +9,7 @@ export type TooltipPosition = "top" | "bottom" | "left" | "right";
 export interface TooltipProps {
   content?: string | ReactNode;
   description?: string;
+  badge?: string;
   shortcut?: string;
   position?: TooltipPosition;
   delay?: number;
@@ -20,6 +21,7 @@ export interface TooltipProps {
 export function Tooltip({
   content,
   description,
+  badge,
   shortcut,
   position = "top",
   delay = 100,
@@ -125,6 +127,11 @@ export function Tooltip({
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-white leading-snug">
             {content}
+            {badge && (
+              <span className="ml-1.5 rounded bg-neutral-800 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide text-neutral-300">
+                {badge}
+              </span>
+            )}
           </span>
           {shortcut && (
             <span className="shrink-0 font-mono text-[10px] font-medium text-neutral-400 bg-neutral-800 border border-neutral-700/80 px-1.5 py-0.5 rounded">

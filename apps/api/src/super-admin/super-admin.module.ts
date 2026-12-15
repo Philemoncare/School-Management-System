@@ -19,6 +19,7 @@ import { SuperAdminSupportAccessController } from './controllers/super-admin-sup
 import { SuperAdminBackupsController } from './controllers/super-admin-backups.controller';
 import { MaintenanceStatusController } from './controllers/maintenance-status.controller';
 import { SuperAdminSmsCreditsController } from './controllers/super-admin-sms-credits.controller';
+import { SuperAdminDepartmentsController } from './controllers/super-admin-departments.controller';
 import { SupportAccessService } from './services/support-access.service';
 import { BackupService } from './services/backup.service';
 import { DataIntegrityService } from '../common/services/data-integrity.service';
@@ -59,6 +60,7 @@ import { redisConnectionConfig } from '../redis/redis-connection';
     MaintenanceStatusController,
     LaunchReadinessController,
     SuperAdminSmsCreditsController,
+    SuperAdminDepartmentsController,
     SchoolMaintenanceController,
   ],
 })

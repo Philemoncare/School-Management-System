@@ -17,6 +17,8 @@ import {
   Smartphone,
   TrendingUp,
   Wallet,
+  Building2,
+  Layers,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api/client';
 import { Button } from '@/components/ui/button';
@@ -56,6 +58,10 @@ export default function SuperAdminRevenue() {
   const [mode, setMode] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [schoolId, setSchoolId] = useState('');
+  const [planId, setPlanId] = useState('');
+  const [schools, setSchools] = useState<any[]>([]);
+  const [plans, setPlans] = useState<any[]>([]);
   const [page, setPage] = useState(1);
   const take = 20;
 
@@ -72,6 +78,12 @@ export default function SuperAdminRevenue() {
 
   useEffect(() => {
     loadSummary();
+    apiFetch('/super-admin/schools?take=200')
+      .then((result) => setSchools(Array.isArray(result) ? result : result?.items || []))
+      .catch(() => setSchools([]));
+    apiFetch('/super-admin/plans')
+      .then((result) => setPlans(Array.isArray(result) ? result : []))
+      .catch(() => setPlans([]));
   }, [loadSummary]);
 
   useEffect(() => {
@@ -92,6 +104,8 @@ export default function SuperAdminRevenue() {
         ...(tab === 'payments' && mode && { mode }),
         ...(tab === 'payments' && from && { from }),
         ...(tab === 'payments' && to && { to }),
+        ...(schoolId && { schoolId }),
+        ...(planId && { planId }),
       });
       setData(await apiFetch(`/super-admin/billing/${tab}?${query}`));
     } catch (err: any) {
@@ -99,11 +113,32 @@ export default function SuperAdminRevenue() {
     } finally {
       setLoading(false);
     }
-  }, [tab, debouncedSearch, status, momoProvider, mode, from, to, page]);
+  }, [tab, debouncedSearch, status, momoProvider, mode, from, to, schoolId, planId, page]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const refresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        void loadData();
+        void loadSummary();
+      }, 500);
+    };
+    window.addEventListener('schoolma:platform-billing-updated', refresh);
+    const interval = setInterval(() => {
+      void loadData();
+      void loadSummary();
+    }, 30000);
+    return () => {
+      window.removeEventListener('schoolma:platform-billing-updated', refresh);
+      if (timer) clearTimeout(timer);
+      clearInterval(interval);
+    };
+  }, [loadData, loadSummary]);
 
   function exportCsv() {
     const rows =
@@ -164,6 +199,8 @@ export default function SuperAdminRevenue() {
     setMode('');
     setFrom('');
     setTo('');
+    setSchoolId('');
+    setPlanId('');
     setPage(1);
   }
 
@@ -483,8 +520,45 @@ export default function SuperAdminRevenue() {
                 }}
               />
             </div>
+            <div className="w-full md:w-52">
+              <select
+                aria-label="Filter by school"
+                value={schoolId}
+                onChange={(event) => {
+                  setSchoolId(event.target.value);
+                  setPage(1);
+                }}
+                className="h-11 w-full rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground shadow-2xs outline-none focus:ring-2 focus:ring-forest-600"
+              >
+                <option value="">All schools</option>
+                {schools.map((school: any) => (
+                  <option key={school.id} value={school.id}>
+                    {school.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="w-full md:w-44">
               <select
+                aria-label="Filter by plan"
+                value={planId}
+                onChange={(event) => {
+                  setPlanId(event.target.value);
+                  setPage(1);
+                }}
+                className="h-11 w-full rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground shadow-2xs outline-none focus:ring-2 focus:ring-forest-600"
+              >
+                <option value="">All plans</option>
+                {plans.map((plan: any) => (
+                  <option key={plan.id} value={plan.id}>
+                    {plan.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="w-full md:w-44">
+              <select
+                aria-label="Filter by status"
                 value={status}
                 onChange={(event) => {
                   setStatus(event.target.value);

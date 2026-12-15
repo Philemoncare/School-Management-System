@@ -26,6 +26,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { FormActions, FormError, FormGrid, FormNotice, FormSection } from '@/components/ui/form';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { DepartmentModal } from '@/components/hr/department-modal';
 
 interface Department {
   id: string;
@@ -108,8 +109,18 @@ export default function NewStaffPage() {
   const [positions, setPositions] = useState<Position[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [optionsError, setOptionsError] = useState('');
+  const [creatingDepartment, setCreatingDepartment] = useState(false);
 
   const [form, setForm] = useState({ ...EMPTY_FORM });
+
+  const refreshDepartments = async () => {
+    try {
+      const data = await apiFetch('/hr/departments');
+      if (Array.isArray(data)) setDepartments(data);
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -433,21 +444,34 @@ export default function NewStaffPage() {
           icon={<Briefcase size={16} />}
         >
           <FormGrid>
-            <Select
-              label="Department"
-              value={form.departmentId}
-              placeholder="Select department..."
-              options={[
-                { value: '', label: 'General / No Department' },
-                ...departments.map((department) => ({
-                  value: department.id,
-                  label: department.name,
-                  description: department.code,
-                })),
-              ]}
-              loading={optionsLoading}
-              onChange={(event) => changeDepartment(event.target.value)}
-            />
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label htmlFor="staff-department-select" className="block text-xs font-semibold text-charcoal-800">
+                  Department
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setCreatingDepartment(true)}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-forest-700 hover:text-forest-900 hover:underline"
+                >
+                  <Building2 size={12} /> + Create department
+                </button>
+              </div>
+              <Select
+                id="staff-department-select"
+                value={form.departmentId}
+                placeholder="Select department..."
+                options={[
+                  { value: '', label: 'General / No Department' },
+                  ...departments.map((department) => ({
+                    value: department.id,
+                    label: `${department.name} (${department.code})`,
+                  })),
+                ]}
+                loading={optionsLoading}
+                onChange={(event) => changeDepartment(event.target.value)}
+              />
+            </div>
             <Select
               label="Position / Role"
               value={form.positionId}
@@ -607,6 +631,19 @@ export default function NewStaffPage() {
           </Button>
         </FormActions>
       </form>
+
+      {creatingDepartment && (
+        <DepartmentModal
+          onClose={() => setCreatingDepartment(false)}
+          onSaved={(newDept) => {
+            setCreatingDepartment(false);
+            refreshDepartments();
+            if (newDept?.id) {
+              setForm((prev) => ({ ...prev, departmentId: newDept.id }));
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

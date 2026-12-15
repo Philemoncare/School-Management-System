@@ -10,6 +10,8 @@ import { JwtService } from '@nestjs/jwt';
 import { Logger, UseGuards, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
+const PLATFORM_ROOM = 'platform:admins';
+
 @WebSocketGateway({
   cors: {
     origin: process.env.ALLOWED_ORIGINS?.split(',') || 'http://localhost:3000',
@@ -50,6 +52,12 @@ export class CommunicationGateway implements OnGatewayConnection, OnGatewayDisco
       const sockets = this.userSockets.get(userId) || [];
       this.userSockets.set(userId, [...sockets, client.id]);
 
+      const isPlatformAdmin = await this.hasPlatformRole(userId);
+      client.data.isPlatformAdmin = isPlatformAdmin;
+      if (isPlatformAdmin) {
+        client.join(PLATFORM_ROOM);
+      }
+
       this.logger.log(`Client connected: ${userId} (${client.id})`);
     } catch (e) {
       this.logger.error('WebSocket connection error', e);
@@ -88,7 +96,31 @@ export class CommunicationGateway implements OnGatewayConnection, OnGatewayDisco
     return { status: 'joined' };
   }
 
+  private async hasPlatformRole(userId: string) {
+    const roles = await this.prisma.userRole.findMany({
+      where: { userId },
+      include: { role: { select: { name: true } } },
+    });
+    return roles.some((entry) =>
+      ['SUPER_ADMIN', 'PLATFORM_SUPER_ADMIN', 'PLATFORM_OPERATIONS_ADMIN', 'PLATFORM_SUPPORT_ADMIN'].includes(
+        String(entry.role?.name || '').toUpperCase(),
+      ),
+    );
+  }
+
+  @SubscribeMessage('join-platform')
+  async handleJoinPlatform(client: Socket) {
+    const userId = client.data.userId;
+    if (!userId || !(await this.hasPlatformRole(userId))) {
+      return { status: 'denied' };
+    }
+    client.data.isPlatformAdmin = true;
+    client.join(PLATFORM_ROOM);
+    return { status: 'joined' };
+  }
+
   sendToUser(userId: string, event: string, data: any) {
+    if (!this.server) return;
     const sockets = this.userSockets.get(userId);
     if (sockets) {
       sockets.forEach(socketId => {
@@ -98,7 +130,12 @@ export class CommunicationGateway implements OnGatewayConnection, OnGatewayDisco
   }
 
   broadcastToSchool(schoolId: string, event: string, data: any) {
-    // In a real app, we would join sockets to rooms based on schoolId
+    if (!this.server || !schoolId) return;
     this.server.to(`school:${schoolId}`).emit(event, data);
+  }
+
+  broadcastToPlatform(event: string, data: any) {
+    if (!this.server) return;
+    this.server.to(PLATFORM_ROOM).emit(event, data);
   }
 }

@@ -23,6 +23,13 @@ model School {
   principalName            String?                   @map("principal_name")
   motto                    String?
   stampUrl                 String?                   @map("stamp_url")
+  // Tenant-scoped dashboard appearance. Stored on the school so two schools can
+  // never share a background, logo or palette.
+  backgroundImage          String?                   @map("background_image")
+  backgroundPosition       String                    @default("center") @map("background_position")
+  backgroundOverlay        Int                       @default(78) @map("background_overlay")
+  primaryColor             String?                   @default("#174d3c") @map("primary_color")
+  secondaryColor           String?                   @default("#c66a4a") @map("secondary_color")
   timezone                 String                    @default("UTC")
   currency                 String                    @default("USD")
   smsCreditBalance         Decimal                   @default(0) @map("sms_credit_balance") @db.Decimal(19, 4)
@@ -643,6 +650,7 @@ model Term {
 model Class {
   id                    String                 @id @default(uuid())
   schoolId              String                 @map("school_id")
+  departmentId          String?                @map("department_id")
   name                  String
   code                  String
   level                 Int                    @default(0)
@@ -658,6 +666,7 @@ model Class {
   attendanceSessions    AttendanceSession[]
   classAssignments      ClassAssignment[]
   classSubjects         ClassSubject[]
+  department            Department?            @relation("DepartmentClasses", fields: [departmentId], references: [id])
   school                School                 @relation(fields: [schoolId], references: [id])
   enrollments           Enrollment[]
   ExaminationSession    ExaminationSession[]
@@ -671,6 +680,7 @@ model Class {
   teacherTasks          TeacherTask[]
 
   @@unique([schoolId, code])
+  @@index([schoolId, departmentId])
   @@map("classes")
 }
 
@@ -705,6 +715,7 @@ model Section {
 model Subject {
   id                              String                            @id @default(uuid())
   schoolId                        String                            @map("school_id")
+  departmentId                    String?                           @map("department_id")
   name                            String
   code                            String
   shortName                       String?                           @map("short_name")
@@ -722,12 +733,14 @@ model Subject {
   invoices                        Invoice[]
   ReportCardSubjectResultSnapshot ReportCardSubjectResultSnapshot[]
   subjectResults                  SubjectResult[]
+  department                      Department?                       @relation("DepartmentSubjects", fields: [departmentId], references: [id])
   school                          School                            @relation(fields: [schoolId], references: [id])
   teacherAssignments              TeacherAssignment[]
   timetableEntries                TimetableEntry[]
   teacherTasks                    TeacherTask[]
 
   @@unique([schoolId, code])
+  @@index([schoolId, departmentId])
   @@map("subjects")
 }
 
@@ -3211,12 +3224,19 @@ model ClassAssignmentSubmission {
   @@map("class_assignment_submissions")
 }
 
+enum DepartmentType {
+  ACADEMIC
+  ADMINISTRATIVE
+}
+
 model Department {
   id              String            @id @default(uuid())
   schoolId        String            @map("school_id")
   name            String
   code            String
   description     String?
+  type            DepartmentType    @default(ACADEMIC)
+  isActive        Boolean           @default(true) @map("is_active")
   headStaffId     String?           @map("head_staff_id")
   headTeacherId   String?           @map("head_teacher_id")
   createdAt       DateTime          @default(now()) @map("created_at")
@@ -3231,8 +3251,11 @@ model Department {
   staff           Staff[]           @relation("StaffDepartment")
   StaffEmployment StaffEmployment[]
   teachers        Teacher[]         @relation("TeacherDepartment")
+  subjects        Subject[]         @relation("DepartmentSubjects")
+  classes         Class[]           @relation("DepartmentClasses")
 
   @@unique([schoolId, code])
+  @@index([schoolId, isActive])
   @@map("departments")
 }
 

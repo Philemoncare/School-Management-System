@@ -10,6 +10,8 @@ import { GlobalFeedback } from "./global-feedback";
 import { useAuth } from "@/context/auth-context";
 import { useRouter } from "next/navigation";
 import { useRealtime, useRealtimeEvent } from "@/hooks/use-realtime";
+import { useSchoolAppearance } from "@/hooks/use-school-appearance";
+import { showFeedback } from "@/components/layout/global-feedback";
 import { cn } from "@/lib/utils";
 
 export function AuthenticatedLayout({
@@ -22,9 +24,39 @@ export function AuthenticatedLayout({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const router = useRouter();
   const { socket } = useRealtime();
+  const { appearance } = useSchoolAppearance();
 
   useRealtimeEvent(socket, "security.session.revoked", () => {
     void logout();
+  });
+
+  useRealtimeEvent(socket, "subscription.notification", (data: any) => {
+    const type =
+      data?.type === 'success'
+        ? 'SUCCESS'
+        : data?.type === 'error'
+          ? 'ERROR'
+          : data?.type === 'warning'
+            ? 'WARNING'
+            : 'INFO';
+    if (data?.message) {
+      showFeedback(type, data.message, { title: data.title });
+    }
+    window.dispatchEvent(
+      new CustomEvent('schoolma:billing-updated', { detail: data?.payload || data }),
+    );
+  });
+
+  useRealtimeEvent(socket, "billing.updated", (data: any) => {
+    window.dispatchEvent(new CustomEvent('schoolma:billing-updated', { detail: data }));
+  });
+
+  useRealtimeEvent(socket, "subscription.updated", (data: any) => {
+    window.dispatchEvent(new CustomEvent('schoolma:billing-updated', { detail: data }));
+  });
+
+  useRealtimeEvent(socket, "payment.updated", (data: any) => {
+    window.dispatchEvent(new CustomEvent('schoolma:billing-updated', { detail: data }));
   });
 
   useEffect(() => {
@@ -66,8 +98,19 @@ export function AuthenticatedLayout({
 
   if (!isAuthenticated) return null;
 
+  const primaryColor = appearance?.primaryColor || '#174d3c';
+  const secondaryColor = appearance?.secondaryColor || '#c66a4a';
+  const overlay = Math.min(100, Math.max(0, Number(appearance?.backgroundOverlay ?? 78)));
+  const hasBackground = Boolean(appearance?.backgroundImage);
+
   return (
-    <div className="flex h-screen bg-background overflow-hidden font-sans selection:bg-terracotta-200 selection:text-forest-900">
+    <div
+      className="flex h-screen bg-background overflow-hidden font-sans selection:bg-terracotta-200 selection:text-forest-900"
+      style={{
+        ['--school-primary' as any]: primaryColor,
+        ['--school-secondary' as any]: secondaryColor,
+      }}
+    >
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[200] focus:rounded-xl focus:bg-forest-900 focus:px-4 focus:py-2.5 focus:text-xs focus:font-bold focus:text-ivory-100 focus:shadow-panel"
@@ -105,7 +148,28 @@ export function AuthenticatedLayout({
           id="main-content"
           className="relative flex-1 overflow-y-auto overflow-x-hidden scroll-smooth bg-background"
         >
-          <div className="mx-auto max-w-[1440px] p-3 sm:p-5 lg:p-6">
+          {hasBackground && appearance?.backgroundImage && (
+            <div
+              className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+              aria-hidden="true"
+              data-school-background={appearance.id}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={appearance.backgroundImage}
+                alt=""
+                className="h-full w-full scale-[1.02] object-cover blur-[2px]"
+                style={{ objectPosition: appearance.backgroundPosition || 'center' }}
+              />
+              <div
+                className="absolute inset-0"
+                style={{
+                  backgroundColor: `rgba(248, 246, 240, ${(overlay / 100).toFixed(2)})`,
+                }}
+              />
+            </div>
+          )}
+          <div className="relative z-10 mx-auto max-w-[1440px] p-3 sm:p-5 lg:p-6">
             <div className="mb-2.5 sm:mb-4">
               <Breadcrumbs />
             </div>

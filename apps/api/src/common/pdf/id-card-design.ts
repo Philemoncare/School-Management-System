@@ -93,6 +93,7 @@ class IdCardRenderer {
   sectionName: string;
   classProgramme: string;
   academicYear: string;
+  academicYearShort: string;
   gender: string;
   cardNumber: string;
   issueDate: string;
@@ -145,6 +146,7 @@ class IdCardRenderer {
     this.sectionName = clean(this.card.sectionName || enrollment.sectionName || this.student.enrollment?.sectionName, '');
     this.classProgramme = [this.className, this.sectionName].filter(Boolean).join('  ·  ') || '—';
     this.academicYear = clean(this.card.academicYear?.name || (typeof this.card.academicYear === 'string' ? this.card.academicYear : '') || enrollment.academicYear?.name, '—');
+    this.academicYearShort = this.academicYear.replace(/\s*academic\s*year\s*$/i, '').trim() || this.academicYear;
     this.gender = titleCase(this.student.gender);
     this.cardNumber = clean(this.card.cardNumber, '—');
     this.issueDate = fmtDate(this.card.issueDate);
@@ -152,7 +154,7 @@ class IdCardRenderer {
     this.verifyUrl = clean(this.ctx.verifyUrlText || this.card.verifyUrl);
     this.statement = clean(
       this.template.backNote,
-      `This card certifies that the bearer is a bona fide student of ${this.schoolName}. It remains the property of the school and must be presented on request.`,
+      `This card certifies that the bearer is a bona fide student of ${this.schoolName}. It remains school property and must be presented on request.`,
     );
     this.signatory = clean(this.template.signatoryName || this.school.principalName, 'Head Teacher');
     const rawEmergency = this.card.emergencyContact;
@@ -194,6 +196,76 @@ class IdCardRenderer {
 
   private initials(value: string) {
     return initialsOf(value);
+  }
+
+  private fittedText(text: string, font: string, maxSize: number, minSize: number, width: number, characterSpacing = 0) {
+    const doc = this.doc;
+    const raw = String(text ?? '');
+    let size = fitText(doc, raw, font, maxSize, minSize, width, characterSpacing);
+    let out = raw;
+    if (textWidth(doc, out, font, size, characterSpacing) > width) {
+      while (out.length > 1 && textWidth(doc, out + '…', font, size, characterSpacing) > width) {
+        out = out.slice(0, -1);
+      }
+      out = out.replace(/\s+$/, '') + '…';
+    }
+    return { text: out, size };
+  }
+
+  private drawFitted(text: string, x: number, y: number, width: number, opts: {
+    font: string;
+    size: number;
+    min?: number;
+    color: string;
+    align?: 'left' | 'center' | 'right';
+    characterSpacing?: number;
+  }) {
+    const { text: out, size } = this.fittedText(
+      text,
+      opts.font,
+      opts.size,
+      opts.min ?? Math.max(3.4, opts.size * 0.68),
+      width,
+      opts.characterSpacing ?? 0,
+    );
+    putText(this.doc, out, x, y, {
+      font: opts.font,
+      size,
+      color: opts.color,
+      width,
+      align: opts.align || 'left',
+      characterSpacing: opts.characterSpacing ?? 0,
+      lineBreak: false,
+    });
+  }
+
+  private drawParagraph(text: string, x: number, y: number, width: number, maxHeight: number, opts: {
+    font: string;
+    size: number;
+    min?: number;
+    color: string;
+    align?: 'left' | 'center' | 'right';
+    lineGap?: number;
+  }) {
+    const doc = this.doc;
+    const raw = String(text ?? '');
+    const lineGap = opts.lineGap ?? 0;
+    const min = opts.min ?? Math.max(3.5, opts.size - 1.2);
+    let size = opts.size;
+    while (size > min && measureText(doc, raw, opts.font, size, width, lineGap) > maxHeight) {
+      size = Math.max(min, size - 0.15);
+    }
+    putText(doc, raw, x, y, {
+      font: opts.font,
+      size,
+      color: opts.color,
+      width,
+      align: opts.align || 'left',
+      height: maxHeight,
+      lineGap,
+      ellipsis: true,
+    });
+    return size;
   }
 
   private photo(x: number, y: number, w: number, h: number, opts: { radius?: number; border?: string; borderWidth?: number; bg?: string; color?: string } = {}) {
@@ -270,13 +342,11 @@ class IdCardRenderer {
         drawImageContain(doc, this.images.signature, x, y, w, 13);
       }
       drawRule(doc, x, y + 14.5, x + lineW, lineColor, 0.55);
-      putText(doc, this.signatory, x, y + 17, {
+      this.drawFitted(this.signatory, x, y + 17, lineW, {
         font: this.fonts.bold,
         size: 4.6,
+        min: 3.2,
         color: labelColor,
-        width: lineW,
-        lineBreak: false,
-        ellipsis: true,
       });
     }
   }
@@ -359,7 +429,6 @@ class IdCardRenderer {
       doc.rect(0, headerH, w, stripH).fill(this.accent);
 
       this.logoBox(9, 8, 26, { bg: '#FFFFFF', radius: 5, color: this.primary, pad: 3 });
-      doc.font(this.fonts.bold).fontSize(8);
       const nameSize = fitText(doc, this.schoolName, this.fonts.bold, 7.8, 5.5, w - 44 - 9, 0);
       putText(doc, this.schoolName, 42, 8, {
         font: this.fonts.bold,
@@ -371,13 +440,11 @@ class IdCardRenderer {
         ellipsis: true,
       });
       if (this.showMotto && this.motto) {
-        putText(doc, this.motto, 42, 28, {
+        this.drawFitted(this.motto, 42, 28, w - 42 - 9, {
           font: this.fonts.italic,
           size: 4.9,
+          min: 3.8,
           color: mix(this.primary, '#FFFFFF', 0.76),
-          width: w - 42 - 9,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
 
@@ -400,7 +467,7 @@ class IdCardRenderer {
         color: '#1F2520',
         width: nameMaxW,
         align: 'center',
-        height: 25,
+        height: 24,
         lineGap: 1.5,
         ellipsis: true,
       });
@@ -413,60 +480,92 @@ class IdCardRenderer {
       doc.restore();
       drawRule(doc, w / 2 + 4, 153, w / 2 + 20, tint(this.accent, 0.05), 0.8);
 
-      // Details panel
+      // Details panel: full-width student ID, then class/gender, then academic year
       const panelX = 10;
-      const panelY = 160;
+      const panelY = 157.5;
       const panelW = w - 20;
-      const panelH = 40;
+      const panelH = 41;
       doc.roundedRect(panelX, panelY, panelW, panelH, 5).fill('#F6F8F6');
       doc.roundedRect(panelX, panelY, panelW, panelH, 5).strokeColor('#E0E7E3').lineWidth(0.55).stroke();
-      const fields: [string, string][] = [
-        ['STUDENT ID', this.studentNumber],
-        ['CLASS / PROGRAMME', this.classProgramme],
-        ['ACADEMIC YEAR', this.academicYear],
-        ['GENDER', this.gender || '—'],
-      ];
-      const colW = panelW / 2;
-      fields.forEach(([label, value], index) => {
-        const col = index % 2;
-        const row = Math.floor(index / 2);
-        const fx = panelX + 5 + col * colW;
-        const fy = panelY + 4.5 + row * 16;
-        putText(doc, label, fx, fy, {
-          font: this.fonts.bold,
-          size: 4.1,
-          color: '#7E857F',
-          width: colW - 8,
-          characterSpacing: 0.5,
-          lineBreak: false,
-          ellipsis: true,
-        });
-        putText(doc, value, fx, fy + 5.4, {
-          font: this.fonts.bold,
-          size: 5.9,
-          color: '#222722',
-          width: colW - 8,
-          lineBreak: false,
-          ellipsis: true,
-        });
+
+      // Row 0: Student ID
+      putText(doc, 'STUDENT ID', panelX + 5, panelY + 2.8, {
+        font: this.fonts.bold,
+        size: 3.9,
+        color: '#7E857F',
+        width: panelW - 10,
+        characterSpacing: 0.5,
+        lineBreak: false,
+      });
+      this.drawFitted(this.studentNumber, panelX + 5, panelY + 6.8, panelW - 10, {
+        font: this.fonts.bold,
+        size: 6.0,
+        min: 4.2,
+        color: '#222722',
+      });
+
+      // Row 1: Class / Programme + Gender
+      const row1Y = panelY + 17.5;
+      putText(doc, 'CLASS / PROGRAMME', panelX + 5, row1Y, {
+        font: this.fonts.bold,
+        size: 3.8,
+        color: '#7E857F',
+        width: 80,
+        characterSpacing: 0.45,
+        lineBreak: false,
+      });
+      this.drawFitted(this.classProgramme, panelX + 5, row1Y + 4.1, 82, {
+        font: this.fonts.bold,
+        size: 5.5,
+        min: 3.6,
+        color: '#222722',
+      });
+      putText(doc, 'GENDER', panelX + 92, row1Y, {
+        font: this.fonts.bold,
+        size: 3.8,
+        color: '#7E857F',
+        width: panelW - 97,
+        characterSpacing: 0.45,
+        lineBreak: false,
+      });
+      this.drawFitted(this.gender || '—', panelX + 92, row1Y + 4.1, panelW - 97, {
+        font: this.fonts.bold,
+        size: 5.5,
+        min: 3.6,
+        color: '#222722',
+      });
+
+      // Row 2: Academic year
+      const row2Y = panelY + 28.2;
+      putText(doc, 'ACADEMIC YEAR', panelX + 5, row2Y, {
+        font: this.fonts.bold,
+        size: 3.8,
+        color: '#7E857F',
+        width: panelW - 10,
+        characterSpacing: 0.45,
+        lineBreak: false,
+      });
+      this.drawFitted(this.academicYearShort, panelX + 5, row2Y + 4.1, panelW - 10, {
+        font: this.fonts.bold,
+        size: 5.5,
+        min: 3.6,
+        color: '#222722',
       });
 
       // Bottom strip: signature, stamp, barcode, QR
       this.signature(10, 203, 36, 44, {});
-      this.stamp(55, 197, 22);
-      this.barcode(10, 228, 90, 5, '#222722');
+      this.stamp(55, 200, 21);
+      this.barcode(10, 226.5, 90, 5, '#222722');
       if (this.showBarcode) {
-        putText(doc, this.cardNumber, 10, 234.5, {
+        this.drawFitted(this.cardNumber, 10, 232.8, 90, {
           font: this.fonts.mono,
           size: 4.1,
+          min: 3.4,
           color: '#6D746E',
-          width: 90,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
       if (this.showQr) {
-        this.qrTile(w - 10 - 37, 201, 37, { radius: 4, pad: 2.6, border: '#E0E7E3' });
+        this.qrTile(w - 10 - 37, 200, 37, { radius: 4, pad: 2.6, border: '#E0E7E3' });
       }
     } else {
       const headerH = 39;
@@ -481,34 +580,31 @@ class IdCardRenderer {
       doc.rect(0, headerH, w, 2.4).fill(this.accent);
 
       this.logoBox(10, 7, 24, { bg: '#FFFFFF', radius: 4, pad: 2.6 });
-      const nameSize = fitText(doc, this.schoolName, this.fonts.bold, 8.8, 6, 118, 0);
-      putText(doc, this.schoolName, 40, 7.5, {
+      const nameSize = fitText(doc, this.schoolName, this.fonts.bold, 8.2, 5.8, 98, 0);
+      putText(doc, this.schoolName, 40, 7, {
         font: this.fonts.bold,
         size: nameSize,
         color: this.onPrimary,
-        width: 118,
-        height: 15,
+        width: 98,
+        height: 16,
         lineGap: 0.4,
         ellipsis: true,
       });
       if (this.showMotto && this.motto) {
-        putText(doc, this.motto, 40, 24.5, {
+        this.drawFitted(this.motto, 40, 25, 98, {
           font: this.fonts.italic,
           size: 4.9,
+          min: 3.8,
           color: mix(this.primary, '#FFFFFF', 0.78),
-          width: 118,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
-      putText(doc, 'STUDENT IDENTITY CARD', w - 98, 15, {
+      this.drawFitted('STUDENT IDENTITY CARD', w - 100, 15, 90, {
         font: this.fonts.bold,
         size: 5.4,
+        min: 3.8,
         color: mix(this.primary, '#FFFFFF', 0.75),
-        width: 88,
         align: 'right',
-        characterSpacing: 0.9,
-        lineBreak: false,
+        characterSpacing: 0.8,
       });
 
       // Photo left
@@ -516,50 +612,84 @@ class IdCardRenderer {
       doc.roundedRect(9.5, 48.5, 53, 63, 3).strokeColor('#DDD9D0').lineWidth(0.5).stroke();
       this.photo(12, 51, 48, 58, { radius: 1.5, border: tint(this.primary, 0.5), borderWidth: 0.8 });
 
-      // Name
-      const nameX = 70;
-      const nameW = w - nameX - 10;
-      const studentSize = fitText(doc, this.fullName, this.fonts.displayBold, 11.2, 8, nameW, 0);
-      putText(doc, this.fullName, nameX, 48, {
+      const infoX = 70;
+      const infoW = w - infoX - 10;
+      const studentSize = fitText(doc, this.fullName, this.fonts.displayBold, 11.2, 8, infoW, 0);
+      putText(doc, this.fullName, infoX, 47, {
         font: this.fonts.displayBold,
         size: studentSize,
         color: '#1F2520',
-        width: nameW,
-        height: 25,
-        lineGap: 1.5,
+        width: infoW,
+        height: 24,
+        lineGap: 1.4,
         ellipsis: true,
       });
-      drawRule(doc, nameX, 76, nameX + 28, tint(this.accent, 0.05), 1.1);
+      drawRule(doc, infoX, 74, infoX + 28, tint(this.accent, 0.05), 1.1);
 
-      // Fields 2x2
-      const fields: [string, string][] = [
-        ['STUDENT ID', this.studentNumber],
-        ['CLASS / PROGRAMME', this.classProgramme],
-        ['ACADEMIC YEAR', this.academicYear],
-        ['GENDER', this.gender || '—'],
-      ];
-      fields.forEach(([label, value], index) => {
-        const col = index % 2;
-        const row = Math.floor(index / 2);
-        const fx = nameX + col * 80;
-        const fy = 83 + row * 14;
-        putText(doc, label, fx, fy, {
-          font: this.fonts.bold,
-          size: 4.1,
-          color: '#7E857F',
-          width: 74,
-          characterSpacing: 0.5,
-          lineBreak: false,
-          ellipsis: true,
-        });
-        putText(doc, value, fx, fy + 5.3, {
-          font: this.fonts.bold,
-          size: 5.9,
-          color: '#222722',
-          width: 74,
-          lineBreak: false,
-          ellipsis: true,
-        });
+      // Row 0: Student ID
+      putText(doc, 'STUDENT ID', infoX, 82, {
+        font: this.fonts.bold,
+        size: 3.9,
+        color: '#7E857F',
+        width: infoW,
+        characterSpacing: 0.5,
+        lineBreak: false,
+      });
+      this.drawFitted(this.studentNumber, infoX, 86.4, infoW, {
+        font: this.fonts.bold,
+        size: 6.1,
+        min: 4.2,
+        color: '#222722',
+      });
+
+      // Row 1: three compact fields
+      const row1Y = 97.5;
+      const col1W = 56;
+      const col2X = infoX + 60;
+      const col2W = 35;
+      const col3X = infoX + 99;
+      const col3W = 22;
+      putText(doc, 'CLASS / PROGRAMME', infoX, row1Y, {
+        font: this.fonts.bold,
+        size: 3.5,
+        color: '#7E857F',
+        width: col1W,
+        characterSpacing: 0.25,
+        lineBreak: false,
+      });
+      this.drawFitted(this.classProgramme, infoX, row1Y + 4.0, col1W, {
+        font: this.fonts.bold,
+        size: 5.4,
+        min: 3.5,
+        color: '#222722',
+      });
+      putText(doc, 'ACADEMIC YEAR', col2X, row1Y, {
+        font: this.fonts.bold,
+        size: 3.3,
+        color: '#7E857F',
+        width: col2W,
+        characterSpacing: 0.15,
+        lineBreak: false,
+      });
+      this.drawFitted(this.academicYearShort, col2X, row1Y + 4.0, col2W, {
+        font: this.fonts.bold,
+        size: 5.2,
+        min: 3.5,
+        color: '#222722',
+      });
+      putText(doc, 'GENDER', col3X, row1Y, {
+        font: this.fonts.bold,
+        size: 3.3,
+        color: '#7E857F',
+        width: col3W,
+        characterSpacing: 0.15,
+        lineBreak: false,
+      });
+      this.drawFitted(this.gender || '—', col3X, row1Y + 4.0, col3W, {
+        font: this.fonts.bold,
+        size: 5.2,
+        min: 3.4,
+        color: '#222722',
       });
 
       // Bottom strip
@@ -567,13 +697,11 @@ class IdCardRenderer {
       this.stamp(67, 108, 23);
       this.barcode(95, 132, 94, 5.5, '#222722');
       if (this.showBarcode) {
-        putText(doc, this.cardNumber, 95, 139, {
+        this.drawFitted(this.cardNumber, 95, 139, 94, {
           font: this.fonts.mono,
           size: 4.2,
+          min: 3.4,
           color: '#6D746E',
-          width: 94,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
       if (this.showQr) {
@@ -604,24 +732,20 @@ class IdCardRenderer {
         ellipsis: true,
       });
       if (this.showMotto && this.motto) {
-        putText(doc, this.motto, 32, 24, {
+        this.drawFitted(this.motto, 32, 24, w - 32 - 8, {
           font: this.fonts.italic,
           size: 4.7,
+          min: 3.6,
           color: mix(this.primary, '#FFFFFF', 0.78),
-          width: w - 32 - 8,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
 
-      putText(doc, this.statement, 10, 45, {
+      this.drawParagraph(this.statement, 10, 45, w - 20, 27, {
         font: this.fonts.regular,
         size: 5.3,
+        min: 4.2,
         color: '#3E443F',
-        width: w - 20,
-        height: 27,
         lineGap: 1.3,
-        ellipsis: true,
       });
 
       // Contact left, QR right
@@ -634,11 +758,12 @@ class IdCardRenderer {
         lineBreak: false,
       });
       let cy = 85;
-      for (const [label, value] of [
-        ['ADDRESS', this.address],
-        ['PHONE', this.phone],
-        ['EMAIL', this.email],
-      ] as [string, string][]) {
+      const contactRows: [string, string, number][] = [
+        ['ADDRESS', this.address, 11.5],
+        ['PHONE', this.phone, 7.2],
+        ['EMAIL', this.email, 7.2],
+      ];
+      for (const [label, value, maxH] of contactRows) {
         if (!value) continue;
         putText(doc, label, 10, cy, {
           font: this.fonts.bold,
@@ -647,19 +772,26 @@ class IdCardRenderer {
           width: 86,
           lineBreak: false,
         });
-        cy = putText(doc, value, 10, cy + 4.5, {
+        let valSize = 5.1;
+        const gap = 0.5;
+        while (valSize > 4.4 && measureText(doc, value, this.fonts.regular, valSize, 86, gap) > maxH) {
+          valSize -= 0.1;
+        }
+        const actualH = Math.min(measureText(doc, value, this.fonts.regular, valSize, 86, gap), maxH);
+        putText(doc, value, 10, cy + 4.4, {
           font: this.fonts.regular,
-          size: 5.1,
+          size: valSize,
           color: '#2C322D',
           width: 86,
-          height: 8,
+          height: maxH,
+          lineGap: gap,
           ellipsis: true,
         });
-        cy += 1.8;
+        cy += 4.4 + actualH + 1.6;
       }
 
       if (this.showEmergency && this.emergency) {
-        const ey = Math.max(cy + 1, 112);
+        const ey = Math.min(130, Math.max(cy + 1, 112));
         putText(doc, 'EMERGENCY CONTACT', 10, ey, {
           font: this.fonts.bold,
           size: 4.2,
@@ -668,89 +800,76 @@ class IdCardRenderer {
           characterSpacing: 0.8,
           lineBreak: false,
         });
-        putText(doc, this.emergencyText(), 10, ey + 5.4, {
+        this.drawParagraph(this.emergencyText(), 10, ey + 5.2, 86, 12.5, {
           font: this.fonts.bold,
           size: 5.1,
+          min: 4.1,
           color: '#2C322D',
-          width: 86,
-          height: 13,
-          lineGap: 0.7,
-          ellipsis: true,
+          lineGap: 0.6,
         });
       }
 
       // QR right
       if (this.showQr) {
-        this.qrTile(w - 10 - 39, 77, 39, { radius: 4, pad: 2.8, border: '#E0E7E3' });
-        putText(doc, 'SCAN TO VERIFY', w - 10 - 41, 119, {
+        const qrX = w - 10 - 39;
+        this.qrTile(qrX, 77, 39, { radius: 4, pad: 2.8, border: '#E0E7E3' });
+        this.drawFitted('SCAN TO VERIFY', qrX - 2, 119.5, 43, {
           font: this.fonts.bold,
-          size: 4,
+          size: 4.0,
+          min: 3.1,
           color: this.primary,
-          width: 41,
           align: 'center',
-          characterSpacing: 0.6,
-          lineBreak: false,
+          characterSpacing: 0.5,
         });
-        putText(doc, 'Scan to confirm student status online.', w - 10 - 41, 125, {
+        this.drawParagraph('Scan to confirm student status online.', qrX - 2, 125.5, 43, 22, {
           font: this.fonts.regular,
           size: 4.1,
+          min: 3.5,
           color: '#7A817B',
-          width: 41,
-          height: 18,
           align: 'center',
           lineGap: 0.8,
-          ellipsis: true,
         });
       }
 
-      // Metadata panel
+      // Metadata panel: four compact inline rows
       const panelX = 10;
-      const panelY = 154;
+      const panelY = 153.5;
       const panelW = 88;
-      const panelH = 33;
+      const panelH = 35;
       doc.roundedRect(panelX, panelY, panelW, panelH, 4).fill('#F6F8F6');
       doc.roundedRect(panelX, panelY, panelW, panelH, 4).strokeColor('#E0E7E3').lineWidth(0.5).stroke();
       const meta: [string, string][] = [
         ['CARD NO.', this.cardNumber],
         ['ISSUED', this.issueDate],
         ['EXPIRES', this.expiryDate || 'No expiry'],
-        ['ACADEMIC YEAR', this.academicYear],
+        ['ACADEMIC YEAR', this.academicYearShort],
       ];
       meta.forEach(([label, value], index) => {
-        const col = index % 2;
-        const row = Math.floor(index / 2);
-        const fx = panelX + 5 + col * (panelW / 2);
-        const fy = panelY + 4.2 + row * 13.6;
-        putText(doc, label, fx, fy, {
+        const fy = panelY + 4.0 + index * 7.9;
+        this.drawFitted(label, panelX + 5, fy, 27, {
           font: this.fonts.bold,
-          size: 3.8,
+          size: 3.5,
+          min: 2.6,
           color: '#7E857F',
-          width: panelW / 2 - 7,
-          lineBreak: false,
-          ellipsis: true,
         });
-        putText(doc, value, fx, fy + 4.8, {
+        this.drawFitted(value, panelX + 35, fy - 0.4, panelW - 40, {
           font: this.fonts.bold,
-          size: 5.1,
+          size: 4.9,
+          min: 3.5,
           color: '#222722',
-          width: panelW / 2 - 7,
-          lineBreak: false,
-          ellipsis: true,
         });
       });
 
       // Bottom signature, stamp, barcode
       this.signature(10, 192, 36, 44, {});
-      this.stamp(56, 188, 21);
+      this.stamp(56, 191, 20);
       this.barcode(10, 222, 98, 5, '#222722');
       if (this.showBarcode) {
-        putText(doc, this.cardNumber, 10, 228.5, {
+        this.drawFitted(this.cardNumber, 10, 228.5, 98, {
           font: this.fonts.mono,
           size: 4.1,
+          min: 3.3,
           color: '#6D746E',
-          width: 98,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
     } else {
@@ -758,44 +877,47 @@ class IdCardRenderer {
       doc.rect(0, 0, w, headerH).fill(this.primary);
       doc.rect(0, headerH, w, 2).fill(this.accent);
       this.logoBox(9, 6.5, 18, { bg: '#FFFFFF', radius: 3.5, pad: 2 });
-      const nameSize = fitText(doc, this.schoolName, this.fonts.bold, 8.4, 5.8, 150, 0);
-      putText(doc, this.schoolName, 33, 8, {
+      const nameSize = fitText(doc, this.schoolName, this.fonts.bold, 8.4, 5.8, 122, 0);
+      putText(doc, this.schoolName, 33, 6, {
         font: this.fonts.bold,
         size: nameSize,
         color: this.onPrimary,
-        width: 150,
-        height: 14,
+        width: 122,
+        height: 15.5,
         lineGap: 0.3,
         ellipsis: true,
       });
       if (this.showMotto && this.motto) {
-        putText(doc, this.motto, 33, 21, {
+        this.drawFitted(this.motto, 33, 21.5, 122, {
           font: this.fonts.italic,
-          size: 4.8,
+          size: 4.6,
+          min: 3.6,
           color: mix(this.primary, '#FFFFFF', 0.78),
-          width: 150,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
-      putText(doc, 'IDENTITY CARD · REVERSE', w - 92, 14, {
+      this.drawFitted('IDENTITY CARD', w - 82, 6, 72, {
         font: this.fonts.bold,
-        size: 5,
+        size: 4.8,
+        min: 3.6,
         color: mix(this.primary, '#FFFFFF', 0.72),
-        width: 82,
         align: 'right',
-        characterSpacing: 0.8,
-        lineBreak: false,
+        characterSpacing: 0.6,
+      });
+      this.drawFitted('REVERSE', w - 82, 12.4, 72, {
+        font: this.fonts.bold,
+        size: 4.4,
+        min: 3.4,
+        color: mix(this.primary, '#FFFFFF', 0.62),
+        align: 'right',
+        characterSpacing: 0.6,
       });
 
-      putText(doc, this.statement, 11, 38, {
+      this.drawParagraph(this.statement, 11, 38, 138, 21, {
         font: this.fonts.regular,
         size: 5.1,
+        min: 4.0,
         color: '#3E443F',
-        width: 138,
-        height: 21,
         lineGap: 1.2,
-        ellipsis: true,
       });
 
       // Contact left top
@@ -807,16 +929,17 @@ class IdCardRenderer {
         characterSpacing: 0.8,
         lineBreak: false,
       });
-      const contactLine = [this.address, this.phone, this.email].filter(Boolean).join('  ·  ');
-      putText(doc, contactLine, 11, 69, {
-        font: this.fonts.regular,
-        size: 4.9,
-        color: '#2C322D',
-        width: 138,
-        height: 13,
-        lineGap: 0.8,
-        ellipsis: true,
-      });
+      const contactLines = [this.address, [this.phone, this.email].filter(Boolean).join('  ·  ')].filter(Boolean);
+      let cly = 69;
+      for (const line of contactLines) {
+        this.drawFitted(line, 11, cly, 138, {
+          font: this.fonts.regular,
+          size: 4.8,
+          min: 3.7,
+          color: '#2C322D',
+        });
+        cly += 5.8;
+      }
 
       if (this.showEmergency && this.emergency) {
         putText(doc, 'EMERGENCY CONTACT', 11, 87, {
@@ -827,14 +950,12 @@ class IdCardRenderer {
           characterSpacing: 0.8,
           lineBreak: false,
         });
-        putText(doc, this.emergencyText(), 11, 92.5, {
+        this.drawParagraph(this.emergencyText(), 11, 92.5, 138, 12, {
           font: this.fonts.bold,
-          size: 5,
+          size: 5.0,
+          min: 4.0,
           color: '#2C322D',
-          width: 138,
-          height: 12,
-          lineGap: 0.7,
-          ellipsis: true,
+          lineGap: 0.6,
         });
       }
 
@@ -853,7 +974,7 @@ class IdCardRenderer {
         ['CARD NO.', this.cardNumber],
         ['ISSUED', this.issueDate],
         ['EXPIRES', this.expiryDate || 'No expiry'],
-        ['ACADEMIC YEAR', this.academicYear],
+        ['ACADEMIC YEAR', this.academicYearShort],
       ];
       meta.forEach(([label, value], index) => {
         const col = index % 2;
@@ -864,41 +985,36 @@ class IdCardRenderer {
           font: this.fonts.bold,
           size: 3.6,
           color: '#7E857F',
-          width: panelW / 2 - 6,
+          width: panelW / 2 - 7,
           lineBreak: false,
-          ellipsis: true,
         });
-        putText(doc, value, fx, fy + 4.6, {
+        this.drawFitted(value, fx, fy + 4.6, panelW / 2 - 7, {
           font: this.fonts.bold,
           size: 4.8,
+          min: 3.4,
           color: '#222722',
-          width: panelW / 2 - 6,
-          lineBreak: false,
-          ellipsis: true,
         });
       });
 
       // QR right
       if (this.showQr) {
-        this.qrTile(w - 10 - 38, 40, 38, { radius: 4, pad: 2.7, border: '#E0E7E3' });
-        putText(doc, 'SCAN TO VERIFY', w - 10 - 40, 81, {
+        const qrX = w - 10 - 38;
+        this.qrTile(qrX, 40, 38, { radius: 4, pad: 2.7, border: '#E0E7E3' });
+        this.drawFitted('SCAN TO VERIFY', qrX - 2, 81, 42, {
           font: this.fonts.bold,
           size: 3.9,
+          min: 3.0,
           color: this.primary,
-          width: 40,
           align: 'center',
           characterSpacing: 0.5,
-          lineBreak: false,
         });
-        putText(doc, 'Verify student name, class and card status online.', w - 10 - 40, 87, {
+        this.drawParagraph('Verify student name, class and card status online.', qrX - 2, 87, 42, 20, {
           font: this.fonts.regular,
           size: 3.9,
+          min: 3.3,
           color: '#7A817B',
-          width: 40,
-          height: 20,
           align: 'center',
           lineGap: 0.7,
-          ellipsis: true,
         });
       }
 
@@ -915,14 +1031,6 @@ class IdCardRenderer {
     const w = this.w;
     const h = this.h;
     if (!this.landscape) {
-      // Soft brand shapes
-      doc.save();
-      doc.fillOpacity(0.45);
-      doc.circle(-12, h - 18, 44).fill(tint(this.primary, 0.28));
-      doc.fillOpacity(0.32);
-      doc.circle(w + 4, 14, 46).fill(tint(this.accent, 0.25));
-      doc.restore();
-
       // Primary header with rounded flowing corner
       doc.rect(0, 0, w, 70).fill(this.primary);
       doc.save();
@@ -949,21 +1057,19 @@ class IdCardRenderer {
         ellipsis: true,
       });
       if (this.showMotto && this.motto) {
-        putText(doc, this.motto, 39, 35, {
+        this.drawFitted(this.motto, 39, 35, w - 39 - 9, {
           font: this.fonts.italic,
           size: 4.9,
+          min: 3.7,
           color: mix(this.primary, '#FFFFFF', 0.78),
-          width: w - 39 - 9,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
 
       // Offset photo straddling header
       const photoW = 52;
-      const photoH = 62;
+      const photoH = 56;
       const px = (w - photoW) / 2;
-      const py = 41;
+      const py = 47;
       doc.roundedRect(px - 3, py - 3, photoW + 6, photoH + 6, 9).fill('#FFFFFF');
       this.photo(px, py, photoW, photoH, { radius: 7, border: tint(this.primary, 0.35), borderWidth: 0.7 });
 
@@ -980,62 +1086,61 @@ class IdCardRenderer {
         ellipsis: true,
       });
       const pillText = `STUDENT ID  ${this.studentNumber}`;
-      const pillW = Math.min(w - 36, textWidth(doc, pillText, this.fonts.bold, 5.7) + 16);
+      const pillFit = this.fittedText(pillText, this.fonts.bold, 5.7, 4.0, w - 36 - 16);
+      const pillW = Math.min(w - 36, Math.max(64, textWidth(doc, pillFit.text, this.fonts.bold, pillFit.size) + 16));
       const pillX = (w - pillW) / 2;
       doc.roundedRect(pillX, 139, pillW, 14, 7).fill(this.primary);
-      putText(doc, pillText, pillX + 8, 143.2, {
+      putText(doc, pillFit.text, pillX + 8, 143.0, {
         font: this.fonts.bold,
-        size: 5.7,
+        size: pillFit.size,
         color: this.onPrimary,
         width: pillW - 16,
         align: 'center',
         lineBreak: false,
-        ellipsis: true,
       });
 
-      putText(doc, this.classProgramme, 10, 158, {
+      this.drawFitted(this.classProgramme, 10, 158, w - 20, {
         font: this.fonts.bold,
         size: 7,
+        min: 5.0,
         color: '#2B322C',
-        width: w - 20,
         align: 'center',
-        lineBreak: false,
-        ellipsis: true,
       });
-      putText(doc, `Academic Year  ${this.academicYear}${this.gender ? `   ·   ${this.gender}` : ''}`, 10, 167, {
-        font: this.fonts.regular,
-        size: 5.6,
-        color: '#7A817B',
-        width: w - 20,
-        align: 'center',
-        lineBreak: false,
-        ellipsis: true,
-      });
+      this.drawFitted(
+        `Academic Year  ${this.academicYearShort}${this.gender ? `   ·   ${this.gender}` : ''}`,
+        10,
+        167,
+        w - 20,
+        {
+          font: this.fonts.regular,
+          size: 5.6,
+          min: 4.2,
+          color: '#7A817B',
+          align: 'center',
+        },
+      );
 
       // Bottom
       this.signature(10, 191, 36, 44, {});
       this.stamp(56, 185, 22);
-      this.barcode(10, 224, 94, 5, '#222722');
+      this.barcode(10, 224, 86, 5, '#222722');
       if (this.showBarcode) {
-        putText(doc, this.cardNumber, 10, 230.5, {
+        this.drawFitted(this.cardNumber, 10, 230.5, 86, {
           font: this.fonts.mono,
           size: 4.1,
+          min: 3.4,
           color: '#6D746E',
-          width: 94,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
       if (this.showQr) {
         this.qrTile(w - 10 - 38, 190, 38, { radius: 8, pad: 2.7, border: tint(this.primary, 0.5), borderWidth: 0.8 });
-        putText(doc, 'SCAN TO VERIFY', w - 10 - 42, 231, {
+        this.drawFitted('SCAN TO VERIFY', w - 10 - 44, 231, 44, {
           font: this.fonts.bold,
           size: 3.8,
+          min: 3.0,
           color: this.primary,
-          width: 42,
           align: 'center',
-          characterSpacing: 0.6,
-          lineBreak: false,
+          characterSpacing: 0.5,
         });
       }
     } else {
@@ -1077,7 +1182,7 @@ class IdCardRenderer {
         });
       }
       if (this.showQr) {
-        this.qrTile(16, 117, 36, { radius: 6, pad: 2.6, border: '#FFFFFF', borderWidth: 0.9 });
+        this.qrTile(16, 111, 35, { radius: 6, pad: 2.5, border: '#FFFFFF', borderWidth: 0.9 });
       }
 
       // Right content
@@ -1106,16 +1211,16 @@ class IdCardRenderer {
         ellipsis: true,
       });
       const pillText = `ID  ${this.studentNumber}`;
-      const pillW = Math.min(infoW, textWidth(doc, pillText, this.fonts.bold, 5.4) + 12);
+      const pillFit = this.fittedText(pillText, this.fonts.bold, 5.4, 4.0, infoW - 12);
+      const pillW = Math.min(infoW, Math.max(48, textWidth(doc, pillFit.text, this.fonts.bold, pillFit.size) + 12));
       doc.roundedRect(infoX, 42, pillW, 13, 6.5).fill(this.primary);
-      putText(doc, pillText, infoX + 6, 45.8, {
+      putText(doc, pillFit.text, infoX + 6, 45.6, {
         font: this.fonts.bold,
-        size: 5.4,
+        size: pillFit.size,
         color: this.onPrimary,
         width: pillW - 12,
         align: 'center',
         lineBreak: false,
-        ellipsis: true,
       });
       putText(doc, 'CLASS / PROGRAMME', infoX, 59.5, {
         font: this.fonts.bold,
@@ -1125,13 +1230,11 @@ class IdCardRenderer {
         characterSpacing: 0.6,
         lineBreak: false,
       });
-      putText(doc, this.classProgramme, infoX, 64.5, {
+      this.drawFitted(this.classProgramme, infoX, 64.5, infoW, {
         font: this.fonts.bold,
         size: 6.4,
+        min: 4.2,
         color: '#2B322C',
-        width: infoW,
-        lineBreak: false,
-        ellipsis: true,
       });
       putText(doc, 'ACADEMIC YEAR', infoX, 74.5, {
         font: this.fonts.bold,
@@ -1141,13 +1244,11 @@ class IdCardRenderer {
         characterSpacing: 0.6,
         lineBreak: false,
       });
-      putText(doc, this.academicYear, infoX, 79.5, {
+      this.drawFitted(this.academicYearShort, infoX, 79.5, infoW, {
         font: this.fonts.bold,
         size: 6.4,
+        min: 4.2,
         color: '#2B322C',
-        width: infoW,
-        lineBreak: false,
-        ellipsis: true,
       });
 
       // Bottom right content
@@ -1155,17 +1256,12 @@ class IdCardRenderer {
       this.stamp(126, 94, 23);
       this.barcode(78, 137, 106, 5, '#222722');
       if (this.showBarcode) {
-        putText(doc, this.cardNumber, 78, 143.5, {
+        this.drawFitted(this.cardNumber, 78, 143.5, 106, {
           font: this.fonts.mono,
           size: 4.1,
+          min: 3.4,
           color: '#6D746E',
-          width: 106,
-          lineBreak: false,
-          ellipsis: true,
         });
-      }
-      if (this.showQr) {
-        // QR moved onto rail bottom in landscape
       }
     }
   }
@@ -1196,13 +1292,11 @@ class IdCardRenderer {
         ellipsis: true,
       });
       if (this.showMotto && this.motto) {
-        putText(doc, this.motto, 32, 24.5, {
+        this.drawFitted(this.motto, 32, 24.5, w - 32 - 9, {
           font: this.fonts.italic,
           size: 4.6,
+          min: 3.5,
           color: mix(this.primary, '#FFFFFF', 0.78),
-          width: w - 32 - 9,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
 
@@ -1214,38 +1308,34 @@ class IdCardRenderer {
         characterSpacing: 1,
         lineBreak: false,
       });
-      let cy = 54;
-      for (const [label, value] of [
-        ['Address', this.address],
-        ['Phone', this.phone],
-        ['Email', this.email],
-      ] as [string, string][]) {
-        if (!value) continue;
-        cy = putText(doc, `${label}:  ${value}`, 10, cy, {
+      const contactLines: string[] = [
+        `Address:  ${this.address}`,
+        `Phone:  ${this.phone}`,
+        `Email:  ${this.email}`,
+      ];
+      let cy = 53.5;
+      for (const line of contactLines) {
+        if (!line.split(':')[1]?.trim()) continue;
+        this.drawFitted(line, 10, cy, w - 20, {
           font: this.fonts.regular,
           size: 5.2,
+          min: 4.1,
           color: '#333A34',
-          width: w - 20,
-          height: 8,
-          lineBreak: false,
-          ellipsis: true,
         });
-        cy += 1.5;
+        cy += 7.1;
       }
 
-      putText(doc, this.statement, 10, 82, {
+      this.drawParagraph(this.statement, 10, 80, w - 20, 25, {
         font: this.fonts.regular,
         size: 5.2,
+        min: 4.1,
         color: '#4B524C',
-        width: w - 20,
-        height: 24,
         lineGap: 1.3,
-        ellipsis: true,
       });
 
       if (this.showEmergency && this.emergency) {
         const ey = Math.max(cy + 2, 110);
-        doc.roundedRect(10, ey, w - 20, 24, 6).fill(tint(this.accent, 0.86));
+        doc.roundedRect(10, ey, w - 20, 25, 6).fill(tint(this.accent, 0.86));
         putText(doc, 'EMERGENCY CONTACT', 16, ey + 4.5, {
           font: this.fonts.bold,
           size: 4,
@@ -1254,14 +1344,12 @@ class IdCardRenderer {
           characterSpacing: 0.8,
           lineBreak: false,
         });
-        putText(doc, this.emergencyText(), 16, ey + 10.5, {
+        this.drawParagraph(this.emergencyText(), 16, ey + 10.3, w - 32, 12.5, {
           font: this.fonts.bold,
           size: 5.2,
+          min: 4.1,
           color: '#34302A',
-          width: w - 32,
-          height: 11,
           lineGap: 0.6,
-          ellipsis: true,
         });
       }
 
@@ -1272,7 +1360,7 @@ class IdCardRenderer {
         ['CARD NO.', this.cardNumber],
         ['ISSUED', this.issueDate],
         ['EXPIRES', this.expiryDate || 'No expiry'],
-        ['ACADEMIC YEAR', this.academicYear],
+        ['ACADEMIC YEAR', this.academicYearShort],
       ];
       tiles.forEach(([label, value], index) => {
         const col = index % 2;
@@ -1288,31 +1376,27 @@ class IdCardRenderer {
           characterSpacing: 0.6,
           lineBreak: false,
         });
-        putText(doc, value, tx + 6, ty + 10.4, {
+        this.drawFitted(value, tx + 6, ty + 10.4, tileW - 12, {
           font: this.fonts.bold,
           size: 5.3,
+          min: 3.8,
           color: '#242A25',
-          width: tileW - 12,
-          lineBreak: false,
-          ellipsis: true,
         });
       });
 
       this.signature(10, 195, 36, 44, {});
       this.stamp(55, 190, 22);
-      this.barcode(10, 226, 94, 5, '#222722');
+      this.barcode(10, 226, 86, 5, '#222722');
       if (this.showBarcode) {
-        putText(doc, this.cardNumber, 10, 232.5, {
+        this.drawFitted(this.cardNumber, 10, 232.5, 86, {
           font: this.fonts.mono,
           size: 4.1,
+          min: 3.4,
           color: '#6D746E',
-          width: 94,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
       if (this.showQr) {
-        this.qrTile(w - 10 - 39, 191, 39, { radius: 8, pad: 2.8, border: tint(this.primary, 0.5), borderWidth: 0.8 });
+        this.qrTile(w - 10 - 39, 193, 39, { radius: 8, pad: 2.8, border: tint(this.primary, 0.5), borderWidth: 0.8 });
       }
     } else {
       // Left brand rail (same as front for consistency)
@@ -1352,96 +1436,97 @@ class IdCardRenderer {
         });
       }
       if (this.showQr) {
-        this.qrTile(16, 117, 36, { radius: 6, pad: 2.6, border: '#FFFFFF', borderWidth: 0.9 });
+        this.qrTile(16, 111, 35, { radius: 6, pad: 2.5, border: '#FFFFFF', borderWidth: 0.9 });
       }
 
-      // Contact & statement
-      putText(doc, 'CONTACT', 76, 12, {
+      // Right content uses the full width beside the brand rail.
+      const cx = 76;
+      const cw = w - cx - 10;
+      putText(doc, 'CONTACT', cx, 11, {
         font: this.fonts.bold,
         size: 4.2,
         color: shade(this.accent, 0.08),
-        width: 112,
+        width: cw,
         characterSpacing: 1,
         lineBreak: false,
       });
-      const contact = [this.address, this.phone, this.email].filter(Boolean).join('  ·  ');
-      putText(doc, contact, 76, 18, {
+      const contactLines = [this.address, [this.phone, this.email].filter(Boolean).join('  ·  ')].filter(Boolean);
+      let cly = 16.5;
+      for (const line of contactLines) {
+        this.drawFitted(line, cx, cly, cw, {
+          font: this.fonts.regular,
+          size: 4.8,
+          min: 3.8,
+          color: '#333A34',
+        });
+        cly += 5.8;
+      }
+      this.drawParagraph(this.statement, cx, 34.5, cw, 20, {
         font: this.fonts.regular,
-        size: 5,
-        color: '#333A34',
-        width: 112,
-        height: 19,
-        lineGap: 1.1,
-        ellipsis: true,
-      });
-      putText(doc, this.statement, 76, 40, {
-        font: this.fonts.regular,
-        size: 5,
+        size: 5.0,
+        min: 4.0,
         color: '#4B524C',
-        width: 112,
-        height: 19,
-        lineGap: 1.2,
-        ellipsis: true,
+        lineGap: 1.1,
       });
       let tileStart = 63;
       if (this.showEmergency && this.emergency) {
-        doc.roundedRect(76, 62, 112, 20, 5).fill(tint(this.accent, 0.86));
-        putText(doc, 'EMERGENCY CONTACT', 81, 65.5, {
+        doc.roundedRect(cx, 59, cw, 20, 5).fill(tint(this.accent, 0.86));
+        putText(doc, 'EMERGENCY CONTACT', cx + 5, 62.3, {
           font: this.fonts.bold,
           size: 3.8,
           color: shade(this.accent, 0.35),
-          width: 102,
+          width: cw - 10,
           characterSpacing: 0.7,
           lineBreak: false,
         });
-        putText(doc, this.emergencyText(), 81, 70.5, {
+        this.drawParagraph(this.emergencyText(), cx + 5, 68.2, cw - 10, 10.5, {
           font: this.fonts.bold,
-          size: 4.8,
+          size: 4.9,
+          min: 4.0,
           color: '#34302A',
-          width: 102,
-          height: 9,
-          lineBreak: false,
-          ellipsis: true,
+          lineGap: 0.5,
         });
-        tileStart = 86;
+        tileStart = 84;
       }
-      const tileW = (112 - 4) / 2;
+      const tileW = (cw - 4) / 2;
       const tiles: [string, string][] = [
         ['CARD NO.', this.cardNumber],
         ['ISSUED', this.issueDate],
         ['EXPIRES', this.expiryDate || 'No expiry'],
-        ['ACADEMIC YEAR', this.academicYear],
+        ['ACADEMIC YEAR', this.academicYearShort],
       ];
       tiles.forEach(([label, value], index) => {
         const col = index % 2;
         const row = Math.floor(index / 2);
-        const tx = 76 + col * (tileW + 4);
-        const ty = tileStart + row * 22;
-        doc.roundedRect(tx, ty, tileW, 19, 4.5).fill(row === 0 ? tint(this.primary, 0.93) : tint(this.accent, 0.88));
-        putText(doc, label, tx + 5, ty + 3.3, {
+        const tx = cx + col * (tileW + 4);
+        const ty = tileStart + row * 21;
+        doc.roundedRect(tx, ty, tileW, 18.5, 4.5).fill(row === 0 ? tint(this.primary, 0.93) : tint(this.accent, 0.88));
+        putText(doc, label, tx + 5, ty + 3.1, {
           font: this.fonts.bold,
-          size: 3.6,
+          size: 3.5,
           color: row === 0 ? shade(this.primary, 0.05) : shade(this.accent, 0.35),
           width: tileW - 10,
           lineBreak: false,
-          ellipsis: true,
         });
-        putText(doc, value, tx + 5, ty + 8.8, {
+        this.drawFitted(value, tx + 5, ty + 8.4, tileW - 10, {
           font: this.fonts.bold,
           size: 4.9,
+          min: 3.4,
           color: '#242A25',
-          width: tileW - 10,
-          lineBreak: false,
-          ellipsis: true,
         });
       });
 
       // Signature / stamp / barcode bottom
-      this.signature(76, 111, 36, 44, {});
-      this.stamp(121, 107, 22);
-      this.barcode(76, 140, 112, 4.5, '#222722');
-      if (this.showQr) {
-        // QR already on rail bottom
+      this.signature(cx, 126, 34, 40, {});
+      this.stamp(cx + 42, 124, 20);
+      this.barcode(cx + 64, 136, cw - 64, 4.5, '#222722');
+      if (this.showBarcode) {
+        this.drawFitted(this.cardNumber, cx + 64, 142, cw - 64, {
+          font: this.fonts.mono,
+          size: 3.9,
+          min: 3.2,
+          color: '#6D746E',
+        });
       }
     }
   }
@@ -1494,7 +1579,10 @@ class IdCardRenderer {
       const lx = (w - size) / 2;
       if (this.showLogo) {
         if (this.images.logo) {
-          drawImageContain(doc, this.images.logo, lx, 14, size, size);
+          const bx = (w - 30) / 2;
+          doc.roundedRect(bx, 12, 30, 30, 5).fill('#FFFFFF');
+          doc.roundedRect(bx, 12, 30, 30, 5).strokeColor(tint(this.accent, 0.4)).lineWidth(0.5).stroke();
+          drawImageContain(doc, this.images.logo, (w - 24) / 2, 15, 24, 24);
         } else {
           doc.circle(w / 2, 14 + size / 2, size / 2 - 2).strokeColor(this.primary).lineWidth(0.8).stroke();
           doc.circle(w / 2, 14 + size / 2, size / 2 - 5).strokeColor(tint(this.accent, 0.2)).lineWidth(0.4).stroke();
@@ -1509,27 +1597,25 @@ class IdCardRenderer {
         }
       }
       const nameSize = fitText(doc, this.schoolName, this.fonts.displayBold, 7.6, 5.2, w - 26, 0.6);
-      let ny = putText(doc, this.schoolName, 12, 46, {
+      putText(doc, this.schoolName, 12, 46, {
         font: this.fonts.displayBold,
         size: nameSize,
         color: shade(this.primary, 0.1),
         width: w - 24,
         align: 'center',
         characterSpacing: 0.6,
-        height: 19,
+        height: 18,
         lineGap: 0.6,
         ellipsis: true,
       });
       this.heritageOrnament(w / 2, 69, 34);
       if (this.showMotto && this.motto) {
-        putText(doc, this.motto, 14, 74, {
+        this.drawFitted(this.motto, 14, 74, w - 28, {
           font: this.fonts.italic,
           size: 5,
+          min: 3.8,
           color: shade(this.accent, 0.22),
-          width: w - 28,
           align: 'center',
-          lineBreak: false,
-          ellipsis: true,
         });
       }
 
@@ -1551,49 +1637,84 @@ class IdCardRenderer {
         color: '#26241F',
         width: w - 24,
         align: 'center',
-        height: 24,
+        height: 23,
         lineGap: 1.4,
         ellipsis: true,
       });
-      this.heritageOrnament(w / 2, 182, 30);
+      this.heritageOrnament(w / 2, 175, 30);
 
-      // Details 2x2
-      const fields: [string, string][] = [
-        ['STUDENT ID', this.studentNumber],
-        ['CLASS / PROGRAMME', this.classProgramme],
-        ['ACADEMIC YEAR', this.academicYear],
-        ['GENDER', this.gender || '—'],
-      ];
-      const colW = (w - 24) / 2;
-      fields.forEach(([label, value], index) => {
-        const col = index % 2;
-        const row = Math.floor(index / 2);
-        const fx = 12 + col * colW + (col === 0 ? 2 : 6);
-        const fy = 187 + row * 13.5;
-        putText(doc, label, fx, fy, {
-          font: this.fonts.bold,
-          size: 3.8,
-          color: shade(this.accent, 0.18),
-          width: colW - 10,
-          align: col === 0 ? 'left' : 'left',
-          characterSpacing: 0.7,
-          lineBreak: false,
-          ellipsis: true,
-        });
-        putText(doc, value, fx, fy + 4.8, {
-          font: this.fonts.bold,
-          size: 5.6,
-          color: '#292722',
-          width: colW - 10,
-          lineBreak: false,
-          ellipsis: true,
-        });
+      // Row 0: Student ID full width
+      const startX = 12;
+      const fullW = w - 24;
+      putText(doc, 'STUDENT ID', startX, 179, {
+        font: this.fonts.bold,
+        size: 3.6,
+        color: shade(this.accent, 0.18),
+        width: fullW,
+        characterSpacing: 0.6,
+        lineBreak: false,
+      });
+      this.drawFitted(this.studentNumber, startX, 183.2, fullW, {
+        font: this.fonts.bold,
+        size: 5.8,
+        min: 4.0,
+        color: '#292722',
+      });
+
+      // Row 1: Class / Academic Year / Gender
+      const row1Y = 190.4;
+      const colClassW = 58;
+      const colYearX = 74;
+      const colYearW = 34;
+      const colGenderX = 110;
+      const colGenderW = 28;
+      putText(doc, 'CLASS / PROGRAMME', startX, row1Y, {
+        font: this.fonts.bold,
+        size: 3.4,
+        color: shade(this.accent, 0.18),
+        width: colClassW,
+        characterSpacing: 0.2,
+        lineBreak: false,
+      });
+      this.drawFitted(this.classProgramme, startX, row1Y + 4.0, colClassW, {
+        font: this.fonts.bold,
+        size: 5.4,
+        min: 3.5,
+        color: '#292722',
+      });
+      putText(doc, 'ACADEMIC YEAR', colYearX, row1Y, {
+        font: this.fonts.bold,
+        size: 3.3,
+        color: shade(this.accent, 0.18),
+        width: colYearW,
+        characterSpacing: 0.1,
+        lineBreak: false,
+      });
+      this.drawFitted(this.academicYearShort, colYearX, row1Y + 4.0, colYearW, {
+        font: this.fonts.bold,
+        size: 5.3,
+        min: 3.5,
+        color: '#292722',
+      });
+      putText(doc, 'GENDER', colGenderX, row1Y, {
+        font: this.fonts.bold,
+        size: 3.3,
+        color: shade(this.accent, 0.18),
+        width: colGenderW,
+        characterSpacing: 0.1,
+        lineBreak: false,
+      });
+      this.drawFitted(this.gender || '—', colGenderX, row1Y + 4.0, colGenderW, {
+        font: this.fonts.bold,
+        size: 5.3,
+        min: 3.4,
+        color: '#292722',
       });
 
       // Bottom
-      this.signature(14, 210, 34, 44, { lineColor: '#9B8F79', labelColor: '#6E675A', nameColor: '#2A2823' });
-      this.stamp(60, 203, 21);
-      this.barcode(14, 231, 86, 4.5, '#2D2B26');
+      this.signature(14, 203, 34, 44, { lineColor: '#9B8F79', labelColor: '#6E675A', nameColor: '#2A2823' });
+      this.stamp(60, 204, 21);
+      this.barcode(14, 228, 86, 4.5, '#2D2B26');
       if (this.showQr) {
         doc.roundedRect(w - 14 - 31, 201, 31, 31, 2).fill('#FFFFFF');
         doc.roundedRect(w - 14 - 31, 201, 31, 31, 2).strokeColor(this.primary).lineWidth(0.7).stroke();
@@ -1604,7 +1725,9 @@ class IdCardRenderer {
       const size = 23;
       if (this.showLogo) {
         if (this.images.logo) {
-          drawImageContain(doc, this.images.logo, 15, 13, size, size);
+          doc.roundedRect(13, 10, 27, 27, 4).fill('#FFFFFF');
+          doc.roundedRect(13, 10, 27, 27, 4).strokeColor(tint(this.accent, 0.4)).lineWidth(0.5).stroke();
+          drawImageContain(doc, this.images.logo, 16, 13, 21, 21);
         } else {
           doc.circle(15 + size / 2, 13 + size / 2, size / 2 - 1.5).strokeColor(this.primary).lineWidth(0.7).stroke();
           putText(doc, this.initials(this.schoolName), 15, 19, {
@@ -1630,13 +1753,11 @@ class IdCardRenderer {
         ellipsis: true,
       });
       if (this.showMotto && this.motto) {
-        putText(doc, this.motto, hx, 31, {
+        this.drawFitted(this.motto, hx, 31, w - hx - 14, {
           font: this.fonts.italic,
           size: 4.8,
+          min: 3.7,
           color: shade(this.accent, 0.22),
-          width: w - hx - 14,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
       this.heritageOrnament(126, 45, 48);
@@ -1664,36 +1785,73 @@ class IdCardRenderer {
         lineGap: 1.4,
         ellipsis: true,
       });
-      this.heritageOrnament(126, 79, 40);
-      const fields: [string, string][] = [
-        ['STUDENT ID', this.studentNumber],
-        ['CLASS / PROGRAMME', this.classProgramme],
-        ['ACADEMIC YEAR', this.academicYear],
-        ['GENDER', this.gender || '—'],
-      ];
-      const colW = infoW / 2;
-      fields.forEach(([label, value], index) => {
-        const col = index % 2;
-        const row = Math.floor(index / 2);
-        const fx = infoX + col * colW;
-        const fy = 84 + row * 13;
-        putText(doc, label, fx, fy, {
-          font: this.fonts.bold,
-          size: 3.7,
-          color: shade(this.accent, 0.18),
-          width: colW - 6,
-          characterSpacing: 0.6,
-          lineBreak: false,
-          ellipsis: true,
-        });
-        putText(doc, value, fx, fy + 4.9, {
-          font: this.fonts.bold,
-          size: 5.6,
-          color: '#292722',
-          width: colW - 6,
-          lineBreak: false,
-          ellipsis: true,
-        });
+      this.heritageOrnament(126, 78, 40);
+
+      // Row 0: Student ID (leaves room for the QR at right)
+      const idW = 110;
+      putText(doc, 'STUDENT ID', infoX, 81.5, {
+        font: this.fonts.bold,
+        size: 3.5,
+        color: shade(this.accent, 0.18),
+        width: idW,
+        characterSpacing: 0.4,
+        lineBreak: false,
+      });
+      this.drawFitted(this.studentNumber, infoX, 85.7, idW, {
+        font: this.fonts.bold,
+        size: 5.7,
+        min: 3.9,
+        color: '#292722',
+      });
+
+      // Row 1: Class / Academic Year / Gender
+      const row1Y = 96.2;
+      const colClassW = 50;
+      const colYearX = 132;
+      const colYearW = 32;
+      const colGenderX = 168;
+      const colGenderW = 22;
+      putText(doc, 'CLASS / PROGRAMME', infoX, row1Y, {
+        font: this.fonts.bold,
+        size: 3.2,
+        color: shade(this.accent, 0.18),
+        width: colClassW,
+        characterSpacing: 0.1,
+        lineBreak: false,
+      });
+      this.drawFitted(this.classProgramme, infoX, row1Y + 4.0, colClassW, {
+        font: this.fonts.bold,
+        size: 5.3,
+        min: 3.5,
+        color: '#292722',
+      });
+      putText(doc, 'ACADEMIC YEAR', colYearX, row1Y, {
+        font: this.fonts.bold,
+        size: 3.1,
+        color: shade(this.accent, 0.18),
+        width: colYearW,
+        characterSpacing: 0.05,
+        lineBreak: false,
+      });
+      this.drawFitted(this.academicYearShort, colYearX, row1Y + 4.0, colYearW, {
+        font: this.fonts.bold,
+        size: 5.2,
+        min: 3.5,
+        color: '#292722',
+      });
+      putText(doc, 'GENDER', colGenderX, row1Y, {
+        font: this.fonts.bold,
+        size: 3.1,
+        color: shade(this.accent, 0.18),
+        width: colGenderW,
+        characterSpacing: 0.05,
+        lineBreak: false,
+      });
+      this.drawFitted(this.gender || '—', colGenderX, row1Y + 4.0, colGenderW, {
+        font: this.fonts.bold,
+        size: 5.1,
+        min: 3.4,
+        color: '#292722',
       });
 
       // QR right
@@ -1701,14 +1859,13 @@ class IdCardRenderer {
         doc.rect(w - 14 - 34, 86, 34, 34).fill('#FFFFFF');
         doc.rect(w - 14 - 34, 86, 34, 34).strokeColor(this.primary).lineWidth(0.7).stroke();
         this.qrTile(w - 14 - 32, 88, 30, { radius: 1, pad: 2 });
-        putText(doc, 'VERIFY', w - 14 - 36, 122, {
+        this.drawFitted('VERIFY', w - 14 - 38, 122, 38, {
           font: this.fonts.bold,
           size: 3.7,
+          min: 3.0,
           color: shade(this.accent, 0.25),
-          width: 36,
           align: 'center',
-          characterSpacing: 0.7,
-          lineBreak: false,
+          characterSpacing: 0.6,
         });
       }
       // Bottom
@@ -1727,7 +1884,10 @@ class IdCardRenderer {
       const size = 23;
       if (this.showLogo) {
         if (this.images.logo) {
-          drawImageContain(doc, this.images.logo, (w - size) / 2, 13, size, size);
+          const bx = (w - 28) / 2;
+          doc.roundedRect(bx, 11, 28, 28, 5).fill('#FFFFFF');
+          doc.roundedRect(bx, 11, 28, 28, 5).strokeColor(tint(this.accent, 0.4)).lineWidth(0.5).stroke();
+          drawImageContain(doc, this.images.logo, (w - 22) / 2, 14, 22, 22);
         } else {
           doc.circle(w / 2, 13 + size / 2, size / 2 - 1.5).strokeColor(this.primary).lineWidth(0.7).stroke();
           putText(doc, this.initials(this.schoolName), (w - size) / 2, 19, {
@@ -1753,38 +1913,30 @@ class IdCardRenderer {
         ellipsis: true,
       });
       this.heritageOrnament(w / 2, 60, 34);
-      const contactBits = [
-        this.address,
-        [this.phone, this.email].filter(Boolean).join('  ·  '),
-      ].filter(Boolean);
+      const contactLines = [this.address, [this.phone, this.email].filter(Boolean).join('  ·  ')].filter(Boolean);
       let cy = 66;
-      contactBits.forEach((line) => {
-        cy = putText(doc, line, 12, cy, {
+      for (const line of contactLines) {
+        this.drawFitted(line, 12, cy, w - 24, {
           font: this.fonts.regular,
           size: 4.8,
+          min: 3.8,
           color: '#555147',
-          width: w - 24,
           align: 'center',
-          height: 10,
-          lineGap: 0.7,
-          ellipsis: true,
         });
-        cy += 1.5;
-      });
+        cy += 7.2;
+      }
 
       // Statement box
       const boxY = 94;
       const boxH = 30;
       doc.rect(17, boxY, w - 34, boxH).strokeColor(tint(this.accent, 0.45)).lineWidth(0.45).stroke();
-      putText(doc, this.statement, 22, boxY + 5, {
+      this.drawParagraph(this.statement, 22, boxY + 5, w - 44, 21, {
         font: this.fonts.italic,
         size: 5,
+        min: 3.9,
         color: '#4B463D',
-        width: w - 44,
-        height: 20,
         align: 'center',
-        lineGap: 1.2,
-        ellipsis: true,
+        lineGap: 1.1,
       });
 
       if (this.showEmergency && this.emergency) {
@@ -1797,15 +1949,13 @@ class IdCardRenderer {
           characterSpacing: 0.9,
           lineBreak: false,
         });
-        putText(doc, this.emergencyText(), 18, 135.5, {
+        this.drawParagraph(this.emergencyText(), 18, 135.5, w - 36, 12, {
           font: this.fonts.regular,
           size: 5,
+          min: 4.0,
           color: '#38352F',
-          width: w - 36,
           align: 'center',
-          height: 11,
           lineGap: 0.6,
-          ellipsis: true,
         });
       }
 
@@ -1815,24 +1965,21 @@ class IdCardRenderer {
         doc.rect(17, 168, 38, 38).strokeColor(this.primary).lineWidth(0.75).stroke();
         doc.rect(19.4, 170.4, 33.2, 33.2).strokeColor(tint(this.accent, 0.3)).lineWidth(0.35).stroke();
         this.qrTile(21, 172, 30, { radius: 0.5, pad: 2 });
-        putText(doc, 'SCAN TO VERIFY', 15, 209.5, {
+        this.drawFitted('SCAN TO VERIFY', 14, 209.5, 44, {
           font: this.fonts.bold,
           size: 3.9,
+          min: 3.0,
           color: this.primary,
-          width: 42,
           align: 'center',
-          characterSpacing: 0.6,
-          lineBreak: false,
+          characterSpacing: 0.5,
         });
-        putText(doc, 'Scan the code to confirm student identity and card status online.', 14, 215.5, {
+        this.drawParagraph('Scan the code to confirm student identity and card status online.', 14, 215.5, 44, 19, {
           font: this.fonts.regular,
           size: 3.9,
+          min: 3.3,
           color: '#777064',
-          width: 44,
           align: 'center',
-          height: 19,
           lineGap: 0.7,
-          ellipsis: true,
         });
       }
 
@@ -1843,38 +1990,38 @@ class IdCardRenderer {
         ['CARD NO.', this.cardNumber],
         ['ISSUED', this.issueDate],
         ['EXPIRES', this.expiryDate || 'No expiry'],
-        ['ACADEMIC YEAR', this.academicYear],
+        ['ACADEMIC YEAR', this.academicYearShort],
       ];
       meta.forEach(([label, value], index) => {
-        const fy = 166 + index * 10.5;
+        const fy = 163.5 + index * 10.4;
         putText(doc, label, rx, fy, {
           font: this.fonts.bold,
-          size: 3.7,
+          size: 3.5,
           color: shade(this.accent, 0.22),
           width: rw,
-          characterSpacing: 0.6,
+          characterSpacing: 0.5,
           lineBreak: false,
         });
-        putText(doc, value, rx + 34, fy - 0.7, {
+        this.drawFitted(value, rx, fy + 3.8, rw, {
           font: this.fonts.bold,
-          size: 5.1,
+          size: 5.2,
+          min: 3.8,
           color: '#2B2924',
-          width: rw - 34,
-          lineBreak: false,
-          ellipsis: true,
         });
-        if (index < 3) drawRule(doc, rx, fy + 8.4, rx + rw, tint(this.accent, 0.55), 0.35);
+        if (index < 3) drawRule(doc, rx, fy + 9.2, rx + rw, tint(this.accent, 0.55), 0.35);
       });
-      this.signature(rx, 207, 34, 44, { lineColor: '#9B8F79', labelColor: '#6E675A', nameColor: '#2A2823' });
-      this.stamp(rx + 44, 198, 20);
-      this.barcode(rx, 231, rw, 4.2, '#2D2B26');
+      this.signature(rx, 205.5, 34, 44, { lineColor: '#9B8F79', labelColor: '#6E675A', nameColor: '#2A2823' });
+      this.stamp(rx + 48, 205.5, 18);
+      this.barcode(rx, 229, rw, 4.2, '#2D2B26');
     } else {
       this.heritageFrame();
       // Left top header
       const size = 22;
       if (this.showLogo) {
         if (this.images.logo) {
-          drawImageContain(doc, this.images.logo, 16, 13, size, size);
+          doc.roundedRect(13, 10, 27, 27, 4).fill('#FFFFFF');
+          doc.roundedRect(13, 10, 27, 27, 4).strokeColor(tint(this.accent, 0.4)).lineWidth(0.5).stroke();
+          drawImageContain(doc, this.images.logo, 16, 13, 21, 21);
         } else {
           doc.circle(16 + size / 2, 13 + size / 2, size / 2 - 1.5).strokeColor(this.primary).lineWidth(0.7).stroke();
           putText(doc, this.initials(this.schoolName), 16, 19, {
@@ -1900,37 +2047,34 @@ class IdCardRenderer {
         ellipsis: true,
       });
       if (this.showMotto && this.motto) {
-        putText(doc, this.motto, hx, 31.5, {
+        this.drawFitted(this.motto, hx, 31.5, 102, {
           font: this.fonts.italic,
           size: 4.8,
+          min: 3.7,
           color: shade(this.accent, 0.22),
-          width: 102,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
-      const contact = [this.address, [this.phone, this.email].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
-      putText(doc, contact, hx, 38, {
-        font: this.fonts.regular,
-        size: 4.5,
-        color: '#555147',
-        width: 102,
-        height: 17,
-        lineGap: 0.8,
-        ellipsis: true,
-      });
+      const contactLines = [this.address, [this.phone, this.email].filter(Boolean).join(' · ')].filter(Boolean);
+      let cly = 38;
+      for (const line of contactLines) {
+        this.drawFitted(line, hx, cly, 102, {
+          font: this.fonts.regular,
+          size: 4.5,
+          min: 3.7,
+          color: '#555147',
+        });
+        cly += 6.5;
+      }
 
       // Statement box
       doc.rect(16, 59, 124, 31).strokeColor(tint(this.accent, 0.45)).lineWidth(0.45).stroke();
-      putText(doc, this.statement, 21, 63.5, {
+      this.drawParagraph(this.statement, 21, 63.5, 114, 23, {
         font: this.fonts.italic,
         size: 4.9,
+        min: 3.9,
         color: '#4B463D',
-        width: 114,
-        height: 22,
         align: 'center',
         lineGap: 1.1,
-        ellipsis: true,
       });
 
       if (this.showEmergency && this.emergency) {
@@ -1942,14 +2086,12 @@ class IdCardRenderer {
           characterSpacing: 0.8,
           lineBreak: false,
         });
-        putText(doc, this.emergencyText(), 16, 100, {
+        this.drawParagraph(this.emergencyText(), 16, 100, 124, 11.5, {
           font: this.fonts.regular,
           size: 4.9,
+          min: 3.9,
           color: '#38352F',
-          width: 124,
-          height: 10,
-          lineGap: 0.6,
-          ellipsis: true,
+          lineGap: 0.5,
         });
       }
 
@@ -1966,14 +2108,12 @@ class IdCardRenderer {
           characterSpacing: 0.7,
           lineBreak: false,
         });
-        putText(doc, 'Scan the QR code to verify this card online. The page shows only the student name, ID, class and card status.', 55, 119, {
+        this.drawParagraph('Scan the QR code to verify this card online. The page shows only the student name, ID, class and card status.', 55, 119, 82, 26, {
           font: this.fonts.regular,
           size: 4.5,
+          min: 3.8,
           color: '#5D574D',
-          width: 82,
-          height: 26,
           lineGap: 1,
-          ellipsis: true,
         });
       }
 
@@ -1984,7 +2124,7 @@ class IdCardRenderer {
         ['CARD NO.', this.cardNumber],
         ['ISSUED', this.issueDate],
         ['EXPIRES', this.expiryDate || 'No expiry'],
-        ['ACADEMIC YEAR', this.academicYear],
+        ['ACADEMIC YEAR', this.academicYearShort],
       ];
       meta.forEach(([label, value], index) => {
         const fy = 15 + index * 12.5;
@@ -1996,13 +2136,11 @@ class IdCardRenderer {
           characterSpacing: 0.6,
           lineBreak: false,
         });
-        putText(doc, value, rx, fy + 4.8, {
+        this.drawFitted(value, rx, fy + 4.8, rw, {
           font: this.fonts.bold,
           size: 5.4,
+          min: 3.8,
           color: '#2B2924',
-          width: rw,
-          lineBreak: false,
-          ellipsis: true,
         });
         if (index < 3) drawRule(doc, rx, fy + 10.7, rx + rw, tint(this.accent, 0.55), 0.35);
       });
@@ -2044,13 +2182,11 @@ class IdCardRenderer {
         ellipsis: true,
       });
       if (this.showMotto && this.motto) {
-        putText(doc, this.motto, 41, 34.5, {
+        this.drawFitted(this.motto, 41, 34.5, w - 41 - 10, {
           font: this.fonts.italic,
           size: 4.8,
+          min: 3.6,
           color: mix(this.primary, '#FFFFFF', 0.78),
-          width: w - 41 - 10,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
 
@@ -2063,7 +2199,7 @@ class IdCardRenderer {
       doc.roundedRect(px - 2, py - 2, photoW + 4, photoH + 4, 10).fill('#FFFFFF');
       this.photo(px, py, photoW, photoH, { radius: 8, border: this.accent, borderWidth: 1.4 });
 
-      // Name & ID beside photo
+      // Name beside photo
       const infoX = 66;
       const infoW = w - infoX - 10;
       const studentSize = fitText(doc, this.fullName, this.fonts.displayBold, 8.8, 6.3, infoW, 0);
@@ -2076,70 +2212,70 @@ class IdCardRenderer {
         lineGap: 1.2,
         ellipsis: true,
       });
-      const idText = `ID  ${this.studentNumber}`;
-      const idW = Math.min(infoW, textWidth(doc, idText, this.fonts.bold, 5.5) + 12);
-      doc.roundedRect(infoX, 107, idW, 13, 6.5).fill(this.primary);
-      putText(doc, idText, infoX + 6, 110.8, {
+      this.drawFitted(`GENDER  ·  ${this.gender || '—'}`, infoX, 122, infoW, {
         font: this.fonts.bold,
-        size: 5.5,
-        color: this.onPrimary,
-        width: idW - 12,
-        align: 'center',
-        lineBreak: false,
-        ellipsis: true,
+        size: 4.4,
+        min: 3.4,
+        color: '#6C7770',
       });
-      if (this.gender) {
-        putText(doc, this.gender.toUpperCase(), infoX + idW + 4, 111.5, {
-          font: this.fonts.bold,
-          size: 4.4,
-          color: '#8A918B',
-          width: Math.max(0, infoW - idW - 4),
-          lineBreak: false,
-          ellipsis: true,
-        });
-      }
+
+      // Full-width student ID strip
+      const stripX = 10;
+      const stripW = w - 20;
+      doc.roundedRect(stripX, 138, stripW, 14, 5).fill(this.primary);
+      putText(doc, 'STUDENT ID', stripX + 8, 140.4, {
+        font: this.fonts.bold,
+        size: 3.1,
+        color: mix(this.primary, '#FFFFFF', 0.7),
+        width: stripW - 16,
+        align: 'center',
+        characterSpacing: 0.8,
+        lineBreak: false,
+      });
+      this.drawFitted(this.studentNumber, stripX + 8, 144.6, stripW - 16, {
+        font: this.fonts.bold,
+        size: 4.8,
+        min: 3.5,
+        color: this.onPrimary,
+        align: 'center',
+      });
 
       // Info tiles
-      const tileY = 143;
+      const tileY = 155;
       const tileW = (w - 20 - 4) / 2;
       const tilePairs: [string, string][] = [
         ['CLASS / PROGRAMME', this.classProgramme],
-        ['ACADEMIC YEAR', this.academicYear],
+        ['ACADEMIC YEAR', this.academicYearShort],
       ];
       tilePairs.forEach(([label, value], index) => {
         const tx = 10 + index * (tileW + 4);
-        doc.roundedRect(tx, tileY, tileW, 25, 6).fill(index === 0 ? tint(this.primary, 0.92) : tint(this.accent, 0.86));
-        putText(doc, label, tx + 6, tileY + 4.4, {
+        doc.roundedRect(tx, tileY, tileW, 20, 6).fill(index === 0 ? tint(this.primary, 0.92) : tint(this.accent, 0.86));
+        putText(doc, label, tx + 6, tileY + 3.6, {
           font: this.fonts.bold,
-          size: 3.8,
+          size: 3.5,
           color: index === 0 ? shade(this.primary, 0.06) : shade(this.accent, 0.35),
           width: tileW - 12,
-          characterSpacing: 0.6,
+          characterSpacing: 0.5,
           lineBreak: false,
-          ellipsis: true,
         });
-        putText(doc, value, tx + 6, tileY + 10.8, {
+        this.drawFitted(value, tx + 6, tileY + 9.3, tileW - 12, {
           font: this.fonts.bold,
-          size: 5.4,
+          size: 5.2,
+          min: 3.6,
           color: '#25302A',
-          width: tileW - 12,
-          lineBreak: false,
-          ellipsis: true,
         });
       });
 
       // Bottom
-      this.signature(10, 180, 35, 43, {});
-      this.stamp(56, 175, 22);
+      this.signature(10, 182, 35, 43, {});
+      this.stamp(56, 178, 21);
       this.barcode(10, 224, 94, 5, '#222722');
       if (this.showBarcode) {
-        putText(doc, this.cardNumber, 10, 230.5, {
+        this.drawFitted(this.cardNumber, 10, 230.5, 94, {
           font: this.fonts.mono,
           size: 4.1,
+          min: 3.2,
           color: '#6D746E',
-          width: 94,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
       if (this.showQr) {
@@ -2147,21 +2283,19 @@ class IdCardRenderer {
         doc.roundedRect(w - 10 - 38, 178, 38, 38, 7).fill('#FFFFFF');
         doc.roundedRect(w - 10 - 38, 178, 38, 38, 7).strokeColor(this.primary).lineWidth(0.8).stroke();
         this.qrTile(w - 10 - 35, 181, 32, { radius: 4, pad: 2 });
-        // accent brackets
         const bx = w - 10 - 38;
         const by = 178;
         doc.rect(bx - 1.5, by - 1.5, 10, 2).fill(this.accent);
         doc.rect(bx - 1.5, by - 1.5, 2, 10).fill(this.accent);
         doc.rect(bx + 38 - 6.5, by + 38 - 0.5, 8, 2).fill(this.accent);
         doc.rect(bx + 38 - 1.5, by + 38 - 8.5, 2, 8).fill(this.accent);
-        putText(doc, 'VERIFY', w - 10 - 41, 218, {
+        this.drawFitted('VERIFY', w - 10 - 41, 218, 41, {
           font: this.fonts.bold,
           size: 3.8,
+          min: 3.0,
           color: this.primary,
-          width: 41,
           align: 'center',
           characterSpacing: 0.7,
-          lineBreak: false,
         });
       }
     } else {
@@ -2169,7 +2303,7 @@ class IdCardRenderer {
       doc.moveTo(0, 0).lineTo(86, 0).lineTo(70, h).lineTo(0, h).closePath().fill(this.primary);
       doc.moveTo(86, 0).lineTo(90.5, 0).lineTo(74.5, h).lineTo(70, h).closePath().fill(this.accent);
       doc.save();
-      doc.moveTo(0, 0).lineTo(86, 0).lineTo(70, h).lineTo(0, h).closePath().clip();
+      doc.moveTo(0, 0).lineTo(86, 0).lineTo(70, h).lineTo(0, h).clip();
       doc.save();
       doc.fillOpacity(0.18);
       doc.circle(8, h - 8, 42).fill('#FFFFFF');
@@ -2184,24 +2318,22 @@ class IdCardRenderer {
         color: this.onPrimary,
         width: 54,
         align: 'center',
-        height: 40,
+        height: 38,
         lineGap: 1,
         ellipsis: true,
       });
       if (this.showMotto && this.motto) {
-        putText(doc, this.motto, 7, 86, {
+        this.drawParagraph(this.motto, 7, 85, 54, 18, {
           font: this.fonts.italic,
           size: 4.5,
+          min: 3.8,
           color: mix(this.primary, '#FFFFFF', 0.78),
-          width: 54,
           align: 'center',
-          height: 28,
           lineGap: 0.8,
-          ellipsis: true,
         });
       }
       if (this.showQr) {
-        this.qrTile(17, 116, 35, { radius: 5, pad: 2.5, border: '#FFFFFF', borderWidth: 0.9 });
+        this.qrTile(17, 110, 35, { radius: 5, pad: 2.5, border: '#FFFFFF', borderWidth: 0.9 });
       }
 
       // Photo
@@ -2226,62 +2358,61 @@ class IdCardRenderer {
         lineGap: 1.2,
         ellipsis: true,
       });
-      const idText = `ID  ${this.studentNumber}`;
-      const idW = Math.min(infoW, textWidth(doc, idText, this.fonts.bold, 5.2) + 10);
-      doc.roundedRect(infoX, 39, idW, 12, 6).fill(this.primary);
-      putText(doc, idText, infoX + 5, 42.3, {
+      putText(doc, 'CLASS / PROGRAMME', infoX, 43, {
         font: this.fonts.bold,
-        size: 5.2,
+        size: 3.6,
+        color: '#858C86',
+        width: infoW,
+        lineBreak: false,
+      });
+      this.drawFitted(this.classProgramme, infoX, 47.8, infoW, {
+        font: this.fonts.bold,
+        size: 6,
+        min: 3.8,
+        color: '#28312B',
+      });
+      putText(doc, 'ACADEMIC YEAR', infoX, 57.5, {
+        font: this.fonts.bold,
+        size: 3.6,
+        color: '#858C86',
+        width: infoW,
+        lineBreak: false,
+      });
+      this.drawFitted(this.academicYearShort, infoX, 62.3, infoW, {
+        font: this.fonts.bold,
+        size: 6,
+        min: 3.8,
+        color: '#28312B',
+      });
+      this.drawFitted(`GENDER  ·  ${this.gender || '—'}`, infoX, 71.8, infoW, {
+        font: this.fonts.bold,
+        size: 4.2,
+        min: 3.2,
+        color: '#7A827C',
+      });
+
+      // Full-width student ID strip clears the photo and the info block
+      const stripX = 96;
+      const stripW = w - stripX - 10;
+      doc.roundedRect(stripX, 82, stripW, 11, 5.5).fill(this.primary);
+      this.drawFitted(`ID  ${this.studentNumber}`, stripX + 6, 85.2, stripW - 12, {
+        font: this.fonts.bold,
+        size: 5.1,
+        min: 3.6,
         color: this.onPrimary,
-        width: idW - 10,
         align: 'center',
-        lineBreak: false,
-        ellipsis: true,
-      });
-      putText(doc, 'CLASS / PROGRAMME', infoX, 55.5, {
-        font: this.fonts.bold,
-        size: 3.6,
-        color: '#858C86',
-        width: infoW,
-        lineBreak: false,
-        elision: false as any,
-      } as any);
-      putText(doc, this.classProgramme, infoX, 60.2, {
-        font: this.fonts.bold,
-        size: 5.8,
-        color: '#28312B',
-        width: infoW,
-        lineBreak: false,
-        ellipsis: true,
-      });
-      putText(doc, 'ACADEMIC YEAR', infoX, 69.5, {
-        font: this.fonts.bold,
-        size: 3.6,
-        color: '#858C86',
-        width: infoW,
-        lineBreak: false,
-      });
-      putText(doc, this.academicYear, infoX, 74.2, {
-        font: this.fonts.bold,
-        size: 5.8,
-        color: '#28312B',
-        width: infoW,
-        lineBreak: false,
-        ellipsis: true,
       });
 
       // Bottom right area
-      this.signature(96, 98, 34, 44, {});
-      this.stamp(143, 94, 22);
-      this.barcode(96, 139, 104, 4.8, '#222722');
+      this.signature(96, 96, 36, 38, {});
+      this.stamp(141, 94, 21);
+      this.barcode(96, 137, 104, 4.8, '#222722');
       if (this.showBarcode) {
-        putText(doc, this.cardNumber, 96, 145, {
+        this.drawFitted(this.cardNumber, 96, 143, 104, {
           font: this.fonts.mono,
-          size: 3.9,
+          size: 4.1,
+          min: 3.2,
           color: '#6D746E',
-          width: 104,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
     }
@@ -2313,13 +2444,11 @@ class IdCardRenderer {
         ellipsis: true,
       });
       if (this.showMotto && this.motto) {
-        putText(doc, this.motto, 32, 24, {
+        this.drawFitted(this.motto, 32, 24, w - 32 - 9, {
           font: this.fonts.italic,
           size: 4.6,
+          min: 3.4,
           color: mix(this.primary, '#FFFFFF', 0.78),
-          width: w - 32 - 9,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
 
@@ -2331,34 +2460,30 @@ class IdCardRenderer {
         characterSpacing: 1,
         lineBreak: false,
       });
-      let cy = 53;
-      for (const value of [this.address, [this.phone, this.email].filter(Boolean).join('  ·  ')]) {
-        if (!value) continue;
-        cy = putText(doc, value, 10, cy, {
+      const contactLines = [this.address, this.phone, this.email].filter(Boolean);
+      let cy = 52.8;
+      for (const line of contactLines) {
+        this.drawFitted(line, 10, cy, w - 20, {
           font: this.fonts.regular,
-          size: 5.2,
+          size: 4.9,
+          min: 3.8,
           color: '#323933',
-          width: w - 20,
-          height: 10,
-          lineGap: 0.7,
-          ellipsis: true,
         });
-        cy += 2;
+        cy += 5.8;
       }
-      putText(doc, this.statement, 10, 78, {
+      const statementY = Math.max(75, cy + 3);
+      this.drawParagraph(this.statement, 10, statementY, w - 20, 24, {
         font: this.fonts.regular,
-        size: 5.2,
+        size: 5.1,
+        min: 4.1,
         color: '#4A514B',
-        width: w - 20,
-        height: 23,
-        lineGap: 1.3,
-        ellipsis: true,
+        lineGap: 1.2,
       });
 
       if (this.showEmergency && this.emergency) {
-        doc.roundedRect(10, 105, w - 20, 23, 6).fill(tint(this.accent, 0.87));
-        doc.rect(10, 105, 2.4, 23).fill(this.accent);
-        putText(doc, 'EMERGENCY CONTACT', 17, 109, {
+        doc.roundedRect(10, 104, w - 20, 24, 6).fill(tint(this.accent, 0.87));
+        doc.rect(10, 104, 2.4, 24).fill(this.accent);
+        putText(doc, 'EMERGENCY CONTACT', 17, 108, {
           font: this.fonts.bold,
           size: 3.9,
           color: shade(this.accent, 0.35),
@@ -2366,31 +2491,29 @@ class IdCardRenderer {
           characterSpacing: 0.8,
           lineBreak: false,
         });
-        putText(doc, this.emergencyText(), 17, 115, {
+        this.drawParagraph(this.emergencyText(), 17, 114, w - 34, 12, {
           font: this.fonts.bold,
-          size: 5.1,
+          size: 4.9,
+          min: 4.0,
           color: '#34302A',
-          width: w - 34,
-          height: 10,
-          lineBreak: false,
-          ellipsis: true,
+          lineGap: 0.5,
         });
       }
 
       // Metadata tiles with accent top notch
-      const tileY = 134;
+      const tileY = 132;
       const tileW = (w - 20 - 4) / 2;
       const tiles: [string, string][] = [
         ['CARD NO.', this.cardNumber],
         ['ISSUED', this.issueDate],
         ['EXPIRES', this.expiryDate || 'No expiry'],
-        ['ACADEMIC YEAR', this.academicYear],
+        ['ACADEMIC YEAR', this.academicYearShort],
       ];
       tiles.forEach(([label, value], index) => {
         const col = index % 2;
         const row = Math.floor(index / 2);
         const tx = 10 + col * (tileW + 4);
-        const ty = tileY + row * 25.5;
+        const ty = tileY + row * 24.5;
         doc.roundedRect(tx, ty, tileW, 22, 5).fill('#FFFFFF');
         doc.roundedRect(tx, ty, tileW, 22, 5).strokeColor(tint(this.primary, 0.62)).lineWidth(0.6).stroke();
         doc.rect(tx + 6, ty, 10, 1.8).fill(this.accent);
@@ -2401,15 +2524,12 @@ class IdCardRenderer {
           width: tileW - 12,
           characterSpacing: 0.6,
           lineBreak: false,
-          ellipsis: true,
         });
-        putText(doc, value, tx + 6, ty + 10.3, {
+        this.drawFitted(value, tx + 6, ty + 10.3, tileW - 12, {
           font: this.fonts.bold,
           size: 5.2,
+          min: 3.5,
           color: '#242C27',
-          width: tileW - 12,
-          lineBreak: false,
-          ellipsis: true,
         });
       });
 
@@ -2417,13 +2537,11 @@ class IdCardRenderer {
       this.stamp(55, 189, 22);
       this.barcode(10, 226, 94, 5, '#222722');
       if (this.showBarcode) {
-        putText(doc, this.cardNumber, 10, 232.5, {
+        this.drawFitted(this.cardNumber, 10, 232.5, 94, {
           font: this.fonts.mono,
           size: 4.1,
+          min: 3.2,
           color: '#6D746E',
-          width: 94,
-          lineBreak: false,
-          ellipsis: true,
         });
       }
       if (this.showQr) {
@@ -2456,113 +2574,115 @@ class IdCardRenderer {
         color: this.onPrimary,
         width: 54,
         align: 'center',
-        height: 39,
+        height: 38,
         lineGap: 1,
         ellipsis: true,
       });
       if (this.showMotto && this.motto) {
-        putText(doc, this.motto, 7, 85, {
+        this.drawParagraph(this.motto, 7, 85, 54, 18, {
           font: this.fonts.italic,
           size: 4.5,
+          min: 3.8,
           color: mix(this.primary, '#FFFFFF', 0.78),
-          width: 54,
           align: 'center',
-          height: 27,
           lineGap: 0.8,
-          ellipsis: true,
         });
       }
       if (this.showQr) {
-        this.qrTile(17, 116, 35, { radius: 5, pad: 2.5, border: '#FFFFFF', borderWidth: 0.9 });
+        this.qrTile(17, 110, 35, { radius: 5, pad: 2.5, border: '#FFFFFF', borderWidth: 0.9 });
       }
 
-      // Right side content
-      putText(doc, 'CONTACT', 88, 11, {
+      // Right side content (clears the slanted rail at the top)
+      const cx = 94;
+      const cw = w - cx - 10;
+      putText(doc, 'CONTACT', cx, 11, {
         font: this.fonts.bold,
         size: 4,
         color: shade(this.accent, 0.1),
-        width: 98,
+        width: cw,
         characterSpacing: 0.9,
         lineBreak: false,
       });
-      const contact = [this.address, [this.phone, this.email].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
-      putText(doc, contact, 88, 17, {
+      const contactLines = [this.address, [this.phone, this.email].filter(Boolean).join('  ·  ')].filter(Boolean);
+      let cly = 17;
+      for (const line of contactLines) {
+        this.drawFitted(line, cx, cly, cw, {
+          font: this.fonts.regular,
+          size: 4.8,
+          min: 3.7,
+          color: '#323933',
+        });
+        cly += 5.8;
+      }
+      this.drawParagraph(this.statement, cx, 32, cw, 22, {
         font: this.fonts.regular,
         size: 4.9,
-        color: '#323933',
-        width: 98,
-        height: 19,
-        lineGap: 0.8,
-        ellipsis: true,
-      });
-      putText(doc, this.statement, 88, 40, {
-        font: this.fonts.regular,
-        size: 4.9,
+        min: 4.0,
         color: '#4A514B',
-        width: 98,
-        height: 19,
-        lineGap: 1.2,
-        ellipsis: true,
+        lineGap: 1.1,
       });
-      let tileStart = 63;
+      let tileStart = 80;
       if (this.showEmergency && this.emergency) {
-        doc.roundedRect(88, 62, 98, 20, 5).fill(tint(this.accent, 0.87));
-        doc.rect(88, 62, 2, 20).fill(this.accent);
-        putText(doc, 'EMERGENCY CONTACT', 93, 65.5, {
+        doc.roundedRect(cx, 58, cw, 21, 5).fill(tint(this.accent, 0.87));
+        doc.rect(cx, 58, 2, 21).fill(this.accent);
+        putText(doc, 'EMERGENCY CONTACT', cx + 6, 61.5, {
           font: this.fonts.bold,
-          size: 3.7,
+          size: 3.8,
           color: shade(this.accent, 0.35),
-          width: 90,
+          width: cw - 10,
           characterSpacing: 0.7,
           lineBreak: false,
         });
-        putText(doc, this.emergencyText(), 93, 70.5, {
+        this.drawParagraph(this.emergencyText(), cx + 6, 67, cw - 10, 11, {
           font: this.fonts.bold,
           size: 4.8,
+          min: 4.0,
           color: '#34302A',
-          width: 90,
-          height: 9,
-          lineBreak: false,
-          ellipsis: true,
+          lineGap: 0.4,
         });
-        tileStart = 86;
+        tileStart = 84;
       }
-      const tileW = (98 - 4) / 2;
+      const tileW = (cw - 4) / 2;
       const tiles: [string, string][] = [
         ['CARD NO.', this.cardNumber],
         ['ISSUED', this.issueDate],
         ['EXPIRES', this.expiryDate || 'No expiry'],
-        ['ACADEMIC YEAR', this.academicYear],
+        ['ACADEMIC YEAR', this.academicYearShort],
       ];
       tiles.forEach(([label, value], index) => {
         const col = index % 2;
         const row = Math.floor(index / 2);
-        const tx = 88 + col * (tileW + 4);
-        const ty = tileStart + row * 21.5;
-        doc.roundedRect(tx, ty, tileW, 19, 4.5).fill('#FFFFFF');
-        doc.roundedRect(tx, ty, tileW, 19, 4.5).strokeColor(tint(this.primary, 0.62)).lineWidth(0.6).stroke();
+        const tx = cx + col * (tileW + 4);
+        const ty = tileStart + row * 20.5;
+        doc.roundedRect(tx, ty, tileW, 18.5, 4.5).fill('#FFFFFF');
+        doc.roundedRect(tx, ty, tileW, 18.5, 4.5).strokeColor(tint(this.primary, 0.62)).lineWidth(0.6).stroke();
         doc.rect(tx + 5, ty, 8, 1.6).fill(this.accent);
-        putText(doc, label, tx + 5, ty + 3.4, {
+        putText(doc, label, tx + 5, ty + 3.2, {
           font: this.fonts.bold,
           size: 3.4,
           color: '#7A827C',
           width: tileW - 10,
           lineBreak: false,
-          ellipsis: true,
         });
-        putText(doc, value, tx + 5, ty + 8.7, {
+        this.drawFitted(value, tx + 5, ty + 8.4, tileW - 10, {
           font: this.fonts.bold,
-          size: 4.7,
+          size: 4.6,
+          min: 3.4,
           color: '#242C27',
-          width: tileW - 10,
-          lineBreak: false,
-          ellipsis: true,
         });
       });
 
-      this.signature(88, 110, 34, 43, {});
-      this.stamp(134, 106, 22);
-      this.barcode(88, 140, 98, 4.5, '#222722');
+      this.signature(cx, 125, 30, 36, {});
+      this.stamp(134, 123, 20);
+      this.barcode(160, 137, w - 160 - 10, 4.5, '#222722');
+      if (this.showBarcode) {
+        this.drawFitted(this.cardNumber, 160, 143.3, w - 160 - 10, {
+          font: this.fonts.mono,
+          size: 4,
+          min: 3.2,
+          color: '#6D746E',
+        });
+      }
     }
   }
 }

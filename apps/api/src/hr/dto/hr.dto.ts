@@ -1,6 +1,6 @@
-import { IsString, IsNotEmpty, IsOptional, IsUUID, IsDate, IsEnum, IsArray, IsNumber, IsBoolean, Min } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsUUID, IsDate, IsEnum, IsArray, IsNumber, IsBoolean, IsIn, Min } from 'class-validator';
 import { Type } from 'class-transformer';
-import { StaffStatus, StaffAttendanceStatus, LeaveRequestStatus, OnboardingStatus, VerificationStatus } from '@prisma/client';
+import { StaffStatus, StaffAttendanceStatus, LeaveRequestStatus, OnboardingStatus, VerificationStatus, DepartmentType } from '@prisma/client';
 
 export class CreateDepartmentDto {
   @IsString()
@@ -14,6 +14,10 @@ export class CreateDepartmentDto {
   @IsString()
   @IsOptional()
   description?: string;
+
+  @IsEnum(DepartmentType)
+  @IsOptional()
+  type?: DepartmentType;
 
   @IsUUID()
   @IsOptional()
@@ -51,13 +55,41 @@ export class UpdateDepartmentDto {
   @IsOptional()
   description?: string;
 
-  @IsUUID()
+  @IsEnum(DepartmentType)
   @IsOptional()
-  headStaffId?: string;
+  type?: DepartmentType;
 
   @IsUUID()
   @IsOptional()
-  headTeacherId?: string;
+  headStaffId?: string | null;
+
+  @IsUUID()
+  @IsOptional()
+  headTeacherId?: string | null;
+}
+
+export class UpdateDepartmentStatusDto {
+  @IsBoolean()
+  isActive: boolean;
+}
+
+export class DepartmentMemberDto {
+  @IsString()
+  @IsIn(['TEACHER', 'STAFF'])
+  memberType: 'TEACHER' | 'STAFF';
+
+  @IsUUID()
+  memberId: string;
+}
+
+export class DepartmentAssignmentsDto {
+  @IsArray()
+  @IsUUID('4', { each: true })
+  subjectIds?: string[];
+
+  @IsArray()
+  @IsUUID('4', { each: true })
+  classIds?: string[];
 }
 
 export class UpdatePositionDto {

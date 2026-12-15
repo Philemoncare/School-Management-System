@@ -190,6 +190,25 @@ export default function BillingPage() {
     loadData(true);
   }, [loadData]);
 
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => loadData(), 500);
+    };
+    window.addEventListener('schoolma:billing-updated', refresh);
+    const interval = setInterval(refresh, 30000);
+    const onFocus = () => refresh();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      if (timer) clearTimeout(timer);
+      clearInterval(interval);
+      window.removeEventListener('schoolma:billing-updated', refresh);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [loadData]);
+
   const currentPlanId = subscription?.planId ?? subscription?.plan?.id;
   const currentPricing = subscription?.pricing;
   const currentPesewas = pesewasOf(currentPricing);
@@ -310,6 +329,21 @@ export default function BillingPage() {
       ? 'Live Paystack'
       : 'Paystack test mode';
 
+  const subscriptionStatus = String(subscription?.status ?? '').toUpperCase();
+  const periodEnded = subscription?.currentPeriodEnd
+    ? new Date(subscription.currentPeriodEnd).getTime() < Date.now()
+    : false;
+  const trialEnded = subscription?.trialEnd
+    ? new Date(subscription.trialEnd).getTime() < Date.now()
+    : false;
+  const accessRestricted =
+    Boolean(subscription) &&
+    (['EXPIRED', 'SUSPENDED'].includes(subscriptionStatus) ||
+      (subscriptionStatus === 'CANCELLED' &&
+        (periodEnded || Boolean(subscription?.endedAt && new Date(subscription.endedAt).getTime() <= Date.now()))) ||
+      (['ACTIVE', 'PAST_DUE'].includes(subscriptionStatus) && periodEnded) ||
+      (subscriptionStatus === 'TRIALING' && trialEnded));
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -355,6 +389,33 @@ export default function BillingPage() {
           </span>
           <Button variant="outline" size="sm" onClick={() => loadData()}>
             Try again
+          </Button>
+        </div>
+      )}
+
+      {accessRestricted && (
+        <div
+          role="status"
+          className="flex flex-col gap-3 rounded-2xl border border-warning-300 bg-warning-50 p-4 text-xs font-semibold text-warning-900 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span className="flex items-start gap-2">
+            <AlertCircle size={16} className="mt-0.5 shrink-0" />
+            <span>
+              Your school subscription has expired or is restricted. Your records are safe and
+              access resumes immediately once a verified payment is completed.
+            </span>
+          </span>
+          <Button
+            size="sm"
+            onClick={() => {
+              if (openInvoice) setCheckoutInvoice(openInvoice);
+              else
+                document
+                  .getElementById('available-plans')
+                  ?.scrollIntoView({ behavior: 'smooth' });
+            }}
+          >
+            {openInvoice ? 'Pay renewal invoice' : 'Renew subscription'}
           </Button>
         </div>
       )}

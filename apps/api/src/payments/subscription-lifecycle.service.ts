@@ -9,6 +9,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { EmailProvider } from '../communication/providers/email.provider';
+import { CommunicationGateway } from '../communication/gateways/communication.gateway';
 import { formatGhs, resolvePesewas } from '../common/utils/money';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -46,7 +47,21 @@ export class SubscriptionLifecycleService
     private readonly audit: AuditService,
     private readonly subscriptions: SubscriptionsService,
     private readonly email: EmailProvider,
+    private readonly realtime: CommunicationGateway,
   ) {}
+
+  private publishRealtime(schoolId: string, event: string, payload: Record<string, any>) {
+    if (!this.realtime || !schoolId) return;
+    try {
+      this.realtime.broadcastToSchool(schoolId, event, payload);
+      this.realtime.broadcastToPlatform('platform.subscription.updated', payload);
+      if (event !== 'platform.subscription.updated') {
+        this.realtime.broadcastToPlatform('platform.billing.updated', payload);
+      }
+    } catch (error: any) {
+      this.logger.warn(`Realtime lifecycle broadcast failed: ${error?.message || error}`);
+    }
+  }
 
   onApplicationBootstrap() {
     if (String(process.env.SUBSCRIPTION_LIFECYCLE_ENABLED || 'true') === 'false') {
@@ -196,6 +211,29 @@ export class SubscriptionLifecycleService
           delivery,
         },
       });
+
+      const reminderPayload = {
+        schoolId: subscription.schoolId,
+        subscriptionId: subscription.id,
+        planId: subscription.planId,
+        planName: subscription.plan?.name,
+        subscriptionStatus: subscription.status,
+        currentPeriodEnd: end,
+        daysRemaining,
+        reminderStage: stage,
+        amountPesewas,
+        currency: 'GHS',
+        timestamp: now.toISOString(),
+      };
+      this.publishRealtime(subscription.schoolId, 'subscription.updated', reminderPayload);
+      this.realtime?.broadcastToSchool(subscription.schoolId, 'subscription.notification', {
+        type: overdue ? 'error' : 'warning',
+        title: overdue ? 'Subscription payment overdue' : 'Upcoming subscription renewal',
+        message: overdue
+          ? `${subscription.plan?.name || 'Your plan'} is past its renewal date. Pay the renewal invoice to keep full access.`
+          : `${daysRemaining} day${daysRemaining === 1 ? '' : 's'} left on your ${subscription.plan?.name || 'plan'}. Renew to avoid interruption.`,
+        payload: reminderPayload,
+      });
     }
 
     return sent;
@@ -255,6 +293,26 @@ export class SubscriptionLifecycleService
           graceDays: grace,
           plan: subscription.plan?.code,
         },
+      });
+
+      const expiredPayload = {
+        schoolId: subscription.schoolId,
+        subscriptionId: subscription.id,
+        planId: subscription.planId,
+        planName: subscription.plan?.name,
+        subscriptionStatus: SubscriptionStatus.EXPIRED,
+        previousStatus: subscription.status,
+        currentPeriodEnd: end,
+        graceDays: grace,
+        timestamp: now.toISOString(),
+      };
+      this.publishRealtime(subscription.schoolId, 'subscription.updated', expiredPayload);
+      this.realtime?.broadcastToSchool(subscription.schoolId, 'subscription.notification', {
+        type: 'error',
+        title: 'Subscription expired',
+        message:
+          'Your school subscription has expired and operational access is restricted. Renew in Subscription & Billing to restore access. Your records remain safe.',
+        payload: expiredPayload,
       });
       expired += 1;
     }

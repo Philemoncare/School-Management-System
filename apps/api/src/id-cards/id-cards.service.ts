@@ -347,6 +347,14 @@ export class IdCardsService {
     });
   }
 
+  private async attachEmergencyContacts(schoolId: string, hydrated: any[]) {
+    const emergencyByStudent = await this.emergencyContacts(schoolId, hydrated.map((h) => h.student?.id));
+    return hydrated.map((h) => ({
+      ...h,
+      emergencyContact: emergencyByStudent.get(h.student?.id) || null,
+    }));
+  }
+
   // ---------- Listing ----------
 
   async listCards(schoolId: string, query: any = {}, actorId?: string) {
@@ -388,7 +396,7 @@ export class IdCardsService {
       orderBy: [{ student: { lastName: 'asc' } }, { student: { firstName: 'asc' } }],
       take: 1000,
     });
-    const hydrated = await this.hydrateCards(schoolId, cards);
+    const hydrated = await this.attachEmergencyContacts(schoolId, await this.hydrateCards(schoolId, cards));
     const template = await this.getTemplate(schoolId);
     const academicYears = await this.prisma.academicYear.findMany({
       where: { schoolId },
@@ -479,7 +487,7 @@ export class IdCardsService {
       metadata: { reason, reprintCount: updated.reprintCount, previousStatus: card.status },
     });
 
-    const [hydrated] = await this.hydrateCards(schoolId, [updated]);
+    const [hydrated] = await this.attachEmergencyContacts(schoolId, await this.hydrateCards(schoolId, [updated]));
     return hydrated;
   }
 
@@ -500,7 +508,7 @@ export class IdCardsService {
       resourceId: card.id,
       metadata: { reason: dto?.reason ? String(dto.reason).slice(0, 500) : null },
     });
-    const [hydrated] = await this.hydrateCards(schoolId, [updated]);
+    const [hydrated] = await this.attachEmergencyContacts(schoolId, await this.hydrateCards(schoolId, [updated]));
     return hydrated;
   }
 

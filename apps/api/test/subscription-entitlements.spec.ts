@@ -27,7 +27,7 @@ describe('SubscriptionsService.checkFeature', () => {
       schoolSubscription: { findUnique: jest.fn().mockResolvedValue(subscription()) },
       featureFlagOverride: { findFirst: jest.fn().mockResolvedValue(null) },
     };
-    service = new SubscriptionsService(prisma as any, {} as any, {} as any);
+    service = new SubscriptionsService(prisma as any, {} as any, {} as any, undefined as any);
   });
 
   it('denies messaging when the school has no subscription', async () => {

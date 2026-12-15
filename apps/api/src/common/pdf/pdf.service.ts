@@ -62,9 +62,7 @@ export class PdfService {
     if (!buffer || buffer.length < 4) return false;
     const isPng = buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47;
     const isJpg = buffer[0] === 0xff && buffer[1] === 0xd8;
-    const head = buffer.subarray(0, 16).toString('latin1');
-    const isSvg = head.includes('<svg');
-    return isPng || isJpg || isSvg;
+    return isPng || isJpg;
   }
 
   async qrBuffer(text: string) {

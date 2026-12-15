@@ -7,10 +7,12 @@ import { SmsService } from '../sms/sms.service';
 import { GrantSmsCreditsDto } from '../sms/dto/sms-package.dto';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { PaystackClient } from '../payments/paystack.client';
+import { CommunicationGateway } from '../communication/gateways/communication.gateway';
 import {
   PLATFORM_CURRENCY,
   fromPesewas,
   resolvePesewas,
+  toPesewas,
 } from '../common/utils/money';
 import {
   AnnouncementStatus,
@@ -82,7 +84,36 @@ export class SuperAdminService {
     private sms: SmsService,
     private subscriptions: SubscriptionsService,
     private paystack: PaystackClient,
+    private realtime: CommunicationGateway,
   ) {}
+
+  private publishSubscriptionStatus(subscription: any, eventType: string, message: string) {
+    if (!this.realtime || !subscription?.schoolId) return;
+    const payload = {
+      schoolId: subscription.schoolId,
+      eventType,
+      subscriptionId: subscription.id,
+      subscriptionStatus: subscription.status,
+      planId: subscription.planId,
+      planName: subscription.plan?.name,
+      planCode: subscription.plan?.code,
+      currentPeriodStart: subscription.currentPeriodStart,
+      currentPeriodEnd: subscription.currentPeriodEnd,
+      timestamp: new Date().toISOString(),
+    };
+    try {
+      this.realtime.broadcastToSchool(subscription.schoolId, 'subscription.updated', payload);
+      this.realtime.broadcastToPlatform('platform.subscription.updated', payload);
+      this.realtime.broadcastToSchool(subscription.schoolId, 'subscription.notification', {
+        type: 'info',
+        title: 'Subscription status updated',
+        message,
+        payload,
+      });
+    } catch {
+      // best-effort realtime notification
+    }
+  }
 
   private number(value: Prisma.Decimal | number | string | null | undefined) {
     return Number(value ?? 0);
@@ -1444,14 +1475,22 @@ export class SuperAdminService {
     take?: number;
     search?: string;
     status?: SubscriptionStatus;
+    schoolId?: string;
+    planId?: string;
+    from?: string;
+    to?: string;
   }) {
     const skip = Math.max(0, params.skip ?? 0);
     const take = Math.min(100, Math.max(1, params.take ?? 20));
     const now = new Date();
     const soon = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const periodRange = this.dateRange(params.from, params.to);
 
     const where: Prisma.SchoolSubscriptionWhereInput = {
       ...(params.status ? { status: params.status } : {}),
+      ...(params.schoolId ? { schoolId: params.schoolId } : {}),
+      ...(params.planId ? { planId: params.planId } : {}),
+      ...(periodRange ? { currentPeriodEnd: periodRange } : {}),
       ...(params.search
         ? {
             school: {
@@ -1465,7 +1504,7 @@ export class SuperAdminService {
         : {}),
     };
 
-    const [items, total, grouped, expiringSoon, withoutSubscription] = await Promise.all([
+    const [items, total, grouped, expiringSoon, withoutSubscription, pendingPayments, revenue, upcomingRenewals] = await Promise.all([
       this.prisma.schoolSubscription.findMany({
         where,
         skip,
@@ -1488,12 +1527,67 @@ export class SuperAdminService {
         },
       }),
       this.prisma.school.count({ where: { subscription: { is: null } } }),
+      this.prisma.platformPayment.count({
+        where: {
+          status: {
+            in: [PlatformPaymentStatus.PENDING, PlatformPaymentStatus.PROCESSING],
+          },
+          ...(params.schoolId ? { schoolId: params.schoolId } : {}),
+        },
+      }),
+      this.prisma.platformPayment.aggregate({
+        where: {
+          status: PlatformPaymentStatus.SUCCESS,
+          ...(params.schoolId ? { schoolId: params.schoolId } : {}),
+        },
+        _sum: { amountPesewas: true, amount: true },
+      }),
+      this.prisma.schoolSubscription.count({
+        where: {
+          status: {
+            in: [SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING, SubscriptionStatus.PAST_DUE],
+          },
+          currentPeriodEnd: { gte: now, lte: soon },
+          ...(params.schoolId ? { schoolId: params.schoolId } : {}),
+          ...(params.planId ? { planId: params.planId } : {}),
+        },
+      }),
     ]);
 
     const byStatus = grouped.reduce<Record<string, number>>((acc, row) => {
       acc[row.status] = row._count._all;
       return acc;
     }, {});
+
+    const subscriptionWhere: Prisma.SchoolSubscriptionWhereInput = {
+      ...(params.schoolId ? { schoolId: params.schoolId } : {}),
+      ...(params.planId ? { planId: params.planId } : {}),
+      ...(periodRange ? { currentPeriodEnd: periodRange } : {}),
+    };
+    const [scopeGrouped, revenueScope] = await Promise.all([
+      this.prisma.schoolSubscription.groupBy({
+        by: ['status'],
+        where: subscriptionWhere,
+        _count: { _all: true },
+      }),
+      this.prisma.platformPayment.aggregate({
+        where: {
+          status: PlatformPaymentStatus.SUCCESS,
+          ...(params.schoolId ? { schoolId: params.schoolId } : {}),
+          ...(params.planId
+            ? { subscription: { planId: params.planId } }
+            : {}),
+        },
+        _sum: { amountPesewas: true, amount: true },
+      }),
+    ]);
+    const scopeByStatus = scopeGrouped.reduce<Record<string, number>>((acc, row) => {
+      acc[row.status] = row._count._all;
+      return acc;
+    }, {});
+    const revenuePesewas =
+      Number(revenueScope._sum.amountPesewas ?? 0) ||
+      toPesewas(revenueScope._sum.amount ?? 0);
 
     return {
       items,
@@ -1502,6 +1596,7 @@ export class SuperAdminService {
       take,
       summary: {
         totalSubscriptions: grouped.reduce((sum, row) => sum + row._count._all, 0),
+        totalSubscribedSchools: grouped.reduce((sum, row) => sum + row._count._all, 0),
         active: byStatus[SubscriptionStatus.ACTIVE] ?? 0,
         pending: byStatus[SubscriptionStatus.PENDING] ?? 0,
         trialing: byStatus[SubscriptionStatus.TRIALING] ?? 0,
@@ -1510,7 +1605,16 @@ export class SuperAdminService {
         cancelled: byStatus[SubscriptionStatus.CANCELLED] ?? 0,
         expired: byStatus[SubscriptionStatus.EXPIRED] ?? 0,
         expiringSoon,
+        upcomingRenewals,
+        pendingPayments,
         withoutSubscription,
+        revenuePesewas,
+        revenue: fromPesewas(revenuePesewas),
+        currency: PLATFORM_CURRENCY,
+        scopedActive: scopeByStatus[SubscriptionStatus.ACTIVE] ?? 0,
+        scopedExpired: scopeByStatus[SubscriptionStatus.EXPIRED] ?? 0,
+        scopedCancelled: scopeByStatus[SubscriptionStatus.CANCELLED] ?? 0,
+        scopedTotal: scopeGrouped.reduce((sum, row) => sum + row._count._all, 0),
       },
     };
   }
@@ -1583,6 +1687,13 @@ export class SuperAdminService {
         reason: reason || null,
       },
     });
+    this.publishSubscriptionStatus(
+      updated,
+      'SUBSCRIPTION_STATUS_CHANGED',
+      status === SubscriptionStatus.ACTIVE
+        ? 'Your subscription has been reactivated.'
+        : `Your subscription status is now ${String(status).toLowerCase().replace(/_/g, ' ')}.`,
+    );
 
     return updated;
   }
@@ -1600,11 +1711,15 @@ export class SuperAdminService {
     take?: number;
     search?: string;
     status?: PlatformInvoiceStatus;
+    schoolId?: string;
+    planId?: string;
   }) {
     const skip = Math.max(0, params.skip ?? 0);
     const take = Math.min(100, Math.max(1, params.take ?? 20));
     const where: Prisma.PlatformInvoiceWhereInput = {
       ...(params.status ? { status: params.status } : {}),
+      ...(params.schoolId ? { schoolId: params.schoolId } : {}),
+      ...(params.planId ? { subscription: { planId: params.planId } } : {}),
       ...(params.search
         ? {
             OR: [
@@ -1666,12 +1781,16 @@ export class SuperAdminService {
     mode?: string;
     from?: string;
     to?: string;
+    schoolId?: string;
+    planId?: string;
   }) {
     const skip = Math.max(0, params.skip ?? 0);
     const take = Math.min(100, Math.max(1, params.take ?? 20));
     const paymentDate = this.dateRange(params.from, params.to);
     const where: Prisma.PlatformPaymentWhereInput = {
       ...(params.status ? { status: params.status } : {}),
+      ...(params.schoolId ? { schoolId: params.schoolId } : {}),
+      ...(params.planId ? { subscription: { planId: params.planId } } : {}),
       ...(params.provider
         ? { provider: { equals: params.provider, mode: 'insensitive' } }
         : {}),
@@ -1744,6 +1863,20 @@ export class SuperAdminService {
       resourceId: invoiceId,
       metadata: { invoiceNumber: invoice.invoiceNumber, previousStatus: invoice.status },
     });
+    try {
+      const payload = {
+        schoolId: invoice.schoolId,
+        eventType: 'INVOICE_VOIDED',
+        invoiceId: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        invoiceStatus: PlatformInvoiceStatus.VOID,
+        timestamp: new Date().toISOString(),
+      };
+      this.realtime?.broadcastToSchool(invoice.schoolId, 'billing.updated', payload);
+      this.realtime?.broadcastToPlatform('platform.billing.updated', payload);
+    } catch {
+      // best effort
+    }
     return updated;
   }
 

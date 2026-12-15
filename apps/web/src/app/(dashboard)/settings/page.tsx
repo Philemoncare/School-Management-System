@@ -14,6 +14,7 @@ import {
   Lock,
   Mail,
   PiggyBank,
+  Palette,
   Settings,
   Smartphone,
   Users,
@@ -50,6 +51,14 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
     href: '/settings/profile',
     icon: Building2,
     description: 'School name, logo, branding, address and contact details.',
+    roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'],
+  },
+  {
+    id: 'branding-appearance',
+    label: 'Branding & Appearance',
+    href: '/settings/profile#branding',
+    icon: Palette,
+    description: 'School colours, workspace background photograph, logo and report card branding.',
     roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'],
   },
   {

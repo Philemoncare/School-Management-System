@@ -17,6 +17,10 @@ import {
   Users,
   XCircle,
   CheckCircle2,
+  Building2,
+  TrendingUp,
+  Wallet,
+  CalendarClock,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -82,6 +86,11 @@ export default function SuperAdminSubscriptionsPage() {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [schoolFilter, setSchoolFilter] = useState('');
+  const [planFilter, setPlanFilter] = useState('');
+  const [fromFilter, setFromFilter] = useState('');
+  const [toFilter, setToFilter] = useState('');
+  const [schools, setSchools] = useState<any[]>([]);
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState('');
 
@@ -102,10 +111,10 @@ export default function SuperAdminSubscriptionsPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, statusFilter]);
+  }, [debouncedSearch, statusFilter, schoolFilter, planFilter, fromFilter, toFilter]);
 
-  const loadSubscriptions = useCallback(async () => {
-    setLoading(true);
+  const loadSubscriptions = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
       const query = new URLSearchParams({
@@ -113,14 +122,18 @@ export default function SuperAdminSubscriptionsPage() {
         take: String(take),
         ...(debouncedSearch && { search: debouncedSearch }),
         ...(statusFilter && { status: statusFilter }),
+        ...(schoolFilter && { schoolId: schoolFilter }),
+        ...(planFilter && { planId: planFilter }),
+        ...(fromFilter && { from: fromFilter }),
+        ...(toFilter && { to: toFilter }),
       });
       setData(await apiFetch(`/super-admin/subscriptions?${query}`));
     } catch (err: any) {
-      setError(err.message || 'Unable to load subscriptions');
+      if (!silent) setError(err.message || 'Unable to load subscriptions');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  }, [page, debouncedSearch, statusFilter]);
+  }, [page, debouncedSearch, statusFilter, schoolFilter, planFilter, fromFilter, toFilter]);
 
   useEffect(() => {
     loadSubscriptions();
@@ -130,7 +143,30 @@ export default function SuperAdminSubscriptionsPage() {
     apiFetch('/super-admin/plans')
       .then((items) => setPlans(Array.isArray(items) ? items.filter((plan: any) => plan.status !== 'ARCHIVED') : []))
       .catch(() => setPlans([]));
+    apiFetch('/super-admin/schools?take=200')
+      .then((result) => {
+        const items = Array.isArray(result) ? result : result?.items || [];
+        setSchools(items);
+      })
+      .catch(() => setSchools([]));
   }, []);
+
+  // Realtime updates from verified payments/lifecycle events, with a polling
+  // fallback if the persistent socket connection is unavailable.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onUpdate = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void loadSubscriptions(true), 400);
+    };
+    window.addEventListener('schoolma:platform-billing-updated', onUpdate);
+    const interval = setInterval(() => void loadSubscriptions(true), 30000);
+    return () => {
+      window.removeEventListener('schoolma:platform-billing-updated', onUpdate);
+      if (timer) clearTimeout(timer);
+      clearInterval(interval);
+    };
+  }, [loadSubscriptions]);
 
   function openPlanModal(subscription: any) {
     setPlanTarget(subscription);
@@ -228,8 +264,8 @@ export default function SuperAdminSubscriptionsPage() {
               <Layers size={16} /> Subscription Plans
             </Button>
           </Link>
-          <Button variant="outline" size="sm" onClick={loadSubscriptions} className="gap-2 font-bold shadow-2xs">
-            <RefreshCw size={14} /> Refresh
+          <Button variant="outline" size="sm" onClick={() => loadSubscriptions()} className="gap-2 font-bold shadow-2xs">
+            <RefreshCw size={14} className={loading ? 'animate-spin' : undefined} /> Refresh
           </Button>
         </div>
       </div>
@@ -249,13 +285,15 @@ export default function SuperAdminSubscriptionsPage() {
       )}
 
       {/* Summary Stat Pill Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
+        <SummaryCard label="Subscribed Schools" value={summary.totalSubscribedSchools ?? summary.totalSubscriptions} tone="neutral" icon={<Building2 size={16} />} />
         <SummaryCard label="Active" value={summary.active} tone="success" icon={<CheckCircle2 size={16} />} />
-        <SummaryCard label="Pending Payment" value={summary.pending} tone="warning" icon={<CreditCard size={16} />} />
-        <SummaryCard label="Trialing" value={summary.trialing} tone="sage" icon={<Clock size={16} />} />
-        <SummaryCard label="Past Due" value={summary.pastDue} tone="warning" icon={<AlertCircle size={16} />} />
-        <SummaryCard label="Renewing ≤ 30 Days" value={summary.expiringSoon} tone="neutral" icon={<Calendar size={16} />} />
-        <SummaryCard label="No Subscription" value={summary.withoutSubscription} tone="danger" icon={<XCircle size={16} />} />
+        <SummaryCard label="Expired" value={summary.expired} tone="danger" icon={<XCircle size={16} />} />
+        <SummaryCard label="Pending Payments" value={summary.pendingPayments} tone="warning" icon={<CreditCard size={16} />} />
+        <SummaryCard label="Cancelled" value={summary.cancelled} tone="neutral" icon={<XCircle size={16} />} />
+        <SummaryCard label="Upcoming Renewals" value={summary.upcomingRenewals} tone="warning" icon={<CalendarClock size={16} />} />
+        <SummaryCard label="Subscription Revenue" value={formatAmount(summary.revenuePesewas)} tone="success" icon={<TrendingUp size={16} />} />
+        <SummaryCard label="Past Due / Trialing" value={`${summary.pastDue ?? 0} / ${summary.trialing ?? 0}`} tone="sage" icon={<Clock size={16} />} />
       </div>
 
       {/* Directory Box */}
@@ -271,19 +309,60 @@ export default function SuperAdminSubscriptionsPage() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <div className="w-full md:w-52">
+          <div className="grid w-full grid-cols-2 gap-2 md:w-auto md:grid-cols-5">
             <select
+              aria-label="Filter by school"
+              value={schoolFilter}
+              onChange={(e) => setSchoolFilter(e.target.value)}
+              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:ring-2 focus:ring-forest-600"
+            >
+              <option value="">All schools</option>
+              {schools.map((school: any) => (
+                <option key={school.id} value={school.id}>
+                  {school.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by plan"
+              value={planFilter}
+              onChange={(e) => setPlanFilter(e.target.value)}
+              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:ring-2 focus:ring-forest-600"
+            >
+              <option value="">All plans</option>
+              {plans.map((plan: any) => (
+                <option key={plan.id} value={plan.id}>
+                  {plan.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by subscription status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full h-11 rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-forest-600 shadow-2xs"
+              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:ring-2 focus:ring-forest-600"
             >
-              <option value="">All Statuses</option>
+              <option value="">All statuses</option>
               {SUBSCRIPTION_STATUSES.map((status) => (
                 <option key={status} value={status}>
                   {status.replace(/_/g, ' ')}
                 </option>
               ))}
             </select>
+            <input
+              type="date"
+              aria-label="Renewal date from"
+              value={fromFilter}
+              onChange={(e) => setFromFilter(e.target.value)}
+              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:ring-2 focus:ring-forest-600"
+            />
+            <input
+              type="date"
+              aria-label="Renewal date to"
+              value={toFilter}
+              onChange={(e) => setToFilter(e.target.value)}
+              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:ring-2 focus:ring-forest-600"
+            />
           </div>
         </div>
 
@@ -536,7 +615,7 @@ function SummaryCard({
   icon,
 }: {
   label: string;
-  value?: number;
+  value?: number | string;
   tone: 'success' | 'sage' | 'warning' | 'neutral' | 'danger';
   icon: React.ReactNode;
 }) {

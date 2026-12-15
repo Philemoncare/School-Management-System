@@ -572,14 +572,15 @@ class ReportCardRenderer {
       characterSpacing: 1.3,
       lineBreak: false,
     });
-    putText(doc, `${this.academicYearName} · ${this.termName}`, chipX + 6, chipY + 21, {
+    const chipTitle = `${this.academicYearName} · ${this.termName}`;
+    const chipTitleSize = fitText(doc, chipTitle, this.fonts.bold, 8.2, 6.0, rightChipW - 24);
+    putText(doc, chipTitle, chipX + 6, chipY + 21, {
       font: this.fonts.bold,
-      size: 8.2,
+      size: chipTitleSize,
       color: '#FFFFFF',
       width: rightChipW - 12,
       align: 'center',
       lineBreak: false,
-      ellipsis: true,
     });
     if (chipH >= 52) {
       putText(doc, `Issued ${this.issueDateStr}`, chipX + 6, chipY + 36, {

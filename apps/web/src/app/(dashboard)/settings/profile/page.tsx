@@ -13,8 +13,8 @@ import {
   SettingsSection,
   useSettingsAccess,
 } from '@/components/settings/settings-ui';
-import { Building2, Mail, Globe, ShieldCheck, ImagePlus, Loader2, Trash2, PenTool } from 'lucide-react';
-import { fileToDataUrl, initialsOf } from '@/lib/image';
+import { Building2, Mail, Globe, ShieldCheck, ImagePlus, Loader2, Trash2, PenTool, Palette } from 'lucide-react';
+import { backgroundToDataUrl, fileToDataUrl, initialsOf } from '@/lib/image';
 import { useAuth } from '@/context/auth-context';
 
 /** Keys persisted in the SchoolSetting table (PATCH /schools/me stores extras as KV). */
@@ -53,6 +53,11 @@ const EMPTY_FORM: Record<string, string> = EXTRA_KEYS.reduce(
     principalName: '',
     motto: '',
     stampUrl: '',
+    backgroundImage: '',
+    backgroundPosition: 'center',
+    backgroundOverlay: '78',
+    primaryColor: '#174d3c',
+    secondaryColor: '#c66a4a',
   },
 );
 
@@ -100,6 +105,24 @@ export default function SchoolProfilePage() {
   const stampInputRef = useRef<HTMLInputElement | null>(null);
   const [stampBusy, setStampBusy] = useState(false);
   const [stampError, setStampError] = useState('');
+  const backgroundInputRef = useRef<HTMLInputElement | null>(null);
+  const [backgroundBusy, setBackgroundBusy] = useState(false);
+  const [backgroundError, setBackgroundError] = useState('');
+
+  async function handleBackgroundFile(file: File | undefined) {
+    if (!file) return;
+    setBackgroundError('');
+    setBackgroundBusy(true);
+    try {
+      const dataUrl = await backgroundToDataUrl(file);
+      setForm((previous: any) => ({ ...previous, backgroundImage: dataUrl }));
+    } catch (err: any) {
+      setBackgroundError(err?.message || 'Could not use that image.');
+    } finally {
+      setBackgroundBusy(false);
+      if (backgroundInputRef.current) backgroundInputRef.current.value = '';
+    }
+  }
 
   async function handleLogoFile(file: File | undefined) {
     if (!file) return;
@@ -159,6 +182,11 @@ export default function SchoolProfilePage() {
       principalName: school.principalName || '',
       motto: school.motto || '',
       stampUrl: school.stampUrl || '',
+      backgroundImage: school.backgroundImage || '',
+      backgroundPosition: school.backgroundPosition || 'center',
+      backgroundOverlay: String(school.backgroundOverlay ?? 78),
+      primaryColor: school.primaryColor || '#174d3c',
+      secondaryColor: school.secondaryColor || '#c66a4a',
       ...initial,
     });
   }, [school, initial]);
@@ -184,7 +212,10 @@ export default function SchoolProfilePage() {
       // API into SchoolSetting (key/value) rows for this school.
       const updated = await apiFetch('/schools/me', {
         method: 'PATCH',
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          backgroundOverlay: Math.min(100, Math.max(0, Number(form.backgroundOverlay) || 0)),
+        }),
       });
       setSchool((prev: any) => ({
         ...prev,
@@ -195,6 +226,11 @@ export default function SchoolProfilePage() {
         })),
       }));
       setMessage('School profile saved successfully.');
+      window.dispatchEvent(
+        new CustomEvent('schoolma:appearance-updated', {
+          detail: { schoolId: school?.id },
+        }),
+      );
       // Refresh auth memberships so the sidebar shows the new name or logo
       // without a full reload.
       refreshUser().catch(() => undefined);
@@ -335,6 +371,204 @@ export default function SchoolProfilePage() {
               onChange={(event) => handleLogoFile(event.target.files?.[0])}
             />
           </div>
+        </SettingsSection>
+
+        <div id="branding" />
+        <SettingsSection
+          title="School Appearance & Branding"
+          description="Independent workspace background, overlay readability and brand colours for this school only."
+          icon={Palette}
+        >
+          <div className="rounded-2xl border border-warm-200 bg-ivory-50 p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-semibold text-charcoal-900">Workspace background photograph</p>
+                <p className="text-[11px] leading-snug text-warm-500">
+                  Upload a school building or campus photograph. It is downscaled, blurred behind
+                  your dashboard and covered by a translucent overlay so content stays readable.
+                </p>
+              </div>
+              {canManage && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => backgroundInputRef.current?.click()}
+                    disabled={backgroundBusy}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-warm-200 bg-card px-3 py-1.5 text-xs font-semibold text-charcoal-900 transition hover:bg-warm-50 disabled:opacity-60"
+                  >
+                    {backgroundBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <ImagePlus className="h-3.5 w-3.5" />
+                    )}
+                    {form.backgroundImage ? 'Replace photograph' : 'Upload photograph'}
+                  </button>
+                  {form.backgroundImage && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((previous: any) => ({ ...previous, backgroundImage: '' }))
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-warm-500 transition hover:text-danger-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Remove
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+            {backgroundError && (
+              <p className="mb-2 text-[11px] font-semibold text-danger-600">{backgroundError}</p>
+            )}
+            <div className="relative h-44 overflow-hidden rounded-2xl border border-warm-200 bg-card">
+              {form.backgroundImage ? (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={form.backgroundImage}
+                    alt="School background preview"
+                    className="h-full w-full scale-[1.02] object-cover blur-[2px]"
+                    style={{ objectPosition: form.backgroundPosition || 'center' }}
+                  />
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      backgroundColor: `rgba(248, 246, 240, ${(Math.min(100, Math.max(0, Number(form.backgroundOverlay) || 0)) / 100).toFixed(2)})`,
+                    }}
+                  />
+                </>
+              ) : (
+                <div className="flex h-full items-center justify-center text-xs font-medium text-warm-400">
+                  No background photograph uploaded for this school
+                </div>
+              )}
+              <div className="absolute inset-0 flex items-center justify-center p-4">
+                <div className="flex max-w-sm items-center gap-3 rounded-2xl border border-white/60 bg-card/95 px-4 py-3 shadow-sm">
+                  <span
+                    className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl text-xs font-bold text-white"
+                    style={{ backgroundColor: form.primaryColor || '#174d3c' }}
+                  >
+                    {form.logo ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={form.logo} alt="" className="h-full w-full object-contain p-0.5" />
+                    ) : (
+                      initialsOf(form.name)
+                    )}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-bold text-charcoal-900">
+                      {form.name || 'Your school'}
+                    </span>
+                    <span
+                      className="block truncate text-[10px] font-semibold uppercase tracking-wider"
+                      style={{ color: form.secondaryColor || '#c66a4a' }}
+                    >
+                      Dashboard preview
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </div>
+            <input
+              ref={backgroundInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(event) => handleBackgroundFile(event.target.files?.[0])}
+            />
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Select
+                label="Background position"
+                value={form.backgroundPosition || 'center'}
+                disabled={!canManage || !form.backgroundImage}
+                onChange={setField('backgroundPosition')}
+              >
+                <option value="center">Center</option>
+                <option value="top">Top</option>
+                <option value="bottom">Bottom</option>
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+                <option value="left top">Top left</option>
+                <option value="right top">Top right</option>
+                <option value="left bottom">Bottom left</option>
+                <option value="right bottom">Bottom right</option>
+              </Select>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-charcoal-800">
+                  Overlay opacity: {Math.min(100, Math.max(0, Number(form.backgroundOverlay) || 0))}%
+                </label>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  disabled={!canManage}
+                  value={Number(form.backgroundOverlay) || 0}
+                  onChange={(event) =>
+                    setForm((previous: any) => ({
+                      ...previous,
+                      backgroundOverlay: event.target.value,
+                    }))
+                  }
+                  className="h-2 w-full cursor-pointer accent-forest-700"
+                />
+                <p className="mt-1 text-[11px] text-warm-500">
+                  Higher values wash the photograph toward ivory for stronger text contrast.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="rounded-xl border border-warm-200 p-3">
+              <label className="mb-2 block text-xs font-semibold text-charcoal-800">
+                Primary brand colour
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  aria-label="Primary brand colour"
+                  disabled={!canManage}
+                  value={form.primaryColor || '#174d3c'}
+                  onChange={setField('primaryColor')}
+                  className="h-9 w-12 cursor-pointer rounded-lg border border-warm-200 bg-card p-1"
+                />
+                <Input
+                  aria-label="Primary colour hex value"
+                  disabled={!canManage}
+                  value={form.primaryColor || ''}
+                  onChange={setField('primaryColor')}
+                  placeholder="#174d3c"
+                />
+              </div>
+            </div>
+            <div className="rounded-xl border border-warm-200 p-3">
+              <label className="mb-2 block text-xs font-semibold text-charcoal-800">
+                Secondary brand colour
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  aria-label="Secondary brand colour"
+                  disabled={!canManage}
+                  value={form.secondaryColor || '#c66a4a'}
+                  onChange={setField('secondaryColor')}
+                  className="h-9 w-12 cursor-pointer rounded-lg border border-warm-200 bg-card p-1"
+                />
+                <Input
+                  aria-label="Secondary colour hex value"
+                  disabled={!canManage}
+                  value={form.secondaryColor || ''}
+                  onChange={setField('secondaryColor')}
+                  placeholder="#c66a4a"
+                />
+              </div>
+            </div>
+          </div>
+          <p className="text-[11px] text-warm-500">
+            Branding is stored per school. Report cards and student ID cards keep using the profile,
+            logo, signature and stamp configured below.
+          </p>
         </SettingsSection>
 
         <SettingsSection

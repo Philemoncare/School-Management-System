@@ -12,7 +12,7 @@ import {
   MarkStaffAttendanceDto,
   CreateStaffDocumentDto
 } from './dto/hr.dto';
-import { StaffStatus, LeaveRequestStatus, StaffAttendanceStatus } from '@prisma/client';
+import { StaffStatus, LeaveRequestStatus, StaffAttendanceStatus, DepartmentType } from '@prisma/client';
 import { computeStaffCompletion, deriveAccountStatus } from '../staff/staff-profile.util';
 
 @Injectable()
@@ -117,11 +117,25 @@ export class HRService {
   }
 
   // Departments & Positions
-  async createDepartment(schoolId: string, dto: CreateDepartmentDto) {
+  private departmentTypeValue(value: any): DepartmentType {
+    if (value === undefined || value === null || value === '') {
+      return DepartmentType.ACADEMIC;
+    }
+    const normalized = String(value).toUpperCase();
+    if (!Object.values(DepartmentType).includes(normalized as DepartmentType)) {
+      throw new BadRequestException('Department type must be ACADEMIC or ADMINISTRATIVE.');
+    }
+    return normalized as DepartmentType;
+  }
+
+  async createDepartment(schoolId: string, dto: CreateDepartmentDto, actorId?: string) {
     const name = dto.name?.trim();
     const code = dto.code?.trim().toUpperCase();
     if (!name || !code) {
       throw new BadRequestException('Department name and code are required.');
+    }
+    if (name.length > 120) {
+      throw new BadRequestException('Department name must be 120 characters or fewer.');
     }
     if (!/^[A-Z0-9-]{2,12}$/.test(code)) {
       throw new BadRequestException(
@@ -129,50 +143,250 @@ export class HRService {
       );
     }
 
-    const duplicate = await this.prisma.department.findFirst({
-      where: { schoolId, code },
-      select: { id: true },
-    });
-    if (duplicate) {
+    const [sameCode, sameName] = await Promise.all([
+      this.prisma.department.findFirst({
+        where: { schoolId, code },
+        select: { id: true },
+      }),
+      this.prisma.department.findFirst({
+        where: { schoolId, name: { equals: name, mode: 'insensitive' } },
+        select: { id: true },
+      }),
+    ]);
+    if (sameCode) {
       throw new ConflictException('A department with this code already exists.');
+    }
+    if (sameName) {
+      throw new ConflictException('A department with this name already exists in this school.');
     }
 
     await this.assertDepartmentHeads(schoolId, dto.headStaffId, dto.headTeacherId);
 
-    return this.prisma.department.create({
+    const created = await this.prisma.department.create({
       data: {
         schoolId,
         name,
         code,
+        type: this.departmentTypeValue(dto.type),
         description: dto.description?.trim() || null,
         headStaffId: dto.headStaffId || null,
         headTeacherId: dto.headTeacherId || null,
       },
       include: {
-        headStaff: { select: { firstName: true, lastName: true } },
-        headTeacher: { select: { firstName: true, lastName: true } },
+        headStaff: { select: { id: true, firstName: true, lastName: true } },
+        headTeacher: { select: { id: true, firstName: true, lastName: true } },
+        _count: { select: { staff: true, teachers: true, positions: true, subjects: true, classes: true } },
       },
     });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'DEPARTMENT_CREATED',
+      module: 'HR',
+      resourceId: created.id,
+      metadata: { name: created.name, code: created.code, type: created.type },
+    });
+
+    return created;
   }
 
-  async findAllDepartments(schoolId: string) {
+  async findAllDepartments(schoolId: string, includeInactive = true) {
     return this.prisma.department.findMany({
-      where: { schoolId },
+      where: { schoolId, ...(includeInactive ? {} : { isActive: true }) },
       include: {
         headStaff: { select: { id: true, firstName: true, lastName: true } },
         headTeacher: { select: { id: true, firstName: true, lastName: true } },
-        _count: { select: { staff: true, teachers: true, positions: true } },
+        _count: {
+          select: { staff: true, teachers: true, positions: true, subjects: true, classes: true },
+        },
       },
-      orderBy: { name: 'asc' },
+      orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
     });
   }
 
-  async updateDepartment(schoolId: string, id: string, dto: UpdateDepartmentDto) {
+  async getDepartmentDetail(schoolId: string, id: string) {
+    const department = await this.prisma.department.findFirst({
+      where: { id, schoolId },
+      include: {
+        headStaff: {
+          select: { id: true, firstName: true, lastName: true, designation: true, employeeId: true },
+        },
+        headTeacher: {
+          select: { id: true, firstName: true, lastName: true, specialization: true, employeeId: true },
+        },
+        teachers: {
+          where: { status: { not: StaffStatus.TERMINATED } },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            employeeId: true,
+            specialization: true,
+            status: true,
+            email: true,
+            phone: true,
+          },
+          orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+        },
+        staff: {
+          where: { status: { not: StaffStatus.TERMINATED } },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            employeeId: true,
+            designation: true,
+            status: true,
+            email: true,
+            phone: true,
+          },
+          orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+        },
+        subjects: {
+          select: { id: true, name: true, code: true, subjectType: true, isActive: true },
+          orderBy: { name: 'asc' },
+        },
+        classes: {
+          select: { id: true, name: true, code: true, level: true, isActive: true },
+          orderBy: [{ level: 'asc' }, { name: 'asc' }],
+        },
+        positions: { select: { id: true, name: true }, orderBy: { name: 'asc' } },
+        _count: { select: { staff: true, teachers: true, positions: true } },
+      },
+    });
+    if (!department) throw new NotFoundException('Department not found.');
+
+    const subjectIds = department.subjects.map((subject) => subject.id);
+    const classIds = department.classes.map((klass) => klass.id);
+    const countedStatuses = ['APPROVED', 'PUBLISHED', 'LOCKED'] as any;
+
+    const [subjectAverages, classAverages, activeStudents, attendanceGroups] = await Promise.all([
+      subjectIds.length
+        ? this.prisma.subjectResult.groupBy({
+            by: ['subjectId'],
+            where: {
+              schoolId,
+              subjectId: { in: subjectIds },
+              status: { in: countedStatuses },
+            },
+            _avg: { percentage: true },
+            _count: { _all: true },
+          })
+        : Promise.resolve([] as any[]),
+      classIds.length
+        ? this.prisma.overallResult.groupBy({
+            by: ['classId'],
+            where: {
+              schoolId,
+              classId: { in: classIds },
+              status: { in: countedStatuses },
+            },
+            _avg: { averagePercentage: true },
+            _count: { _all: true },
+          })
+        : Promise.resolve([] as any[]),
+      classIds.length
+        ? this.prisma.enrollment.count({
+            where: { schoolId, classId: { in: classIds }, status: 'ACTIVE' },
+          })
+        : Promise.resolve(0),
+      classIds.length
+        ? this.prisma.studentAttendance.groupBy({
+            by: ['status'],
+            where: {
+              schoolId,
+              session: { classId: { in: classIds } },
+            },
+            _count: { _all: true },
+          })
+        : Promise.resolve([] as any[]),
+    ]);
+
+    const subjectMap = new Map(subjectAverages.map((row: any) => [row.subjectId, row]));
+    const classMap = new Map(classAverages.map((row: any) => [row.classId, row]));
+    const totalAttendance = attendanceGroups.reduce(
+      (sum: number, row: any) => sum + row._count._all,
+      0,
+    );
+    const attended = attendanceGroups
+      .filter((row: any) => ['PRESENT', 'LATE'].includes(row.status))
+      .reduce((sum: number, row: any) => sum + row._count._all, 0);
+
+    const subjectPerformance = department.subjects.map((subject) => {
+      const row: any = subjectMap.get(subject.id);
+      return {
+        subjectId: subject.id,
+        name: subject.name,
+        code: subject.code,
+        averagePercentage:
+          row?._avg?.percentage != null ? Math.round(row._avg.percentage * 10) / 10 : null,
+        resultCount: row?._count?._all ?? 0,
+      };
+    });
+
+    const classPerformance = department.classes.map((klass) => {
+      const row: any = classMap.get(klass.id);
+      return {
+        classId: klass.id,
+        name: klass.name,
+        code: klass.code,
+        averagePercentage:
+          row?._avg?.averagePercentage != null
+            ? Math.round(row._avg.averagePercentage * 10) / 10
+            : null,
+        resultCount: row?._count?._all ?? 0,
+      };
+    });
+
+    const scoredSubjects = subjectPerformance.filter((row) => row.averagePercentage !== null);
+    const overallAverage = scoredSubjects.length
+      ? Math.round(
+          (scoredSubjects.reduce((sum, row) => sum + Number(row.averagePercentage), 0) /
+            scoredSubjects.length) *
+            10,
+        ) / 10
+      : null;
+    const scoredClasses = classPerformance.filter((row) => row.averagePercentage !== null);
+    const overallClassAverage = scoredClasses.length
+      ? Math.round(
+          (scoredClasses.reduce((sum, row) => sum + Number(row.averagePercentage), 0) /
+            scoredClasses.length) *
+            10,
+        ) / 10
+      : null;
+
+    return {
+      ...department,
+      performance: {
+        averagePercentage: overallAverage ?? overallClassAverage,
+        subjectAveragePercentage: overallAverage,
+        classAveragePercentage: overallClassAverage,
+        resultCount: subjectAverages.reduce(
+          (sum: number, row: any) => sum + (row._count?._all ?? 0),
+          0,
+        ),
+        activeStudents,
+        attendanceRate:
+          totalAttendance > 0 ? Math.round((attended / totalAttendance) * 1000) / 10 : null,
+        attendanceTotal: totalAttendance,
+        attendancePresent: attended,
+        subjectPerformance,
+        classPerformance,
+      },
+    };
+  }
+
+  async updateDepartment(schoolId: string, id: string, dto: UpdateDepartmentDto, actorId?: string) {
     const department = await this.prisma.department.findFirst({ where: { id, schoolId } });
     if (!department) throw new NotFoundException('Department not found.');
 
-    if (dto.name !== undefined && !dto.name.trim()) {
+    const name = dto.name === undefined ? undefined : dto.name.trim();
+    if (name !== undefined && !name) {
       throw new BadRequestException('Department name cannot be empty.');
+    }
+    if (name && name.length > 120) {
+      throw new BadRequestException('Department name must be 120 characters or fewer.');
     }
 
     const code = dto.code === undefined ? undefined : dto.code.trim().toUpperCase();
@@ -190,6 +404,22 @@ export class HRService {
         throw new ConflictException('A department with this code already exists.');
       }
     }
+    if (name && name.toLowerCase() !== department.name.toLowerCase()) {
+      const duplicateName = await this.prisma.department.findFirst({
+        where: {
+          schoolId,
+          name: { equals: name, mode: 'insensitive' },
+          NOT: { id },
+        },
+        select: { id: true },
+      });
+      if (duplicateName) {
+        throw new ConflictException('A department with this name already exists in this school.');
+      }
+    }
+    if (dto.type !== undefined) {
+      this.departmentTypeValue(dto.type);
+    }
 
     await this.assertDepartmentHeads(
       schoolId,
@@ -197,22 +427,237 @@ export class HRService {
       dto.headTeacherId ?? undefined,
     );
 
-    return this.prisma.department.update({
+    const updated = await this.prisma.department.update({
       where: { id },
       data: {
-        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(name !== undefined ? { name } : {}),
         ...(code ? { code } : {}),
         ...(dto.description !== undefined
           ? { description: dto.description?.trim() || null }
           : {}),
+        ...(dto.type !== undefined ? { type: this.departmentTypeValue(dto.type) } : {}),
         ...(dto.headStaffId !== undefined ? { headStaffId: dto.headStaffId || null } : {}),
         ...(dto.headTeacherId !== undefined ? { headTeacherId: dto.headTeacherId || null } : {}),
       },
       include: {
-        headStaff: { select: { firstName: true, lastName: true } },
-        headTeacher: { select: { firstName: true, lastName: true } },
+        headStaff: { select: { id: true, firstName: true, lastName: true } },
+        headTeacher: { select: { id: true, firstName: true, lastName: true } },
+        _count: { select: { staff: true, teachers: true, positions: true, subjects: true, classes: true } },
       },
     });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'DEPARTMENT_UPDATED',
+      module: 'HR',
+      resourceId: id,
+      metadata: { name: updated.name, code: updated.code, changedFields: Object.keys(dto) },
+    });
+
+    return updated;
+  }
+
+  async setDepartmentStatus(schoolId: string, id: string, isActive: boolean, actorId?: string) {
+    const department = await this.prisma.department.findFirst({ where: { id, schoolId } });
+    if (!department) throw new NotFoundException('Department not found.');
+
+    const updated = await this.prisma.department.update({
+      where: { id },
+      data: { isActive: Boolean(isActive) },
+      include: {
+        headStaff: { select: { id: true, firstName: true, lastName: true } },
+        headTeacher: { select: { id: true, firstName: true, lastName: true } },
+        _count: { select: { staff: true, teachers: true, positions: true, subjects: true, classes: true } },
+      },
+    });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: isActive ? 'DEPARTMENT_ACTIVATED' : 'DEPARTMENT_DEACTIVATED',
+      module: 'HR',
+      resourceId: id,
+      metadata: { name: updated.name, code: updated.code },
+    });
+
+    return updated;
+  }
+
+  async assignDepartmentMember(
+    schoolId: string,
+    id: string,
+    memberType: 'TEACHER' | 'STAFF',
+    memberId: string,
+    actorId?: string,
+  ) {
+    const department = await this.prisma.department.findFirst({ where: { id, schoolId } });
+    if (!department) throw new NotFoundException('Department not found.');
+
+    if (memberType === 'TEACHER') {
+      const teacher = await this.prisma.teacher.findFirst({
+        where: { id: memberId, schoolId },
+        select: { id: true },
+      });
+      if (!teacher) throw new NotFoundException('Teacher not found in this school.');
+      await this.prisma.teacher.update({ where: { id: memberId }, data: { departmentId: id } });
+    } else {
+      const staff = await this.prisma.staff.findFirst({
+        where: { id: memberId, schoolId },
+        select: { id: true },
+      });
+      if (!staff) throw new NotFoundException('Staff member not found in this school.');
+      await this.prisma.staff.update({ where: { id: memberId }, data: { departmentId: id } });
+    }
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'DEPARTMENT_MEMBER_ASSIGNED',
+      module: 'HR',
+      resourceId: id,
+      metadata: { memberType, memberId },
+    });
+
+    return this.getDepartmentDetail(schoolId, id);
+  }
+
+  async removeDepartmentMember(
+    schoolId: string,
+    id: string,
+    memberType: 'TEACHER' | 'STAFF',
+    memberId: string,
+    actorId?: string,
+  ) {
+    const department = await this.prisma.department.findFirst({ where: { id, schoolId } });
+    if (!department) throw new NotFoundException('Department not found.');
+
+    if (memberType === 'TEACHER') {
+      const updated = await this.prisma.teacher.updateMany({
+        where: { id: memberId, schoolId, departmentId: id },
+        data: { departmentId: null },
+      });
+      if (updated.count === 0) throw new NotFoundException('Teacher is not assigned to this department.');
+      if (department.headTeacherId === memberId) {
+        await this.prisma.department.update({ where: { id }, data: { headTeacherId: null } });
+      }
+    } else {
+      const updated = await this.prisma.staff.updateMany({
+        where: { id: memberId, schoolId, departmentId: id },
+        data: { departmentId: null },
+      });
+      if (updated.count === 0) throw new NotFoundException('Staff member is not assigned to this department.');
+      if (department.headStaffId === memberId) {
+        await this.prisma.department.update({ where: { id }, data: { headStaffId: null } });
+      }
+    }
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'DEPARTMENT_MEMBER_REMOVED',
+      module: 'HR',
+      resourceId: id,
+      metadata: { memberType, memberId },
+    });
+
+    return this.getDepartmentDetail(schoolId, id);
+  }
+
+  async setDepartmentSubjects(
+    schoolId: string,
+    id: string,
+    subjectIds: string[],
+    actorId?: string,
+  ) {
+    const department = await this.prisma.department.findFirst({ where: { id, schoolId } });
+    if (!department) throw new NotFoundException('Department not found.');
+
+    const uniqueIds = Array.from(new Set((subjectIds || []).filter(Boolean)));
+    if (uniqueIds.length) {
+      const found = await this.prisma.subject.count({
+        where: { schoolId, id: { in: uniqueIds } },
+      });
+      if (found !== uniqueIds.length) {
+        throw new BadRequestException('One or more selected subjects do not belong to this school.');
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.subject.updateMany({
+        where: {
+          schoolId,
+          departmentId: id,
+          ...(uniqueIds.length ? { id: { notIn: uniqueIds } } : {}),
+        },
+        data: { departmentId: null },
+      });
+      if (uniqueIds.length) {
+        await tx.subject.updateMany({
+          where: { schoolId, id: { in: uniqueIds } },
+          data: { departmentId: id },
+        });
+      }
+    });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'DEPARTMENT_SUBJECTS_UPDATED',
+      module: 'HR',
+      resourceId: id,
+      metadata: { subjectIds: uniqueIds },
+    });
+
+    return this.getDepartmentDetail(schoolId, id);
+  }
+
+  async setDepartmentClasses(
+    schoolId: string,
+    id: string,
+    classIds: string[],
+    actorId?: string,
+  ) {
+    const department = await this.prisma.department.findFirst({ where: { id, schoolId } });
+    if (!department) throw new NotFoundException('Department not found.');
+
+    const uniqueIds = Array.from(new Set((classIds || []).filter(Boolean)));
+    if (uniqueIds.length) {
+      const found = await this.prisma.class.count({
+        where: { schoolId, id: { in: uniqueIds } },
+      });
+      if (found !== uniqueIds.length) {
+        throw new BadRequestException('One or more selected classes do not belong to this school.');
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.class.updateMany({
+        where: {
+          schoolId,
+          departmentId: id,
+          ...(uniqueIds.length ? { id: { notIn: uniqueIds } } : {}),
+        },
+        data: { departmentId: null },
+      });
+      if (uniqueIds.length) {
+        await tx.class.updateMany({
+          where: { schoolId, id: { in: uniqueIds } },
+          data: { departmentId: id },
+        });
+      }
+    });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'DEPARTMENT_CLASSES_UPDATED',
+      module: 'HR',
+      resourceId: id,
+      metadata: { classIds: uniqueIds },
+    });
+
+    return this.getDepartmentDetail(schoolId, id);
   }
 
   async createPosition(schoolId: string, dto: CreatePositionDto) {

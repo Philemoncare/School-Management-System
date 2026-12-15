@@ -9,6 +9,7 @@ import { GlobalFeedback } from "@/components/layout/global-feedback";
 import { NotificationCenter } from "@/components/notifications/notification-center";
 import { BrandMark } from "@/components/brand/schoolma-logo";
 import { useRealtime, useRealtimeEvent } from "@/hooks/use-realtime";
+import { showFeedback } from "@/components/layout/global-feedback";
 import { collectUserRoles, isPlatformSuperAdmin } from "@/lib/auth/roles";
 import { Menu } from "lucide-react";
 
@@ -24,6 +25,37 @@ export default function PlatformLayout({ children }: PlatformLayoutProps) {
 
   useRealtimeEvent(socket, "security.session.revoked", () => {
     void logout();
+  });
+
+  useRealtimeEvent(socket, "platform.billing.updated", (data: any) => {
+    window.dispatchEvent(
+      new CustomEvent('schoolma:platform-billing-updated', { detail: data }),
+    );
+  });
+
+  useRealtimeEvent(socket, "platform.subscription.updated", (data: any) => {
+    window.dispatchEvent(
+      new CustomEvent('schoolma:platform-billing-updated', { detail: data }),
+    );
+  });
+
+  useRealtimeEvent(socket, "platform.payment.updated", (data: any) => {
+    window.dispatchEvent(
+      new CustomEvent('schoolma:platform-billing-updated', { detail: data }),
+    );
+    if (data?.paymentStatus === 'SUCCESS') {
+      showFeedback(
+        'SUCCESS',
+        `Payment ${data.paymentReference || ''} confirmed for ${data.planName || 'a school'}.`,
+        { title: 'Subscription payment verified' },
+      );
+    } else if (data?.paymentStatus === 'FAILED') {
+      showFeedback(
+        'WARNING',
+        data?.failureReason || 'A school Mobile Money payment failed.',
+        { title: 'Payment failed' },
+      );
+    }
   });
 
   useEffect(() => {

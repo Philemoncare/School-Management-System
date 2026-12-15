@@ -102,8 +102,46 @@ export class SchoolsMeController {
       principalName,
       motto,
       stampUrl,
+      backgroundImage,
+      backgroundPosition,
+      backgroundOverlay,
+      primaryColor,
+      secondaryColor,
       ...customSettings
     } = body;
+
+    const VALID_POSITIONS = [
+      'center',
+      'top',
+      'bottom',
+      'left',
+      'right',
+      'top left',
+      'top right',
+      'bottom left',
+      'bottom right',
+    ];
+    const hexColor = (value: any) => {
+      if (value === undefined) return undefined;
+      const text = String(value || '').trim();
+      if (!text) return null;
+      if (!/^#[0-9a-fA-F]{6}$/.test(text)) {
+        throw new BadRequestException('Brand colours must be six-digit hex values, e.g. #174d3c.');
+      }
+      return text.toLowerCase();
+    };
+    const nextPosition =
+      backgroundPosition !== undefined
+        ? VALID_POSITIONS.includes(String(backgroundPosition))
+          ? String(backgroundPosition)
+          : 'center'
+        : undefined;
+    const nextOverlay =
+      backgroundOverlay !== undefined
+        ? Math.min(100, Math.max(0, Number(backgroundOverlay) || 0))
+        : undefined;
+    const nextPrimary = hexColor(primaryColor);
+    const nextSecondary = hexColor(secondaryColor);
 
     const updatedSchool = await this.prisma.school.update({
       where: { id: schoolId },
@@ -129,6 +167,13 @@ export class SchoolsMeController {
         ...(stampUrl !== undefined
           ? { stampUrl: String(stampUrl || "").trim() || null }
           : {}),
+        ...(backgroundImage !== undefined
+          ? { backgroundImage: String(backgroundImage || "").trim() || null }
+          : {}),
+        ...(nextPosition !== undefined ? { backgroundPosition: nextPosition } : {}),
+        ...(nextOverlay !== undefined ? { backgroundOverlay: Math.round(nextOverlay) } : {}),
+        ...(nextPrimary !== undefined ? { primaryColor: nextPrimary } : {}),
+        ...(nextSecondary !== undefined ? { secondaryColor: nextSecondary } : {}),
       },
     });
 
@@ -149,7 +194,12 @@ export class SchoolsMeController {
       action: "SCHOOL_PROFILE_UPDATED",
       module: "SCHOOLS",
       resourceId: schoolId,
-      metadata: body,
+      metadata: Object.fromEntries(
+        Object.entries(body || {}).map(([key, value]) => [
+          key,
+          typeof value === 'string' && value.length > 300 ? '[image data]' : value,
+        ]),
+      ),
     });
 
     return updatedSchool;

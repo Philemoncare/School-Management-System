@@ -51,6 +51,7 @@ import { SecurityHeadersMiddleware } from "./common/middleware/security-headers.
 import { SessionInterceptor } from "./security/interceptors/session.interceptor";
 import { NestModule, MiddlewareConsumer } from "@nestjs/common";
 import { JwtAuthGuard } from "./auth/guards/jwt-auth.guard";
+import { SubscriptionAccessGuard } from "./auth/guards/subscription-access.guard";
 import { redisConnectionConfig } from "./redis/redis-connection";
 
 @Module({
@@ -118,6 +119,10 @@ import { redisConnectionConfig } from "./redis/redis-connection";
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: SubscriptionAccessGuard,
     },
     {
       provide: APP_INTERCEPTOR,

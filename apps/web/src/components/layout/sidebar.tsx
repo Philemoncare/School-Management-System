@@ -36,6 +36,20 @@ interface SidebarProps {
 function getNavDescription(label: string): string {
   const descriptions: Record<string, string> = {
     "Dashboard": "Real-time command center, key performance indicators & audit logs",
+    "Platform Overview": "Platform-wide metrics, revenue and school activity overview",
+    "Teachers": "Manage teaching staff profiles, assignments and department links",
+    "Departments": "Academic and administrative departments, heads, members and performance",
+    "Subjects": "Subject catalogue and department ownership",
+    "Academic Management": "Academic years, terms, calendar, classes and curriculum",
+    "Attendance": "Daily attendance sessions and records",
+    "Examinations": "Examination schedules, grading and result publishing",
+    "Results": "Published results, corrections and promotion history",
+    "Assessments & Grading": "Continuous assessment, grading scales and score entry",
+    "SMS Overview": "Platform SMS control plane and provider status",
+    "API & Integrations": "Provider credentials, webhooks and developer diagnostics",
+    "School Departments": "Cross-tenant view of academic and administrative departments",
+    "School Feature Configurations": "Platform feature flags and school configuration defaults",
+    "Subscription & Billing": "Active plan, expiry date, features, invoices and renewal payments",
     "Students": "Manage student enrollments, profiles, academic records & status",
     "Parents & Guardians": "Manage guardian profiles, contact details & child linkages",
     "Teachers & Staff": "Directory of teaching & staff personnel, roles & assignments",
@@ -133,6 +147,14 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
   };
 
   const navSections = getNavSections();
+  const visiblePaths = navSections
+    .flatMap((section) => section.items)
+    .filter((item) => {
+      if (!isSuperAdmin && item.href.startsWith('/super-admin')) return false;
+      if (!item.roles || item.roles.length === 0) return true;
+      return isSuperAdmin || userRoles.some((r) => item.roles?.includes(r));
+    })
+    .map((item) => item.href.split('?')[0]);
 
   const fullName =
     user?.name || `${user?.firstName || ""} ${user?.lastName || ""}`.trim() || "User";
@@ -238,12 +260,18 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
               <div className="space-y-0.5">
                 {filteredItems.map((item) => {
                   const Icon = item.icon;
-                  const isExact = pathname === item.href;
-                  const isSub =
-                    item.href !== "/dashboard" &&
-                    item.href !== "/super-admin" &&
-                    pathname.startsWith(item.href);
-                  const active = isExact || isSub;
+                  const itemPath = item.href.split("?")[0];
+                  const isRoot = itemPath === "/dashboard" || itemPath === "/super-admin";
+                  const matches =
+                    pathname === itemPath ||
+                    (!isRoot && pathname.startsWith(`${itemPath}/`));
+                  const moreSpecific = visiblePaths.some(
+                    (candidate) =>
+                      candidate.length > itemPath.length &&
+                      candidate.startsWith(`${itemPath}/`) &&
+                      (pathname === candidate || pathname.startsWith(`${candidate}/`)),
+                  );
+                  const active = matches && !moreSpecific;
 
                   return (
                     <Tooltip
@@ -265,7 +293,10 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
                         )}
                       >
                         {active && (
-                          <span className="absolute left-0 top-1/2 h-5 w-[2px] -translate-y-1/2 bg-forest-600" />
+                          <span
+                            className="absolute left-0 top-1/2 h-5 w-[2px] -translate-y-1/2 rounded-full"
+                            style={{ background: "var(--school-primary, #174d3c)" }}
+                          />
                         )}
                         <Icon
                           className={cn(
