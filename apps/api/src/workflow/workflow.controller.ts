@@ -14,23 +14,40 @@ export class WorkflowController {
   @Roles('SCHOOL_ADMIN', 'SUPER_ADMIN')
   @Get('dashboard')
   async getDashboard(@ActiveSchool() schoolId: string) {
-    const [workflows, activeStudents, pendingApps, totalEnrollments] = await Promise.all([
-      this.prisma.workflowInstance.findMany({
-        where: { schoolId },
-        take: 10,
-        orderBy: { createdAt: 'desc' },
-        include: { steps: true },
-      }),
-      this.prisma.student.count({ where: { schoolId, status: 'ACTIVE' } }),
-      this.prisma.admissionApplication.count({ where: { schoolId, status: 'SUBMITTED' } }),
-      this.prisma.enrollment.count({ where: { schoolId, status: 'ACTIVE' } }),
-    ]);
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const [workflows, activeStudents, pendingApps, totalEnrollments, workflowStatuses, eventsLast24h] =
+      await Promise.all([
+        this.prisma.workflowInstance.findMany({
+          where: { schoolId },
+          take: 10,
+          orderBy: { createdAt: 'desc' },
+          include: { steps: true },
+        }),
+        this.prisma.student.count({ where: { schoolId, status: 'ACTIVE' } }),
+        this.prisma.admissionApplication.count({ where: { schoolId, status: 'SUBMITTED' } }),
+        this.prisma.enrollment.count({ where: { schoolId, status: 'ACTIVE' } }),
+        this.prisma.workflowInstance.groupBy({
+          by: ['status'],
+          where: { schoolId },
+          _count: { _all: true },
+        }),
+        this.prisma.domainEvent.count({ where: { schoolId, timestamp: { gte: since } } }),
+      ]);
+
+    const workflowCounts: Record<string, number> = {};
+    let workflowTotal = 0;
+    for (const row of workflowStatuses) {
+      workflowCounts[row.status] = row._count._all;
+      workflowTotal += row._count._all;
+    }
 
     return {
       metrics: {
         activeStudents,
         pendingApplications: pendingApps,
         currentEnrollments: totalEnrollments,
+        eventsLast24h,
+        workflows: { total: workflowTotal, byStatus: workflowCounts },
       },
       recentWorkflows: workflows,
     };

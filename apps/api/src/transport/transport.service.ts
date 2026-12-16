@@ -555,6 +555,24 @@ export class TransportService {
     });
   }
 
+  /**
+   * Assignments for the caller's own student record. Used for non-staff callers
+   * so the roster of every student in the school is never returned to them.
+   */
+  async findOwnAssignments(schoolId: string, userId: string) {
+    const student = await this.prisma.student.findFirst({
+      where: { userId, schoolId },
+      select: { id: true },
+    });
+    if (!student) return [];
+
+    return this.prisma.transportAssignment.findMany({
+      where: { schoolId, studentId: student.id },
+      include: { student: true, route: true, pickupStop: true, dropoffStop: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
   // Trips
   async findAllTrips(schoolId: string) {
     return this.prisma.transportTrip.findMany({

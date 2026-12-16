@@ -18,6 +18,7 @@ export class ReportingController {
   ) {}
 
   @Get('definitions')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'SUPER_ADMIN')
   getDefinitions(@ActiveSchool() schoolId: string) {
     return this.reportsService.findAllDefinitions(schoolId);
   }
@@ -35,6 +36,7 @@ export class ReportingController {
   }
 
   @Post('definitions/:id/execute')
+  @Roles('SCHOOL_ADMIN', 'SUPER_ADMIN')
   executeReport(@ActiveSchool() schoolId: string, @Param('id') id: string, @Body() dto: ExecuteReportDto, @CurrentUser() user: any) {
     return this.reportsService.executeReport(schoolId, id, dto, user.id);
   }
@@ -59,11 +61,13 @@ export class ReportingController {
   }
 
   @Get('executions')
+  @Roles('SCHOOL_ADMIN', 'SUPER_ADMIN')
   getExecutions(@ActiveSchool() schoolId: string, @Query('definitionId') definitionId?: string) {
     return this.reportsService.getExecutions(schoolId, definitionId);
   }
 
   @Get('schedules')
+  @Roles('SCHOOL_ADMIN', 'SUPER_ADMIN')
   getSchedules(@ActiveSchool() schoolId: string) {
     return this.reportsService.getSchedules(schoolId);
   }
@@ -136,21 +140,25 @@ export class ReportingController {
   }
 
   @Get('analytics/communication')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
   getCommunication(@ActiveSchool() schoolId: string) {
     return this.analyticsService.getCommunicationAnalytics(schoolId);
   }
 
   @Get('analytics/documents')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
   getDocuments(@ActiveSchool() schoolId: string) {
     return this.analyticsService.getDocumentAnalytics(schoolId);
   }
 
   @Get('analytics/examinations')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
   getExaminations(@ActiveSchool() schoolId: string, @Query('examPeriodId') examPeriodId?: string) {
     return this.analyticsService.getExaminationAnalytics(schoolId, examPeriodId);
   }
 
   @Get('analytics/operations')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
   getOperations(@ActiveSchool() schoolId: string) {
     return this.analyticsService.getOperationsAnalytics(schoolId);
   }
@@ -162,6 +170,7 @@ export class ReportingController {
   }
 
   @Get('data-quality')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
   getDataQuality(@ActiveSchool() schoolId: string) {
     return this.analyticsService.getDataQualityMetrics(schoolId);
   }

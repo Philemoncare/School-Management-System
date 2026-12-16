@@ -1,5 +1,6 @@
 import { Controller, Post, Body, Param, UseGuards } from '@nestjs/common';
 import { LifecycleService } from './lifecycle.service';
+import { BulkStudentStatusDto } from './dto/bulk-student-status.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
@@ -12,6 +13,16 @@ import { StudentStatus } from '@prisma/client';
 @Controller('students')
 export class LifecycleController {
   constructor(private readonly lifecycleService: LifecycleService) {}
+
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Post('bulk-status')
+  bulkUpdateStatus(
+    @ActiveSchool() schoolId: string,
+    @Body() dto: BulkStudentStatusDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.lifecycleService.bulkUpdateStatus(schoolId, dto, user.id);
+  }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
   @Post(':id/status')

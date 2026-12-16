@@ -103,7 +103,7 @@ export class LibraryService {
       ? filters.language.trim()
       : undefined;
 
-    return this.prisma.book.findMany({
+    const books = await this.prisma.book.findMany({
       where: {
         schoolId,
         ...(categoryId ? { categoryId } : {}),
@@ -126,6 +126,27 @@ export class LibraryService {
       },
       orderBy: { title: 'asc' },
     });
+
+    if (books.length === 0) return books;
+
+    // `_count.copies` is the total number of copies, which is not the same as
+    // how many can actually be borrowed. Expose the available count alongside it
+    // so the catalogue can show a truthful availability indicator.
+    const available = await this.prisma.bookCopy.groupBy({
+      by: ['bookId'],
+      where: {
+        schoolId,
+        status: BookCopyStatus.AVAILABLE,
+        bookId: { in: books.map((book) => book.id) },
+      },
+      _count: { _all: true },
+    });
+    const availableByBook = new Map(available.map((row) => [row.bookId, row._count._all]));
+
+    return books.map((book) => ({
+      ...book,
+      availableCopies: availableByBook.get(book.id) ?? 0,
+    }));
   }
 
   async findOneBook(schoolId: string, id: string) {
@@ -281,12 +302,15 @@ export class LibraryService {
   }
 
   // Renewals
-  async renewLoan(schoolId: string, loanId: string, actorId: string) {
+  async renewLoan(schoolId: string, loanId: string, actorId: string, ownerUserId?: string) {
     const loan = await this.prisma.libraryLoan.findUnique({
       where: { id: loanId },
-      include: { school: true }
+      include: { school: true, membership: true }
     });
     if (!loan || loan.schoolId !== schoolId) throw new NotFoundException('Loan not found');
+    if (ownerUserId && loan.membership?.userId !== ownerUserId) {
+      throw new NotFoundException('Loan not found');
+    }
     if (loan.status !== LoanStatus.ACTIVE) throw new BadRequestException('Only active loans can be renewed');
 
     const config = await this.getOrCreateConfig(schoolId);
@@ -325,6 +349,19 @@ export class LibraryService {
     const book = await this.prisma.book.findFirst({ where: { id: bookId, schoolId } });
     if (!book) throw new NotFoundException('Book not found');
 
+    const existing = await this.prisma.libraryReservation.findFirst({
+      where: {
+        schoolId,
+        membershipId: membership.id,
+        bookId,
+        status: { in: [ReservationStatus.PENDING, ReservationStatus.READY_FOR_PICKUP] },
+      },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException('You already have an active reservation for this book');
+    }
+
     return this.prisma.libraryReservation.create({
       data: {
         schoolId,
@@ -358,11 +395,15 @@ export class LibraryService {
     });
   }
 
-  async cancelReservation(schoolId: string, id: string) {
+  async cancelReservation(schoolId: string, id: string, ownerUserId?: string) {
     const reservation = await this.prisma.libraryReservation.findUnique({
       where: { id },
+      include: { membership: true },
     });
     if (!reservation || reservation.schoolId !== schoolId) throw new NotFoundException('Reservation not found');
+    if (ownerUserId && reservation.membership?.userId !== ownerUserId) {
+      throw new NotFoundException('Reservation not found');
+    }
     return this.prisma.libraryReservation.update({
       where: { id },
       data: { status: 'CANCELLED' },
@@ -423,7 +464,8 @@ export class LibraryService {
   }
 
   async findAllLoans(schoolId: string, filters: any = {}, userId?: string) {
-    const { search, status, ...rest } = filters;
+    const search = typeof filters?.search === 'string' ? filters.search.trim() : '';
+    const status = filters?.status || undefined;
 
     // If userId is provided, we filter for that specific user's loans
     let membershipId: string | undefined;
@@ -433,6 +475,10 @@ export class LibraryService {
       });
       if (!membership) return []; // User is not a library member
       membershipId = membership.id;
+    } else if (typeof filters?.membershipId === 'string' && filters.membershipId.trim()) {
+      // Staff-only narrowing filter; never applied when the caller is scoped to
+      // their own membership, otherwise a query string could widen the scope.
+      membershipId = filters.membershipId.trim();
     }
 
     return this.prisma.libraryLoan.findMany({
@@ -440,7 +486,6 @@ export class LibraryService {
         schoolId,
         status,
         membershipId,
-        ...rest,
         OR: search ? [
           { bookCopy: { accessionNumber: { contains: search, mode: 'insensitive' } } },
           { bookCopy: { book: { title: { contains: search, mode: 'insensitive' } } } },
@@ -457,11 +502,12 @@ export class LibraryService {
   }
 
   async findAllMembers(schoolId: string, filters: any = {}) {
-    const { search, ...rest } = filters;
+    const search = typeof filters?.search === 'string' ? filters.search.trim() : '';
+    const status = filters?.status || undefined;
     return this.prisma.libraryMembership.findMany({
       where: {
         schoolId,
-        ...rest,
+        status,
         OR: search ? [
           { membershipNumber: { contains: search, mode: 'insensitive' } },
           { user: { firstName: { contains: search, mode: 'insensitive' } } },

@@ -6,7 +6,12 @@ import { TenantGuard } from '../auth/guards/tenant.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { ActiveSchool } from '../auth/decorators/active-school.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { CreateExamPeriodDto, CreateExamSessionDto } from './dto/examination.dto';
+import {
+  CreateExamPeriodDto,
+  CreateExamSessionDto,
+  UpdateExamPeriodDto,
+  UpdateExamSessionDto,
+} from './dto/examination.dto';
 import { GenerateReportCardsDto } from './dto/report-card.dto';
 import { ReportCardService } from './report-card.service';
 
@@ -31,6 +36,46 @@ export class ResultsController {
     return this.resultsService.createExamPeriod(schoolId, dto, user.id);
   }
 
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Patch('exam-periods/:id')
+  updateExamPeriod(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateExamPeriodDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.resultsService.updateExamPeriod(schoolId, id, dto, user.id);
+  }
+
+  // Examination Sessions (the schedule inside a period)
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Get('exam-periods/:id/sessions')
+  getExamSessions(@ActiveSchool() schoolId: string, @Param('id') id: string) {
+    return this.resultsService.findExamSessions(schoolId, id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Post('exam-periods/:id/sessions')
+  createExamSession(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Body() dto: CreateExamSessionDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.resultsService.createExamSession(schoolId, id, dto, user.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Patch('exam-sessions/:id')
+  updateExamSession(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateExamSessionDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.resultsService.updateExamSession(schoolId, id, dto, user.id);
+  }
+
   // Result Operations
   @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
   @Post('calculate')
@@ -41,7 +86,7 @@ export class ResultsController {
     @Body('termId') termId: string,
     @CurrentUser() user: any
   ) {
-    return this.resultsService.calculateResultsForClass(schoolId, classId, academicYearId, termId);
+    return this.resultsService.calculateResultsForClass(schoolId, classId, academicYearId, termId, user.id);
   }
 
   @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
@@ -85,7 +130,7 @@ export class ResultsController {
   @Patch('report-cards/publish')
   publishReportCards(
     @ActiveSchool() schoolId: string,
-    @Body() body: { classId?: string; academicYearId?: string; termId?: string },
+    @Body() body: { classId?: string; academicYearId?: string; termId?: string | null },
     @CurrentUser() user: any,
   ) {
     return this.reportCardService.publishReportCards(schoolId, body || {}, user.id);
@@ -166,8 +211,13 @@ export class ResultsController {
 
   @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
   @Patch('corrections/:id/approve')
-  approveCorrection(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any) {
-    return this.resultsService.approveCorrectionRequest(schoolId, id, user.id);
+  approveCorrection(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @CurrentUser() user: any,
+    @Body() body: { comments?: string },
+  ) {
+    return this.resultsService.approveCorrectionRequest(schoolId, id, user.id, body?.comments);
   }
 
   @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
@@ -184,15 +234,13 @@ export class ResultsController {
   // Portals
   @Get('my-results')
   async getMyResults(@ActiveSchool() schoolId: string, @CurrentUser() user: any, @Query('studentId') studentId?: string) {
-    // If student role, get own results
-    // If guardian role, must provide studentId and be linked
-    let targetStudentId = studentId;
-
-    if (user.roles.includes('STUDENT')) {
-      // Need a way to find student record from user.id
-      // Assuming we have this logic in a helper or service
-      // For now, let's assume studentId is passed or resolved
-    }
+    const roles: string[] = Array.isArray(user?.roles) ? user.roles : [];
+    const targetStudentId = await this.resultsService.resolvePortalStudentId(
+      user.id,
+      schoolId,
+      studentId,
+      roles,
+    );
 
     if (!targetStudentId) return [];
     return this.resultsService.getStudentResults(schoolId, targetStudentId);

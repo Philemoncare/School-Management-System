@@ -1,5 +1,5 @@
 import { IsString, IsNotEmpty, IsOptional, IsUUID, IsDate, IsEnum, IsArray, IsNumber, IsBoolean, IsIn, Min } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { StaffStatus, StaffAttendanceStatus, LeaveRequestStatus, OnboardingStatus, VerificationStatus, DepartmentType } from '@prisma/client';
 
 export class CreateDepartmentDto {
@@ -61,10 +61,12 @@ export class UpdateDepartmentDto {
 
   @IsUUID()
   @IsOptional()
+  @Transform(({ value }) => (value === '' ? null : value))
   headStaffId?: string | null;
 
   @IsUUID()
   @IsOptional()
+  @Transform(({ value }) => (value === '' ? null : value))
   headTeacherId?: string | null;
 }
 
@@ -103,9 +105,11 @@ export class UpdatePositionDto {
   @IsOptional()
   description?: string;
 
+  /** Empty string or null clears the department. */
   @IsUUID()
   @IsOptional()
-  departmentId?: string;
+  @Transform(({ value }) => (value === '' ? null : value))
+  departmentId?: string | null;
 }
 
 export class CreateEmploymentRecordDto {

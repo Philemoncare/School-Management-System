@@ -1,235 +1,334 @@
 ﻿'use client';
 
-import React, { useEffect, useState } from 'react';
-import { apiFetch } from '@/lib/api/client';
-import {
-  FileText,
-  Loader2,
-  Activity,
-  User,
-  Building2,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  Clock,
-  AlertCircle,
-} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
-import { useAuth } from '@/context/auth-context';
+import { Card } from '@/components/ui/card';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { SearchField } from '@/components/ui/search-field';
+import { Select } from '@/components/ui/input';
+import { Pagination } from '@/components/ui/pagination';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import { StatusBadge, humanizeStatus } from '@/components/ui/badge';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Activity, RefreshCw } from 'lucide-react';
+
+interface AuditActor {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  email: string | null;
+}
+
+interface AuditEntry {
+  id: string;
+  action: string;
+  module: string;
+  resourceId?: string | null;
+  ipAddress?: string | null;
+  createdAt: string;
+  userId?: string | null;
+  user?: AuditActor | null;
+}
+
+/** The API caps the audit feed at 200 rows, so paging happens over that window. */
+const PAGE_SIZE_OPTIONS = [25, 50, 100];
+
+function actorName(entry: AuditEntry) {
+  if (!entry.user) return 'System';
+  const name = `${entry.user.firstName ?? ''} ${entry.user.lastName ?? ''}`.trim();
+  return name || entry.user.email || 'System';
+}
+
+function formatDateTime(value?: string | null) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function isToday(value?: string | null) {
+  if (!value) return false;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return false;
+  return date.toDateString() === new Date().toDateString();
+}
 
 export default function SchoolActivityPage() {
-  const { user, activeSchoolId } = useAuth();
-  const [activities, setActivities] = useState<any[]>([]);
+  const [entries, setEntries] = useState<AuditEntry[]>([]);
+  const [modules, setModules] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
+  const [moduleFilter, setModuleFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
-  const activeSchool =
-    user?.memberships?.find((membership: any) => membership.schoolId === activeSchoolId)?.school ||
-    user?.memberships?.[0]?.school;
+  const requestRef = useRef(0);
 
-  const loadData = () => {
-    setError('');
-    apiFetch('/schools/dashboard/activity')
-      .then((data) => setActivities(Array.isArray(data) ? data : data.items || []))
-      .catch((err) => {
-        setActivities([]);
-        setError(err?.message || 'Unable to load activity history.');
-      })
-      .finally(() => {
+  const load = useCallback(async () => {
+    const requestId = ++requestRef.current;
+    const params = new URLSearchParams();
+    if (search.trim()) params.set('search', search.trim());
+    if (moduleFilter) params.set('module', moduleFilter);
+    const query = params.toString();
+
+    try {
+      setError(null);
+      const data = await apiFetch(
+        `/schools/dashboard/activity${query ? `?${query}` : ''}`,
+      );
+      if (requestId !== requestRef.current) return;
+
+      const rows: AuditEntry[] = Array.isArray(data) ? data : [];
+      setEntries(rows);
+
+      // The module list is only trustworthy while the feed is unfiltered, so
+      // refresh it from unfiltered responses and keep the previous list
+      // otherwise (otherwise selecting a module would collapse the options).
+      if (!moduleFilter && !search.trim()) {
+        setModules(
+          Array.from(new Set(rows.map((row) => row.module).filter(Boolean))).sort((a, b) =>
+            a.localeCompare(b),
+          ),
+        );
+      }
+    } catch (err) {
+      if (requestId !== requestRef.current) return;
+      setEntries([]);
+      setError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      if (requestId === requestRef.current) {
         setLoading(false);
         setRefreshing(false);
-      });
-  };
+      }
+    }
+  }, [search, moduleFilter]);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    void load();
+  }, [load]);
 
   const handleRefresh = () => {
     setRefreshing(true);
-    loadData();
+    void load();
   };
 
-  const filtered = activities.filter((a) => {
-    const needle = search.trim().toLowerCase();
-    if (!needle) return true;
-    return (
-      (a.action || '').toLowerCase().includes(needle) ||
-      (a.module || '').toLowerCase().includes(needle) ||
-      (a.userId || a.user?.email || a.user?.firstName || '').toLowerCase().includes(needle)
-    );
-  });
+  const handleResetFilters = () => {
+    setSearch('');
+    setModuleFilter('');
+    setPage(1);
+  };
 
-  const todayCount = activities.filter((a) => {
-    const d = new Date(a.createdAt || a.timestamp || Date.now());
-    return d.toDateString() === new Date().toDateString();
-  }).length;
+  const activeFilterCount = (search.trim() ? 1 : 0) + (moduleFilter ? 1 : 0);
 
-  if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center gap-2 text-xs font-bold text-muted-foreground">
-        <Loader2 className="animate-spin text-forest-700" size={24} /> Loading workspace activity log…
-      </div>
-    );
-  }
+  const total = entries.length;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(Math.max(1, page), pageCount);
+  const visible = useMemo(
+    () => entries.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [entries, safePage, pageSize],
+  );
+
+  const todayCount = useMemo(
+    () => entries.filter((entry) => isToday(entry.createdAt)).length,
+    [entries],
+  );
+
+  const moduleOptions = useMemo(
+    () => [
+      { value: '', label: 'All modules' },
+      ...modules.map((module) => ({ value: module, label: humanizeStatus(module) })),
+    ],
+    [modules],
+  );
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <ShieldCheck className="w-4 h-4 text-forest-700" />
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
-              Workspace Audit Trail
-            </span>
+      <PageHeader
+        badge="Audit trail"
+        title="School activity"
+        description="Administrative actions recorded for this school. The feed returns the 200 most recent entries."
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleRefresh}
+            isLoading={refreshing}
+            leftIcon={<RefreshCw className="h-4 w-4" />}
+          >
+            Refresh
+          </Button>
+        }
+      />
+
+      <FilterBar activeCount={activeFilterCount} onReset={handleResetFilters}>
+        <div className="min-w-[16rem] flex-1">
+          <SearchField
+            value={search}
+            onValueChange={(value) => {
+              setSearch(value);
+              setPage(1);
+            }}
+            debounceMs={400}
+            placeholder="Search action, module, resource or actor…"
+            aria-label="Search activity"
+          />
+        </div>
+        <div className="w-full sm:w-56">
+          <Select
+            label="Module"
+            value={moduleFilter}
+            onChange={(event) => {
+              setModuleFilter(event.target.value);
+              setPage(1);
+            }}
+            options={moduleOptions}
+            searchable={moduleOptions.length > 10}
+            emptyMessage="No modules recorded yet"
+          />
+        </div>
+      </FilterBar>
+
+      <Card className="overflow-hidden">
+        <dl className="grid grid-cols-2 gap-4 border-b border-border px-4 py-3 sm:grid-cols-3 sm:px-5">
+          <div>
+            <dt className="text-overline">Entries loaded</dt>
+            <dd className="mt-0.5 text-lg font-semibold text-foreground">
+              {total.toLocaleString()}
+            </dd>
           </div>
-          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
-            School Activity & Audit History
-          </h1>
-          <p className="mt-0.5 text-xs font-medium text-muted-foreground">
-            Immutable log of administrative actions, user logins, and system events within your workspace.
-          </p>
-        </div>
-
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleRefresh}
-          disabled={refreshing}
-          className="gap-2 font-bold shadow-2xs shrink-0"
-        >
-          <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
-          Refresh
-        </Button>
-      </div>
-
-      {error && (
-        <div className="flex items-start gap-3 rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">
-          <AlertCircle size={16} className="mt-0.5 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard
-          label="Total Logged Activities"
-          value={activities.length.toString()}
-          subtitle="Audit events recorded"
-          badge="Audit Log"
-          icon={<Activity className="w-5 h-5 text-forest-700" />}
-          colorClass="bg-forest-50 text-forest-700 border-forest-200"
-        />
-        <StatCard
-          label="Today's Actions"
-          value={todayCount.toString()}
-          subtitle="Events recorded today"
-          badge="Today"
-          icon={<Clock className="w-5 h-5 text-emerald-700" />}
-          colorClass="bg-emerald-50 text-emerald-700 border-emerald-200"
-        />
-        <StatCard
-          label="Active Workspace"
-          value={activeSchool?.name || 'School Workspace'}
-          subtitle={activeSchool?.code ? `Code: ${activeSchool.code}` : 'Tenant Isolation Enforced'}
-          badge="School Tenant"
-          icon={<Building2 className="w-5 h-5 text-terracotta-700" />}
-          colorClass="bg-terracotta-50 text-terracotta-700 border-terracotta-200"
-        />
-      </div>
-
-      {/* Activity Table */}
-      <div className="rounded-3xl border border-warm-200/80 bg-card shadow-xs overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-warm-200/60 bg-muted/20 flex items-center justify-between gap-3">
-          <div className="flex-1 bg-card border border-warm-200/80 px-4 py-2.5 rounded-2xl flex items-center shadow-2xs max-w-md">
-            <Search size={16} className="text-muted-foreground mr-2.5 shrink-0" />
-            <input
-              type="text"
-              placeholder="Search action, module, or user..."
-              className="bg-transparent border-none w-full focus:ring-0 text-xs font-bold outline-none text-foreground"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+          <div>
+            <dt className="text-overline">Recorded today</dt>
+            <dd className="mt-0.5 text-lg font-semibold text-foreground">
+              {todayCount.toLocaleString()}
+            </dd>
           </div>
-          <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-            {filtered.length} audit entries
-          </span>
-        </div>
+          <div className="col-span-2 sm:col-span-1">
+            <dt className="text-overline">Modules in view</dt>
+            <dd className="mt-0.5 text-lg font-semibold text-foreground">
+              {new Set(entries.map((entry) => entry.module).filter(Boolean)).size.toLocaleString()}
+            </dd>
+          </div>
+        </dl>
 
-        <div className="relative overflow-x-auto">
-          {filtered.length === 0 ? (
-            <div className="py-16 text-center text-muted-foreground space-y-2">
-              <FileText className="mx-auto text-muted-foreground/30" size={48} />
-              <p className="text-xs font-bold uppercase tracking-wider">No workspace activity records found</p>
-              <p className="text-xs text-muted-foreground">
-                Actions performed by administrators, teachers, and staff are recorded automatically here.
-              </p>
+        {loading ? (
+          <div className="p-4 sm:p-5">
+            <SkeletonTable rows={8} />
+          </div>
+        ) : error ? (
+          <ErrorState
+            title="The activity log could not be loaded"
+            description={error}
+            action={
+              <Button variant="outline" size="sm" onClick={handleRefresh} isLoading={refreshing}>
+                Try again
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <TableContainer className="rounded-none border-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Action</TableHead>
+                    <TableHead>Module</TableHead>
+                    <TableHead>Actor</TableHead>
+                    <TableHead>Resource</TableHead>
+                    <TableHead align="right">When</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {visible.length === 0 ? (
+                    <TableEmptyRow colSpan={5}>
+                      <EmptyState
+                        icon={<Activity className="h-6 w-6" />}
+                        title={
+                          activeFilterCount > 0
+                            ? 'No activity matches these filters'
+                            : 'No recorded activity'
+                        }
+                        description={
+                          activeFilterCount > 0
+                            ? 'Clear the search or module filter to see the full audit feed.'
+                            : 'Administrative actions in this school are written to the audit log automatically.'
+                        }
+                        actionButton={
+                          activeFilterCount > 0 ? (
+                            <Button variant="outline" size="sm" onClick={handleResetFilters}>
+                              Reset filters
+                            </Button>
+                          ) : undefined
+                        }
+                      />
+                    </TableEmptyRow>
+                  ) : (
+                    visible.map((entry) => (
+                      <TableRow key={entry.id}>
+                        <TableCell className="font-medium text-foreground">
+                          {humanizeStatus(entry.action)}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge
+                            status={entry.module}
+                            label={humanizeStatus(entry.module)}
+                          />
+                        </TableCell>
+                        <TableCell>{actorName(entry)}</TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {entry.resourceId ? (
+                            <span className="font-mono text-xs">{entry.resourceId}</span>
+                          ) : (
+                            '—'
+                          )}
+                        </TableCell>
+                        <TableCell align="right" className="text-muted-foreground">
+                          {formatDateTime(entry.createdAt)}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+
+            <div className="border-t border-border px-4 py-3 sm:px-5">
+              <Pagination
+                page={safePage}
+                pageSize={pageSize}
+                total={total}
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+                pageSizeOptions={PAGE_SIZE_OPTIONS}
+                isLoading={refreshing}
+              />
             </div>
-          ) : (
-            <table className="min-w-full divide-y divide-warm-200/60">
-              <thead className="bg-muted/30">
-                <tr>
-                  <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Action</th>
-                  <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Module</th>
-                  <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Actor</th>
-                  <th className="px-5 py-4 text-right text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Timestamp</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-warm-200/40">
-                {filtered.map((activity) => (
-                  <tr key={activity.id} className="hover:bg-muted/20 transition-colors">
-                    <td className="px-5 py-4">
-                      <p className="text-xs font-bold text-foreground">
-                        {activity.action?.replace(/_/g, ' ') || 'SYSTEM_EVENT'}
-                      </p>
-                    </td>
-                    <td className="px-5 py-4">
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-forest-50 text-forest-800 border border-forest-200">
-                        {activity.module || 'SYSTEM'}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 text-xs font-bold text-foreground">
-                      {activity.user
-                        ? `${activity.user.firstName || ''} ${activity.user.lastName || ''}`.trim() || activity.user.email
-                        : 'System'}
-                    </td>
-                    <td className="px-5 py-4 text-right text-xs font-semibold text-muted-foreground">
-                      {activity.createdAt ? new Date(activity.createdAt).toLocaleString() : '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function StatCard({ label, value, subtitle, badge, icon, colorClass }: any) {
-  return (
-    <div className="relative overflow-hidden rounded-3xl border border-warm-200/80 bg-card p-5 shadow-xs">
-      <div className="flex items-start justify-between">
-        <div className={`rounded-2xl p-3 border ${colorClass} shadow-2xs`}>
-          {icon}
-        </div>
-        <span className="rounded-full border border-warm-200 bg-muted/60 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-          {badge}
-        </span>
-      </div>
-      <div className="mt-4">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p>
-        <p className="mt-1 text-2xl sm:text-3xl font-black tracking-tight text-foreground truncate">{value}</p>
-        {subtitle && (
-          <p className="mt-1 text-[11px] font-semibold text-muted-foreground">
-            {subtitle}
-          </p>
+          </>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

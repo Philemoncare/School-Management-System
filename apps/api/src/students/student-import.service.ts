@@ -657,6 +657,10 @@ export class StudentImportService {
         values.className ||
         '',
       sectionName: values.sectionName || '',
+      // Preserved so a re-validated / edited preview row keeps its year and term
+      // instead of silently falling back to the school's current year.
+      academicYearName: text(values.academicYearName),
+      termName: text(values.termName),
       guardianFirstName: text(values.guardianFirstName),
       guardianLastName: text(values.guardianLastName),
       guardianName: text(values.guardianName),

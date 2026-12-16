@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
-import { toast } from 'sonner';
+import { showFeedback } from '@/components/layout/global-feedback';
 import { OtpCodeInput } from '@/components/auth/otp-code-input';
 import { useOtpTimer } from '@/components/auth/use-otp-timer';
 
@@ -87,8 +87,8 @@ function codeSentMessage(challenge: LoginChallenge): string {
  */
 function announceCode(challenge: LoginChallenge) {
   const message = codeSentMessage(challenge);
-  if (activeDelivery(challenge) === 'failed') toast.warning(message);
-  else toast.success(message);
+  if (activeDelivery(challenge) === 'failed') showFeedback('WARNING', message);
+  else showFeedback('SUCCESS', message);
 }
 
 export default function LoginPage() {

@@ -39,7 +39,6 @@ export default function DevModePage() {
   const [smsTestOpen, setSmsTestOpen] = useState(false);
   const [smsTestTo, setSmsTestTo] = useState('');
   const [smsTestMessage, setSmsTestMessage] = useState('');
-  const [emailTestOpen, setEmailTestOpen] = useState(false);
   const [featureToggleOpen, setFeatureToggleOpen] = useState(false);
   const [toggleFeatureId, setToggleFeatureId] = useState<string | null>(null);
   const [toggleFeatureEnabled, setToggleFeatureEnabled] = useState(false);

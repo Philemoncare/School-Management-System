@@ -2,46 +2,91 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { apiFetch } from '@/lib/api/client';
-import { Button } from '@/components/ui/button';
 import {
-  Users,
-  UserPlus,
+  ArrowUpRight,
+  Building2,
   Calendar,
+  ChevronRight,
   Clock,
   FileText,
-  ChevronRight,
-  Loader2,
-  AlertCircle,
-  ShieldAlert,
-  ArrowUpRight,
-  BadgeCheck,
-  Briefcase,
-  Building2,
-  Sparkles,
   RefreshCw,
-  CheckCircle2,
-  UserCheck,
+  ShieldAlert,
+  UserPlus,
+  Users,
 } from 'lucide-react';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { PageHeader } from '@/components/layout/page-header';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert } from '@/components/ui/alert';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 
-export default function HRDashboard() {
-  const [data, setData] = useState<any>(null);
+interface DashboardMetrics {
+  totalEmployees?: number;
+  activeTeachers?: number;
+  activeStaff?: number;
+  employeesOnLeave?: number;
+  pendingLeaveRequests?: number;
+  absentToday?: number;
+  expiringCertifications?: number;
+  pendingDocuments?: number;
+}
+
+interface DepartmentSummary {
+  name: string;
+  count: number;
+}
+
+interface LeaveSummary {
+  id: string;
+  employeeName: string;
+  leaveType: string;
+  startDate: string;
+  endDate: string;
+  totalDays: number;
+}
+
+interface DashboardResponse {
+  metrics?: DashboardMetrics;
+  departments?: DepartmentSummary[];
+  recentLeaveRequests?: LeaveSummary[];
+}
+
+function formatDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? '—'
+    : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+export default function HRDashboardPage() {
+  const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
-    setError('');
+    setError(null);
     try {
-      const response = await apiFetch('/hr/dashboard');
-      setData(response);
-    } catch (err: any) {
+      const response = (await apiFetch('/hr/dashboard')) as DashboardResponse;
+      setData(response ?? null);
+    } catch (err) {
       setData(null);
-      setError(err?.message || 'Could not load the HR dashboard.');
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
@@ -49,308 +94,283 @@ export default function HRDashboard() {
     loadDashboard();
   }, [loadDashboard]);
 
-  const handleRefresh = () => {
-    setRefreshing(true);
-    loadDashboard();
-  };
-
-  if (loading) {
-    return (
-      <div className="flex h-[70vh] flex-col items-center justify-center gap-3">
-        <Loader2 className="h-8 w-8 animate-spin text-forest-700" />
-        <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-          Loading Workforce Command Center…
-        </p>
-      </div>
-    );
-  }
-
-  if (error || !data) {
-    return (
-      <div className="mx-auto max-w-2xl space-y-4 p-6 sm:p-10">
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <span className="flex items-center gap-2">
-            <AlertCircle size={16} /> {error || 'Workforce data is unavailable.'}
-          </span>
-          <Button variant="outline" size="sm" onClick={loadDashboard}>
-            Try again
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  const metrics = data.metrics ?? {};
-  const departments = Array.isArray(data.departments) ? data.departments : [];
-  const recentLeaveRequests = Array.isArray(data.recentLeaveRequests)
-    ? data.recentLeaveRequests
+  const metrics = data?.metrics ?? {};
+  const departments = Array.isArray(data?.departments) ? data!.departments! : [];
+  const recentLeaveRequests = Array.isArray(data?.recentLeaveRequests)
+    ? data!.recentLeaveRequests!
     : [];
-  const complianceIssues = (metrics.expiringCertifications ?? 0) + (metrics.pendingDocuments ?? 0);
+  const expiringCertifications = metrics.expiringCertifications ?? 0;
+  const pendingDocuments = metrics.pendingDocuments ?? 0;
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
-      {/* Page Header */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <Briefcase className="w-4 h-4 text-forest-700" />
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
-              Human Resources Command
-            </span>
-          </div>
-          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
-            Workforce Management
-          </h1>
-          <p className="mt-1 text-xs font-medium text-muted-foreground">
-            HR operations, teaching and administrative staff directory, attendance, and leave auditing.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="gap-2 font-bold"
-          >
-            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
-            Refresh
-          </Button>
-
-          <Link
-            href="/dashboard/hr/staff/new"
-            className="flex items-center gap-2 rounded-xl bg-forest-700 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-forest-800"
-          >
-            <UserPlus size={16} /> Register Employee
-          </Link>
-        </div>
-      </div>
-
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard
-          title="Total Headcount"
-          value={metrics.totalEmployees ?? 0}
-          sub={`${metrics.activeTeachers ?? 0} Teachers • ${metrics.activeStaff ?? 0} Staff`}
-          icon={<Users className="w-5 h-5 text-forest-700" />}
-          color="bg-forest-50 text-forest-700"
-          href="/dashboard/hr/staff"
-        />
-        <KpiCard
-          title="On Leave Today"
-          value={metrics.employeesOnLeave ?? 0}
-          sub="Approved leave schedules"
-          icon={<Calendar className="w-5 h-5 text-success-700" />}
-          color="bg-success-50 text-success-700"
-          href="/dashboard/hr/leave"
-        />
-        <KpiCard
-          title="Absent Today"
-          value={metrics.absentToday ?? 0}
-          sub="No attendance log recorded"
-          icon={<Clock className="w-5 h-5 text-danger-700" />}
-          color="bg-danger-50 text-danger-700"
-          href="/dashboard/hr/attendance"
-        />
-        <KpiCard
-          title="Pending Leave Requests"
-          value={metrics.pendingLeaveRequests ?? 0}
-          sub="Awaiting HR approval"
-          icon={<FileText className="w-5 h-5 text-terracotta-700" />}
-          color="bg-terracotta-50 text-terracotta-700"
-          href="/dashboard/hr/leave"
-        />
-      </div>
-
-      {/* Main Content Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column */}
-        <div className="space-y-6 lg:col-span-2">
-          {/* Department Distribution */}
-          <section className="rounded-2xl border border-border bg-card p-5 shadow-2xs sm:p-6">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-sm font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-forest-700" /> Departmental Distribution
-              </h2>
-              <Link href="/dashboard/hr/departments" className="text-xs font-bold text-forest-700 hover:underline flex items-center gap-1">
-                Manage Departments <ChevronRight size={13} />
-              </Link>
-            </div>
-
-            {departments.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border p-8 text-center">
-                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  No departments configured
-                </p>
-                <Link
-                  href="/dashboard/hr/departments"
-                  className="mt-2 inline-flex text-xs font-bold text-forest-700 hover:underline"
-                >
-                  Create a department &rarr;
-                </Link>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {departments.map((dept: any) => (
-                  <div
-                    key={dept.name}
-                    className="rounded-xl border border-border/80 bg-muted/20 p-4 transition-all hover:border-forest-500/30 hover:bg-forest-50/20"
-                  >
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground truncate">
-                      {dept.name}
-                    </p>
-                    <p className="mt-1 text-2xl font-extrabold text-foreground">
-                      {dept.count} <span className="text-xs font-medium text-muted-foreground">staff</span>
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* Leave Requests Awaiting Review */}
-          <section className="rounded-2xl border border-border bg-card p-5 shadow-2xs sm:p-6">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className="text-sm font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-600" /> Pending Leave Requests
-              </h2>
-              <Link
-                href="/dashboard/hr/leave"
-                className="flex items-center gap-1 text-xs font-bold text-forest-700 hover:underline"
-              >
-                Leave Management <ArrowUpRight size={14} />
-              </Link>
-            </div>
-
-            {recentLeaveRequests.length === 0 ? (
-              <div className="rounded-xl border border-border/60 p-6 text-center text-muted-foreground">
-                <CheckCircle2 className="mx-auto h-7 w-7 text-success-600/60 mb-1" />
-                <p className="text-xs font-bold uppercase tracking-wider">All leave requests clear</p>
-                <p className="text-xs text-muted-foreground mt-0.5">No leave applications currently awaiting HR review.</p>
-              </div>
-            ) : (
-              <ul className="space-y-2.5">
-                {recentLeaveRequests.map((request: any) => (
-                  <li
-                    key={request.id}
-                    className="flex flex-col gap-2 rounded-xl border border-border/80 bg-card p-4 transition-all hover:bg-muted/20 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="rounded-xl bg-terracotta-50 p-2.5 text-terracotta-700 shrink-0">
-                        <Calendar size={18} />
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold text-foreground">
-                          {request.employeeName} &bull; <span className="text-forest-700">{request.leaveType}</span>
-                        </p>
-                        <p className="text-[11px] font-medium text-muted-foreground mt-0.5">
-                          {new Date(request.startDate).toLocaleDateString()} –{' '}
-                          {new Date(request.endDate).toLocaleDateString()} &bull;{' '}
-                          <strong>{request.totalDays} day{Number(request.totalDays) === 1 ? '' : 's'}</strong>
-                        </p>
-                      </div>
-                    </div>
-                    <Link
-                      href="/dashboard/hr/leave"
-                      className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs font-bold text-foreground hover:bg-muted"
-                    >
-                      Review &rarr;
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-
-        {/* Right Sidebar */}
-        <div className="space-y-6">
-          {/* Quick Module Navigation */}
-          <div className="rounded-2xl border border-charcoal-800 bg-charcoal-950 p-5 text-white shadow-sm sm:p-6 space-y-3">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-sage-200">
-              Workforce Shortcuts
-            </h2>
-            <div className="space-y-2">
-              <SidebarLink label="Staff Directory" href="/dashboard/hr/staff" />
-              <SidebarLink label="Leave Management" href="/dashboard/hr/leave" />
-              <SidebarLink label="Staff Attendance Audit" href="/dashboard/hr/attendance" />
-              <SidebarLink label="Department Registry" href="/dashboard/hr/departments" />
-              <SidebarLink label="Position Registry" href="/dashboard/hr/positions" />
-            </div>
-          </div>
-
-          {/* Compliance Alerts */}
-          <div className="rounded-2xl bg-forest-700 p-5 text-white shadow-sm sm:p-6 space-y-3">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-              <ShieldAlert size={18} /> Compliance & Documentation
-            </h2>
-            {complianceIssues > 0 ? (
-              <div className="space-y-2 text-xs text-sage-100">
-                <p>
-                  {metrics.expiringCertifications ?? 0} certification
-                  {(metrics.expiringCertifications ?? 0) === 1 ? '' : 's'} expire within 30 days and{' '}
-                  {metrics.pendingDocuments ?? 0} document
-                  {(metrics.pendingDocuments ?? 0) === 1 ? '' : 's'} await verification.
-                </p>
-                <ul className="space-y-1 font-semibold pt-1">
-                  <li className="flex items-center gap-2">
-                    <BadgeCheck size={14} className="text-sage-300" /> {metrics.expiringCertifications ?? 0} expiring certifications
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <FileText size={14} className="text-sage-300" /> {metrics.pendingDocuments ?? 0} unverified documents
-                  </li>
-                </ul>
-              </div>
-            ) : (
-              <p className="text-xs font-medium text-sage-100 leading-relaxed">
-                All staff certifications and required employment documents are verified and compliant.
-              </p>
-            )}
-            <Link
-              href="/dashboard/hr/staff"
-              className="mt-3 block w-full rounded-xl bg-white/10 hover:bg-white/20 px-4 py-2.5 text-center text-xs font-bold uppercase tracking-wider text-white transition-colors"
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Human resources"
+        title="Workforce overview"
+        description="Headcount, leave and attendance signals for the teaching and administrative staff of this school."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              onClick={loadDashboard}
+              isLoading={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
             >
-              Review Staff Records
+              Refresh
+            </Button>
+            <Link href="/dashboard/hr/staff/new">
+              <Button leftIcon={<UserPlus className="h-4 w-4" />}>Register employee</Button>
             </Link>
+          </>
+        }
+      />
+
+      {loading ? (
+        <Card>
+          <CardContent className="p-0">
+            <SkeletonTable rows={6} />
+          </CardContent>
+        </Card>
+      ) : error || !data ? (
+        <Card>
+          <CardContent className="p-0">
+            <ErrorState
+              title="Could not load the HR dashboard"
+              description={error || 'Workforce data is unavailable.'}
+              action={
+                <Button variant="outline" onClick={loadDashboard}>
+                  Try again
+                </Button>
+              }
+            />
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <MetricCard
+              title="Total headcount"
+              value={metrics.totalEmployees ?? 0}
+              description={`${metrics.activeTeachers ?? 0} teachers · ${metrics.activeStaff ?? 0} staff`}
+              icon={<Users className="h-5 w-5" />}
+              href="/dashboard/hr/staff"
+            />
+            <MetricCard
+              title="On leave today"
+              value={metrics.employeesOnLeave ?? 0}
+              description="Approved leave covering today"
+              icon={<Calendar className="h-5 w-5" />}
+              href="/dashboard/hr/leave"
+            />
+            <MetricCard
+              title="Marked absent today"
+              value={metrics.absentToday ?? 0}
+              description="Attendance records with an absent status"
+              icon={<Clock className="h-5 w-5" />}
+              href="/dashboard/hr/attendance"
+            />
+            <MetricCard
+              title="Pending leave requests"
+              value={metrics.pendingLeaveRequests ?? 0}
+              description="Awaiting HR approval"
+              icon={<FileText className="h-5 w-5" />}
+              href="/dashboard/hr/leave"
+            />
           </div>
-        </div>
-      </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="space-y-6 lg:col-span-2">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Departmental distribution</CardTitle>
+                  <CardDescription>
+                    Active teachers and staff assigned to each department.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <TableContainer className="rounded-none border-0">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Department</TableHead>
+                          <TableHead align="right">Employees</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {departments.length === 0 ? (
+                          <TableEmptyRow colSpan={2}>
+                            <EmptyState
+                              icon={<Building2 className="h-6 w-6" />}
+                              title="No departments configured"
+                              description="Create departments to group teachers, staff and subjects."
+                              actionButton={
+                                <Link href="/dashboard/hr/departments">
+                                  <Button variant="outline">Manage departments</Button>
+                                </Link>
+                              }
+                            />
+                          </TableEmptyRow>
+                        ) : (
+                          departments.map((department) => (
+                            <TableRow key={department.name}>
+                              <TableCell className="font-medium text-foreground">
+                                {department.name}
+                              </TableCell>
+                              <TableCell align="right" className="text-foreground">
+                                {department.count}
+                              </TableCell>
+                            </TableRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Leave requests awaiting review</CardTitle>
+                  <CardDescription>The five most recent pending applications.</CardDescription>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <TableContainer className="rounded-none border-0">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Employee</TableHead>
+                          <TableHead>Leave</TableHead>
+                          <TableHead align="right">Days</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {recentLeaveRequests.length === 0 ? (
+                          <TableEmptyRow colSpan={3}>
+                            <EmptyState
+                              title="All leave requests are clear"
+                              description="No leave application is currently awaiting HR review."
+                            />
+                          </TableEmptyRow>
+                        ) : (
+                          recentLeaveRequests.map((request) => (
+                            <TableRow key={request.id}>
+                              <TableCell className="font-medium text-foreground">
+                                {request.employeeName}
+                              </TableCell>
+                              <TableCell>
+                                <p className="text-sm text-foreground">{request.leaveType}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {formatDate(request.startDate)} – {formatDate(request.endDate)}
+                                </p>
+                              </TableCell>
+                              <TableCell align="right" className="text-foreground">
+                                {request.totalDays}
+                              </TableCell>
+                            </TableRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                  <div className="border-t border-border p-4">
+                    <Link href="/dashboard/hr/leave">
+                      <Button variant="outline" size="sm" rightIcon={<ArrowUpRight className="h-4 w-4" />}>
+                        Review leave requests
+                      </Button>
+                    </Link>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            <div className="space-y-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Workforce shortcuts</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  <ShortcutLink label="Staff directory" href="/dashboard/hr/staff" />
+                  <ShortcutLink label="Leave management" href="/dashboard/hr/leave" />
+                  <ShortcutLink label="Staff attendance" href="/dashboard/hr/attendance" />
+                  <ShortcutLink label="Departments" href="/dashboard/hr/departments" />
+                  <ShortcutLink label="Positions" href="/dashboard/hr/positions" />
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Compliance &amp; documentation</CardTitle>
+                  <CardDescription>Certification and document checks across all employees.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {expiringCertifications > 0 || pendingDocuments > 0 ? (
+                    <Alert type="warning" title="Action required">
+                      {expiringCertifications} certification
+                      {expiringCertifications === 1 ? '' : 's'} expire within 30 days and{' '}
+                      {pendingDocuments} document{pendingDocuments === 1 ? '' : 's'} await
+                      verification. Open each employee profile to review them.
+                    </Alert>
+                  ) : (
+                    <Alert type="success" title="Nothing outstanding">
+                      All staff certifications and employment documents are verified and current.
+                    </Alert>
+                  )}
+                  <Link href="/dashboard/hr/staff">
+                    <Button variant="outline" fullWidth leftIcon={<ShieldAlert className="h-4 w-4" />}>
+                      Open staff directory
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
-function KpiCard({ title, value, sub, icon, color, href }: { title: string; value: string | number; sub: string; icon: React.ReactNode; color: string; href: string }) {
+function MetricCard({
+  title,
+  value,
+  description,
+  icon,
+  href,
+}: {
+  title: string;
+  value: number;
+  description: string;
+  icon: React.ReactNode;
+  href: string;
+}) {
   return (
-    <Link
-      href={href}
-      className="group flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-5 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-forest-500/40 hover:shadow-md"
-    >
-      <div className="flex items-start justify-between">
-        <div className={`rounded-xl p-3 ${color} transition-transform duration-200 group-hover:scale-110`}>
-          {icon}
-        </div>
-      </div>
-      <div className="mt-4">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{title}</p>
-        <p className="mt-1 text-3xl font-black tracking-tight text-foreground">{value}</p>
-        <p className="mt-1 text-[11px] font-medium text-muted-foreground">{sub}</p>
-      </div>
+    <Link href={href} className="block">
+      <Card hoverable className="h-full">
+        <CardContent className="flex h-full flex-col justify-between gap-4 p-5">
+          <span className="flex h-10 w-10 items-center justify-center rounded-surface bg-muted text-muted-foreground">
+            {icon}
+          </span>
+          <div>
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              {title}
+            </p>
+            <p className="mt-1 text-3xl font-semibold text-foreground">{value}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+          </div>
+        </CardContent>
+      </Card>
     </Link>
   );
 }
 
-function SidebarLink({ label, href }: { label: string; href: string }) {
+function ShortcutLink({ label, href }: { label: string; href: string }) {
   return (
     <Link
       href={href}
-      className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 p-3 text-xs font-bold text-white transition-all hover:bg-white/10 hover:border-white/20"
+      className="flex items-center justify-between rounded-control border border-border px-3 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
     >
       <span>{label}</span>
-      <ChevronRight size={14} className="text-sage-300" />
+      <ChevronRight className="h-4 w-4 text-muted-foreground" />
     </Link>
   );
 }

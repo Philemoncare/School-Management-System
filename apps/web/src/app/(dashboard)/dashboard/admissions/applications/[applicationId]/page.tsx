@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { apiFetch } from '@/lib/api/client';
+import { apiFetch, apiFetchBlob } from '@/lib/api/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
@@ -60,6 +60,7 @@ export default function ApplicationDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [downloadingLetter, setDownloadingLetter] = useState(false);
   const [decisionIntent, setDecisionIntent] = useState<DecisionIntent | null>(null);
   const [offerOpen, setOfferOpen] = useState(false);
 
@@ -117,6 +118,27 @@ export default function ApplicationDetailPage() {
     );
   }
 
+  async function downloadLetter() {
+    setDownloadingLetter(true);
+    try {
+      const { blob, filename } = await apiFetchBlob(
+        `/admissions/applications/${applicationId}/admission-letter`,
+      );
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename || 'admission-letter.pdf';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (err: any) {
+      showFeedback('ERROR', err?.message || 'Could not download the admission letter.');
+    } finally {
+      setDownloadingLetter(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center gap-3 p-16 text-sm font-medium text-warm-500">
@@ -165,6 +187,7 @@ export default function ApplicationDetailPage() {
   const guardians: any[] = application.guardians ?? [];
   const decisions: any[] = application.decisions ?? [];
   const offers: any[] = application.offers ?? [];
+  const canDownloadLetter = offers.length > 0;
 
   return (
     <div className="space-y-8 p-4 sm:p-6 lg:p-8">
@@ -241,6 +264,17 @@ export default function ApplicationDetailPage() {
               onClick={() => acceptOffer(issuedOffer.id)}
             >
               Record offer acceptance
+            </Button>
+          )}
+          {canDownloadLetter && (
+            <Button
+              variant="outline"
+              disabled={downloadingLetter}
+              isLoading={downloadingLetter}
+              onClick={downloadLetter}
+              leftIcon={<Download size={15} />}
+            >
+              Admission letter
             </Button>
           )}
           {canConfirm && (

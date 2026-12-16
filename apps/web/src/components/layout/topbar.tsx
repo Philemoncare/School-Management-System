@@ -36,81 +36,75 @@ export function TopBar({ toggleMobileMenu }: TopBarProps) {
     window.dispatchEvent(new Event("schoolma:command"));
   };
 
+  const iconButtonClass =
+    "flex h-10 w-10 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40";
+
   return (
-    <header className="sticky top-0 z-30 flex h-16 select-none items-center justify-between gap-2 border-b border-warm-200 bg-ivory-50 px-3 sm:px-6">
-      <div className="flex items-center gap-2 sm:gap-4 flex-1 min-w-0">
-        <Tooltip content="Toggle Menu" description="Open or collapse navigation drawer" position="bottom">
+    <header className="sticky top-0 z-sticky flex h-topbar shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 sm:px-6">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+        <Tooltip content="Open navigation" position="bottom" triggerClassName="md:hidden">
           <button
             onClick={toggleMobileMenu}
-            className="md:hidden p-2 text-warm-600 hover:text-forest-900 hover:bg-sage-100 rounded-xl transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center shrink-0"
+            className={`${iconButtonClass} md:hidden`}
             aria-label="Open navigation menu"
           >
-            <Menu className="w-5 h-5" />
+            <Menu className="h-5 w-5" />
           </button>
         </Tooltip>
 
-        <Tooltip content="Go to home" description="Return to your main workspace overview" position="bottom">
-          <Link href={homeHref} className="md:hidden shrink-0 flex items-center" aria-label="SchooMA Home">
-            <BrandMark size={30} />
-          </Link>
-        </Tooltip>
+        <Link
+          href={homeHref}
+          className="flex shrink-0 items-center rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 md:hidden"
+          aria-label="SchooMA home"
+        >
+          <BrandMark size={30} />
+        </Link>
 
-        <div className="shrink-0 min-w-0 max-w-[140px] sm:max-w-none">
+        <div className="min-w-0 max-w-[140px] shrink-0 sm:max-w-none">
           <SchoolSwitcher />
         </div>
 
-        <div className="hidden lg:block w-px h-6 bg-warm-200" />
+        <div className="hidden h-6 w-px bg-border lg:block" />
 
-        <Tooltip
-          content="Global Search"
-          description="Search students, classes, and fee records instantly"
-          shortcut="Ctrl + K"
-          position="bottom"
+        <button
+          type="button"
+          onClick={openCommandPalette}
+          className="hidden h-10 w-full max-w-[280px] items-center rounded-control border border-input bg-card px-3 text-left text-sm text-muted-foreground transition-colors hover:border-warm-400 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 lg:flex lg:max-w-[360px]"
+          aria-label="Search the workspace"
         >
-          <button
-            type="button"
-            onClick={openCommandPalette}
-            className="hidden h-10 w-full max-w-[280px] items-center rounded-lg border border-warm-200 bg-card px-3.5 text-left text-[13px] font-medium text-warm-500 transition-colors hover:border-warm-300 hover:bg-warm-50 focus-visible:ring-2 focus-visible:ring-forest-600/20 lg:max-w-[360px]"
-            aria-label="Search the workspace"
-          >
-            <Search className="mr-2.5 h-4 w-4 text-warm-400" />
-            <span className="flex-1 truncate">Search students, fees, classes...</span>
-            <span className="hidden lg:inline-flex items-center gap-1 rounded-md border border-warm-200 bg-ivory-100 px-1.5 py-0.5 text-[11px] font-bold text-warm-500">
-              <Command className="h-2.5 w-2.5" /> K
-            </span>
-          </button>
-        </Tooltip>
+          <Search className="mr-2.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="flex-1 truncate">Search students, fees, classes…</span>
+          <span className="inline-flex items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
+            <Command className="h-2.5 w-2.5" aria-hidden="true" /> K
+          </span>
+        </button>
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <ChildSwitcher />
 
-        <Tooltip content="Quick Search" description="Press Ctrl+K to search all records" shortcut="Ctrl + K" position="bottom">
+        <Tooltip content="Search" shortcut="Ctrl + K" position="bottom" triggerClassName="md:hidden">
           <button
             onClick={openCommandPalette}
-            className="md:hidden p-2 text-warm-600 hover:bg-sage-100 rounded-xl transition-colors min-w-[38px] min-h-[38px] flex items-center justify-center"
+            className={`${iconButtonClass} md:hidden`}
             aria-label="Search"
           >
             <Search className="h-[18px] w-[18px]" />
           </button>
         </Tooltip>
 
-        <div className="flex items-center gap-0.5 rounded-lg border border-warm-200 bg-card p-0.5">
+        <div className="flex items-center gap-0.5">
           <NotificationCenter />
           {settingsHref && (
-            <Tooltip content="Settings" description="Configure your workspace preferences" position="bottom">
-              <Link
-                href={settingsHref}
-                className="hidden sm:flex items-center justify-center h-9 w-9 rounded-lg text-warm-500 hover:text-forest-800 hover:bg-sage-100 transition-colors"
-                aria-label="Settings"
-              >
+            <Tooltip content="Settings" position="bottom">
+              <Link href={settingsHref} className={`${iconButtonClass} hidden sm:flex`} aria-label="Settings">
                 <Settings className="h-[18px] w-[18px]" />
               </Link>
             </Tooltip>
           )}
         </div>
 
-        <div className="w-px h-6 bg-warm-200 mx-0.5 hidden sm:block" />
+        <div className="mx-0.5 hidden h-6 w-px bg-border sm:block" />
 
         <UserMenu />
       </div>

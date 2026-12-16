@@ -1,15 +1,22 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, Mail, MapPin, Phone, Save, Users } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Alert } from '@/components/ui/alert';
+import { PageHeader } from '@/components/layout/page-header';
 import { showFeedback } from '@/components/layout/global-feedback';
-import { ArrowLeft, Loader2, Mail, Phone, MapPin, Save, UserCircle } from 'lucide-react';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FormGrid, FormSection } from '@/components/ui/form';
+import { Input, Select } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { SearchField } from '@/components/ui/search-field';
 
 interface GuardianForm {
   firstName: string;
@@ -17,67 +24,82 @@ interface GuardianForm {
   email: string;
   phone: string;
   address: string;
+  relation: string;
+  isPrimary: boolean;
+  studentId: string;
 }
 
+interface StudentOption {
+  id: string;
+  firstName: string;
+  lastName: string;
+  studentNumber: string;
+  currentEnrollment?: { class?: { name?: string | null } | null } | null;
+}
+
+const EMPTY_FORM: GuardianForm = {
+  firstName: '',
+  lastName: '',
+  email: '',
+  phone: '',
+  address: '',
+  relation: '',
+  isPrimary: false,
+  studentId: '',
+};
+
+const PHONE_PATTERN = /^\+?[\d\s\-()]{7,}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export default function AddGuardianPage() {
+  const router = useRouter();
   const { user, activeSchoolId } = useAuth();
   const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
   const canManage = roles.some((role) =>
     ['SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST'].includes(role),
   );
 
-  if (!canManage) {
-    return (
-      <div className="mx-auto max-w-3xl space-y-4 py-12 text-center">
-        <h1 className="text-xl font-bold text-charcoal-900">Not available for your role</h1>
-        <p className="text-sm text-warm-500">
-          Only a school administrator, principal, or receptionist can add guardians.
-        </p>
-        <Link href="/dashboard/guardians" className="text-sm font-semibold text-forest-700 underline">
-          <ArrowLeft size={16} /> Back to guardians
-        </Link>
-      </div>
-    );
-  }
-
-  const [form, setForm] = useState<GuardianForm>({
-    firstName: '',
-    lastName: '',
-    email: '',
-    phone: '',
-    address: '',
-  });
+  const [form, setForm] = useState<GuardianForm>(EMPTY_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // Set once the guardian row exists, so a failed link cannot create a duplicate.
+  const [createdGuardianId, setCreatedGuardianId] = useState('');
+
+  const update = useCallback(
+    <K extends keyof GuardianForm>(key: K, value: GuardianForm[K]) => {
+      setForm((previous) => ({ ...previous, [key]: value }));
+      setErrors((previous) => {
+        if (!previous[key as string]) return previous;
+        const next = { ...previous };
+        delete next[key as string];
+        return next;
+      });
+    },
+    [],
+  );
 
   const validate = useCallback(() => {
     const next: Record<string, string> = {};
     if (!form.firstName.trim()) next.firstName = 'First name is required.';
     if (!form.lastName.trim()) next.lastName = 'Last name is required.';
-    if (!form.email.trim()) next.email = 'Email address is required.';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-      next.email = 'Please enter a valid email address.';
+    if (form.email.trim() && !EMAIL_PATTERN.test(form.email.trim())) {
+      next.email = 'Enter a valid email address.';
     }
     if (!form.phone.trim()) {
       next.phone = 'A phone number is required for every guardian.';
-    } else if (!/^\+?[\d\s\-()]{7,}$/.test(form.phone.trim())) {
-      next.phone = 'Please enter a valid phone number.';
+    } else if (!PHONE_PATTERN.test(form.phone.trim())) {
+      next.phone = 'Enter a valid phone number.';
     }
+    if (!form.studentId) next.studentId = 'Select the student this guardian looks after.';
+    if (!form.relation.trim()) next.relation = 'Enter the relationship to the student.';
     setErrors(next);
     return Object.keys(next).length === 0;
   }, [form]);
 
-  const showApiError = (message: string) => {
-    setApiError(message);
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
-
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || createdGuardianId) return;
     setApiError('');
     if (!validate()) {
       showFeedback('WARNING', 'Please complete the required fields.');
@@ -86,7 +108,7 @@ export default function AddGuardianPage() {
 
     setSubmitting(true);
     try {
-      await apiFetch('/guardians', {
+      const guardian = await apiFetch('/guardians', {
         method: 'POST',
         body: JSON.stringify({
           firstName: form.firstName.trim(),
@@ -96,152 +118,285 @@ export default function AddGuardianPage() {
           address: form.address.trim() || undefined,
         }),
       });
-      showFeedback('SUCCESS', 'Guardian added successfully.');
-      // Auto-progress: redirect to guardians list after successful creation
-      window.location.href = '/dashboard/guardians';
-    } catch (error: any) {
-      if (error instanceof ApiError) {
-        showApiError(error.message);
-      } else {
-        showApiError('Could not add guardian. Please try again.');
+
+      if (!guardian?.id) {
+        throw new Error('The server did not return the new guardian. Please try again.');
       }
+
+      try {
+        await apiFetch(`/guardians/link/${form.studentId}`, {
+          method: 'POST',
+          body: JSON.stringify({
+            guardianId: guardian.id,
+            relation: form.relation.trim(),
+            isPrimary: form.isPrimary,
+          }),
+        });
+      } catch (linkError) {
+        setCreatedGuardianId(guardian.id);
+        setApiError(
+          `The guardian was saved, but linking them to the student failed: ${ApiError.getStandardErrorMessage(
+            linkError,
+          )} A guardian only appears in this school once linked to a student, so open the student's profile and link them there.`,
+        );
+        return;
+      }
+
+      showFeedback('SUCCESS', 'Guardian added and linked to the student.');
+      router.push(`/dashboard/guardians/${guardian.id}`);
+    } catch (error) {
+      setApiError(ApiError.getStandardErrorMessage(error));
     } finally {
       setSubmitting(false);
     }
   };
 
+  if (!canManage) {
+    return (
+      <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <PageHeader
+          badge="Students & families"
+          title="Add guardian"
+          description="Register a parent or guardian and link them to a student."
+        />
+        <Card>
+          <CardContent className="p-0">
+            <EmptyState
+              icon={<Users className="h-6 w-6" />}
+              title="Not available for your role"
+              description="Only a school administrator, principal or receptionist can add guardians."
+              actionButton={
+                <Button variant="outline" onClick={() => router.push('/dashboard/guardians')}>
+                  Back to guardians
+                </Button>
+              }
+            />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      <div className="flex items-center gap-3">
+    <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Students & families"
+        title="Add guardian"
+        description="Register a parent or guardian and link them to a student in this school."
+      >
         <Link
           href="/dashboard/guardians"
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-warm-200 bg-card text-warm-600 transition-colors hover:text-charcoal-900"
-          aria-label="Back to guardians"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft size={18} />
+          <ArrowLeft className="h-4 w-4" /> Back to guardians
         </Link>
-        <div>
-          <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
-            <UserCircle className="h-6 w-6 text-forest-700" />
-            Add Guardian
-          </h1>
-          <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
-            Register a new parent or guardian and link them to students.
-          </p>
-        </div>
-      </div>
+      </PageHeader>
 
       {apiError && (
-        <Alert type="error" title="Could not add guardian">
+        <Alert type="error" title="Could not finish adding this guardian">
           {apiError}
         </Alert>
       )}
 
-      <form onSubmit={submit} className="space-y-5 rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-8">
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <label className="block text-xs font-bold uppercase tracking-wide text-warm-500">
-                First name <span className="text-danger-500">*</span>
-              </label>
+      <Card>
+        <CardContent className="p-4 sm:p-6">
+          <form onSubmit={submit} className="space-y-6" noValidate>
+            <FormSection
+              title="Guardian details"
+              description="The phone number must be unique — it is how attendance alerts reach the guardian."
+            >
+              <FormGrid>
+                <Input
+                  label="First name"
+                  required
+                  value={form.firstName}
+                  error={errors.firstName}
+                  onChange={(event) => update('firstName', event.target.value)}
+                  placeholder="e.g. Sarah"
+                />
+                <Input
+                  label="Last name"
+                  required
+                  value={form.lastName}
+                  error={errors.lastName}
+                  onChange={(event) => update('lastName', event.target.value)}
+                  placeholder="e.g. Johnson"
+                />
+                <Input
+                  label="Email address"
+                  type="email"
+                  value={form.email}
+                  error={errors.email}
+                  onChange={(event) => update('email', event.target.value)}
+                  leftIcon={<Mail className="h-4 w-4" />}
+                  placeholder="e.g. sarah.johnson@email.com"
+                  helperText="Optional. Used for parent portal access and email alerts."
+                />
+                <Input
+                  label="Phone number"
+                  type="tel"
+                  required
+                  value={form.phone}
+                  error={errors.phone}
+                  onChange={(event) => update('phone', event.target.value)}
+                  leftIcon={<Phone className="h-4 w-4" />}
+                  placeholder="+233 20 000 0000"
+                  helperText="Required and must not belong to another guardian."
+                />
+              </FormGrid>
               <Input
-                required
-                value={form.firstName}
-                error={errors.firstName}
-                onChange={(event) => setForm({ ...form, firstName: event.target.value })}
-                placeholder="e.g. Sarah"
+                label="Address"
+                value={form.address}
+                onChange={(event) => update('address', event.target.value)}
+                leftIcon={<MapPin className="h-4 w-4" />}
+                placeholder="Residential address"
+                helperText="Optional."
               />
-              {errors.firstName && (
-                <p className="text-[10px] text-danger-600">{errors.firstName}</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <label className="block text-xs font-bold uppercase tracking-wide text-warm-500">
-                Last name <span className="text-danger-500">*</span>
-              </label>
-              <Input
-                required
-                value={form.lastName}
-                error={errors.lastName}
-                onChange={(event) => setForm({ ...form, lastName: event.target.value })}
-                placeholder="e.g. Johnson"
+            </FormSection>
+
+            <FormSection
+              title="Link to a student"
+              description="A guardian only appears in this school's directory once they are linked to a student."
+            >
+              <StudentPicker
+                value={form.studentId}
+                onChange={(studentId) => update('studentId', studentId)}
+                error={errors.studentId}
               />
-              {errors.lastName && (
-                <p className="text-[10px] text-danger-600">{errors.lastName}</p>
-              )}
+              <FormGrid>
+                <Input
+                  label="Relationship"
+                  required
+                  value={form.relation}
+                  error={errors.relation}
+                  onChange={(event) => update('relation', event.target.value)}
+                  placeholder="e.g. Mother, Father, Uncle"
+                />
+                <div className="flex items-center gap-2 pt-6">
+                  <input
+                    id="guardian-is-primary"
+                    type="checkbox"
+                    className="h-4 w-4 rounded border-input text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                    checked={form.isPrimary}
+                    onChange={(event) => update('isPrimary', event.target.checked)}
+                  />
+                  <Label htmlFor="guardian-is-primary">Primary guardian for this student</Label>
+                </div>
+              </FormGrid>
+            </FormSection>
+
+            <div className="flex flex-col-reverse gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-end">
+              <Button variant="outline" onClick={() => router.push('/dashboard/guardians')}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                isLoading={submitting}
+                disabled={Boolean(createdGuardianId)}
+                leftIcon={<Save className="h-4 w-4" />}
+              >
+                Save guardian
+              </Button>
             </div>
-          </div>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
 
-          <div className="space-y-2">
-            <label className="block text-xs font-bold uppercase tracking-wide text-warm-500">
-              Email address <span className="text-danger-500">*</span>
-            </label>
-            <Input
-              type="email"
-              required
-              value={form.email}
-              error={errors.email}
-              onChange={(event) => setForm({ ...form, email: event.target.value })}
-              leftIcon={<Mail className="h-4 w-4" />}
-              placeholder="e.g. sarah.johnson@email.com"
-              helperText="Used for parent portal login and communications."
-            />
-            {errors.email && (
-              <p className="text-[10px] text-danger-600">{errors.email}</p>
-            )}
-          </div>
+function StudentPicker({
+  value,
+  onChange,
+  error,
+  excludeIds = [],
+}: {
+  value: string;
+  onChange: (studentId: string) => void;
+  error?: string;
+  excludeIds?: string[];
+}) {
+  const [query, setQuery] = useState('');
+  const [students, setStudents] = useState<StudentOption[]>([]);
+  const [selected, setSelected] = useState<StudentOption | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
-          <div className="space-y-2">
-            <label className="block text-xs font-bold uppercase tracking-wide text-warm-500">
-              Phone number <span className="text-danger-500">*</span>
-            </label>
-            <Input
-              type="tel"
-              required
-              value={form.phone}
-              error={errors.phone}
-              onChange={(event) => setForm({ ...form, phone: event.target.value })}
-              leftIcon={<Phone className="h-4 w-4" />}
-              placeholder="+233 20 000 0000"
-              helperText="Required and must not be used by another guardian."
-            />
-            {errors.phone && (
-              <p className="text-[10px] text-danger-600">{errors.phone}</p>
-            )}
-          </div>
+  const excludeKey = excludeIds.join(',');
 
-          <div className="space-y-2">
-            <label className="block text-xs font-bold uppercase tracking-wide text-warm-500">
-              Address
-            </label>
-            <Input
-              value={form.address}
-              onChange={(event) => setForm({ ...form, address: event.target.value })}
-              leftIcon={<MapPin className="h-4 w-4" />}
-              placeholder="Residential address"
-              helperText="Optional residential address."
-            />
-          </div>
-        </div>
+  const load = useCallback(
+    async (search: string) => {
+      setLoading(true);
+      setLoadError('');
+      try {
+        const params = new URLSearchParams({ page: '1', limit: '50' });
+        if (search) params.set('search', search);
+        const result = await apiFetch(`/students?${params.toString()}`);
+        const items: StudentOption[] = Array.isArray(result?.items) ? result.items : [];
+        const excluded = excludeKey ? excludeKey.split(',') : [];
+        setStudents(items.filter((student) => !excluded.includes(student.id)));
+      } catch (err) {
+        setStudents([]);
+        setLoadError(ApiError.getStandardErrorMessage(err));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [excludeKey],
+  );
 
-        <div className="pt-4 flex items-center gap-3">
-          <Link
-            href="/dashboard/guardians"
-            className="inline-flex items-center gap-2 rounded-lg border border-warm-200 px-4 py-2.5 text-xs font-semibold text-warm-600 transition-colors hover:bg-warm-50"
-          >
-            Cancel
-          </Link>
-          <Button
-            type="submit"
-            size="lg"
-            isLoading={submitting}
-            leftIcon={<Save size={16} />}
-            disabled={Object.keys(errors).length > 0}
-          >
-            Save Guardian
-          </Button>
-        </div>
-      </form>
+  useEffect(() => {
+    load(query);
+  }, [load, query]);
+
+  const options = useMemo(() => {
+    const list = [...students];
+    if (selected && !list.some((student) => student.id === selected.id)) {
+      list.unshift(selected);
+    }
+    return list.map((student) => ({
+      value: student.id,
+      label: `${student.firstName} ${student.lastName}`.trim(),
+      description: [student.studentNumber, student.currentEnrollment?.class?.name]
+        .filter(Boolean)
+        .join(' · '),
+      keywords: student.studentNumber,
+    }));
+  }, [students, selected]);
+
+  return (
+    <div className="space-y-2">
+      <SearchField
+        value={query}
+        onValueChange={setQuery}
+        debounceMs={300}
+        placeholder="Search students by name or student number"
+        aria-label="Search students"
+      />
+      <Select
+        label="Student"
+        required
+        value={value}
+        error={error}
+        loading={loading}
+        searchable
+        placeholder="Select a student"
+        emptyMessage={query ? 'No students match this search.' : 'No students available.'}
+        options={options}
+        onChange={(event) => {
+          const nextId = event.target.value;
+          onChange(nextId);
+          setSelected(students.find((student) => student.id === nextId) ?? null);
+        }}
+      />
+      {loadError && (
+        <p role="alert" className="text-xs font-medium text-destructive">
+          {loadError}
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Showing up to 50 matches. Type a name or student number to narrow the list.
+      </p>
     </div>
   );
 }

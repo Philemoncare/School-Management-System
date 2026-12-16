@@ -831,6 +831,11 @@ export class AttendanceService {
         class: true,
         section: true,
         subject: true,
+        // Teacher and academic-period linkage must be visible in the UI so an
+        // operator can confirm which teacher and period a register belongs to.
+        teacher: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
+        academicYear: { select: { id: true, name: true } },
+        term: { select: { id: true, name: true } },
         _count: {
           select: { records: true },
         },
@@ -847,6 +852,9 @@ export class AttendanceService {
         class: true,
         section: true,
         subject: true,
+        teacher: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
+        academicYear: { select: { id: true, name: true } },
+        term: { select: { id: true, name: true } },
         records: {
           include: {
             student: true,

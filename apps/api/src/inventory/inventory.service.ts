@@ -161,9 +161,13 @@ export class InventoryService {
   }
 
   // --- CATEGORIES ---
-  async getCategories(schoolId: string) {    return this.prisma.inventoryCategory.findMany({
+  async getCategories(schoolId: string) {
+    return this.prisma.inventoryCategory.findMany({
       where: { schoolId },
-      include: { _count: { select: { items: true } } },
+      include: {
+        parentCategory: { select: { id: true, name: true } },
+        _count: { select: { items: true } },
+      },
       orderBy: { name: 'asc' },
     });
   }
@@ -215,6 +219,17 @@ export class InventoryService {
       if (duplicate) throw new ConflictException('A category with this code already exists.');
     }
 
+    if (data?.parentCategoryId) {
+      if (data.parentCategoryId === id) {
+        throw new BadRequestException('A category cannot be its own parent.');
+      }
+      const parent = await this.prisma.inventoryCategory.findFirst({
+        where: { id: data.parentCategoryId, schoolId },
+        select: { id: true },
+      });
+      if (!parent) throw new NotFoundException('Parent category not found in this school');
+    }
+
     return this.prisma.inventoryCategory.update({
       where: { id },
       data: {
@@ -223,7 +238,11 @@ export class InventoryService {
         ...(data?.description !== undefined
           ? { description: data.description?.trim() || null }
           : {}),
+        ...(data?.parentCategoryId !== undefined
+          ? { parentCategoryId: data.parentCategoryId || null }
+          : {}),
       },
+      include: { parentCategory: { select: { id: true, name: true } } },
     });
   }
 
@@ -433,35 +452,125 @@ export class InventoryService {
   }
 
   async createAsset(schoolId: string, data: any) {
+    const name = String(data?.name ?? '').trim();
+    const assetTag = String(data?.assetTag ?? '').trim();
+    if (!name || !assetTag) {
+      throw new BadRequestException('Asset name and asset tag are required.');
+    }
+
+    const duplicate = await this.prisma.asset.findFirst({
+      where: { schoolId, assetTag },
+      select: { id: true },
+    });
+    if (duplicate) throw new ConflictException('An asset with this tag already exists.');
+
+    // Every optional relation is verified against this school so a caller cannot
+    // attach an asset to another tenant's location, supplier or item.
+    const [location, supplier, item] = await Promise.all([
+      data?.locationId
+        ? this.prisma.inventoryLocation.findFirst({ where: { id: data.locationId, schoolId }, select: { id: true } })
+        : Promise.resolve(null),
+      data?.supplierId
+        ? this.prisma.supplier.findFirst({ where: { id: data.supplierId, schoolId }, select: { id: true } })
+        : Promise.resolve(null),
+      data?.itemId
+        ? this.prisma.inventoryItem.findFirst({ where: { id: data.itemId, schoolId }, select: { id: true } })
+        : Promise.resolve(null),
+    ]);
+    if (data?.locationId && !location) throw new NotFoundException('Location not found in this school');
+    if (data?.supplierId && !supplier) throw new NotFoundException('Supplier not found in this school');
+    if (data?.itemId && !item) throw new NotFoundException('Inventory item not found in this school');
+
+    const acquisitionCost =
+      data?.acquisitionCost === undefined || data?.acquisitionCost === null || data?.acquisitionCost === ''
+        ? null
+        : Number(data.acquisitionCost);
+    if (acquisitionCost !== null && (!Number.isFinite(acquisitionCost) || acquisitionCost < 0)) {
+      throw new BadRequestException('Acquisition cost must be zero or more.');
+    }
+
     return this.prisma.asset.create({
       data: {
-        ...data,
         schoolId,
+        name,
+        assetTag,
+        serialNumber: data?.serialNumber?.trim() || null,
+        purchaseDate: data?.purchaseDate ? new Date(data.purchaseDate) : null,
+        acquisitionCost,
+        residualValue:
+          data?.residualValue === undefined || data?.residualValue === null || data?.residualValue === ''
+            ? null
+            : Number(data.residualValue),
+        usefulLife:
+          data?.usefulLife === undefined || data?.usefulLife === null || data?.usefulLife === ''
+            ? null
+            : Number(data.usefulLife),
+        condition: data?.condition || 'NEW',
+        status: data?.status || 'IN_STORAGE',
+        locationId: data?.locationId || null,
+        supplierId: data?.supplierId || null,
+        itemId: data?.itemId || null,
       },
+      include: { location: true, supplier: true, item: true },
     });
   }
 
   async assignAsset(assetId: string, schoolId: string, userId: string, data: any) {
-    const asset = await this.prisma.asset.findUnique({ where: { id: assetId } });
-    if (!asset || asset.schoolId !== schoolId) throw new NotFoundException('Asset not found');
+    const asset = await this.prisma.asset.findFirst({ where: { id: assetId, schoolId } });
+    if (!asset) throw new NotFoundException('Asset not found');
     if (asset.status === 'ASSIGNED') throw new BadRequestException('Asset is already assigned');
+    if (asset.status === 'DISPOSED') throw new BadRequestException('A disposed asset cannot be assigned');
+
+    const assignedStaffId = data?.assignedStaffId ? String(data.assignedStaffId) : null;
+    const assignedDeptId = data?.assignedDeptId ? String(data.assignedDeptId) : null;
+    const locationId = data?.locationId ? String(data.locationId) : null;
+    if (!assignedStaffId && !assignedDeptId) {
+      throw new BadRequestException('Choose a staff member or a department to assign this asset to.');
+    }
+
+    if (assignedStaffId) {
+      const staff = await this.prisma.staff.findFirst({
+        where: { id: assignedStaffId, schoolId },
+        select: { id: true },
+      });
+      if (!staff) throw new NotFoundException('Staff member not found in this school');
+    }
+    if (assignedDeptId) {
+      const department = await this.prisma.department.findFirst({
+        where: { id: assignedDeptId, schoolId },
+        select: { id: true },
+      });
+      if (!department) throw new NotFoundException('Department not found in this school');
+    }
+    if (locationId) {
+      const location = await this.prisma.inventoryLocation.findFirst({
+        where: { id: locationId, schoolId },
+        select: { id: true },
+      });
+      if (!location) throw new NotFoundException('Location not found in this school');
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const assignment = await tx.assetAssignment.create({
         data: {
           assetId,
-          ...data,
+          assignedStaffId,
+          assignedDeptId,
+          locationId,
+          expectedReturnDate: data?.expectedReturnDate ? new Date(data.expectedReturnDate) : null,
+          conditionAtAssignment: data?.conditionAtAssignment || asset.condition,
           issuedById: userId,
         },
+        include: { staff: true, department: true, location: true },
       });
 
       await tx.asset.update({
         where: { id: assetId },
         data: {
           status: 'ASSIGNED',
-          assignedStaffId: data.assignedStaffId,
-          assignedDeptId: data.assignedDeptId,
-          locationId: data.locationId,
+          assignedStaffId,
+          assignedDeptId,
+          locationId: locationId ?? asset.locationId,
         },
       });
 

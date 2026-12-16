@@ -13,7 +13,9 @@ function studentPortalHarness() {
     updateGoal: jest.fn(),
     deleteGoal: jest.fn(),
   };
-  const service = new StudentPortalService(prisma, studentAccess, audit, progress);
+  const reportCards: any = { renderSinglePdf: jest.fn() };
+  const pdf: any = { renderReceiptPdf: jest.fn() };
+  const service = new StudentPortalService(prisma, studentAccess, audit, progress, reportCards, pdf);
   return { service, prisma, studentAccess, audit, progress };
 }
 

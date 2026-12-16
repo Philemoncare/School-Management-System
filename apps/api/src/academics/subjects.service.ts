@@ -1,4 +1,4 @@
-import { Injectable, ConflictException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, ConflictException, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { TeacherAccessService } from '../common/access/teacher-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -13,13 +13,19 @@ export class SubjectsService {
   ) {}
 
   async create(schoolId: string, dto: CreateSubjectDto, actorId: string) {
+    const code = dto.code.trim();
+    const name = dto.name.trim();
+    if (!code || !name) throw new BadRequestException('Subject name and code are required.');
+
     const existing = await this.prisma.subject.findFirst({
-      where: { schoolId, code: dto.code },
+      where: { schoolId, code },
     });
-    if (existing) throw new ConflictException('Subject code already exists');
+    if (existing) {
+      throw new ConflictException(`Subject code "${code}" is already used by "${existing.name}"`);
+    }
 
     const subject = await this.prisma.subject.create({
-      data: { ...dto, schoolId },
+      data: { ...dto, name, code, schoolId },
     });
 
     await this.audit.log({
@@ -61,11 +67,27 @@ export class SubjectsService {
   }
 
   async update(schoolId: string, id: string, dto: UpdateSubjectDto, actorId: string) {
-    await this.findOne(schoolId, id);
+    const current = await this.findOne(schoolId, id);
+
+    if (dto.code !== undefined) {
+      const code = dto.code.trim();
+      if (!code) throw new BadRequestException('Subject code cannot be empty.');
+      const duplicate = await this.prisma.subject.findFirst({
+        where: { schoolId, code, NOT: { id } },
+      });
+      if (duplicate) {
+        throw new ConflictException(`Subject code "${code}" is already used by "${duplicate.name}"`);
+      }
+    }
 
     const updated = await this.prisma.subject.update({
       where: { id },
-      data: dto,
+      data: {
+        ...dto,
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.code !== undefined ? { code: dto.code.trim() } : {}),
+        ...(dto.shortName !== undefined ? { shortName: dto.shortName.trim() } : {}),
+      },
     });
 
     await this.audit.log({
@@ -74,6 +96,7 @@ export class SubjectsService {
       action: 'SUBJECT_UPDATED',
       module: 'ACADEMICS',
       resourceId: id,
+      metadata: { previousName: current.name, name: updated.name },
     });
 
     return updated;

@@ -2,10 +2,13 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
 import {
   AlertCircle,
   BarChart3,
+  CalendarClock,
   CalendarDays,
   CheckCircle2,
   ClipboardCopy,
@@ -174,6 +177,23 @@ type ShareResult = {
   publicUrl: string;
 };
 
+type ScheduleConfig = {
+  enabled: boolean;
+  frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'TERM';
+  channels: string[];
+  expiresInDays: number;
+  classIds: string[];
+  lastRunAt: string | null;
+  lastRunTermId: string | null;
+};
+
+const FREQUENCIES = [
+  { value: 'DAILY', label: 'Daily', hint: 'Every day' },
+  { value: 'WEEKLY', label: 'Weekly', hint: 'Every 7 days' },
+  { value: 'MONTHLY', label: 'Monthly', hint: 'Every 28 days' },
+  { value: 'TERM', label: 'Per term', hint: 'Once per active term' },
+];
+
 const PERIODS = [
   { value: 'DAILY', label: 'Daily', hint: 'Today' },
   { value: 'WEEKLY', label: 'Weekly', hint: 'Last 7 days' },
@@ -226,6 +246,16 @@ export default function PerformanceWorkspace({
   const [shares, setShares] = useState<ShareRecord[]>([]);
   const [sharesError, setSharesError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const { user, activeSchoolId } = useAuth();
+  const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
+  const canManageSchedule = allowSharing && (roles.includes('SCHOOL_ADMIN') || roles.includes('PRINCIPAL'));
+
+  const [schedule, setSchedule] = useState<ScheduleConfig | null>(null);
+  const [scheduleLoading, setScheduleLoading] = useState(false);
+  const [scheduleSaving, setScheduleSaving] = useState(false);
+  const [scheduleError, setScheduleError] = useState('');
+  const [scheduleSaved, setScheduleSaved] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -297,6 +327,76 @@ export default function PerformanceWorkspace({
   useEffect(() => {
     void loadShares();
   }, [loadShares]);
+
+  const loadSchedule = useCallback(async () => {
+    if (!canManageSchedule) return;
+    setScheduleLoading(true);
+    try {
+      const data = (await apiFetch('/results/performance/report-schedule')) as ScheduleConfig;
+      setSchedule(data);
+      setScheduleError('');
+    } catch (err: any) {
+      setScheduleError(err?.message || 'Unable to load the automated report schedule.');
+    } finally {
+      setScheduleLoading(false);
+    }
+  }, [canManageSchedule]);
+
+  useEffect(() => {
+    void loadSchedule();
+  }, [loadSchedule]);
+
+  const saveSchedule = async () => {
+    if (!schedule) return;
+    setScheduleSaving(true);
+    setScheduleError('');
+    setScheduleSaved(false);
+    try {
+      const data = (await apiFetch('/results/performance/report-schedule', {
+        method: 'PUT',
+        body: JSON.stringify({
+          enabled: schedule.enabled,
+          frequency: schedule.frequency,
+          channels: schedule.channels,
+          expiresInDays: schedule.expiresInDays,
+          classIds: schedule.classIds,
+        }),
+      })) as ScheduleConfig;
+      setSchedule(data);
+      setScheduleSaved(true);
+      setTimeout(() => setScheduleSaved(false), 3000);
+    } catch (err: any) {
+      setScheduleError(err?.message || 'Unable to save the automated report schedule.');
+    } finally {
+      setScheduleSaving(false);
+    }
+  };
+
+  const toggleScheduleChannel = (channel: string) => {
+    setSchedule((prev) =>
+      prev
+        ? {
+            ...prev,
+            channels: prev.channels.includes(channel)
+              ? prev.channels.filter((item) => item !== channel)
+              : [...prev.channels, channel],
+          }
+        : prev,
+    );
+  };
+
+  const toggleScheduleClass = (classId: string) => {
+    setSchedule((prev) =>
+      prev
+        ? {
+            ...prev,
+            classIds: prev.classIds.includes(classId)
+              ? prev.classIds.filter((item) => item !== classId)
+              : [...prev.classIds, classId],
+          }
+        : prev,
+    );
+  };
 
   const openStudent = async (studentId: string) => {
     setSelectedStudentId(studentId);
@@ -626,6 +726,156 @@ export default function PerformanceWorkspace({
           </div>
         </>
       ) : null}
+
+      {canManageSchedule && (
+        <div className="rounded-xl border border-warm-200 bg-card shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b border-warm-100 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-charcoal-900 flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-forest-700" />
+                Automated guardian reports
+              </h2>
+              <p className="text-[11px] text-warm-500 mt-0.5">
+                Send every eligible student&apos;s performance report to their guardians automatically on a schedule.
+                Students without published results, attendance or assessment data are skipped — no empty reports are
+                sent, and a student already sent a report for the current window is not sent a duplicate.
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => void loadSchedule()} disabled={scheduleLoading}>
+              {scheduleLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+            </Button>
+          </div>
+
+          {scheduleError && <div className="px-5 py-3 text-xs text-rose-700 bg-rose-50">{scheduleError}</div>}
+
+          {schedule ? (
+            <div className="p-5 space-y-4">
+              <label className="flex items-center gap-2.5 text-sm font-semibold text-charcoal-900">
+                <input
+                  type="checkbox"
+                  checked={schedule.enabled}
+                  onChange={(event) => setSchedule((prev) => (prev ? { ...prev, enabled: event.target.checked } : prev))}
+                  className="w-4 h-4 rounded border-warm-300 text-forest-700 focus:ring-forest-500"
+                />
+                Enable automated sending
+              </label>
+
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-warm-500 mb-1.5">Frequency</p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {FREQUENCIES.map((frequency) => (
+                    <button
+                      key={frequency.value}
+                      type="button"
+                      disabled={!schedule.enabled}
+                      onClick={() =>
+                        setSchedule((prev) =>
+                          prev ? { ...prev, frequency: frequency.value as ScheduleConfig['frequency'] } : prev,
+                        )
+                      }
+                      className={`rounded-lg border px-3 py-2 text-left transition-colors disabled:opacity-50 ${
+                        schedule.frequency === frequency.value
+                          ? 'border-forest-700 bg-white shadow-sm'
+                          : 'border-warm-200 bg-white/60 hover:bg-white'
+                      }`}
+                    >
+                      <span className="block text-xs font-semibold text-charcoal-900">{frequency.label}</span>
+                      <span className="block text-[10px] text-warm-400">{frequency.hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!schedule.enabled}
+                  onClick={() => toggleScheduleChannel('EMAIL')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                    schedule.channels.includes('EMAIL')
+                      ? 'border-forest-700 bg-white text-forest-800'
+                      : 'border-warm-200 bg-white/50 text-warm-500'
+                  }`}
+                >
+                  <Mail className="w-3.5 h-3.5" /> Email
+                </button>
+                <button
+                  type="button"
+                  disabled={!schedule.enabled}
+                  onClick={() => toggleScheduleChannel('SMS')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                    schedule.channels.includes('SMS')
+                      ? 'border-forest-700 bg-white text-forest-800'
+                      : 'border-warm-200 bg-white/50 text-warm-500'
+                  }`}
+                >
+                  <Smartphone className="w-3.5 h-3.5" /> SMS link
+                </button>
+                <label className="ml-auto flex items-center gap-2 text-[11px] text-warm-600">
+                  Links expire in
+                  <select
+                    value={schedule.expiresInDays}
+                    disabled={!schedule.enabled}
+                    onChange={(event) =>
+                      setSchedule((prev) => (prev ? { ...prev, expiresInDays: Number(event.target.value) } : prev))
+                    }
+                    className="rounded-md border border-warm-200 bg-white px-2 py-1 text-xs disabled:opacity-50"
+                  >
+                    {[1, 3, 7, 14, 30, 90].map((days) => (
+                      <option key={days} value={days}>
+                        {days} day{days === 1 ? '' : 's'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-warm-500 mb-1.5">
+                  Classes (leave empty for the whole school)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {classes.map((klass) => (
+                    <button
+                      key={klass.id}
+                      type="button"
+                      disabled={!schedule.enabled}
+                      onClick={() => toggleScheduleClass(klass.id)}
+                      className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                        schedule.classIds.includes(klass.id)
+                          ? 'border-forest-700 bg-forest-50 text-forest-800'
+                          : 'border-warm-200 bg-white text-warm-600 hover:bg-warm-50'
+                      }`}
+                    >
+                      {klass.name}
+                    </button>
+                  ))}
+                  {classes.length === 0 && <p className="text-[11px] text-warm-400">No classes found.</p>}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <Button onClick={() => void saveSchedule()} disabled={scheduleSaving}>
+                  {scheduleSaving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <CheckCircle2 className="w-4 h-4 mr-2" />}
+                  Save schedule
+                </Button>
+                {scheduleSaved && (
+                  <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Saved
+                  </span>
+                )}
+                {schedule.lastRunAt && (
+                  <span className="ml-auto text-[10px] text-warm-400">Last run: {formatDateTime(schedule.lastRunAt)}</span>
+                )}
+              </div>
+            </div>
+          ) : (
+            !scheduleLoading && (
+              <p className="px-5 py-6 text-xs text-warm-500">Unable to load the schedule settings.</p>
+            )
+          )}
+        </div>
+      )}
 
       {allowSharing && (
         <div className="rounded-xl border border-warm-200 bg-card shadow-sm overflow-hidden">

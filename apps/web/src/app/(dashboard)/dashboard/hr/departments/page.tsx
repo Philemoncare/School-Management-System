@@ -1,75 +1,70 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { apiFetch } from '@/lib/api/client';
-import { useAuth } from '@/context/auth-context';
-import { collectUserRoles } from '@/lib/auth/roles';
-import { Button } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/input';
-import { Modal } from '@/components/ui/modal';
-import { EmptyState } from '@/components/ui/empty-state';
-import { showFeedback } from '@/components/layout/global-feedback';
 import {
   ArrowLeft,
   BookOpen,
   Building2,
-  CalendarCheck,
-  CheckCircle2,
-  Loader2,
   PencilLine,
   Plus,
   Power,
   RefreshCw,
-  Search,
   Trash2,
-  User,
   Users,
-  X,
 } from 'lucide-react';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles } from '@/lib/auth/roles';
+import { PageHeader } from '@/components/layout/page-header';
+import { showFeedback } from '@/components/layout/global-feedback';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Select } from '@/components/ui/input';
+import { Modal } from '@/components/ui/modal';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { Alert } from '@/components/ui/alert';
+import { Badge, StatusBadge, humanizeStatus } from '@/components/ui/badge';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { SearchField } from '@/components/ui/search-field';
+import { Pagination } from '@/components/ui/pagination';
+import { DepartmentModal } from '@/components/hr/department-modal';
 
-interface Department {
-  id: string;
-  name: string;
-  code: string;
-  description?: string | null;
-  type: 'ACADEMIC' | 'ADMINISTRATIVE';
-  isActive: boolean;
-  headStaffId?: string | null;
-  headTeacherId?: string | null;
-  headStaff?: { id: string; firstName: string; lastName: string } | null;
-  headTeacher?: { id: string; firstName: string; lastName: string } | null;
-  _count?: {
-    staff: number;
-    teachers: number;
-    positions: number;
-    subjects?: number;
-    classes?: number;
-  };
-}
+type DetailTab = 'overview' | 'members' | 'subjects' | 'classes' | 'performance';
 
-interface DirectoryEntry {
-  id: string;
-  firstName: string;
-  lastName: string;
-  type: 'STAFF' | 'TEACHER';
-}
+const DETAIL_TABS: Array<{ id: DetailTab; label: string }> = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'members', label: 'Members' },
+  { id: 'subjects', label: 'Subjects' },
+  { id: 'classes', label: 'Classes' },
+  { id: 'performance', label: 'Performance' },
+];
 
-interface SubjectOption {
-  id: string;
-  name: string;
-  code: string;
-  subjectType?: string;
-  isActive?: boolean;
-}
+const TYPE_OPTIONS = [
+  { value: 'ALL', label: 'All types' },
+  { value: 'ACADEMIC', label: 'Academic' },
+  { value: 'ADMINISTRATIVE', label: 'Administrative' },
+];
 
-interface ClassOption {
-  id: string;
-  name: string;
-  code: string;
-  level?: number | string;
-  isActive?: boolean;
-}
+const STATUS_OPTIONS = [
+  { value: 'ALL', label: 'All statuses' },
+  { value: 'ACTIVE', label: 'Active only' },
+  { value: 'INACTIVE', label: 'Inactive only' },
+];
 
 function asArray<T>(value: any): T[] {
   if (Array.isArray(value)) return value;
@@ -83,47 +78,78 @@ function personName(person: any) {
   return `${person.firstName || ''} ${person.lastName || ''}`.trim();
 }
 
+function percent(value: unknown) {
+  return value == null ? '—' : `${value}%`;
+}
+
 export default function DepartmentsPage() {
   const { user, activeSchoolId } = useAuth();
   const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
-  const canManage = roles.some((role) => ['HR_OFFICER', 'SCHOOL_ADMIN', 'ADMIN'].includes(role));
+  // Matches the @Roles guards on the department write endpoints.
+  const canManage = roles.some((role) => ['HR_OFFICER', 'SCHOOL_ADMIN'].includes(role));
 
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [people, setPeople] = useState<DirectoryEntry[]>([]);
-  const [subjects, setSubjects] = useState<SubjectOption[]>([]);
-  const [classes, setClasses] = useState<ClassOption[]>([]);
+  const [departments, setDepartments] = useState<any[]>([]);
+  const [people, setPeople] = useState<any[]>([]);
+  const [subjects, setSubjects] = useState<any[]>([]);
+  const [classes, setClasses] = useState<any[]>([]);
+  const [optionsWarning, setOptionsWarning] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('ACTIVE');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
   const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<Department | null>(null);
+  const [editing, setEditing] = useState<any>(null);
+
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detail, setDetail] = useState<any>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState('');
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<DetailTab>('overview');
   const [busy, setBusy] = useState('');
   const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
+  const [memberToAdd, setMemberToAdd] = useState('');
+  const [headValue, setHeadValue] = useState('');
+  const [pendingRemoval, setPendingRemoval] = useState<{
+    memberType: 'TEACHER' | 'STAFF';
+    memberId: string;
+    name: string;
+  } | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<any>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
+    setError(null);
+    setOptionsWarning(null);
     try {
       const [departmentData, directoryData, subjectData, classData] = await Promise.all([
         apiFetch('/hr/departments'),
-        apiFetch('/hr/staff').catch(() => []),
-        apiFetch('/subjects').catch(() => []),
-        apiFetch('/classes').catch(() => []),
+        apiFetch('/hr/staff').catch(() => null),
+        apiFetch('/subjects').catch(() => null),
+        apiFetch('/classes').catch(() => null),
       ]);
-      setDepartments(asArray<Department>(departmentData));
-      setPeople(asArray<DirectoryEntry>(directoryData));
-      setSubjects(asArray<SubjectOption>(subjectData));
-      setClasses(asArray<ClassOption>(classData));
-    } catch (err: any) {
+      setDepartments(asArray(departmentData));
+      setPeople(asArray(directoryData));
+      setSubjects(asArray(subjectData));
+      setClasses(asArray(classData));
+
+      const missing: string[] = [];
+      if (!Array.isArray(directoryData)) missing.push('the staff directory');
+      if (!Array.isArray(subjectData)) missing.push('subjects');
+      if (!Array.isArray(classData)) missing.push('classes');
+      setOptionsWarning(
+        missing.length
+          ? `Could not load ${missing.join(', ')}. Assignment controls that need them are disabled.`
+          : null,
+      );
+    } catch (err) {
       setDepartments([]);
-      setError(err?.message || 'Could not load departments.');
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -135,14 +161,23 @@ export default function DepartmentsPage() {
 
   const loadDetail = useCallback(async (id: string) => {
     setDetailLoading(true);
-    setDetailError('');
+    setDetailError(null);
     try {
       const data = await apiFetch(`/hr/departments/${id}`);
       setDetail(data);
-      setSelectedSubjectIds((data.subjects || []).map((subject: any) => subject.id));
-      setSelectedClassIds((data.classes || []).map((klass: any) => klass.id));
-    } catch (err: any) {
-      setDetailError(err?.message || 'Could not load department details.');
+      setSelectedSubjectIds((data?.subjects || []).map((subject: any) => subject.id));
+      setSelectedClassIds((data?.classes || []).map((klass: any) => klass.id));
+      setHeadValue(
+        data?.headStaffId
+          ? `staff:${data.headStaffId}`
+          : data?.headTeacherId
+            ? `teacher:${data.headTeacherId}`
+            : '',
+      );
+      setMemberToAdd('');
+    } catch (err) {
+      setDetail(null);
+      setDetailError(ApiError.getStandardErrorMessage(err));
     } finally {
       setDetailLoading(false);
     }
@@ -151,6 +186,7 @@ export default function DepartmentsPage() {
   function openDetail(id: string) {
     setDetailId(id);
     setDetail(null);
+    setDetailTab('overview');
     void loadDetail(id);
   }
 
@@ -162,12 +198,27 @@ export default function DepartmentsPage() {
       if (statusFilter === 'INACTIVE' && department.isActive) return false;
       if (!needle) return true;
       return (
-        department.name.toLowerCase().includes(needle) ||
-        department.code.toLowerCase().includes(needle) ||
-        (department.description ?? '').toLowerCase().includes(needle)
+        String(department.name ?? '')
+          .toLowerCase()
+          .includes(needle) ||
+        String(department.code ?? '')
+          .toLowerCase()
+          .includes(needle) ||
+        String(department.description ?? '')
+          .toLowerCase()
+          .includes(needle)
       );
     });
   }, [departments, search, typeFilter, statusFilter]);
+
+  const paged = useMemo(
+    () => visible.slice((page - 1) * pageSize, page * pageSize),
+    [visible, page, pageSize],
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, typeFilter, statusFilter]);
 
   const stats = useMemo(
     () => ({
@@ -179,7 +230,37 @@ export default function DepartmentsPage() {
     [departments],
   );
 
-  async function toggleStatus(department: Department) {
+  const activeFilters =
+    (search.trim() ? 1 : 0) + (typeFilter !== 'ALL' ? 1 : 0) + (statusFilter !== 'ALL' ? 1 : 0);
+
+  const memberOptions = useMemo(() => {
+    const teacherIds = new Set((detail?.teachers || []).map((item: any) => item.id));
+    const staffIds = new Set((detail?.staff || []).map((item: any) => item.id));
+    return people
+      .filter(
+        (person) =>
+          !(person.type === 'TEACHER' ? teacherIds.has(person.id) : staffIds.has(person.id)),
+      )
+      .map((person) => ({
+        value: `${person.type}:${person.id}`,
+        label: `${personName(person)} (${person.type === 'TEACHER' ? 'Teacher' : 'Staff'})`,
+        description: person.employeeId || undefined,
+      }));
+  }, [detail, people]);
+
+  const headOptions = useMemo(
+    () => [
+      { value: '', label: 'No head assigned' },
+      ...people.map((person) => ({
+        value: `${person.type === 'STAFF' ? 'staff' : 'teacher'}:${person.id}`,
+        label: `${personName(person)} (${person.type === 'STAFF' ? 'Staff' : 'Teacher'})`,
+        description: person.employeeId || undefined,
+      })),
+    ],
+    [people],
+  );
+
+  async function toggleStatus(department: any) {
     setBusy(`status-${department.id}`);
     try {
       await apiFetch(`/hr/departments/${department.id}/status`, {
@@ -190,17 +271,49 @@ export default function DepartmentsPage() {
         'SUCCESS',
         `${department.name} ${department.isActive ? 'deactivated' : 'activated'}.`,
       );
+      setPendingStatus(null);
       await load();
       if (detailId === department.id) await loadDetail(department.id);
-    } catch (err: any) {
-      showFeedback('ERROR', err?.message || 'Could not update department status.');
+    } catch (err) {
+      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
     } finally {
       setBusy('');
     }
   }
 
-  async function addMember(memberType: 'TEACHER' | 'STAFF', memberId: string) {
-    if (!detailId || !memberId) return;
+  async function saveHead() {
+    if (!detailId) return;
+    const [headType, headId] = headValue ? headValue.split(':') : ['', ''];
+    setBusy('head');
+    try {
+      const updated = await apiFetch(`/hr/departments/${detailId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          // Empty strings clear the head on both sides.
+          headStaffId: headType === 'staff' ? headId : '',
+          headTeacherId: headType === 'teacher' ? headId : '',
+        }),
+      });
+      setDetail(updated);
+      setHeadValue(
+        updated?.headStaffId
+          ? `staff:${updated.headStaffId}`
+          : updated?.headTeacherId
+            ? `teacher:${updated.headTeacherId}`
+            : '',
+      );
+      showFeedback('SUCCESS', 'Head of department updated.');
+      await load();
+    } catch (err) {
+      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function addMember() {
+    if (!detailId || !memberToAdd) return;
+    const [memberType, memberId] = memberToAdd.split(':') as ['TEACHER' | 'STAFF', string];
     setBusy('member-add');
     try {
       const updated = await apiFetch(`/hr/departments/${detailId}/members`, {
@@ -208,28 +321,30 @@ export default function DepartmentsPage() {
         body: JSON.stringify({ memberType, memberId }),
       });
       setDetail(updated);
+      setMemberToAdd('');
       showFeedback('SUCCESS', 'Member assigned to department.');
       await load();
-    } catch (err: any) {
-      showFeedback('ERROR', err?.message || 'Could not assign member.');
+    } catch (err) {
+      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
     } finally {
       setBusy('');
     }
   }
 
-  async function removeMember(memberType: 'TEACHER' | 'STAFF', memberId: string) {
-    if (!detailId) return;
-    setBusy(`member-${memberId}`);
+  async function removeMember() {
+    if (!detailId || !pendingRemoval) return;
+    setBusy(`member-${pendingRemoval.memberId}`);
     try {
       const updated = await apiFetch(
-        `/hr/departments/${detailId}/members/${memberType}/${memberId}`,
+        `/hr/departments/${detailId}/members/${pendingRemoval.memberType}/${pendingRemoval.memberId}`,
         { method: 'DELETE' },
       );
       setDetail(updated);
       showFeedback('SUCCESS', 'Member removed from department.');
+      setPendingRemoval(null);
       await load();
-    } catch (err: any) {
-      showFeedback('ERROR', err?.message || 'Could not remove member.');
+    } catch (err) {
+      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
     } finally {
       setBusy('');
     }
@@ -248,259 +363,254 @@ export default function DepartmentsPage() {
         ),
       });
       setDetail(updated);
-      setSelectedSubjectIds((updated.subjects || []).map((item: any) => item.id));
-      setSelectedClassIds((updated.classes || []).map((item: any) => item.id));
+      setSelectedSubjectIds((updated?.subjects || []).map((item: any) => item.id));
+      setSelectedClassIds((updated?.classes || []).map((item: any) => item.id));
       showFeedback('SUCCESS', `${kind === 'subjects' ? 'Subjects' : 'Classes'} updated.`);
       await load();
-    } catch (err: any) {
-      showFeedback('ERROR', err?.message || `Could not update ${kind}.`);
+    } catch (err) {
+      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
     } finally {
       setBusy('');
     }
   }
 
+  function toggleSelection(
+    id: string,
+    selected: string[],
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+  ) {
+    setter(selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]);
+  }
+
   const detailMembers = useMemo(() => {
-    const teacherIds = new Set((detail?.teachers || []).map((t: any) => t.id));
-    const staffIds = new Set((detail?.staff || []).map((s: any) => s.id));
-    return {
-      availableTeachers: people.filter((p) => p.type === 'TEACHER' && !teacherIds.has(p.id)),
-      availableStaff: people.filter((p) => p.type === 'STAFF' && !staffIds.has(p.id)),
-    };
-  }, [detail, people]);
+    const teachers = (detail?.teachers || []).map((item: any) => ({ ...item, memberType: 'TEACHER' }));
+    const staff = (detail?.staff || []).map((item: any) => ({ ...item, memberType: 'STAFF' }));
+    return [...teachers, ...staff].sort((a, b) =>
+      personName(a).localeCompare(personName(b)),
+    );
+  }, [detail]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <Link
-            href="/dashboard/hr"
-            className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-warm-600 hover:text-charcoal-900"
-          >
-            <ArrowLeft size={14} /> Human resources
-          </Link>
-          <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-charcoal-900">
-            <Building2 className="text-forest-700" size={26} /> Departments
-          </h1>
-          <p className="mt-1 text-sm font-medium text-warm-500">
-            Manage academic and administrative departments, department heads, teachers, staff,
-            subjects, classes and performance.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={load}
-            disabled={loading}
-            leftIcon={<RefreshCw size={14} className={loading ? 'animate-spin' : undefined} />}
-          >
-            Refresh
-          </Button>
-          {canManage && (
-            <Button size="sm" onClick={() => setCreating(true)} leftIcon={<Plus size={16} />}>
-              New department
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Total departments" value={stats.total} icon={<Building2 size={16} />} />
-        <StatTile label="Academic" value={stats.academic} icon={<BookOpen size={16} />} />
-        <StatTile label="Administrative" value={stats.administrative} icon={<Users size={16} />} />
-        <StatTile label="Active" value={stats.active} icon={<CheckCircle2 size={16} />} />
-      </div>
-
-      <div className="flex flex-col gap-3 rounded-2xl border border-warm-200 bg-card p-3 sm:flex-row sm:items-center">
-        <div className="flex-1">
-          <Input
-            type="search"
-            aria-label="Search departments"
-            placeholder="Search by name, code or description…"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            leftIcon={<Search size={16} />}
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:w-[340px]">
-          <Select
-            aria-label="Filter by department type"
-            value={typeFilter}
-            onChange={(event) => setTypeFilter(event.target.value)}
-            options={[
-              { value: 'ALL', label: 'All types' },
-              { value: 'ACADEMIC', label: 'Academic' },
-              { value: 'ADMINISTRATIVE', label: 'Administrative' },
-            ]}
-          />
-          <Select
-            aria-label="Filter by department status"
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            options={[
-              { value: 'ACTIVE', label: 'Active' },
-              { value: 'INACTIVE', label: 'Inactive' },
-              { value: 'ALL', label: 'All statuses' },
-            ]}
-          />
-        </div>
-      </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-danger-200 bg-danger-50 p-4 text-sm font-semibold text-danger-700 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <span>{error}</span>
-          <Button variant="outline" size="sm" onClick={load}>
-            Try again
-          </Button>
-        </div>
-      )}
-
-      {loading && departments.length === 0 ? (
-        <div className="flex items-center justify-center gap-2 py-16 text-sm font-medium text-warm-500">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading departments…
-        </div>
-      ) : departments.length === 0 && !error ? (
-        <EmptyState
-          icon={<Building2 className="h-8 w-8" />}
-          title="No departments yet"
-          description="Create academic or administrative departments to organise teachers, staff, subjects and classes."
-          actionButton={
-            canManage ? (
-              <Button onClick={() => setCreating(true)} leftIcon={<Plus size={16} />}>
-                Create department
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Human resources"
+        title="Departments"
+        description="Organise teaching and administrative departments, their heads, members, subjects and classes."
+        actions={
+          <>
+            <Link href="/dashboard/hr">
+              <Button variant="outline" leftIcon={<ArrowLeft className="h-4 w-4" />}>
+                HR overview
               </Button>
-            ) : undefined
-          }
-        />
-      ) : visible.length === 0 && !error ? (
-        <EmptyState
-          icon={<Search className="h-8 w-8" />}
-          title="No matching departments"
-          description="Try a different search, type or status filter."
-          actionButton={
+            </Link>
             <Button
               variant="outline"
-              onClick={() => {
-                setSearch('');
-                setTypeFilter('ALL');
-                setStatusFilter('ALL');
-              }}
+              onClick={load}
+              isLoading={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
             >
-              Clear filters
+              Refresh
             </Button>
-          }
-        />
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {visible.map((department) => {
-            const head = department.headStaff ?? department.headTeacher ?? null;
-            const memberCount =
-              (department._count?.staff ?? 0) + (department._count?.teachers ?? 0);
-            return (
-              <section
-                key={department.id}
-                className={`flex flex-col rounded-2xl border bg-card p-5 shadow-xs transition hover:shadow-sm ${
-                  department.isActive ? 'border-warm-200' : 'border-warm-200 opacity-70'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sage-50 text-forest-700">
-                    <Building2 size={18} />
-                  </span>
-                  <div className="flex flex-wrap items-center justify-end gap-1.5">
-                    <span
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                        department.type === 'ACADEMIC'
-                          ? 'border-forest-200 bg-forest-50 text-forest-800'
-                          : 'border-terracotta-200 bg-terracotta-50 text-terracotta-800'
-                      }`}
-                    >
-                      {department.type === 'ACADEMIC' ? 'Academic' : 'Administrative'}
-                    </span>
-                    <span className="rounded-md bg-warm-100 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-warm-600">
-                      {department.code}
-                    </span>
-                  </div>
-                </div>
+            {canManage && (
+              <Button onClick={() => setCreating(true)} leftIcon={<Plus className="h-4 w-4" />}>
+                New department
+              </Button>
+            )}
+          </>
+        }
+      />
 
-                <button
-                  type="button"
-                  onClick={() => openDetail(department.id)}
-                  className="mt-4 text-left"
-                >
-                  <h2 className="text-base font-bold text-charcoal-900 hover:text-forest-800">
-                    {department.name}
-                  </h2>
-                </button>
-                <p className="mt-1 line-clamp-2 min-h-[2rem] text-xs text-warm-500">
-                  {department.description || 'No description recorded.'}
-                </p>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Departments" value={stats.total} icon={<Building2 className="h-4 w-4" />} />
+        <MetricCard label="Academic" value={stats.academic} icon={<BookOpen className="h-4 w-4" />} />
+        <MetricCard label="Administrative" value={stats.administrative} icon={<Users className="h-4 w-4" />} />
+        <MetricCard label="Active" value={stats.active} icon={<Power className="h-4 w-4" />} />
+      </div>
 
-                <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-ivory-100 pt-4 text-xs">
-                  <div className="col-span-2 flex items-center gap-2 text-warm-600">
-                    <User size={14} className="text-warm-400" />
-                    <dt className="sr-only">Department head</dt>
-                    <dd>{head ? personName(head) : 'No head assigned'}</dd>
-                  </div>
-                  <div className="flex items-center gap-2 text-warm-600">
-                    <Users size={14} className="text-warm-400" />
-                    <dd>{memberCount} member{memberCount === 1 ? '' : 's'}</dd>
-                  </div>
-                  <div className="flex items-center gap-2 text-warm-600">
-                    <BookOpen size={14} className="text-warm-400" />
-                    <dd>{department._count?.subjects ?? 0} subject{(department._count?.subjects ?? 0) === 1 ? '' : 's'}</dd>
-                  </div>
-                  {!department.isActive && (
-                    <div className="col-span-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-warm-500">
-                      <Power size={13} /> Inactive department
-                    </div>
-                  )}
-                </dl>
-
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-ivory-100 pt-4">
-                  <Button size="xs" onClick={() => openDetail(department.id)}>
-                    View department
-                  </Button>
-                  {canManage && (
-                    <>
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        onClick={() => setEditing(department)}
-                        leftIcon={<PencilLine size={12} />}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => toggleStatus(department)}
-                        disabled={busy === `status-${department.id}`}
-                        leftIcon={<Power size={12} />}
-                      >
-                        {department.isActive ? 'Deactivate' : 'Activate'}
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </section>
-            );
-          })}
-        </div>
+      {optionsWarning && (
+        <Alert type="warning" title="Some reference data is unavailable">
+          {optionsWarning}
+        </Alert>
       )}
+
+      <FilterBar
+        activeCount={activeFilters}
+        onReset={() => {
+          setSearch('');
+          setTypeFilter('ALL');
+          setStatusFilter('ALL');
+        }}
+      >
+        <SearchField
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Search departments"
+          aria-label="Search departments"
+          containerClassName="sm:w-72"
+        />
+        <Select
+          label="Type"
+          value={typeFilter}
+          options={TYPE_OPTIONS}
+          onChange={(event) => setTypeFilter(event.target.value)}
+          className="sm:w-48"
+        />
+        <Select
+          label="Status"
+          value={statusFilter}
+          options={STATUS_OPTIONS}
+          onChange={(event) => setStatusFilter(event.target.value)}
+          className="sm:w-48"
+        />
+      </FilterBar>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Department directory</CardTitle>
+          <CardDescription>
+            {visible.length} department{visible.length === 1 ? '' : 's'} match the current filters.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {loading ? (
+            <SkeletonTable rows={6} />
+          ) : error ? (
+            <ErrorState
+              title="Could not load departments"
+              description={error}
+              action={
+                <Button variant="outline" onClick={load}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : (
+            <>
+              <TableContainer>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Department</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Head</TableHead>
+                      <TableHead align="right">Members</TableHead>
+                      <TableHead align="right">Subjects</TableHead>
+                      <TableHead align="right">Classes</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead align="right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paged.length ? (
+                      paged.map((department) => (
+                        <TableRow key={department.id}>
+                          <TableCell>
+                            <p className="font-medium text-foreground">{department.name}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {department.code}
+                              {department.description ? ` · ${department.description}` : ''}
+                            </p>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {humanizeStatus(department.type)}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {personName(department.headStaff || department.headTeacher) ||
+                              'Not assigned'}
+                          </TableCell>
+                          <TableCell align="right" className="text-foreground">
+                            {Number(department._count?.teachers ?? 0) +
+                              Number(department._count?.staff ?? 0)}
+                          </TableCell>
+                          <TableCell align="right" className="text-foreground">
+                            {Number(department._count?.subjects ?? 0)}
+                          </TableCell>
+                          <TableCell align="right" className="text-foreground">
+                            {Number(department._count?.classes ?? 0)}
+                          </TableCell>
+                          <TableCell>
+                            <StatusBadge
+                              status={department.isActive ? 'ACTIVE' : 'INACTIVE'}
+                              label={department.isActive ? 'Active' : 'Inactive'}
+                            />
+                          </TableCell>
+                          <TableCell align="right">
+                            <div className="flex justify-end gap-1">
+                              <Button size="sm" variant="ghost" onClick={() => openDetail(department.id)}>
+                                Open
+                              </Button>
+                              {canManage && (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => setEditing(department)}
+                                    leftIcon={<PencilLine className="h-4 w-4" />}
+                                  >
+                                    Edit
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    isLoading={busy === `status-${department.id}`}
+                                    onClick={() => setPendingStatus(department)}
+                                    leftIcon={<Power className="h-4 w-4" />}
+                                  >
+                                    {department.isActive ? 'Deactivate' : 'Activate'}
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableEmptyRow colSpan={8}>
+                        <EmptyState
+                          icon={<Building2 className="h-6 w-6" />}
+                          title="No departments found"
+                          description={
+                            activeFilters
+                              ? 'No department matches the current filters.'
+                              : 'Create the first department to organise staff and subjects.'
+                          }
+                          actionButton={
+                            canManage && !activeFilters ? (
+                              <Button onClick={() => setCreating(true)}>New department</Button>
+                            ) : undefined
+                          }
+                        />
+                      </TableEmptyRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+
+              <Pagination
+                page={page}
+                pageSize={pageSize}
+                total={visible.length}
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
+            </>
+          )}
+        </CardContent>
+      </Card>
 
       {(creating || editing) && (
         <DepartmentModal
-          department={editing ?? undefined}
+          isOpen
+          department={editing}
           people={people}
           onClose={() => {
             setCreating(false);
             setEditing(null);
           }}
-          onSaved={async (saved: any) => {
+          onSaved={async (saved) => {
             setCreating(false);
             setEditing(null);
             await load();
@@ -510,555 +620,489 @@ export default function DepartmentsPage() {
       )}
 
       {detailId && (
-        <div className="fixed inset-0 z-[80] flex justify-end">
-          <div
-            className="absolute inset-0 bg-charcoal-950/40"
-            onClick={() => setDetailId(null)}
-            aria-hidden="true"
-          />
-          <aside className="relative flex h-full w-full max-w-2xl flex-col overflow-hidden border-l border-warm-200 bg-card shadow-xl">
-            <div className="flex items-start justify-between gap-3 border-b border-warm-200 px-5 py-4">
-              <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-warm-500">
-                  {detail?.type === 'ADMINISTRATIVE' ? 'Administrative department' : 'Academic department'}
-                </p>
-                <h2 className="truncate text-lg font-bold text-charcoal-900">
-                  {detail?.name || 'Loading department…'}
-                </h2>
-                {detail?.code && (
-                  <p className="font-mono text-xs font-semibold text-warm-500">{detail.code}</p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setDetailId(null)}
-                className="rounded-lg p-2 text-warm-500 hover:bg-warm-100 hover:text-charcoal-900"
-                aria-label="Close department details"
-              >
-                <X size={18} />
-              </button>
-            </div>
+        <Modal
+          isOpen
+          onClose={() => setDetailId(null)}
+          title={detail?.name || 'Department'}
+          description={detail ? `${detail.code} · ${humanizeStatus(detail.type)}` : undefined}
+          size="xl"
+        >
+          {detailLoading ? (
+            <SkeletonTable rows={6} />
+          ) : detailError || !detail ? (
+            <ErrorState
+              title="Could not load this department"
+              description={detailError || 'Department not found.'}
+              action={
+                <Button variant="outline" onClick={() => loadDetail(detailId)}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : (
+            <Tabs
+              tabs={DETAIL_TABS}
+              activeTab={detailTab}
+              onChange={(id) => setDetailTab(id as DetailTab)}
+            >
+              <TabsContent value="overview">
+                <div className="space-y-5">
+                  <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Status
+                      </dt>
+                      <dd className="mt-1">
+                        <StatusBadge
+                          status={detail.isActive ? 'ACTIVE' : 'INACTIVE'}
+                          label={detail.isActive ? 'Active' : 'Inactive'}
+                        />
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Members
+                      </dt>
+                      <dd className="mt-1 text-sm text-foreground">
+                        {Number(detail._count?.teachers ?? 0)} teachers ·{' '}
+                        {Number(detail._count?.staff ?? 0)} staff
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Positions
+                      </dt>
+                      <dd className="mt-1 text-sm text-foreground">
+                        {Number(detail._count?.positions ?? 0)}
+                      </dd>
+                    </div>
+                  </dl>
 
-            <div className="flex-1 space-y-6 overflow-y-auto p-5">
-              {detailLoading && (
-                <div className="flex items-center gap-2 py-10 text-sm font-medium text-warm-500">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Loading department…
-                </div>
-              )}
-              {detailError && (
-                <div className="rounded-xl border border-danger-200 bg-danger-50 p-3 text-xs font-semibold text-danger-600">
-                  {detailError}
-                </div>
-              )}
-              {detail && !detailLoading && (
-                <>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                        detail.isActive
-                          ? 'border-success-200 bg-success-50 text-success-700'
-                          : 'border-warm-200 bg-warm-100 text-warm-600'
-                      }`}
-                    >
-                      {detail.isActive ? 'Active' : 'Inactive'}
-                    </span>
-                    {canManage && (
-                      <>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          onClick={() => setEditing(detail)}
-                          leftIcon={<PencilLine size={12} />}
-                        >
-                          Edit details
+                  {detail.description && (
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Description
+                      </p>
+                      <p className="mt-1 text-sm text-foreground">{detail.description}</p>
+                    </div>
+                  )}
+
+                  <div className="border-t border-border pt-4">
+                    <p className="text-sm font-semibold text-foreground">Head of department</p>
+                    {canManage ? (
+                      <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-end">
+                        <Select
+                          label="Head"
+                          value={headValue}
+                          searchable={headOptions.length > 10}
+                          disabled={people.length === 0}
+                          placeholder={people.length === 0 ? 'Directory unavailable' : 'No head assigned'}
+                          options={headOptions}
+                          onChange={(event) => setHeadValue(event.target.value)}
+                          className="sm:w-80"
+                        />
+                        <Button onClick={saveHead} isLoading={busy === 'head'}>
+                          Save head
                         </Button>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          onClick={() => toggleStatus(detail)}
-                          disabled={busy === `status-${detail.id}`}
-                          leftIcon={<Power size={12} />}
-                        >
-                          {detail.isActive ? 'Deactivate' : 'Activate'}
-                        </Button>
-                      </>
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-sm text-foreground">
+                        {personName(detail.headStaff || detail.headTeacher) || 'Not assigned'}
+                      </p>
                     )}
                   </div>
 
-                  {detail.description && (
-                    <p className="text-sm text-warm-600">{detail.description}</p>
+                  {detail.positions?.length > 0 && (
+                    <div className="border-t border-border pt-4">
+                      <p className="text-sm font-semibold text-foreground">Positions</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {detail.positions.map((position: any) => (
+                          <Badge key={position.id} variant="neutral">
+                            {position.name}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </TabsContent>
+
+              <TabsContent value="members">
+                <div className="space-y-4">
+                  {canManage && (
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                      <Select
+                        label="Add a member"
+                        value={memberToAdd}
+                        searchable={memberOptions.length > 10}
+                        disabled={memberOptions.length === 0}
+                        placeholder={
+                          memberOptions.length === 0
+                            ? 'Everyone is already assigned'
+                            : 'Select a teacher or staff member'
+                        }
+                        options={memberOptions}
+                        onChange={(event) => setMemberToAdd(event.target.value)}
+                        className="sm:w-80"
+                      />
+                      <Button
+                        onClick={addMember}
+                        disabled={!memberToAdd}
+                        isLoading={busy === 'member-add'}
+                      >
+                        Add member
+                      </Button>
+                    </div>
                   )}
 
-                  {(() => {
-                    const performance = detail.performance || {};
-                    return (
-                      <section className="space-y-3">
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-warm-500">
-                          Department performance
-                        </h3>
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                          <MiniMetric
-                            label="Average score"
-                            value={
-                              performance.averagePercentage == null
-                                ? '—'
-                                : `${performance.averagePercentage}%`
-                            }
-                          />
-                          <MiniMetric
-                            label="Active students"
-                            value={performance.activeStudents ?? 0}
-                          />
-                          <MiniMetric
-                            label="Attendance"
-                            value={
-                              performance.attendanceRate == null
-                                ? '—'
-                                : `${performance.attendanceRate}%`
-                            }
-                          />
-                          <MiniMetric label="Results" value={performance.resultCount ?? 0} />
-                        </div>
-                        {(performance.subjectPerformance?.length ?? 0) > 0 && (
-                          <div className="overflow-hidden rounded-xl border border-warm-200">
-                            <table className="min-w-full divide-y divide-warm-100 text-xs">
-                              <thead className="bg-ivory-50">
-                                <tr>
-                                  <th className="px-3 py-2 text-left font-bold text-warm-600">Subject</th>
-                                  <th className="px-3 py-2 text-right font-bold text-warm-600">Average</th>
-                                  <th className="px-3 py-2 text-right font-bold text-warm-600">Results</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-warm-100">
-                                {performance.subjectPerformance.map((row: any) => (
-                                  <tr key={row.subjectId}>
-                                    <td className="px-3 py-2 font-semibold text-charcoal-900">
-                                      {row.name} <span className="text-warm-400">({row.code})</span>
-                                    </td>
-                                    <td className="px-3 py-2 text-right">
-                                      {row.averagePercentage == null ? '—' : `${row.averagePercentage}%`}
-                                    </td>
-                                    <td className="px-3 py-2 text-right">{row.resultCount}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                        {(performance.classPerformance?.length ?? 0) > 0 && (
-                          <div className="overflow-hidden rounded-xl border border-warm-200">
-                            <table className="min-w-full divide-y divide-warm-100 text-xs">
-                              <thead className="bg-ivory-50">
-                                <tr>
-                                  <th className="px-3 py-2 text-left font-bold text-warm-600">Class</th>
-                                  <th className="px-3 py-2 text-right font-bold text-warm-600">Average</th>
-                                  <th className="px-3 py-2 text-right font-bold text-warm-600">Results</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-warm-100">
-                                {performance.classPerformance.map((row: any) => (
-                                  <tr key={row.classId}>
-                                    <td className="px-3 py-2 font-semibold text-charcoal-900">
-                                      {row.name} <span className="text-warm-400">({row.code})</span>
-                                    </td>
-                                    <td className="px-3 py-2 text-right">
-                                      {row.averagePercentage == null ? '—' : `${row.averagePercentage}%`}
-                                    </td>
-                                    <td className="px-3 py-2 text-right">{row.resultCount}</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                      </section>
-                    );
-                  })()}
-
-                  <section className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-warm-500">
-                        Department head
-                      </h3>
-                    </div>
-                    <div className="rounded-xl border border-warm-200 bg-ivory-50 p-3 text-sm">
-                      {detail.headStaff || detail.headTeacher ? (
-                        <div className="flex items-center gap-2">
-                          <User size={15} className="text-forest-700" />
-                          <span className="font-semibold text-charcoal-900">
-                            {personName(detail.headStaff || detail.headTeacher)}
-                          </span>
-                          <span className="text-xs text-warm-500">
-                            {detail.headStaff ? 'Staff' : 'Teacher'}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="text-warm-500">No head assigned.</span>
-                      )}
-                    </div>
-                  </section>
-
-                  <section className="space-y-3">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-warm-500">
-                      Members ({detail.teachers?.length ?? 0} teachers · {detail.staff?.length ?? 0} staff)
-                    </h3>
-
-                    {canManage && (
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <Select
-                          aria-label="Assign teacher to department"
-                          value=""
-                          disabled={busy === 'member-add'}
-                          onChange={(event) => {
-                            if (event.target.value) {
-                              void addMember('TEACHER', event.target.value);
-                            }
-                          }}
-                          options={[
-                            { value: '', label: `Add teacher (${detailMembers.availableTeachers.length} available)` },
-                            ...detailMembers.availableTeachers.map((person) => ({
-                              value: person.id,
-                              label: `${personName(person)}`,
-                            })),
-                          ]}
-                        />
-                        <Select
-                          aria-label="Assign staff to department"
-                          value=""
-                          disabled={busy === 'member-add'}
-                          onChange={(event) => {
-                            if (event.target.value) {
-                              void addMember('STAFF', event.target.value);
-                            }
-                          }}
-                          options={[
-                            { value: '', label: `Add staff (${detailMembers.availableStaff.length} available)` },
-                            ...detailMembers.availableStaff.map((person) => ({
-                              value: person.id,
-                              label: `${personName(person)}`,
-                            })),
-                          ]}
-                        />
-                      </div>
-                    )}
-
-                    <div className="space-y-1.5">
-                      {[...(detail.teachers || []).map((item: any) => ({ ...item, memberType: 'TEACHER' as const })),
-                        ...(detail.staff || []).map((item: any) => ({ ...item, memberType: 'STAFF' as const }))].map(
-                        (member: any) => (
-                          <div
-                            key={`${member.memberType}-${member.id}`}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-warm-200 bg-card px-3 py-2"
-                          >
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold text-charcoal-900">
-                                {personName(member)}
-                              </p>
-                              <p className="truncate text-[11px] text-warm-500">
+                  <TableContainer>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Name</TableHead>
+                          <TableHead>Type</TableHead>
+                          <TableHead>Role</TableHead>
+                          <TableHead>Status</TableHead>
+                          {canManage && <TableHead align="right">Action</TableHead>}
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {detailMembers.length ? (
+                          detailMembers.map((member: any) => (
+                            <TableRow key={`${member.memberType}-${member.id}`}>
+                              <TableCell>
+                                <p className="font-medium text-foreground">{personName(member)}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {member.employeeId || '—'}
+                                </p>
+                              </TableCell>
+                              <TableCell className="text-muted-foreground">
                                 {member.memberType === 'TEACHER' ? 'Teacher' : 'Staff'}
-                                {member.employeeId ? ` · ${member.employeeId}` : ''}
-                                {member.specialization || member.designation
-                                  ? ` · ${member.specialization || member.designation}`
-                                  : ''}
-                              </p>
-                            </div>
-                            {canManage && (
-                              <Button
-                                size="xs"
-                                variant="ghost"
-                                onClick={() => removeMember(member.memberType, member.id)}
-                                disabled={busy === `member-${member.id}`}
-                                leftIcon={<Trash2 size={12} />}
-                              >
-                                Remove
-                              </Button>
-                            )}
-                          </div>
-                        ),
-                      )}
-                      {(detail.teachers?.length ?? 0) + (detail.staff?.length ?? 0) === 0 && (
-                        <p className="rounded-lg border border-dashed border-warm-200 p-3 text-xs text-warm-500">
-                          No teachers or staff assigned yet.
-                        </p>
-                      )}
-                    </div>
-                  </section>
+                              </TableCell>
+                              <TableCell className="text-muted-foreground">
+                                {member.specialization || member.designation || '—'}
+                              </TableCell>
+                              <TableCell>
+                                <StatusBadge status={member.status} />
+                              </TableCell>
+                              {canManage && (
+                                <TableCell align="right">
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    isLoading={busy === `member-${member.id}`}
+                                    onClick={() =>
+                                      setPendingRemoval({
+                                        memberType: member.memberType,
+                                        memberId: member.id,
+                                        name: personName(member),
+                                      })
+                                    }
+                                    leftIcon={<Trash2 className="h-4 w-4" />}
+                                  >
+                                    Remove
+                                  </Button>
+                                </TableCell>
+                              )}
+                            </TableRow>
+                          ))
+                        ) : (
+                          <TableEmptyRow colSpan={canManage ? 5 : 4}>
+                            <EmptyState
+                              icon={<Users className="h-6 w-6" />}
+                              title="No members yet"
+                              description="Assign teachers and staff to this department."
+                            />
+                          </TableEmptyRow>
+                        )}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </div>
+              </TabsContent>
 
-                  {detail.type === 'ACADEMIC' && (
+              <TabsContent value="subjects">
+                <div className="space-y-4">
+                  <p className="text-sm text-muted-foreground">
+                    Tick the subjects this department owns. Saving replaces the current selection.
+                  </p>
+                  {subjects.length === 0 ? (
+                    <EmptyState
+                      icon={<BookOpen className="h-6 w-6" />}
+                      title="Subjects are unavailable"
+                      description="The subject list could not be loaded, so assignments cannot be changed here."
+                    />
+                  ) : (
                     <>
-                      <section className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-warm-500">
-                            Department subjects ({selectedSubjectIds.length})
-                          </h3>
-                          {canManage && (
-                            <Button
-                              size="xs"
-                              onClick={() => saveAssignments('subjects')}
-                              isLoading={busy === 'subjects'}
+                      <div className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+                        {subjects.map((subject: any) => {
+                          const checked = selectedSubjectIds.includes(subject.id);
+                          return (
+                            <label
+                              key={subject.id}
+                              className={`flex cursor-pointer items-start gap-2.5 rounded-control border px-3 py-2.5 text-sm transition-colors ${
+                                checked
+                                  ? 'border-primary bg-primary/5'
+                                  : 'border-border bg-card hover:bg-muted'
+                              }`}
                             >
-                              Save subjects
-                            </Button>
-                          )}
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 h-4 w-4"
+                                checked={checked}
+                                disabled={!canManage}
+                                onChange={() =>
+                                  toggleSelection(
+                                    subject.id,
+                                    selectedSubjectIds,
+                                    setSelectedSubjectIds,
+                                  )
+                                }
+                              />
+                              <span className="min-w-0">
+                                <span className="block font-medium text-foreground">
+                                  {subject.name}
+                                </span>
+                                <span className="block text-xs text-muted-foreground">
+                                  {subject.code}
+                                  {subject.isActive === false ? ' · Inactive' : ''}
+                                </span>
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                      {canManage && (
+                        <div className="flex justify-end">
+                          <Button
+                            onClick={() => saveAssignments('subjects')}
+                            isLoading={busy === 'subjects'}
+                          >
+                            Save subjects
+                          </Button>
                         </div>
-                        <div className="grid max-h-48 grid-cols-1 gap-1.5 overflow-y-auto rounded-xl border border-warm-200 p-2 sm:grid-cols-2">
-                          {subjects.length === 0 && (
-                            <p className="p-2 text-xs text-warm-500">No subjects found.</p>
-                          )}
-                          {subjects.map((subject) => {
-                            const checked = selectedSubjectIds.includes(subject.id);
-                            return (
-                              <label
-                                key={subject.id}
-                                className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-ivory-50"
-                              >
-                                <input
-                                  type="checkbox"
-                                  disabled={!canManage}
-                                  checked={checked}
-                                  onChange={() =>
-                                    setSelectedSubjectIds((prev) =>
-                                      checked
-                                        ? prev.filter((id) => id !== subject.id)
-                                        : [...prev, subject.id],
-                                    )
-                                  }
-                                  className="h-4 w-4 accent-forest-700"
-                                />
-                                <span className="font-semibold text-charcoal-900">{subject.name}</span>
-                                <span className="text-warm-400">{subject.code}</span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </section>
-
-                      <section className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-warm-500">
-                            Classes ({selectedClassIds.length})
-                          </h3>
-                          {canManage && (
-                            <Button
-                              size="xs"
-                              onClick={() => saveAssignments('classes')}
-                              isLoading={busy === 'classes'}
-                            >
-                              Save classes
-                            </Button>
-                          )}
-                        </div>
-                        <div className="grid max-h-40 grid-cols-1 gap-1.5 overflow-y-auto rounded-xl border border-warm-200 p-2 sm:grid-cols-2">
-                          {classes.length === 0 && (
-                            <p className="p-2 text-xs text-warm-500">No classes found.</p>
-                          )}
-                          {classes.map((klass) => {
-                            const checked = selectedClassIds.includes(klass.id);
-                            return (
-                              <label
-                                key={klass.id}
-                                className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-ivory-50"
-                              >
-                                <input
-                                  type="checkbox"
-                                  disabled={!canManage}
-                                  checked={checked}
-                                  onChange={() =>
-                                    setSelectedClassIds((prev) =>
-                                      checked
-                                        ? prev.filter((id) => id !== klass.id)
-                                        : [...prev, klass.id],
-                                    )
-                                  }
-                                  className="h-4 w-4 accent-forest-700"
-                                />
-                                <span className="font-semibold text-charcoal-900">{klass.name}</span>
-                                <span className="text-warm-400">{klass.code}</span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </section>
+                      )}
                     </>
                   )}
-                </>
-              )}
-            </div>
-          </aside>
-        </div>
+                </div>
+              </TabsContent>
+
+              <TabsContent value="classes">
+                <div className="space-y-4">
+                  <p className="text-sm text-muted-foreground">
+                    Tick the classes this department oversees. Saving replaces the current selection.
+                  </p>
+                  {classes.length === 0 ? (
+                    <EmptyState
+                      icon={<Building2 className="h-6 w-6" />}
+                      title="Classes are unavailable"
+                      description="The class list could not be loaded, so assignments cannot be changed here."
+                    />
+                  ) : (
+                    <>
+                      <div className="grid max-h-80 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+                        {classes.map((klass: any) => {
+                          const checked = selectedClassIds.includes(klass.id);
+                          return (
+                            <label
+                              key={klass.id}
+                              className={`flex cursor-pointer items-start gap-2.5 rounded-control border px-3 py-2.5 text-sm transition-colors ${
+                                checked
+                                  ? 'border-primary bg-primary/5'
+                                  : 'border-border bg-card hover:bg-muted'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 h-4 w-4"
+                                checked={checked}
+                                disabled={!canManage}
+                                onChange={() =>
+                                  toggleSelection(klass.id, selectedClassIds, setSelectedClassIds)
+                                }
+                              />
+                              <span className="min-w-0">
+                                <span className="block font-medium text-foreground">
+                                  {klass.name}
+                                </span>
+                                <span className="block text-xs text-muted-foreground">
+                                  {klass.code}
+                                  {klass.isActive === false ? ' · Inactive' : ''}
+                                </span>
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                      {canManage && (
+                        <div className="flex justify-end">
+                          <Button
+                            onClick={() => saveAssignments('classes')}
+                            isLoading={busy === 'classes'}
+                          >
+                            Save classes
+                          </Button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </TabsContent>
+
+              <TabsContent value="performance">
+                <div className="space-y-5">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <MetricCard
+                      label="Average score"
+                      value={percent(detail.performance?.averagePercentage)}
+                    />
+                    <MetricCard
+                      label="Attendance rate"
+                      value={percent(detail.performance?.attendanceRate)}
+                    />
+                    <MetricCard
+                      label="Active students"
+                      value={Number(detail.performance?.activeStudents ?? 0)}
+                    />
+                  </div>
+
+                  <div>
+                    <h3 className="mb-2 text-sm font-semibold text-foreground">
+                      Subject performance
+                    </h3>
+                    <TableContainer>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Subject</TableHead>
+                            <TableHead align="right">Average</TableHead>
+                            <TableHead align="right">Results</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {detail.performance?.subjectPerformance?.length ? (
+                            detail.performance.subjectPerformance.map((row: any) => (
+                              <TableRow key={row.subjectId}>
+                                <TableCell className="text-foreground">{row.name}</TableCell>
+                                <TableCell align="right" className="text-foreground">
+                                  {percent(row.averagePercentage)}
+                                </TableCell>
+                                <TableCell align="right" className="text-muted-foreground">
+                                  {Number(row.resultCount ?? 0)}
+                                </TableCell>
+                              </TableRow>
+                            ))
+                          ) : (
+                            <TableEmptyRow colSpan={3}>
+                              <EmptyState
+                                title="No subject results yet"
+                                description="Approved results for this department's subjects appear here."
+                              />
+                            </TableEmptyRow>
+                          )}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                  </div>
+
+                  <div>
+                    <h3 className="mb-2 text-sm font-semibold text-foreground">
+                      Class performance
+                    </h3>
+                    <TableContainer>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Class</TableHead>
+                            <TableHead align="right">Average</TableHead>
+                            <TableHead align="right">Results</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {detail.performance?.classPerformance?.length ? (
+                            detail.performance.classPerformance.map((row: any) => (
+                              <TableRow key={row.classId}>
+                                <TableCell className="text-foreground">{row.name}</TableCell>
+                                <TableCell align="right" className="text-foreground">
+                                  {percent(row.averagePercentage)}
+                                </TableCell>
+                                <TableCell align="right" className="text-muted-foreground">
+                                  {Number(row.resultCount ?? 0)}
+                                </TableCell>
+                              </TableRow>
+                            ))
+                          ) : (
+                            <TableEmptyRow colSpan={3}>
+                              <EmptyState
+                                title="No class results yet"
+                                description="Approved results for this department's classes appear here."
+                              />
+                            </TableEmptyRow>
+                          )}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                  </div>
+                </div>
+              </TabsContent>
+            </Tabs>
+          )}
+        </Modal>
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingRemoval)}
+        onClose={() => (busy.startsWith('member-') ? undefined : setPendingRemoval(null))}
+        onConfirm={removeMember}
+        title={`Remove ${pendingRemoval?.name ?? 'member'}?`}
+        description="The person stays in the school directory but is no longer part of this department."
+        confirmLabel="Remove"
+        variant="danger"
+        isLoading={busy.startsWith('member-')}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingStatus)}
+        onClose={() => setPendingStatus(null)}
+        onConfirm={() => (pendingStatus ? toggleStatus(pendingStatus) : undefined)}
+        title={
+          pendingStatus?.isActive
+            ? `Deactivate ${pendingStatus.name}?`
+            : `Activate ${pendingStatus?.name ?? 'department'}?`
+        }
+        description={
+          pendingStatus?.isActive
+            ? 'Inactive departments stay on record but are hidden from new assignments.'
+            : 'The department becomes available for assignments again.'
+        }
+        confirmLabel={pendingStatus?.isActive ? 'Deactivate' : 'Activate'}
+        variant={pendingStatus?.isActive ? 'danger' : 'primary'}
+        isLoading={Boolean(pendingStatus) && busy === `status-${pendingStatus?.id}`}
+      />
     </div>
   );
 }
 
-function StatTile({ label, value, icon }: { label: string; value: number; icon: React.ReactNode }) {
-  return (
-    <div className="rounded-2xl border border-warm-200 bg-card p-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-bold uppercase tracking-wide text-warm-500">{label}</p>
-        <span className="text-forest-700">{icon}</span>
-      </div>
-      <p className="mt-1 text-2xl font-bold text-charcoal-900">{value}</p>
-    </div>
-  );
-}
-
-function MiniMetric({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="rounded-xl border border-warm-200 bg-ivory-50 p-3">
-      <p className="text-[10px] font-bold uppercase tracking-wide text-warm-500">{label}</p>
-      <p className="mt-0.5 text-lg font-bold text-charcoal-900">{value}</p>
-    </div>
-  );
-}
-
-function DepartmentModal({
-  department,
-  people,
-  onClose,
-  onSaved,
+function MetricCard({
+  label,
+  value,
+  icon,
 }: {
-  department?: Department;
-  people: DirectoryEntry[];
-  onClose: () => void;
-  onSaved: (saved?: any) => void;
+  label: string;
+  value: React.ReactNode;
+  icon?: React.ReactNode;
 }) {
-  const currentHead = department?.headStaffId
-    ? `staff:${department.headStaffId}`
-    : department?.headTeacherId
-      ? `teacher:${department.headTeacherId}`
-      : '';
-
-  const [form, setForm] = useState({
-    name: department?.name ?? '',
-    code: department?.code ?? '',
-    type: department?.type ?? 'ACADEMIC',
-    description: department?.description ?? '',
-    head: currentHead,
-  });
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-
-  const headOptions = [
-    { value: '', label: 'No head assigned' },
-    ...people.map((person) => ({
-      value: `${person.type === 'STAFF' ? 'staff' : 'teacher'}:${person.id}`,
-      label: `${personName(person)} (${person.type === 'STAFF' ? 'Staff' : 'Teacher'})`,
-    })),
-  ];
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (saving) return;
-    if (!form.name.trim() || !form.code.trim()) {
-      setError('Department name and code are required.');
-      return;
-    }
-
-    const [headType, headId] = form.head ? form.head.split(':') : ['', ''];
-    setSaving(true);
-    setError('');
-    try {
-      const saved = await apiFetch(
-        department ? `/hr/departments/${department.id}` : '/hr/departments',
-        {
-          method: department ? 'PATCH' : 'POST',
-          body: JSON.stringify({
-            name: form.name.trim(),
-            code: form.code.trim().toUpperCase(),
-            type: form.type,
-            description: form.description.trim() || undefined,
-            headStaffId: headType === 'staff' ? headId : null,
-            headTeacherId: headType === 'teacher' ? headId : null,
-          }),
-        },
-      );
-      showFeedback('SUCCESS', department ? 'Department updated.' : 'Department created.');
-      onSaved(saved);
-    } catch (err: any) {
-      setError(err?.message || 'Could not save the department.');
-    } finally {
-      setSaving(false);
-    }
-  }
-
   return (
-    <Modal
-      isOpen
-      onClose={onClose}
-      title={department ? 'Edit department' : 'New department'}
-      footerActions={
-        <>
-          <Button variant="outline" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" form="department-form" isLoading={saving}>
-            {department ? 'Save changes' : 'Create department'}
-          </Button>
-        </>
-      }
-    >
-      <form id="department-form" onSubmit={submit} className="space-y-4">
-        {error && (
-          <p role="alert" className="rounded-lg bg-danger-50 p-3 text-xs font-semibold text-danger-700">
-            {error}
+    <Card>
+      <CardContent className="p-4">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {label}
           </p>
-        )}
-        <Input
-          label="Department name *"
-          required
-          placeholder="e.g. Science, Business, Finance Office"
-          value={form.name}
-          onChange={(event) => setForm({ ...form, name: event.target.value })}
-        />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Input
-            label="Code *"
-            required
-            placeholder="SCI"
-            helperText="2–12 letters, numbers or hyphens; unique per school."
-            value={form.code}
-            onChange={(event) => setForm({ ...form, code: event.target.value })}
-          />
-          <Select
-            label="Department type"
-            value={form.type}
-            onChange={(event) => setForm({ ...form, type: event.target.value as any })}
-            options={[
-              { value: 'ACADEMIC', label: 'Academic department' },
-              { value: 'ADMINISTRATIVE', label: 'Administrative department' },
-            ]}
-          />
+          {icon && <span className="text-muted-foreground">{icon}</span>}
         </div>
-        <div className="space-y-1.5">
-          <label htmlFor="department-head" className="block text-xs font-semibold text-charcoal-800">
-            Head of department
-          </label>
-          <Select
-            id="department-head"
-            placeholder="No head of department"
-            value={form.head}
-            options={headOptions}
-            onChange={(event) => setForm({ ...form, head: event.target.value })}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label
-            htmlFor="department-description"
-            className="block text-xs font-semibold text-charcoal-800"
-          >
-            Description
-          </label>
-          <textarea
-            id="department-description"
-            rows={3}
-            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
-            placeholder="What this department is responsible for."
-            value={form.description ?? ''}
-            onChange={(event) => setForm({ ...form, description: event.target.value })}
-          />
-        </div>
-      </form>
-    </Modal>
+        <p className="mt-2 text-2xl font-semibold text-foreground">{value}</p>
+      </CardContent>
+    </Card>
   );
 }

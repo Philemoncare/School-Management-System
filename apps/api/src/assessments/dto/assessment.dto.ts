@@ -68,6 +68,11 @@ export class CreateAssessmentDto {
   status?: AssessmentStatus;
 }
 
+/**
+ * Status is deliberately absent: it must go through `PATCH /assessments/:id/status`
+ * (or the submit/publish shortcuts) so the transition rules and the teacher
+ * restrictions are always applied.
+ */
 export class UpdateAssessmentDto {
   @IsString()
   @IsOptional()
@@ -88,8 +93,4 @@ export class UpdateAssessmentDto {
   @IsNumber()
   @IsOptional()
   weight?: number;
-
-  @IsEnum(AssessmentStatus)
-  @IsOptional()
-  status?: AssessmentStatus;
 }

@@ -10,18 +10,32 @@ import { CommunicationGateway } from '../communication/gateways/communication.ga
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateStudentDto } from './dto/create-student.dto';
 import { UpdateStudentDto } from './dto/update-student.dto';
-import { PaginationDto } from '../common/dto/pagination.dto';
+import { StudentFilterDto } from './dto/student-filter.dto';
 import { EnrollmentStatus, Prisma, StudentStatus } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service';
 import { TeacherAccessService } from '../common/access/teacher-access.service';
 import { IdCardsService } from '../id-cards/id-cards.service';
 
 const STUDENT_ENROLLMENT_INCLUDE = {
-  class: true,
+  class: { include: { department: true } },
   section: true,
   academicYear: true,
   term: true,
 } satisfies Prisma.EnrollmentInclude;
+
+function csvCell(value: unknown): string {
+  const text = value == null ? '' : String(value);
+  // Quote when the value could break the row, and neutralise formula injection
+  // when the file is opened in Excel/Sheets.
+  const safe = /^[=+\-@]/.test(text) ? `'${text}` : text;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+function toIsoDate(value: Date | null | undefined): string {
+  if (!value) return '';
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+}
 
 @Injectable()
 export class StudentsService {
@@ -172,12 +186,20 @@ export class StudentsService {
     return { ...created.student, enrollment: created.enrollment };
   }
 
-  async findAll(schoolId: string, pagination: PaginationDto, actor?: { id: string; roles?: string[] }) {
-    const { page = 1, limit = 20, search } = pagination;
-    const skip = (page - 1) * limit;
+  /**
+   * Builds the tenant-scoped `where` used by both the paginated list and the
+   * CSV export so a filtered screen and its export always agree.
+   */
+  private async buildWhere(
+    schoolId: string,
+    filters: StudentFilterDto,
+    actor?: { id: string; roles?: string[] },
+  ): Promise<Prisma.StudentWhereInput | null> {
+    const { search, status, classId, academicYearId, enrollment } = filters;
 
     const where: Prisma.StudentWhereInput = {
       schoolId,
+      ...(status ? { status } : {}),
       ...(search
         ? {
             OR: [
@@ -191,12 +213,25 @@ export class StudentsService {
         : {}),
     };
 
+    const activeEnrollment: Prisma.EnrollmentWhereInput = {
+      schoolId,
+      status: EnrollmentStatus.ACTIVE,
+      ...(classId ? { classId } : {}),
+      ...(academicYearId ? { academicYearId } : {}),
+    };
+
+    if (enrollment === 'ENROLLED') {
+      where.enrollments = { some: activeEnrollment };
+    } else if (enrollment === 'NOT_ENROLLED') {
+      where.enrollments = { none: activeEnrollment };
+    } else if (classId || academicYearId) {
+      where.enrollments = { some: activeEnrollment };
+    }
+
     if (actor) {
       const scope = await this.access.resolve(schoolId, actor);
       if (!scope.unrestricted) {
-        if (scope.sectionIds.length === 0) {
-          return { items: [], meta: { total: 0, page, limit, totalPages: 1 } };
-        }
+        if (scope.sectionIds.length === 0) return null;
         where.AND = [
           {
             enrollments: {
@@ -205,6 +240,18 @@ export class StudentsService {
           },
         ];
       }
+    }
+
+    return where;
+  }
+
+  async findAll(schoolId: string, pagination: StudentFilterDto, actor?: { id: string; roles?: string[] }) {
+    const { page = 1, limit = 20 } = pagination;
+    const skip = (page - 1) * limit;
+
+    const where = await this.buildWhere(schoolId, pagination, actor);
+    if (!where) {
+      return { items: [], meta: { total: 0, page, limit, totalPages: 1 } };
     }
 
     const [items, total] = await Promise.all([
@@ -239,6 +286,105 @@ export class StudentsService {
         totalPages: Math.ceil(total / limit) || 1,
       },
     };
+  }
+
+  /**
+   * CSV of every student matching the current filters, not just the visible
+   * page. Read by the school administrator to hand a real register to Excel.
+   */
+  async exportCsv(schoolId: string, filters: StudentFilterDto, actor?: { id: string; roles?: string[] }) {
+    const where = await this.buildWhere(schoolId, filters, actor);
+    const header = [
+      'Student number',
+      'Admission number',
+      'First name',
+      'Middle name',
+      'Last name',
+      'Gender',
+      'Date of birth',
+      'Admission date',
+      'Status',
+      'Class',
+      'Section',
+      'Department',
+      'Academic year',
+      'Term',
+      'Guardians',
+      'Portal email',
+    ];
+
+    if (!where) return [header.map(csvCell).join(',')].join('\r\n');
+
+    const BATCH = 500;
+    const MAX_ROWS = 20000;
+    const lines: string[] = [header.map(csvCell).join(',')];
+    let exported = 0;
+    let truncated = false;
+
+    for (let skip = 0; skip < MAX_ROWS; skip += BATCH) {
+      const batch = await this.prisma.student.findMany({
+        where,
+        skip,
+        take: BATCH,
+        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+        include: {
+          user: { select: { email: true } },
+          guardians: { include: { guardian: true } },
+          enrollments: {
+            where: { status: EnrollmentStatus.ACTIVE },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            include: STUDENT_ENROLLMENT_INCLUDE,
+          },
+        },
+      });
+
+      for (const student of batch) {
+        const enrollment = student.enrollments[0] ?? null;
+        lines.push(
+          [
+            student.studentNumber,
+            student.admissionNumber ?? '',
+            student.firstName,
+            student.middleName ?? '',
+            student.lastName,
+            student.gender ?? '',
+            toIsoDate(student.dateOfBirth),
+            toIsoDate(student.admissionDate),
+            student.status,
+            enrollment?.class?.name ?? '',
+            enrollment?.section?.name ?? '',
+            enrollment?.class?.department?.name ?? '',
+            enrollment?.academicYear?.name ?? '',
+            enrollment?.term?.name ?? '',
+            student.guardians
+              .map((link) =>
+                `${link.guardian.firstName} ${link.guardian.lastName} (${link.relation})`.trim(),
+              )
+              .join('; '),
+            student.user?.email ?? '',
+          ]
+            .map(csvCell)
+            .join(','),
+        );
+      }
+
+      exported += batch.length;
+      if (batch.length < BATCH) break;
+      if (exported >= MAX_ROWS) truncated = true;
+    }
+
+    if (truncated) {
+      lines.push(
+        [
+          `# Export truncated at ${MAX_ROWS} students. Narrow the filters and export again.`,
+        ]
+          .map(csvCell)
+          .join(','),
+      );
+    }
+
+    return lines.join('\r\n');
   }
 
   async findOne(schoolId: string, id: string, actor?: { id: string; roles?: string[] }) {
@@ -380,6 +526,15 @@ export class StudentsService {
   async update(schoolId: string, id: string, dto: UpdateStudentDto, actorId: string) {
     const student = await this.findOne(schoolId, id);
 
+    // A blank name would silently corrupt every list, ID card and report card
+    // that renders it, so reject it here rather than storing it.
+    if (dto.firstName !== undefined && !dto.firstName.trim()) {
+      throw new BadRequestException('First name cannot be empty.');
+    }
+    if (dto.lastName !== undefined && !dto.lastName.trim()) {
+      throw new BadRequestException('Last name cannot be empty.');
+    }
+
     if (dto.admissionNumber && dto.admissionNumber !== student.admissionNumber) {
       const duplicate = await this.prisma.student.findFirst({
         where: {
@@ -404,16 +559,19 @@ export class StudentsService {
       }
     }
 
+    const optionalText = (value: string | null | undefined) =>
+      value === undefined ? undefined : value?.trim() ? value.trim() : null;
+
     const updated = await this.prisma.student.update({
       where: { id: student.id },
       data: {
-        firstName: dto.firstName,
-        middleName: dto.middleName,
-        lastName: dto.lastName,
-        admissionNumber: dto.admissionNumber,
+        firstName: dto.firstName?.trim(),
+        middleName: optionalText(dto.middleName),
+        lastName: dto.lastName?.trim(),
+        admissionNumber: optionalText(dto.admissionNumber),
         admissionDate: dto.admissionDate,
         dateOfBirth: dto.dateOfBirth,
-        gender: dto.gender,
+        gender: optionalText(dto.gender),
         ...(dto.photoUrl !== undefined
           ? { photoUrl: dto.photoUrl.trim() || null }
           : {}),

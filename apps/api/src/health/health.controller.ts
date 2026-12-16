@@ -56,6 +56,7 @@ export class HealthController {
 
   // --- STUDENT PROFILES ---
   @Get('students/:studentId/profile')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.view')
   getStudentProfile(
     @ActiveSchool() schoolId: string,
@@ -66,6 +67,7 @@ export class HealthController {
   }
 
   @Patch('students/:studentId/profile')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.update')
   updateStudentProfile(
     @ActiveSchool() schoolId: string,
@@ -78,6 +80,7 @@ export class HealthController {
 
   // --- CLINIC VISITS ---
   @Post('visits')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.visit.create')
   createVisit(
     @ActiveSchool() schoolId: string,
@@ -88,6 +91,7 @@ export class HealthController {
   }
 
   @Patch('visits/:id')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.visit.update')
   updateVisit(
     @ActiveSchool() schoolId: string,
@@ -100,6 +104,7 @@ export class HealthController {
 
   // --- FIRST AID ---
   @Post('first-aid')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.create')
   createFirstAid(
     @ActiveSchool() schoolId: string,
@@ -111,12 +116,14 @@ export class HealthController {
 
   // --- INCIDENTS ---
   @Get('incidents')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.view')
   findIncidents(@ActiveSchool() schoolId: string, @Query() filters: any) {
     return this.healthService.findIncidents(schoolId, filters);
   }
 
   @Post('incidents')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.incident.create')
   createIncident(
     @ActiveSchool() schoolId: string,
@@ -128,6 +135,7 @@ export class HealthController {
 
   // --- MEDICATIONS ---
   @Post('medications/:id/administer')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.medication.administer')
   administerMedication(
     @ActiveSchool() schoolId: string,
@@ -140,6 +148,7 @@ export class HealthController {
 
   // --- APPOINTMENTS ---
   @Post('appointments')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.create')
   createAppointment(
     @ActiveSchool() schoolId: string,
@@ -151,6 +160,7 @@ export class HealthController {
 
   // --- CARE PLANS ---
   @Post('care-plans')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.care_plan.manage')
   createCarePlan(
     @ActiveSchool() schoolId: string,
@@ -161,6 +171,7 @@ export class HealthController {
   }
 
   @Patch('care-plans/:id')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.care_plan.manage')
   updateCarePlan(
     @ActiveSchool() schoolId: string,
@@ -173,6 +184,7 @@ export class HealthController {
 
   // --- VITAL SIGNS ---
   @Post('vitals')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.update')
   recordVitalSign(
     @ActiveSchool() schoolId: string,
@@ -184,6 +196,7 @@ export class HealthController {
 
   // --- DOCUMENTS ---
   @Post('documents')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.document.upload')
   uploadDocument(
     @ActiveSchool() schoolId: string,
@@ -195,6 +208,7 @@ export class HealthController {
 
   // --- SCREENINGS ---
   @Post('screenings')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.screening.manage')
   createScreening(
     @ActiveSchool() schoolId: string,
@@ -205,6 +219,7 @@ export class HealthController {
   }
 
   @Post('screenings/results')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.screening.manage')
   recordScreeningResult(
     @ActiveSchool() schoolId: string,
@@ -216,6 +231,7 @@ export class HealthController {
 
   // --- IMMUNIZATIONS ---
   @Post('immunizations')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.immunization.manage')
   updateImmunization(
     @ActiveSchool() schoolId: string,
@@ -227,6 +243,7 @@ export class HealthController {
 
   // --- CONSENTS ---
   @Post('consents')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.consent.manage')
   recordConsent(
     @ActiveSchool() schoolId: string,
@@ -238,6 +255,7 @@ export class HealthController {
 
   // --- REFERRALS ---
   @Post('referrals')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.referral.manage')
   createReferral(
     @ActiveSchool() schoolId: string,
@@ -249,6 +267,7 @@ export class HealthController {
 
   // --- BREAK GLASS ---
   @Post('break-glass')
+  @Roles('SCHOOL_ADMIN', 'NURSE', 'MEDICAL_OFFICER')
   @Permissions('health.break_glass')
   logBreakGlass(
     @ActiveSchool() schoolId: string,

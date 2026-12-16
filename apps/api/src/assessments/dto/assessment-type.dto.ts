@@ -1,4 +1,5 @@
-import { IsNotEmpty, IsString, IsOptional, IsBoolean } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, IsBoolean, IsEnum } from 'class-validator';
+import { AssessmentCategory } from '@prisma/client';
 
 export class CreateAssessmentTypeDto {
   @IsString()
@@ -12,6 +13,10 @@ export class CreateAssessmentTypeDto {
   @IsString()
   @IsOptional()
   description?: string;
+
+  @IsEnum(AssessmentCategory)
+  @IsOptional()
+  category?: AssessmentCategory;
 
   @IsBoolean()
   @IsOptional()
@@ -30,6 +35,10 @@ export class UpdateAssessmentTypeDto {
   @IsString()
   @IsOptional()
   description?: string;
+
+  @IsEnum(AssessmentCategory)
+  @IsOptional()
+  category?: AssessmentCategory;
 
   @IsBoolean()
   @IsOptional()

@@ -169,14 +169,14 @@ export function NotificationCenter({
       {isOpen && (
         <>
           <div
-            className="fixed inset-0 z-[60] bg-charcoal-950/20 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-0"
+            className="fixed inset-0 z-drawer bg-charcoal-950/20 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-0"
             onClick={() => setIsOpen(false)}
             aria-hidden="true"
           />
           <div
             role="dialog"
             aria-label="Notifications"
-            className="fixed inset-x-3 bottom-3 z-[70] flex max-h-[78vh] flex-col overflow-hidden rounded-2xl border border-warm-200/80 bg-card shadow-2xl shadow-charcoal-950/20 animate-in fade-in slide-in-from-bottom-3 duration-200 sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[390px]"
+            className="fixed inset-x-3 bottom-3 z-popover flex max-h-[78vh] flex-col overflow-hidden rounded-surface border border-border bg-card shadow-popover animate-in fade-in slide-in-from-bottom-3 duration-200 sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[390px]"
           >
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-warm-200/70 bg-muted/20 px-4 py-3">
               <div className="flex min-w-0 items-center gap-2">

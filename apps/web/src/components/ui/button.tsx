@@ -3,23 +3,63 @@
 import React, { ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { Tooltip, TooltipPosition } from "./tooltip";
+import { cn } from "@/lib/utils";
 
-type Variant = "primary" | "secondary" | "outline" | "ghost" | "danger" | "success" | "link" | "destructive";
-type Size = "xs" | "sm" | "md" | "lg" | "icon";
+export type ButtonVariant =
+  | "primary"
+  | "secondary"
+  | "outline"
+  | "ghost"
+  | "danger"
+  | "success"
+  | "link"
+  /** @deprecated Use `danger`. Kept so existing call sites keep working. */
+  | "destructive";
+
+export type ButtonSize = "xs" | "sm" | "md" | "lg" | "icon";
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   children?: ReactNode;
-  variant?: Variant;
-  size?: Size;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  /** Shows a spinner and blocks interaction, which also prevents double submits. */
   isLoading?: boolean;
   leftIcon?: ReactNode;
   rightIcon?: ReactNode;
   className?: string;
+  /** Stretch to the width of the parent. */
+  fullWidth?: boolean;
   tooltip?: string | ReactNode;
   tooltipPosition?: TooltipPosition;
   tooltipDescription?: string;
   tooltipShortcut?: string;
 }
+
+const baseStyles =
+  "inline-flex touch-manipulation select-none items-center justify-center rounded-control font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50";
+
+const variantStyles: Record<ButtonVariant, string> = {
+  primary:
+    "bg-primary text-primary-foreground shadow-surface hover:bg-forest-800",
+  secondary:
+    "bg-secondary text-secondary-foreground hover:bg-sage-300/70",
+  outline:
+    "border border-input bg-card text-foreground shadow-surface hover:border-warm-400 hover:bg-muted",
+  ghost: "text-foreground hover:bg-muted",
+  danger: "bg-destructive text-destructive-foreground shadow-surface hover:bg-danger-700",
+  destructive:
+    "bg-destructive text-destructive-foreground shadow-surface hover:bg-danger-700",
+  success: "bg-success-600 text-white shadow-surface hover:bg-success-700",
+  link: "h-auto min-h-0 rounded-none p-0 text-primary underline-offset-4 hover:underline",
+};
+
+const sizeStyles: Record<ButtonSize, string> = {
+  xs: "h-8 gap-1.5 px-2.5 text-xs",
+  sm: "h-9 gap-2 px-3 text-sm",
+  md: "h-10 gap-2 px-4 text-sm",
+  lg: "h-11 gap-2 px-5 text-base",
+  icon: "h-10 w-10",
+};
 
 export function Button({
   children,
@@ -32,6 +72,7 @@ export function Button({
   onClick,
   className = "",
   type = "button",
+  fullWidth = false,
   tooltip,
   tooltipPosition = "top",
   tooltipDescription,
@@ -39,39 +80,28 @@ export function Button({
   title,
   ...props
 }: ButtonProps) {
-  const baseStyles = "inline-flex touch-manipulation select-none items-center justify-center rounded-lg font-semibold transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50";
-
-  const variantStyles = {
-    primary: "bg-forest-800 text-ivory-50 shadow-xs hover:bg-forest-900 hover:shadow",
-    secondary: "bg-sage-100 text-forest-900 hover:bg-sage-200",
-    outline: "border border-warm-300 bg-card text-charcoal-800 shadow-xs hover:border-warm-400 hover:bg-warm-50",
-    ghost: "text-warm-700 hover:bg-warm-100 hover:text-forest-900",
-    danger: "bg-danger-600 text-white shadow-xs hover:bg-danger-700",
-    destructive: "bg-danger-600 text-white shadow-xs hover:bg-danger-700",
-    success: "bg-success-600 text-white shadow-xs hover:bg-success-700",
-    link: "h-auto min-h-0 p-0 text-forest-700 underline-offset-4 hover:underline",
-  }[variant];
-
-  const sizeStyles = {
-    xs: "h-8 min-h-[32px] gap-1.5 px-3 text-xs",
-    sm: "h-9 min-h-[36px] gap-2 px-3.5 text-xs sm:text-sm",
-    md: "h-10 min-h-[40px] gap-2 px-4 text-sm",
-    lg: "h-11 min-h-[44px] gap-2 px-5 text-sm sm:text-[15px]",
-    icon: "h-10 w-10 min-h-[40px] min-w-[40px]",
-  }[size];
-
   const tooltipText = tooltip || title;
 
   const buttonElement = (
     <button
       type={type}
       disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
       onClick={onClick}
-      className={`${baseStyles} ${variantStyles} ${sizeStyles} ${className}`}
+      className={cn(
+        baseStyles,
+        variantStyles[variant],
+        sizeStyles[size],
+        fullWidth && "w-full",
+        className
+      )}
       {...props}
     >
       {isLoading ? (
-        <Loader2 className="h-4 w-4 animate-spin" />
+        <>
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <span className="sr-only">Working…</span>
+        </>
       ) : (
         <>
           {leftIcon && <span className="flex shrink-0">{leftIcon}</span>}

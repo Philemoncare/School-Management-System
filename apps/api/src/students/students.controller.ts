@@ -1,9 +1,9 @@
-import { Controller, Get, Post, Body, Patch, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Query, UseGuards, Header } from '@nestjs/common';
 import { StudentsService } from './students.service';
 import { StudentImportService } from './student-import.service';
 import { CreateStudentDto } from './dto/create-student.dto';
 import { UpdateStudentDto } from './dto/update-student.dto';
-import { PaginationDto } from '../common/dto/pagination.dto';
+import { StudentFilterDto } from './dto/student-filter.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
@@ -52,10 +52,26 @@ export class StudentsController {
   @Get()
   findAll(
     @ActiveSchool() schoolId: string,
-    @Query() pagination: PaginationDto,
+    @Query() filters: StudentFilterDto,
     @CurrentUser() user: any,
   ) {
-    return this.studentsService.findAll(schoolId, pagination, user);
+    return this.studentsService.findAll(schoolId, filters, user);
+  }
+
+  /**
+   * CSV of every student matching the filters. Declared before `:id` so the
+   * literal segment is never captured as a student id.
+   */
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER', 'RECEPTIONIST', 'ACCOUNTANT')
+  @Get('export')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="students.csv"')
+  exportCsv(
+    @ActiveSchool() schoolId: string,
+    @Query() filters: StudentFilterDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.studentsService.exportCsv(schoolId, filters, user);
   }
 
   @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TEACHER', 'ACCOUNTANT')

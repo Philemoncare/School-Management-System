@@ -18,7 +18,7 @@ import {
   HEALTH_NAV,
   NavigationSection,
 } from "@/config/navigation";
-import { ChevronDown, LogOut, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, LogOut, PanelLeftClose, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrandLockup, BrandMark } from "@/components/brand/schoolma-logo";
 import { initialsOf } from "@/lib/image";
@@ -32,91 +32,10 @@ import {
 interface SidebarProps {
   isCollapsed?: boolean;
   onClose?: () => void;
+  onToggleCollapse?: () => void;
 }
 
-function getNavDescription(label: string): string {
-  const descriptions: Record<string, string> = {
-    "Dashboard": "Real-time command center, key performance indicators & audit logs",
-    "Platform Overview": "Platform-wide metrics, revenue and school activity overview",
-    "Teachers": "Manage teaching staff profiles, assignments and department links",
-    "Departments": "Academic and administrative departments, heads, members and performance",
-    "Subjects": "Subject catalogue and department ownership",
-    "Academic Management": "Academic years, terms, calendar, classes and curriculum",
-    "Attendance": "Daily attendance sessions and records",
-    "Examinations": "Examination schedules, grading and result publishing",
-    "Results": "Published results, corrections and promotion history",
-    "Assessments & Grading": "Continuous assessment, grading scales and score entry",
-    "SMS Overview": "Platform SMS control plane and provider status",
-    "API & Integrations": "Provider credentials, webhooks and developer diagnostics",
-    "School Departments": "Cross-tenant view of academic and administrative departments",
-    "School Feature Configurations": "Platform feature flags and school configuration defaults",
-    "Subscription & Billing": "Active plan, expiry date, features, invoices and renewal payments",
-    "Students": "Manage student enrollments, profiles, academic records & status",
-    "Parents & Guardians": "Manage guardian profiles, contact details & child linkages",
-    "Teachers & Staff": "Directory of teaching & staff personnel, roles & assignments",
-    "Messages & Announcements": "Internal school communications, circulars & announcements",
-    "Classes & Subjects": "Configure class streams, subject allocations & curriculum",
-    "Timetable & Attendance": "Lesson timetables, daily roll calls & attendance tracking",
-    "Exams & Reports": "Grading schemes, exam scores, and report card generation",
-    "Academic Terms": "Define academic years, term start/end dates & calendars",
-    "Fees & Finance": "Tuition fee structures, payment collection & financial reports",
-    "Fee Structures": "Set up fee templates, grade level billing & payment rules",
-    "Invoices & Payments": "Student invoice issuance, payment recording & receipts",
-    "SMS & Email Hub": "Broadcast SMS messages, email circulars & delivery logs",
-    "SMS Credits & Balance": "Check remaining SMS units, top up credits & view usage",
-    "Delivery History": "Track delivery status of sent SMS & email communications",
-    "Admissions": "Process online applications, enquiries & applicant pipelines",
-    "HR & Tasks": "Staff leave management, task assignments & HR performance",
-    "Library": "Book cataloging, borrower loans, returns & overdue fines",
-    "Transport": "Bus routes, vehicle fleet management & student transport pickup",
-    "Health & Clinic": "Clinic triage queue, student visit records & medical logs",
-    "Inventory & Assets": "School property tracking, stock movements & store assets",
-    "School Settings": "Configure school branding, academic rules & integrations",
-    "Users & Permissions": "User accounts, role assignments & system permissions",
-    "Audit Activity": "Real-time security audit trails & administrative action logs",
-    "System Health": "Infrastructure status, database latency & job queue health",
-    "Registered Schools": "Manage and provision multi-tenant school workspaces",
-    "Registration Requests": "Review and approve pending school onboarding requests",
-    "User Directory": "Global platform user directory across all school tenants",
-    "School Subscriptions": "Manage tenant subscription plans, pricing & entitlements",
-    "Subscription Plans": "Configure commercial plan tiers and feature allocations",
-    "Payment Transactions": "Track revenue transactions, billing ledgers & payout history",
-    "SMS Packages": "Manage SMS credit packages and pricing bundles",
-    "SMS Credit Ledger": "Global platform SMS balance tracking and allocations",
-    "Platform Settings": "Platform-wide system configuration & global feature flags",
-    "Maintenance": "System maintenance mode, database migrations & diagnostics",
-    "Developer Mode": "API keys, developer tooling & webhook integrations",
-    "Operational Alerts": "System health alerts, queue bottlenecks & error monitors",
-    "Launch Readiness": "Pre-flight checks, configuration audit & readiness scores",
-    "Privileged Access": "Super-admin support access sessions & security elevations",
-    "Security Events": "Security incident logs, failed logins & threat alerts",
-    "Audit Logs": "Platform-wide immutable audit trail of administrative actions",
-    "Support Tickets": "Customer support ticket desk, issues & inquiries",
-    "My Duties": "View assigned teaching duties and weekly responsibilities",
-    "My Tasks": "Track pending tasks, assignments & class deadlines",
-    "My Classes": "View assigned classes, rosters & subject curriculum",
-    "My Students": "Access student profiles for assigned class groups",
-    "Timetable": "Weekly class schedule, periods & room locations",
-    "Assessments": "Record test scores, quizzes & mid-term assessments",
-    "Assignments": "Create and grade student homework and assignments",
-    "Reports": "Generate student academic performance and report cards",
-    "Resources": "Access and upload teaching materials & study guides",
-    "Children": "View linked children, academic progress & school reports",
-    "Visitors Desk": "Log visitor entries, passes & front desk arrivals",
-    "Appointments": "Schedule and manage visitor & parent appointments",
-    "Enquiries Log": "Track prospective student and general school enquiries",
-    "Student Checkout": "Process early student checkout & guardian release logs",
-    "Late Arrivals": "Log late student arrivals & tardiness records",
-    "Deliveries Log": "Track incoming packages, parcels & school deliveries",
-    "Lost & Found": "Log lost items, claims & unclaimed student property",
-    "Clinic Queue": "Live clinic waiting room queue & triage management",
-    "New Visit": "Log a new student clinic visit, symptoms & treatment",
-    "Incidents": "Record campus health & safety incident reports",
-  };
-  return descriptions[label] || `Access and manage ${label.toLowerCase()} in workspace`;
-}
-
-export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
+export function Sidebar({ isCollapsed = false, onClose, onToggleCollapse }: SidebarProps) {
   const pathname = usePathname();
   const { user, activeSchoolId, logout } = useAuth();
   const [sectionOverrides, setSectionOverrides] = useState<Record<string, boolean>>({});
@@ -175,22 +94,22 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
     : "S";
 
   return (
-    <div className="h-full flex flex-col bg-ivory-50 text-charcoal-900 select-none">
+    <div className="flex h-full flex-col bg-card text-foreground">
       <div
         className={cn(
-          "flex h-16 shrink-0 items-center border-b border-warm-200",
-          isCollapsed ? "justify-center px-2" : "justify-between px-5"
+          "flex h-topbar shrink-0 items-center border-b border-border",
+          isCollapsed ? "justify-center px-2" : "justify-between gap-2 px-4"
         )}
       >
         <Link
           href={homeHref}
           onClick={onClose}
-          className="flex min-w-0 items-center gap-2.5 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30"
+          className="flex min-w-0 items-center gap-2.5 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           aria-label={showSchoolBrand ? activeSchool?.name || "School home" : "SchooMA home"}
         >
           {showSchoolBrand ? (
             <>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-warm-200 bg-card text-xs font-bold text-forest-800">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-control border border-border bg-muted text-xs font-semibold text-forest-800">
                 {activeSchool?.logo ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -204,11 +123,11 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
               </span>
               {!isCollapsed && (
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-bold leading-tight text-charcoal-900">
+                  <span className="block truncate text-sm font-semibold leading-tight text-foreground">
                     {activeSchool?.name || "Your school"}
                   </span>
-                  <span className="block truncate text-[10px] font-semibold uppercase tracking-wider text-warm-400">
-                    School Workspace
+                  <span className="block truncate text-2xs font-medium uppercase tracking-wider text-muted-foreground">
+                    School workspace
                   </span>
                 </span>
               )}
@@ -219,29 +138,46 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
             <BrandLockup markSize={36} subtitle="School Operations" />
           )}
         </Link>
-        {onClose && (
-          <button
-            onClick={onClose}
-            className="md:hidden p-2 text-warm-500 hover:text-forest-800 hover:bg-sage-100 rounded-xl transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center"
-            aria-label="Close navigation menu"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        )}
+
+        <div className="flex shrink-0 items-center gap-1">
+          {onToggleCollapse && (
+            <Tooltip
+              content={isCollapsed ? "Expand navigation" : "Collapse navigation"}
+              position="right"
+            >
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                aria-label={isCollapsed ? "Expand navigation" : "Collapse navigation"}
+                className="hidden h-8 w-8 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 md:flex"
+              >
+                {isCollapsed ? (
+                  <ChevronLeft className="h-4 w-4 rotate-180" />
+                ) : (
+                  <PanelLeftClose className="h-4 w-4" />
+                )}
+              </button>
+            </Tooltip>
+          )}
+
+          {onClose && (
+            <button
+              onClick={onClose}
+              className="flex h-10 w-10 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 md:hidden"
+              aria-label="Close navigation menu"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          )}
+        </div>
       </div>
 
-      {!isCollapsed && (
-        <div className="flex items-center justify-between px-5 pb-1 pt-3">
-          <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-400">
-            Navigation Menu
-          </span>
-          <span className="rounded-md bg-forest-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-forest-700 border border-forest-200">
-            {isPlatformUser ? "Platform Console" : "School Workspace"}
-          </span>
-        </div>
-      )}
-
-      <div className={cn("flex-1 overflow-y-auto py-4 space-y-4 scrollbar-thin", isCollapsed ? "px-2" : "px-3")}>
+      <div
+        className={cn(
+          "flex-1 space-y-4 overflow-y-auto py-4 scrollbar-thin",
+          isCollapsed ? "px-2" : "px-3"
+        )}
+      >
         {navSections.map((section, sIdx) => {
           const filteredItems = section.items.filter((item) => {
             // Never expose super-admin-only routes to non-platform users,
@@ -285,7 +221,7 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
                   }
                   aria-expanded={isOpen}
                   aria-controls={sectionBodyId}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-left text-[11px] font-bold uppercase tracking-wide text-warm-500 transition-colors hover:bg-warm-100/70 hover:text-forest-800"
+                  className="flex w-full items-center justify-between gap-2 rounded-control px-3 py-1.5 text-left text-2xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                 >
                   <span className="truncate">{section.title}</span>
                   <ChevronDown
@@ -314,51 +250,63 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
                     );
                     const active = matches && !moreSpecific;
 
-                    return (
+                    const link = (
+                      <Link
+                        key={item.label}
+                        href={item.href}
+                        onClick={onClose}
+                        aria-current={active ? "page" : undefined}
+                        aria-label={isCollapsed ? item.label : undefined}
+                        className={cn(
+                          "sidebar-link group w-full",
+                          isCollapsed && "justify-center px-0",
+                          active
+                            ? "bg-accent font-semibold text-accent-foreground"
+                            : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                        )}
+                      >
+                        {active && (
+                          <span
+                            className="absolute left-0 top-1/2 h-5 w-[2px] -translate-y-1/2 rounded-full"
+                            style={{ background: "var(--school-primary, #174d3c)" }}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <Icon
+                          className={cn(
+                            "h-[17px] w-[17px] shrink-0 transition-colors",
+                            active
+                              ? "text-primary"
+                              : "text-muted-foreground group-hover:text-foreground"
+                          )}
+                          aria-hidden="true"
+                        />
+                        {!isCollapsed && (
+                          <>
+                            <span className="flex-1 truncate">{item.label}</span>
+                            {item.badge && (
+                              <span className="rounded-full bg-terracotta-100 px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide text-terracotta-800">
+                                {item.badge}
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </Link>
+                    );
+
+                    // The label is visible when expanded, so a tooltip would only
+                    // repeat it. Icons alone need one.
+                    return isCollapsed ? (
                       <Tooltip
                         key={item.label}
                         content={item.label}
-                        description={getNavDescription(item.label)}
                         position="right"
+                        triggerClassName="w-full"
                       >
-                        <Link
-                          href={item.href}
-                          onClick={onClose}
-                          aria-current={active ? "page" : undefined}
-                          className={cn(
-                            "sidebar-link group min-h-[40px] w-full",
-                            isCollapsed && "justify-center px-0",
-                            active
-                              ? "border border-forest-200 bg-forest-50 font-semibold text-forest-900"
-                              : "border border-transparent text-warm-600 hover:bg-warm-100 hover:text-forest-900"
-                          )}
-                        >
-                          {active && (
-                            <span
-                              className="absolute left-0 top-1/2 h-5 w-[2px] -translate-y-1/2 rounded-full"
-                              style={{ background: "var(--school-primary, #174d3c)" }}
-                            />
-                          )}
-                          <Icon
-                            className={cn(
-                              "w-[17px] h-[17px] shrink-0 transition-colors",
-                              active
-                                ? "text-forest-700"
-                                : "text-warm-400 group-hover:text-forest-600"
-                            )}
-                          />
-                          {!isCollapsed && (
-                            <>
-                              <span className="flex-1 truncate">{item.label}</span>
-                              {item.badge && (
-                                <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide bg-terracotta-100 text-terracotta-800">
-                                  {item.badge}
-                                </span>
-                              )}
-                            </>
-                          )}
-                        </Link>
+                        {link}
                       </Tooltip>
+                    ) : (
+                      link
                     );
                   })}
                 </div>
@@ -368,30 +316,34 @@ export function Sidebar({ isCollapsed = false, onClose }: SidebarProps) {
         })}
       </div>
 
-      <div className={cn("border-t border-warm-200/80 shrink-0", isCollapsed ? "p-2" : "p-3")}>
+      <div className={cn("shrink-0 border-t border-border", isCollapsed ? "p-2" : "p-3")}>
         <div
           className={cn(
-            "flex items-center gap-2.5 rounded-lg border border-warm-200 bg-card p-2",
+            "flex items-center gap-2.5 rounded-control border border-border bg-muted p-2",
             isCollapsed && "flex-col justify-center gap-2 border-transparent bg-transparent p-0"
           )}
         >
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-forest-800 text-[11px] font-semibold text-ivory-50">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-primary text-2xs font-semibold text-primary-foreground">
             {initials}
           </div>
           {!isCollapsed && (
             <div className="min-w-0 flex-1 px-0.5">
-              <p className="truncate text-xs font-semibold text-charcoal-900">{fullName}</p>
-              <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-warm-500">
+              <p className="truncate text-sm font-medium text-foreground">{fullName}</p>
+              <p className="truncate text-2xs font-medium uppercase tracking-wide text-muted-foreground">
                 {roleDisplay}
               </p>
             </div>
           )}
-          <Tooltip content="Sign out of account" description="End session and return to login screen" position="right">
+          <Tooltip
+            content="Sign out"
+            position="right"
+            triggerClassName={cn(isCollapsed && "w-full justify-center")}
+          >
             <button
               onClick={() => logout()}
               className={cn(
-                "flex min-h-[34px] min-w-[34px] items-center justify-center rounded-md text-warm-500 transition-colors hover:bg-warm-100 hover:text-danger-600",
-                isCollapsed && "border border-warm-200 bg-card"
+                "flex h-8 w-8 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-card hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+                isCollapsed && "border border-border bg-card"
               )}
               aria-label="Sign out"
             >

@@ -78,6 +78,20 @@ export class SchoolDashboardService {
     const totalAtt = attendanceToday.reduce((sum, a) => sum + a._count, 0);
     const attendanceRate = totalAtt > 0 ? (present / totalAtt) * 100 : 0;
 
+    // The dashboard renders the actor's name, so the raw userId has to be
+    // resolved to a user record. Returning the id under `user` made every
+    // entry read as "System".
+    const actorIds = Array.from(
+      new Set(recentActivity.map((log) => log.userId).filter((id): id is string => Boolean(id))),
+    );
+    const actors = actorIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: actorIds } },
+          select: { id: true, firstName: true, lastName: true, email: true },
+        })
+      : [];
+    const actorMap = new Map(actors.map((actor) => [actor.id, actor]));
+
     return {
       stats: {
         students: studentCount,
@@ -96,7 +110,8 @@ export class SchoolDashboardService {
         id: log.id,
         action: log.action,
         module: log.module,
-        user: log.userId || 'System',
+        userId: log.userId,
+        user: log.userId ? actorMap.get(log.userId) ?? null : null,
         time: log.createdAt,
       })),
       announcements,

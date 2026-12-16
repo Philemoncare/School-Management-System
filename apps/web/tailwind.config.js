@@ -1,4 +1,20 @@
-/** @type {import('tailwindcss').Config} */
+/**
+ * Design tokens for the SchooMA web application.
+ *
+ * Semantic colours resolve to CSS custom properties (see src/app/globals.css)
+ * so the palette can be re-themed without rebuilding. They are declared as
+ * `rgb(<channels> / <alpha-value>)` rather than plain `var(--x)` so Tailwind
+ * opacity modifiers (`bg-muted/60`, `border-border/60`) keep working.
+ *
+ * The brand palettes (forest, terracotta, sage, ivory, warm, charcoal,
+ * success, warning, danger, info) are intentionally left as literal hex: they
+ * are referenced by several hundred pages and are not part of the themable
+ * semantic layer.
+ */
+
+/** Semantic colour token backed by a CSS variable. */
+const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 module.exports = {
   content: [
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
@@ -132,26 +148,29 @@ module.exports = {
           900: '#2F4143',
           950: '#1A2729',
         },
-        background: '#F8F6F0',
-        foreground: '#252A27',
-        card: '#FFFDF9',
-        'card-foreground': '#252A27',
-        popover: '#FFFDF9',
-        'popover-foreground': '#252A27',
-        primary: '#174D3C',
-        'primary-foreground': '#F8F6F0',
-        secondary: '#DCE8DD',
-        'secondary-foreground': '#10382D',
-        muted: '#F3F1EA',
-        'muted-foreground': '#777A73',
-        accent: '#EAF1EA',
-        'accent-foreground': '#10382D',
-        destructive: '#B3443D',
-        'destructive-foreground': '#FFF9F7',
-        border: '#E5E1D8',
-        input: '#D4CEC1',
-        ring: '#35664C',
+
+        // Themable semantic layer.
+        background: token('background'),
+        foreground: token('foreground'),
+        card: token('card'),
+        'card-foreground': token('card-foreground'),
+        popover: token('popover'),
+        'popover-foreground': token('popover-foreground'),
+        primary: token('primary'),
+        'primary-foreground': token('primary-foreground'),
+        secondary: token('secondary'),
+        'secondary-foreground': token('secondary-foreground'),
+        muted: token('muted'),
+        'muted-foreground': token('muted-foreground'),
+        accent: token('accent'),
+        'accent-foreground': token('accent-foreground'),
+        destructive: token('destructive'),
+        'destructive-foreground': token('destructive-foreground'),
+        border: token('border'),
+        input: token('input'),
+        ring: token('ring'),
       },
+
       fontFamily: {
         sans: [
           '"Plus Jakarta Sans"',
@@ -162,17 +181,77 @@ module.exports = {
           'sans-serif',
         ],
         display: ['Fraunces', '"Instrument Serif"', 'Georgia', 'serif'],
+        mono: [
+          'ui-monospace',
+          'SFMono-Regular',
+          'Menlo',
+          'Consolas',
+          'monospace',
+        ],
       },
+
+      /**
+       * Type scale. Only the steps the design system actually uses are added;
+       * Tailwind's own `xs`/`sm`/`base`/`lg`/`xl`/`2xl` are left untouched so
+       * existing pages keep their current rendering.
+       *
+       * Standard: 12px meta, 14px UI body, 16px emphasis, 20px+ headings.
+       */
+      fontSize: {
+        '2xs': ['0.6875rem', { lineHeight: '1rem' }],
+        '3xs': ['0.625rem', { lineHeight: '0.875rem' }],
+      },
+
+      /**
+       * Radius scale. `control` is for interactive elements (buttons, inputs),
+       * `surface` for containers (cards, tables, panels) and overlays (modals,
+       * popovers). Tailwind's own radius utilities are unchanged.
+       */
       borderRadius: {
+        control: '0.5rem',
+        surface: '0.75rem',
         '2xl': '0.75rem',
         '3xl': '0.875rem',
         '4xl': '1rem',
       },
+
+      /**
+       * Elevation. The legacy `xs`/`soft`/`panel` shadows are kept for
+       * backwards compatibility; new work uses the semantic `surface`,
+       * `overlay` and `popover` steps. Tailwind's default `sm`/`md`/`lg`/`xl`
+       * are deliberately NOT overridden so existing pages are unaffected.
+       */
       boxShadow: {
         xs: '0 1px 2px 0 rgb(37 42 39 / 0.04)',
         soft: '0 3px 12px -8px rgb(37 42 39 / 0.16)',
         panel: '0 18px 45px -24px rgb(16 56 45 / 0.32)',
+        surface: '0 1px 2px 0 rgb(37 42 39 / 0.05)',
+        raised:
+          '0 4px 12px -4px rgb(37 42 39 / 0.10), 0 2px 4px -2px rgb(37 42 39 / 0.05)',
+        overlay:
+          '0 16px 40px -12px rgb(16 56 45 / 0.22), 0 4px 10px -4px rgb(37 42 39 / 0.08)',
+        popover:
+          '0 8px 24px -6px rgb(37 42 39 / 0.16), 0 2px 6px -2px rgb(37 42 39 / 0.06)',
       },
+
+      /**
+       * Stacking order. Previously the app mixed arbitrary values
+       * (z-[99999], z-[200000], z-[100000]); shared components now use this
+       * ordered scale so overlays can never end up beneath page chrome.
+       */
+      zIndex: {
+        raised: '10',
+        sticky: '30',
+        drawer: '60',
+        overlay: '100',
+        modal: '110',
+        popover: '120',
+        select: '130',
+        tooltip: '140',
+        command: '160',
+        toast: '170',
+      },
+
       spacing: {
         4.5: '1.125rem',
         5.5: '1.375rem',
@@ -182,7 +261,20 @@ module.exports = {
         9.5: '2.375rem',
         10.5: '2.625rem',
         11.5: '2.875rem',
+        sidebar: '16rem',
+        'sidebar-collapsed': '4.5rem',
+        topbar: '4rem',
       },
+
+      maxWidth: {
+        /** Shared page-content width, so every portal lines up. */
+        content: '90rem',
+      },
+
+      screens: {
+        '3xl': '1920px',
+      },
+
       keyframes: {
         'schoolma-enter': {
           from: { opacity: '0', transform: 'translateY(8px) scale(0.985)' },

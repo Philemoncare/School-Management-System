@@ -1,35 +1,40 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiFetch } from '@/lib/api/client';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { apiFetch, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
-import { Button } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/input';
-import { Modal } from '@/components/ui/modal';
-import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/layout/page-header';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import { Input, Select } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
+import { Textarea } from '@/components/ui/textarea';
+import { Modal } from '@/components/ui/modal';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { StatusBadge, humanizeStatus } from '@/components/ui/badge';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { Alert } from '@/components/ui/alert';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { StudentPicker } from '@/components/front-office/student-picker';
 import {
   Bus,
-  MapPin,
-  Users,
-  Plus,
-  Search,
-  Loader2,
-  AlertCircle,
-  CheckCircle,
-  Clock,
-  Navigation,
+  CheckCheck,
   Fuel,
-  Wrench,
-  ShieldCheck,
-  Activity,
+  MapPin,
+  Navigation,
   PencilLine,
   Play,
-  CheckCheck,
-  Map as RouteIcon,
-  Gauge,} from 'lucide-react';
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Users,
+  Wrench,
+} from 'lucide-react';
 
 type TabType =
   | 'overview'
@@ -41,15 +46,15 @@ type TabType =
   | 'maintenance'
   | 'fuel';
 
-const TABS: Array<{ id: TabType; label: string }> = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'vehicles', label: 'Vehicles' },
-  { id: 'drivers', label: 'Drivers' },
-  { id: 'routes', label: 'Routes' },
-  { id: 'assignments', label: 'Assignments' },
-  { id: 'trips', label: 'Trips' },
-  { id: 'maintenance', label: 'Maintenance' },
-  { id: 'fuel', label: 'Fuel' },
+const TABS: Array<{ id: TabType; label: string; icon: React.ReactNode }> = [
+  { id: 'overview', label: 'Overview', icon: <Navigation className="h-4 w-4" /> },
+  { id: 'vehicles', label: 'Vehicles', icon: <Bus className="h-4 w-4" /> },
+  { id: 'drivers', label: 'Drivers', icon: <ShieldCheck className="h-4 w-4" /> },
+  { id: 'routes', label: 'Routes', icon: <MapPin className="h-4 w-4" /> },
+  { id: 'assignments', label: 'Assignments', icon: <Users className="h-4 w-4" /> },
+  { id: 'trips', label: 'Trips', icon: <Navigation className="h-4 w-4" /> },
+  { id: 'maintenance', label: 'Maintenance', icon: <Wrench className="h-4 w-4" /> },
+  { id: 'fuel', label: 'Fuel', icon: <Fuel className="h-4 w-4" /> },
 ];
 
 const VEHICLE_STATUSES = [
@@ -61,8 +66,30 @@ const VEHICLE_STATUSES = [
   'OUT_OF_SERVICE',
   'RETIRED',
 ];
-
 const DRIVER_STATUSES = ['ACTIVE', 'INACTIVE', 'SUSPENDED', 'ON_LEAVE', 'TERMINATED'];
+const ROUTE_STATUSES = ['DRAFT', 'ACTIVE', 'INACTIVE', 'ARCHIVED'];
+const ASSIGNMENT_STATUSES = ['PENDING', 'ACTIVE', 'SUSPENDED', 'ENDED', 'CANCELLED'];
+const TRIP_STATUSES = ['SCHEDULED', 'BOARDING', 'IN_PROGRESS', 'COMPLETED', 'DELAYED', 'CANCELLED', 'EMERGENCY'];
+const MAINTENANCE_STATUSES = ['DRAFT', 'REPORTED', 'SCHEDULED', 'ACTIVE', 'COMPLETED', 'CANCELLED'];
+
+/** Trip statuses the API will accept a start request for. */
+const STARTABLE_TRIP_STATUSES = ['SCHEDULED', 'BOARDING', 'DELAYED'];
+/** Trip statuses the API will accept a completion request for. */
+const COMPLETABLE_TRIP_STATUSES = ['IN_PROGRESS', 'BOARDING', 'DELAYED'];
+/** Maintenance statuses that can still be closed out. */
+const OPEN_MAINTENANCE_STATUSES = ['DRAFT', 'REPORTED', 'SCHEDULED', 'ACTIVE'];
+
+const STATUS_FILTERS: Partial<Record<TabType, string[]>> = {
+  vehicles: VEHICLE_STATUSES,
+  drivers: DRIVER_STATUSES,
+  routes: ROUTE_STATUSES,
+  assignments: ASSIGNMENT_STATUSES,
+  trips: TRIP_STATUSES,
+  maintenance: MAINTENANCE_STATUSES,
+};
+
+/** Tabs whose records can be narrowed to a single vehicle. */
+const VEHICLE_FILTER_TABS: TabType[] = ['trips', 'maintenance', 'fuel'];
 
 const DIRECTIONS = [
   { value: 'ROUND_TRIP', label: 'Round trip' },
@@ -81,42 +108,236 @@ const MAINTENANCE_TYPES = [
   'Other',
 ];
 
-function money(value: unknown) {
-  const amount = Number(value ?? 0);
-  return `GH₵ ${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+interface StaffRef {
+  id?: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  employeeId?: string | null;
+}
+
+interface StaffMember {
+  id: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  employeeId?: string | null;
+}
+
+interface Vehicle {
+  id: string;
+  registrationNumber: string;
+  make?: string | null;
+  model?: string | null;
+  year?: number | null;
+  type?: string | null;
+  seatingCapacity: number;
+  status: string;
+  currentMileage?: number | null;
+  insuranceNumber?: string | null;
+  insuranceExpiry?: string | null;
+  notes?: string | null;
+  driverAssignments?: Array<{
+    id: string;
+    isPrimary?: boolean;
+    driver?: { id: string; staff?: StaffRef | null } | null;
+  }>;
+}
+
+interface Driver {
+  id: string;
+  staffId?: string;
+  licenseNumber: string;
+  licenseClass: string;
+  licenseExpiry: string;
+  status: string;
+  notes?: string | null;
+  staff?: StaffRef | null;
+  vehicleAssignments?: Array<{
+    id: string;
+    isPrimary?: boolean;
+    vehicle?: { id: string; registrationNumber?: string | null } | null;
+  }>;
+}
+
+interface RouteStop {
+  id: string;
+  name: string;
+  address?: string | null;
+  sequence: number;
+  estimatedArrivalTime?: string | null;
+}
+
+interface RouteRecord {
+  id: string;
+  name: string;
+  code?: string | null;
+  description?: string | null;
+  direction?: string | null;
+  estimatedDuration?: number | null;
+  estimatedDistance?: number | null;
+  status: string;
+  stops?: RouteStop[];
+  _count?: { assignments?: number };
+}
+
+interface Assignment {
+  id: string;
+  studentId: string;
+  routeId: string;
+  status: string;
+  effectiveDate?: string | null;
+  endDate?: string | null;
+  feeAmount?: string | number | null;
+  currency?: string | null;
+  student?: { id: string; firstName?: string | null; lastName?: string | null; studentNumber?: string | null } | null;
+  route?: { id: string; name?: string | null } | null;
+  pickupStop?: { id: string; name?: string | null } | null;
+  dropoffStop?: { id: string; name?: string | null } | null;
+}
+
+interface Trip {
+  id: string;
+  routeId: string;
+  vehicleId: string;
+  driverId: string;
+  date: string;
+  status: string;
+  actualStartTime?: string | null;
+  actualEndTime?: string | null;
+  route?: { id: string; name?: string | null } | null;
+  vehicle?: { id: string; registrationNumber?: string | null } | null;
+  driver?: { id: string; staff?: StaffRef | null } | null;
+}
+
+interface MaintenanceRecord {
+  id: string;
+  vehicleId: string;
+  type: string;
+  description?: string | null;
+  scheduledDate?: string | null;
+  completedDate?: string | null;
+  cost?: string | number | null;
+  provider?: string | null;
+  mileage?: number | null;
+  status: string;
+  notes?: string | null;
+  currency?: string | null;
+  vehicle?: { id: string; registrationNumber?: string | null } | null;
+}
+
+interface FuelRecord {
+  id: string;
+  vehicleId: string;
+  date: string;
+  fuelType: string;
+  quantity: string | number;
+  unitPrice: string | number;
+  totalCost: string | number;
+  mileage?: number | null;
+  supplier?: string | null;
+  currency?: string | null;
+  vehicle?: { id: string; registrationNumber?: string | null } | null;
+}
+
+interface DashboardMetrics {
+  activeVehicles?: number;
+  availableVehicles?: number;
+  maintenanceVehicles?: number;
+  activeDrivers?: number;
+  activeRoutes?: number;
+  studentsAssigned?: number;
+  totalTripsToday?: number;
+  tripsInProgress?: number;
+  delayedTrips?: number;
+  maintenanceDue?: number;
+}
+
+interface PendingAction {
+  id: string;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  variant?: 'primary' | 'danger';
+  successMessage: string;
+  action: () => Promise<unknown>;
+}
+
+/** Accepts both a bare array and a `{ items }` envelope. */
+function toArray<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (value && typeof value === 'object') {
+    const items = (value as { items?: unknown }).items;
+    if (Array.isArray(items)) return items as T[];
+  }
+  return [];
+}
+
+/**
+ * Money is always formatted from the record's own `currency` when the API
+ * returns one, otherwise from the school's configured currency. When neither is
+ * known the amount is shown plainly — never with an invented symbol.
+ */
+function money(value: unknown, currency?: string | null) {
+  if (value === null || value === undefined || value === '') return '—';
+  const amount = Number(value);
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
+  if (/^[A-Z]{3}$/.test(code)) {
+    try {
+      return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(safe);
+    } catch {
+      // Unknown ISO code — fall through to a plain amount.
+    }
+  }
+  return safe.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function formatDate(value: unknown) {
   if (!value) return '—';
-  const date = new Date(value as string);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
+  const date = new Date(String(value));
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-function statusTone(status: string) {
-  switch (status) {
-    case 'AVAILABLE':
-    case 'ACTIVE':
-    case 'COMPLETED':
-      return 'bg-success-50 text-success-700';
-    case 'IN_SERVICE':
-    case 'ASSIGNED':
-    case 'IN_PROGRESS':
-    case 'ON_TRIP':
-      return 'bg-sage-100 text-forest-800';
-    case 'MAINTENANCE':
-    case 'SCHEDULED':
-    case 'REPORTED':
-    case 'ON_LEAVE':
-      return 'bg-warning-50 text-warning-700';
-    case 'OUT_OF_SERVICE':
-    case 'DELAYED':
-    case 'SUSPENDED':
-    case 'TERMINATED':
-    case 'CANCELLED':
-      return 'bg-danger-50 text-danger-700';
-    default:
-      return 'bg-ivory-50 text-warm-500';
-  }
+function formatTime(value: unknown) {
+  if (!value) return '—';
+  const date = new Date(String(value));
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatNumber(value: unknown, suffix = '') {
+  if (value === null || value === undefined || value === '') return '—';
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return '—';
+  return `${amount.toLocaleString(undefined, { maximumFractionDigits: 2 })}${suffix}`;
+}
+
+function staffName(staff?: StaffRef | null) {
+  const name = `${staff?.firstName ?? ''} ${staff?.lastName ?? ''}`.trim();
+  return name || '—';
+}
+
+function isoDate(value: unknown) {
+  if (!value) return '';
+  const date = new Date(String(value));
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+}
+
+function todayIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function matchesSearch(needle: string, ...values: unknown[]) {
+  if (!needle) return true;
+  return values
+    .map((value) => (value === null || value === undefined ? '' : String(value)))
+    .join(' ')
+    .toLowerCase()
+    .includes(needle);
+}
+
+function currencyHint(currency: string | null) {
+  return currency ? `Amount in ${currency}.` : 'Amount in the school currency.';
 }
 
 export default function TransportManagementPage() {
@@ -126,930 +347,523 @@ export default function TransportManagementPage() {
 
   const [activeTab, setActiveTab] = useState<TabType>('overview');
 
-  const [metrics, setMetrics] = useState<any>(null);
-  const [recentTrips, setRecentTrips] = useState<any[]>([]);
-  const [vehicles, setVehicles] = useState<any[]>([]);
-  const [drivers, setDrivers] = useState<any[]>([]);
-  const [staff, setStaff] = useState<any[]>([]);
-  const [routes, setRoutes] = useState<any[]>([]);
-  const [assignments, setAssignments] = useState<any[]>([]);
-  const [trips, setTrips] = useState<any[]>([]);
-  const [maintenance, setMaintenance] = useState<any[]>([]);
-  const [fuelRecords, setFuelRecords] = useState<any[]>([]);
+  const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
+  const [recentTrips, setRecentTrips] = useState<Trip[]>([]);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [drivers, setDrivers] = useState<Driver[]>([]);
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [staffError, setStaffError] = useState('');
+  const [routes, setRoutes] = useState<RouteRecord[]>([]);
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [trips, setTrips] = useState<Trip[]>([]);
+  const [maintenance, setMaintenance] = useState<MaintenanceRecord[]>([]);
+  const [fuelRecords, setFuelRecords] = useState<FuelRecord[]>([]);
+  const [schoolCurrency, setSchoolCurrency] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [vehicleFilter, setVehicleFilter] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const loadedTab = useRef<TabType | null>(null);
 
-  const [vehicleModal, setVehicleModal] = useState<any | 'new' | null>(null);
-  const [driverModal, setDriverModal] = useState<any | 'new' | null>(null);
-  const [routeModal, setRouteModal] = useState<any | 'new' | null>(null);
-  const [stopsModal, setStopsModal] = useState<any | null>(null);
+  const [vehicleModal, setVehicleModal] = useState<Vehicle | 'new' | null>(null);
+  const [driverModal, setDriverModal] = useState<Driver | 'new' | null>(null);
+  const [routeModal, setRouteModal] = useState<RouteRecord | 'new' | null>(null);
+  const [stopsModal, setStopsModal] = useState<RouteRecord | null>(null);
   const [assignmentModal, setAssignmentModal] = useState(false);
   const [tripModal, setTripModal] = useState(false);
   const [maintenanceModal, setMaintenanceModal] = useState(false);
   const [fuelModal, setFuelModal] = useState(false);
+  const [pending, setPending] = useState<PendingAction | null>(null);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
+  const load = useCallback(async () => {
+    const silent = loadedTab.current === activeTab;
+    if (silent) setRefreshing(true);
+    else setLoading(true);
+    setError('');
+
+    try {
+      if (activeTab === 'overview') {
+        // The dashboard payload returns the driver row without its staff record,
+        // so the driver roster is fetched alongside it to resolve names.
+        const [data, driverData] = await Promise.all([
+          apiFetch('/transport/dashboard'),
+          apiFetch('/transport/drivers').catch(() => []),
+        ]);
+        setMetrics(data?.metrics ?? null);
+        setRecentTrips(toArray<Trip>(data?.recentTrips));
+        setDrivers(toArray<Driver>(driverData));
+      } else if (activeTab === 'vehicles') {
+        setVehicles(toArray<Vehicle>(await apiFetch('/transport/vehicles')));
+      } else if (activeTab === 'drivers') {
+        const [driverData, staffResult] = await Promise.all([
+          apiFetch('/transport/drivers'),
+          apiFetch('/staff?limit=100')
+            .then((value) => ({ ok: true as const, value }))
+            .catch((err) => ({ ok: false as const, err })),
+        ]);
+        setDrivers(toArray<Driver>(driverData));
+        if (staffResult.ok) {
+          setStaff(toArray<StaffMember>(staffResult.value));
+          setStaffError('');
+        } else {
+          setStaff([]);
+          setStaffError(ApiError.getStandardErrorMessage((staffResult as { ok: false; err: any }).err));
+        }
+      } else if (activeTab === 'routes') {
+        setRoutes(toArray<RouteRecord>(await apiFetch('/transport/routes')));
+      } else if (activeTab === 'assignments') {
+        const [assignmentData, routeData] = await Promise.all([
+          apiFetch('/transport/assignments'),
+          apiFetch('/transport/routes'),
+        ]);
+        setAssignments(toArray<Assignment>(assignmentData));
+        setRoutes(toArray<RouteRecord>(routeData));
+      } else if (activeTab === 'trips') {
+        const [tripData, routeData, vehicleData, driverData] = await Promise.all([
+          apiFetch('/transport/trips'),
+          apiFetch('/transport/routes'),
+          apiFetch('/transport/vehicles'),
+          apiFetch('/transport/drivers'),
+        ]);
+        setTrips(toArray<Trip>(tripData));
+        setRoutes(toArray<RouteRecord>(routeData));
+        setVehicles(toArray<Vehicle>(vehicleData));
+        setDrivers(toArray<Driver>(driverData));
+      } else if (activeTab === 'maintenance') {
+        const [maintenanceData, vehicleData] = await Promise.all([
+          apiFetch('/transport/maintenance'),
+          apiFetch('/transport/vehicles'),
+        ]);
+        setMaintenance(toArray<MaintenanceRecord>(maintenanceData));
+        setVehicles(toArray<Vehicle>(vehicleData));
+      } else {
+        const [fuelData, vehicleData] = await Promise.all([
+          apiFetch('/transport/fuel'),
+          apiFetch('/transport/vehicles'),
+        ]);
+        setFuelRecords(toArray<FuelRecord>(fuelData));
+        setVehicles(toArray<Vehicle>(vehicleData));
+      }
+      loadedTab.current = activeTab;
+    } catch (err) {
+      loadedTab.current = null;
+      setError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    void load();
+  }, [load, reloadKey]);
+
+  useEffect(() => {
+    setStatusFilter('');
+    setVehicleFilter('');
+  }, [activeTab]);
+
   useEffect(() => {
     let cancelled = false;
-
-    async function load() {
-      setLoading(true);
-      setError('');
-      try {
-        if (activeTab === 'overview') {
-          const data = await apiFetch('/transport/dashboard');
-          if (cancelled) return;
-          setMetrics(data?.metrics ?? null);
-          setRecentTrips(Array.isArray(data?.recentTrips) ? data.recentTrips : []);
-        } else if (activeTab === 'vehicles') {
-          const data = await apiFetch('/transport/vehicles');
-          if (!cancelled) setVehicles(Array.isArray(data) ? data : []);
-        } else if (activeTab === 'drivers') {
-          const [driverData, staffData] = await Promise.all([
-            apiFetch('/transport/drivers'),
-            apiFetch('/staff'),
-          ]);
-          if (cancelled) return;
-          setDrivers(Array.isArray(driverData) ? driverData : []);
-          setStaff(Array.isArray(staffData) ? staffData : []);
-        } else if (activeTab === 'routes') {
-          const data = await apiFetch('/transport/routes');
-          if (!cancelled) setRoutes(Array.isArray(data) ? data : []);
-        } else if (activeTab === 'assignments') {
-          const [assignmentData, routeData] = await Promise.all([
-            apiFetch('/transport/assignments'),
-            apiFetch('/transport/routes'),
-          ]);
-          if (cancelled) return;
-          setAssignments(Array.isArray(assignmentData) ? assignmentData : []);
-          setRoutes(Array.isArray(routeData) ? routeData : []);
-        } else if (activeTab === 'trips') {
-          const [tripData, routeData, vehicleData, driverData] = await Promise.all([
-            apiFetch('/transport/trips'),
-            apiFetch('/transport/routes'),
-            apiFetch('/transport/vehicles'),
-            apiFetch('/transport/drivers'),
-          ]);
-          if (cancelled) return;
-          setTrips(Array.isArray(tripData) ? tripData : []);
-          setRoutes(Array.isArray(routeData) ? routeData : []);
-          setVehicles(Array.isArray(vehicleData) ? vehicleData : []);
-          setDrivers(Array.isArray(driverData) ? driverData : []);
-        } else if (activeTab === 'maintenance') {
-          const [maintenanceData, vehicleData] = await Promise.all([
-            apiFetch('/transport/maintenance'),
-            apiFetch('/transport/vehicles'),
-          ]);
-          if (cancelled) return;
-          setMaintenance(Array.isArray(maintenanceData) ? maintenanceData : []);
-          setVehicles(Array.isArray(vehicleData) ? vehicleData : []);
-        } else if (activeTab === 'fuel') {
-          const [fuelData, vehicleData] = await Promise.all([
-            apiFetch('/transport/fuel'),
-            apiFetch('/transport/vehicles'),
-          ]);
-          if (cancelled) return;
-          setFuelRecords(Array.isArray(fuelData) ? fuelData : []);
-          setVehicles(Array.isArray(vehicleData) ? vehicleData : []);
-        }
-      } catch (err: any) {
-        if (!cancelled) {
-          setError(err?.message || 'Could not load transport data.');
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    load();
+    apiFetch('/schools/me')
+      .then((school) => {
+        if (cancelled) return;
+        const code = typeof school?.currency === 'string' ? school.currency.trim() : '';
+        setSchoolCurrency(code || null);
+      })
+      .catch(() => {
+        if (!cancelled) setSchoolCurrency(null);
+      });
     return () => {
       cancelled = true;
     };
-  }, [activeTab, reloadKey]);
+  }, [activeSchoolId]);
 
-  useEffect(() => {
-    setSearch('');
-  }, [activeTab]);
-
-  async function runAction(id: string, action: () => Promise<unknown>, successMessage: string) {
-    if (!canManage) return;
+  const runAction = useCallback(async (id: string, action: () => Promise<unknown>, successMessage: string) => {
     setBusyId(id);
     try {
       await action();
       showFeedback('SUCCESS', successMessage);
-      reload();
-    } catch (err: any) {
-      showFeedback('ERROR', err?.message || 'The action could not be completed.');
+      setReloadKey((key) => key + 1);
+    } catch (err) {
+      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
     } finally {
       setBusyId(null);
     }
+  }, []);
+
+  async function confirmPending() {
+    if (!pending) return;
+    const current = pending;
+    await runAction(current.id, current.action, current.successMessage);
+    setPending(null);
   }
 
-  const needle = search.trim().toLowerCase();
+  const statusOptions = STATUS_FILTERS[activeTab];
+  const showVehicleFilter = VEHICLE_FILTER_TABS.includes(activeTab);
+  const activeFilterCount = [statusFilter, vehicleFilter].filter(Boolean).length;
 
-  const filteredVehicles = vehicles.filter((vehicle) =>
-    !needle ||
-    String(vehicle.registrationNumber ?? '').toLowerCase().includes(needle) ||
-    `${vehicle.make ?? ''} ${vehicle.model ?? ''}`.toLowerCase().includes(needle) ||
-    String(vehicle.type ?? '').toLowerCase().includes(needle),
+  const filteredVehicles = useMemo(
+    () =>
+      vehicles.filter(
+        (vehicle) =>
+          (!statusFilter || vehicle.status === statusFilter) &&
+          matchesSearch('', vehicle.registrationNumber),
+      ),
+    [vehicles, statusFilter],
   );
 
-  const filteredDrivers = drivers.filter((driver) =>
-    !needle ||
-    `${driver.staff?.firstName ?? ''} ${driver.staff?.lastName ?? ''}`.toLowerCase().includes(needle) ||
-    String(driver.licenseNumber ?? '').toLowerCase().includes(needle),
+  const filteredDrivers = useMemo(
+    () => drivers.filter((driver) => !statusFilter || driver.status === statusFilter),
+    [drivers, statusFilter],
   );
 
-  const filteredRoutes = routes.filter((route) =>
-    !needle ||
-    String(route.name ?? '').toLowerCase().includes(needle) ||
-    String(route.code ?? '').toLowerCase().includes(needle),
+  const filteredRoutes = useMemo(
+    () => routes.filter((route) => !statusFilter || route.status === statusFilter),
+    [routes, statusFilter],
   );
 
-  const filteredAssignments = assignments.filter((assignment) =>
-    !needle ||
-    `${assignment.student?.firstName ?? ''} ${assignment.student?.lastName ?? ''}`.toLowerCase().includes(needle) ||
-    String(assignment.route?.name ?? '').toLowerCase().includes(needle) ||
-    String(assignment.student?.studentNumber ?? '').toLowerCase().includes(needle),
+  const filteredAssignments = useMemo(
+    () => assignments.filter((assignment) => !statusFilter || assignment.status === statusFilter),
+    [assignments, statusFilter],
   );
 
-  const filteredTrips = trips.filter((trip) =>
-    !needle ||
-    String(trip.route?.name ?? '').toLowerCase().includes(needle) ||
-    String(trip.vehicle?.registrationNumber ?? '').toLowerCase().includes(needle) ||
-    `${trip.driver?.staff?.firstName ?? ''} ${trip.driver?.staff?.lastName ?? ''}`.toLowerCase().includes(needle),
+  const filteredTrips = useMemo(
+    () =>
+      trips.filter(
+        (trip) =>
+          (!statusFilter || trip.status === statusFilter) && (!vehicleFilter || trip.vehicleId === vehicleFilter),
+      ),
+    [trips, statusFilter, vehicleFilter],
   );
 
-  const filteredMaintenance = maintenance.filter((record) =>
-    !needle ||
-    String(record.vehicle?.registrationNumber ?? '').toLowerCase().includes(needle) ||
-    String(record.type ?? '').toLowerCase().includes(needle) ||
-    String(record.provider ?? '').toLowerCase().includes(needle),
+  const filteredMaintenance = useMemo(
+    () =>
+      maintenance.filter(
+        (record) =>
+          (!statusFilter || record.status === statusFilter) && (!vehicleFilter || record.vehicleId === vehicleFilter),
+      ),
+    [maintenance, statusFilter, vehicleFilter],
   );
 
-  const filteredFuel = fuelRecords.filter((record) =>
-    !needle ||
-    String(record.vehicle?.registrationNumber ?? '').toLowerCase().includes(needle) ||
-    String(record.fuelType ?? '').toLowerCase().includes(needle) ||
-    String(record.supplier ?? '').toLowerCase().includes(needle),
+  const filteredFuel = useMemo(
+    () => fuelRecords.filter((record) => !vehicleFilter || record.vehicleId === vehicleFilter),
+    [fuelRecords, vehicleFilter],
   );
 
-  const fuelTotal = filteredFuel.reduce((total, record) => total + Number(record.totalCost ?? 0), 0);
+  const fuelTotal = useMemo(
+    () => filteredFuel.reduce((total, record) => total + (Number(record.totalCost) || 0), 0),
+    [filteredFuel],
+  );
 
-  const showSearch = activeTab !== 'overview';
+  const driverNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    drivers.forEach((driver) => map.set(driver.id, staffName(driver.staff)));
+    return map;
+  }, [drivers]);
+
+  const primaryAction = (() => {
+    if (!canManage) return null;
+    if (activeTab === 'vehicles') {
+      return (
+        <Button size="sm" onClick={() => setVehicleModal('new')} leftIcon={<Plus className="h-4 w-4" />}>
+          Register vehicle
+        </Button>
+      );
+    }
+    if (activeTab === 'drivers') {
+      return (
+        <Button size="sm" onClick={() => setDriverModal('new')} leftIcon={<Plus className="h-4 w-4" />}>
+          Add driver
+        </Button>
+      );
+    }
+    if (activeTab === 'routes') {
+      return (
+        <Button size="sm" onClick={() => setRouteModal('new')} leftIcon={<Plus className="h-4 w-4" />}>
+          New route
+        </Button>
+      );
+    }
+    if (activeTab === 'assignments') {
+      return (
+        <Button size="sm" onClick={() => setAssignmentModal(true)} leftIcon={<Plus className="h-4 w-4" />}>
+          New assignment
+        </Button>
+      );
+    }
+    if (activeTab === 'trips') {
+      return (
+        <Button size="sm" onClick={() => setTripModal(true)} leftIcon={<Plus className="h-4 w-4" />}>
+          Schedule trip
+        </Button>
+      );
+    }
+    if (activeTab === 'maintenance') {
+      return (
+        <Button size="sm" onClick={() => setMaintenanceModal(true)} leftIcon={<Wrench className="h-4 w-4" />}>
+          Schedule maintenance
+        </Button>
+      );
+    }
+    if (activeTab === 'fuel') {
+      return (
+        <Button size="sm" onClick={() => setFuelModal(true)} leftIcon={<Fuel className="h-4 w-4" />}>
+          Record fuel
+        </Button>
+      );
+    }
+    return null;
+  })();
+
+  const filterToolbar = (
+    <>
+      {statusOptions ? (
+        <Select
+          aria-label="Filter by status"
+          className="w-full sm:w-48"
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value)}
+          options={[
+            { value: '', label: 'All statuses' },
+            ...statusOptions.map((status) => ({ value: status, label: humanizeStatus(status) })),
+          ]}
+        />
+      ) : null}
+      {showVehicleFilter ? (
+        <Select
+          aria-label="Filter by vehicle"
+          className="w-full sm:w-56"
+          value={vehicleFilter}
+          searchable={vehicles.length > 10}
+          onChange={(event) => setVehicleFilter(event.target.value)}
+          options={[
+            { value: '', label: 'All vehicles' },
+            ...vehicles.map((vehicle) => ({ value: vehicle.id, label: vehicle.registrationNumber })),
+          ]}
+        />
+      ) : null}
+    </>
+  );
 
   return (
-    <div className="space-y-6 bg-ivory-50/30 p-4 sm:p-6 lg:p-8">
-      <div className="flex flex-col gap-4 border-b border-warm-200 pb-6 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
-            <Navigation size={32} className="text-forest-700" />
-            Transport
-          </h1>
-          <p className="mt-1 text-sm font-medium text-warm-500">
-            Fleet, routes, student transit and vehicle upkeep.
-          </p>
-        </div>
-        {canManage && activeTab === 'vehicles' && (
-          <Button onClick={() => setVehicleModal('new')} leftIcon={<Plus size={18} />}>
-            Register Vehicle
-          </Button>
-        )}
-        {canManage && activeTab === 'drivers' && (
-          <Button onClick={() => setDriverModal('new')} leftIcon={<Plus size={18} />}>
-            Add Driver
-          </Button>
-        )}
-        {canManage && activeTab === 'routes' && (
-          <Button onClick={() => setRouteModal('new')} leftIcon={<Plus size={18} />}>
-            New Route
-          </Button>
-        )}
-        {canManage && activeTab === 'assignments' && (
-          <Button onClick={() => setAssignmentModal(true)} leftIcon={<Plus size={18} />}>
-            New Assignment
-          </Button>
-        )}
-        {canManage && activeTab === 'trips' && (
-          <Button onClick={() => setTripModal(true)} leftIcon={<Plus size={18} />}>
-            Schedule Trip
-          </Button>
-        )}
-        {canManage && activeTab === 'maintenance' && (
-          <Button onClick={() => setMaintenanceModal(true)} leftIcon={<Wrench size={18} />}>
-            Schedule Maintenance
-          </Button>
-        )}
-        {canManage && activeTab === 'fuel' && (
-          <Button onClick={() => setFuelModal(true)} leftIcon={<Fuel size={18} />}>
-            Record Fuel
-          </Button>
-        )}
-      </div>
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Transport"
+        title="Fleet, routes and student transit"
+        description="Register vehicles and drivers, build routes with their stops, assign students and keep servicing and fuel costs in one place."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={reload}
+              isLoading={refreshing}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
+            </Button>
+            {primaryAction}
+          </>
+        }
+      />
 
-      <div
-        role="tablist"
-        aria-label="Transport sections"
-        className="flex flex-wrap gap-2 overflow-x-auto pb-1"
-      >
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`whitespace-nowrap rounded-xl px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider transition-all ${
-              activeTab === tab.id
-                ? 'bg-charcoal-900 text-white shadow-md shadow-warm-200'
-                : 'border border-warm-200 bg-card text-warm-600 hover:bg-ivory-50'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <span className="flex items-center gap-2">
-            <AlertCircle size={18} className="shrink-0" /> {error}
-          </span>
-          <Button variant="outline" size="sm" onClick={reload}>
-            Try again
-          </Button>
-        </div>
-      )}
-
-      {showSearch && (
-        <div className="flex items-center rounded-2xl border border-warm-200 bg-card px-4 py-2.5 shadow-sm sm:max-w-md">
-          <Search size={18} className="mr-3 shrink-0 text-warm-400" />
-          <input
-            type="search"
-            aria-label={`Search ${activeTab}`}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search this section…"
-            className="w-full border-none bg-transparent text-sm font-medium focus:outline-none"
-          />
-        </div>
-      )}
-
-      {loading ? (
-        <div className="flex items-center justify-center gap-3 py-24 text-sm font-medium text-warm-500">
-          <Loader2 className="h-5 w-5 animate-spin text-forest-700" /> Loading transport data…
-        </div>
-      ) : (
-        <>
-          {activeTab === 'overview' && (
-            <OverviewTab
-              metrics={metrics}
-              trips={recentTrips}
-              canManage={canManage}
-              busyId={busyId}
-              onStart={(trip) =>
-                runAction(
-                  trip.id,
-                  () => apiFetch(`/transport/trips/${trip.id}/start`, { method: 'POST' }),
-                  'Trip started.',
-                )
-              }
-              onComplete={(trip) =>
-                runAction(
-                  trip.id,
-                  () => apiFetch(`/transport/trips/${trip.id}/complete`, { method: 'POST' }),
-                  'Trip completed.',
-                )
+      <Tabs activeTab={activeTab} onChange={(id) => setActiveTab(id as TabType)} tabs={TABS}>
+        {error ? (
+          <Card>
+            <ErrorState
+              title="Could not load transport data"
+              description={error}
+              action={
+                <Button variant="outline" size="sm" onClick={reload}>
+                  Try again
+                </Button>
               }
             />
-          )}
+          </Card>
+        ) : loading ? (
+          <Card className="p-4 sm:p-5">
+            <SkeletonTable rows={6} />
+          </Card>
+        ) : (
+          <>
+            <TabsContent value="overview">
+              <OverviewTab
+                metrics={metrics}
+                trips={recentTrips}
+                driverNameById={driverNameById}
+                canManage={canManage}
+                busyId={busyId}
+                onStart={(trip) =>
+                  void runAction(
+                    trip.id,
+                    () => apiFetch(`/transport/trips/${trip.id}/start`, { method: 'POST' }),
+                    'Trip started.',
+                  )
+                }
+                onComplete={(trip) =>
+                  void runAction(
+                    trip.id,
+                    () => apiFetch(`/transport/trips/${trip.id}/complete`, { method: 'POST' }),
+                    'Trip completed.',
+                  )
+                }
+              />
+            </TabsContent>
 
-          {activeTab === 'vehicles' && (
-            <section className="space-y-6">
-              {filteredVehicles.length === 0 ? (
-                <EmptyState
-                  icon={<Bus className="h-8 w-8" />}
-                  title={vehicles.length === 0 ? 'No vehicles registered' : 'No vehicles match your search'}
-                  description={
-                    vehicles.length === 0
-                      ? 'Register the school fleet so routes and trips can be scheduled.'
-                      : 'Try a different registration number, make or vehicle type.'
-                  }
-                  actionButton={
-                    vehicles.length === 0 && canManage ? (
-                      <Button onClick={() => setVehicleModal('new')} leftIcon={<Plus size={16} />}>
-                        Register the first vehicle
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              ) : (
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-                  {filteredVehicles.map((vehicle) => (
-                    <div
-                      key={vehicle.id}
-                      className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm transition-shadow hover:shadow-md sm:p-6"
-                    >
-                      <div className="mb-4 flex items-start justify-between gap-3">
-                        <div className="rounded-2xl border border-warm-100 bg-ivory-50 p-3">
-                          <Bus className="text-forest-700" size={22} />
-                        </div>
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${statusTone(
-                            vehicle.status,
-                          )}`}
-                        >
-                          {String(vehicle.status).replace(/_/g, ' ')}
-                        </span>
-                      </div>
-                      <h3 className="text-lg font-semibold text-charcoal-900">{vehicle.registrationNumber}</h3>
-                      <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-warm-400">
-                        {[vehicle.make, vehicle.model, vehicle.type].filter(Boolean).join(' • ') || 'Vehicle'}
-                      </p>
-                      <dl className="mt-5 grid grid-cols-2 gap-3">
-                        <div className="rounded-xl border border-warm-100 bg-ivory-50/60 p-3">
-                          <dt className="text-[10px] font-semibold uppercase tracking-wide text-warm-400">Capacity</dt>
-                          <dd className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-charcoal-900">
-                            <Users size={13} className="text-forest-500" /> {vehicle.seatingCapacity} seats
-                          </dd>
-                        </div>
-                        <div className="rounded-xl border border-warm-100 bg-ivory-50/60 p-3">
-                          <dt className="text-[10px] font-semibold uppercase tracking-wide text-warm-400">Mileage</dt>
-                          <dd className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-charcoal-900">
-                            <Gauge size={13} className="text-terracotta-500" />{' '}
-                            {vehicle.currentMileage == null ? '—' : `${Number(vehicle.currentMileage).toLocaleString()} km`}
-                          </dd>
-                        </div>
-                      </dl>
-                      <div className="mt-4 flex items-center justify-between border-t border-warm-100 pt-4">
-                        <span className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">
-                          {vehicle.driverAssignments?.length
-                            ? `${vehicle.driverAssignments.length} driver${vehicle.driverAssignments.length === 1 ? '' : 's'}`
-                            : 'No driver assigned'}
-                        </span>
-                        {canManage && (
-                          <Button variant="ghost" size="sm" onClick={() => setVehicleModal(vehicle)} leftIcon={<PencilLine size={14} />}>
-                            Edit
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
+            <TabsContent value="vehicles">
+              <VehiclesTab
+                rows={filteredVehicles}
+                canManage={canManage}
+                toolbar={filterToolbar}
+                onEdit={(vehicle) => setVehicleModal(vehicle)}
+                onCreate={() => setVehicleModal('new')}
+                activeFilterCount={activeFilterCount}
+              />
+            </TabsContent>
 
-          {activeTab === 'drivers' && (
-            <section className="space-y-6">
-              {filteredDrivers.length === 0 ? (
-                <EmptyState
-                  icon={<ShieldCheck className="h-8 w-8" />}
-                  title={drivers.length === 0 ? 'No drivers registered' : 'No drivers match your search'}
-                  description={
-                    drivers.length === 0
-                      ? 'Authorise a staff member as a driver to schedule trips.'
-                      : 'Try a different name or licence number.'
-                  }
-                  actionButton={
-                    drivers.length === 0 && canManage ? (
-                      <Button onClick={() => setDriverModal('new')} leftIcon={<Plus size={16} />}>
-                        Add the first driver
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              ) : (
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-                  {filteredDrivers.map((driver) => (
-                    <div key={driver.id} className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
-                      <div className="flex items-center gap-4">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-forest-700 text-lg font-semibold text-white">
-                          {(driver.staff?.firstName?.[0] ?? '') + (driver.staff?.lastName?.[0] ?? '')}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="truncate text-sm font-semibold text-charcoal-900">
-                            {driver.staff?.firstName} {driver.staff?.lastName}
-                          </h3>
-                          <p className="text-[11px] font-bold uppercase tracking-wide text-warm-400">
-                            {driver.staff?.employeeId || 'No employee ID'}
-                          </p>
-                        </div>
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${statusTone(
-                            driver.status,
-                          )}`}
-                        >
-                          {String(driver.status).replace(/_/g, ' ')}
-                        </span>
-                      </div>
-                      <dl className="mt-5 space-y-2 text-xs">
-                        <div className="flex items-center justify-between">
-                          <dt className="font-semibold uppercase tracking-wide text-warm-400">Licence</dt>
-                          <dd className="font-semibold text-charcoal-900">
-                            {driver.licenseNumber} ({driver.licenseClass})
-                          </dd>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <dt className="font-semibold uppercase tracking-wide text-warm-400">Expires</dt>
-                          <dd
-                            className={`font-semibold ${
-                              new Date(driver.licenseExpiry).getTime() < Date.now() ? 'text-danger-600' : 'text-charcoal-900'
-                            }`}
-                          >
-                            {formatDate(driver.licenseExpiry)}
-                          </dd>
-                        </div>
-                      </dl>
-                      {canManage && (
-                        <div className="mt-4 flex justify-end border-t border-warm-100 pt-4">
-                          <Button variant="ghost" size="sm" onClick={() => setDriverModal(driver)} leftIcon={<PencilLine size={14} />}>
-                            Edit
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
+            <TabsContent value="drivers">
+              <DriversTab
+                rows={filteredDrivers}
+                canManage={canManage}
+                toolbar={filterToolbar}
+                onEdit={(driver) => setDriverModal(driver)}
+                onCreate={() => setDriverModal('new')}
+                activeFilterCount={activeFilterCount}
+              />
+            </TabsContent>
 
-          {activeTab === 'routes' && (
-            <section className="space-y-4">
-              {filteredRoutes.length === 0 ? (
-                <EmptyState
-                  icon={<RouteIcon className="h-8 w-8" />}
-                  title={routes.length === 0 ? 'No routes yet' : 'No routes match your search'}
-                  description={
-                    routes.length === 0
-                      ? 'Create a route, add its stops, then assign students to it.'
-                      : 'Try a different route name or code.'
-                  }
-                  actionButton={
-                    routes.length === 0 && canManage ? (
-                      <Button onClick={() => setRouteModal('new')} leftIcon={<Plus size={16} />}>
-                        Create the first route
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              ) : (
-                filteredRoutes.map((route) => (
-                  <div
-                    key={route.id}
-                    className="flex flex-col gap-4 rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6"
-                  >
-                    <div className="flex min-w-0 items-start gap-4">
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sage-100 text-forest-800">
-                        <MapPin size={22} />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-base font-semibold text-charcoal-900">{route.name}</h3>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${statusTone(
-                              route.status,
-                            )}`}
-                          >
-                            {String(route.status).replace(/_/g, ' ')}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-warm-400">
-                          {String(route.direction ?? 'ROUND_TRIP').replace(/_/g, ' ')} •{' '}
-                          {route.stops?.length ?? 0} stop{route.stops?.length === 1 ? '' : 's'} •{' '}
-                          {route._count?.assignments ?? 0} assigned
-                        </p>
-                        {route.description && (
-                          <p className="mt-2 line-clamp-2 text-xs text-warm-500">{route.description}</p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                      <Button variant="outline" size="sm" onClick={() => setStopsModal(route)} leftIcon={<MapPin size={14} />}>
-                        Stops
-                      </Button>
-                      {canManage && (
-                        <>
-                          <Button variant="ghost" size="sm" onClick={() => setRouteModal(route)} leftIcon={<PencilLine size={14} />}>
-                            Edit
-                          </Button>
-                          <Button
-                            variant={route.status === 'ACTIVE' ? 'outline' : 'primary'}
-                            size="sm"
-                            isLoading={busyId === route.id}
-                            onClick={() =>
-                              runAction(
-                                route.id,
-                                () =>
-                                  apiFetch(`/transport/routes/${route.id}`, {
-                                    method: 'PATCH',
-                                    body: JSON.stringify({
-                                      status: route.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE',
-                                    }),
-                                  }),
-                                route.status === 'ACTIVE' ? 'Route deactivated.' : 'Route activated.',
-                              )
-                            }
-                          >
-                            {route.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                ))
-              )}
-            </section>
-          )}
+            <TabsContent value="routes">
+              <RoutesTab
+                rows={filteredRoutes}
+                canManage={canManage}
+                busyId={busyId}
+                toolbar={filterToolbar}
+                onStops={(route) => setStopsModal(route)}
+                onEdit={(route) => setRouteModal(route)}
+                onCreate={() => setRouteModal('new')}
+                onToggleStatus={(route) =>
+                  void runAction(
+                    route.id,
+                    () =>
+                      apiFetch(`/transport/routes/${route.id}`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({ status: route.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' }),
+                      }),
+                    route.status === 'ACTIVE' ? 'Route deactivated.' : 'Route activated.',
+                  )
+                }
+                activeFilterCount={activeFilterCount}
+              />
+            </TabsContent>
 
-          {activeTab === 'assignments' && (
-            <section className="rounded-xl border border-warm-200 bg-card shadow-sm">
-              {filteredAssignments.length === 0 ? (
-                <div className="p-6 sm:p-8">
-                  <EmptyState
-                    icon={<Users className="h-8 w-8" />}
-                    title={assignments.length === 0 ? 'No student assignments' : 'No assignments match your search'}
-                    description={
-                      assignments.length === 0
-                        ? 'Assign a student to a route so their pickup and drop-off are tracked.'
-                        : 'Try a different student, student number or route.'
-                    }
-                    actionButton={
-                      assignments.length === 0 && canManage ? (
-                        <Button onClick={() => setAssignmentModal(true)} leftIcon={<Plus size={16} />}>
-                          Create the first assignment
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-warm-100 bg-ivory-50/60 text-[10px] font-semibold uppercase tracking-wide text-warm-400">
-                        <th className="px-5 py-4">Student</th>
-                        <th className="px-5 py-4">Route</th>
-                        <th className="px-5 py-4">Pickup</th>
-                        <th className="px-5 py-4">Drop-off</th>
-                        <th className="px-5 py-4">Effective</th>
-                        <th className="px-5 py-4">Status</th>
-                        {canManage && <th className="px-5 py-4 text-right">Actions</th>}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-warm-100 font-medium text-warm-700">
-                      {filteredAssignments.map((assignment) => (
-                        <tr key={assignment.id} className="hover:bg-ivory-50/40">
-                          <td className="px-5 py-4">
-                            <p className="font-semibold text-charcoal-900">
-                              {assignment.student?.firstName} {assignment.student?.lastName}
-                            </p>
-                            <p className="text-[11px] font-bold uppercase text-warm-400">
-                              {assignment.student?.studentNumber}
-                            </p>
-                          </td>
-                          <td className="px-5 py-4 font-semibold text-forest-700">{assignment.route?.name}</td>
-                          <td className="px-5 py-4">{assignment.pickupStop?.name || '—'}</td>
-                          <td className="px-5 py-4">{assignment.dropoffStop?.name || '—'}</td>
-                          <td className="px-5 py-4">{formatDate(assignment.effectiveDate)}</td>
-                          <td className="px-5 py-4">
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${statusTone(
-                                assignment.status,
-                              )}`}
-                            >
-                              {assignment.status}
-                            </span>
-                          </td>
-                          {canManage && (
-                            <td className="px-5 py-4 text-right">
-                              {assignment.status === 'ACTIVE' ? (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  isLoading={busyId === assignment.id}
-                                  onClick={() => {
-                                    if (
-                                      !window.confirm(
-                                        `End the transport assignment for ${assignment.student?.firstName ?? 'this student'}?`,
-                                      )
-                                    ) {
-                                      return;
-                                    }
-                                    runAction(
-                                      assignment.id,
-                                      () =>
-                                        apiFetch(`/transport/assignments/${assignment.id}`, {
-                                          method: 'PATCH',
-                                          body: JSON.stringify({ status: 'ENDED', endDate: new Date().toISOString() }),
-                                        }),
-                                      'Assignment ended.',
-                                    );
-                                  }}
-                                >
-                                  End
-                                </Button>
-                              ) : (
-                                <span className="text-[11px] text-warm-400">—</span>
-                              )}
-                            </td>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          )}
+            <TabsContent value="assignments">
+              <AssignmentsTab
+                rows={filteredAssignments}
+                currency={schoolCurrency}
+                canManage={canManage}
+                busyId={busyId}
+                toolbar={filterToolbar}
+                onCreate={() => setAssignmentModal(true)}
+                onEnd={(assignment) =>
+                  setPending({
+                    id: assignment.id,
+                    title: 'End transport assignment',
+                    description: `End the transport assignment for ${staffName(assignment.student)} on ${
+                      assignment.route?.name ?? 'this route'
+                    }? The student will no longer be picked up on this route.`,
+                    confirmLabel: 'End assignment',
+                    variant: 'danger',
+                    successMessage: 'Assignment ended.',
+                    action: () =>
+                      apiFetch(`/transport/assignments/${assignment.id}`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({ status: 'ENDED', endDate: new Date().toISOString() }),
+                      }),
+                  })
+                }
+                activeFilterCount={activeFilterCount}
+              />
+            </TabsContent>
 
-          {activeTab === 'trips' && (
-            <section className="rounded-xl border border-warm-200 bg-card shadow-sm">
-              {filteredTrips.length === 0 ? (
-                <div className="p-6 sm:p-8">
-                  <EmptyState
-                    icon={<Navigation className="h-8 w-8" />}
-                    title={trips.length === 0 ? 'No trips scheduled' : 'No trips match your search'}
-                    description={
-                      trips.length === 0
-                        ? 'Schedule a trip with a route, vehicle and driver.'
-                        : 'Try a different route, vehicle or driver.'
-                    }
-                    actionButton={
-                      trips.length === 0 && canManage ? (
-                        <Button onClick={() => setTripModal(true)} leftIcon={<Plus size={16} />}>
-                          Schedule the first trip
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-warm-100 bg-ivory-50/60 text-[10px] font-semibold uppercase tracking-wide text-warm-400">
-                        <th className="px-5 py-4">Date</th>
-                        <th className="px-5 py-4">Route</th>
-                        <th className="px-5 py-4">Vehicle</th>
-                        <th className="px-5 py-4">Driver</th>
-                        <th className="px-5 py-4">Status</th>
-                        <th className="px-5 py-4 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-warm-100 font-medium text-warm-700">
-                      {filteredTrips.map((trip) => (
-                        <tr key={trip.id} className="hover:bg-ivory-50/40">
-                          <td className="px-5 py-4 whitespace-nowrap">
-                            <p className="font-semibold text-charcoal-900">{formatDate(trip.date)}</p>
-                            <p className="text-[11px] font-bold uppercase text-warm-400">
-                              {trip.actualStartTime
-                                ? `Started ${new Date(trip.actualStartTime).toLocaleTimeString([], {
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })}`
-                                : 'Not started'}
-                            </p>
-                          </td>
-                          <td className="px-5 py-4 font-semibold text-charcoal-900">{trip.route?.name}</td>
-                          <td className="px-5 py-4 font-mono text-forest-700">{trip.vehicle?.registrationNumber}</td>
-                          <td className="px-5 py-4">
-                            {trip.driver?.staff?.firstName} {trip.driver?.staff?.lastName}
-                          </td>
-                          <td className="px-5 py-4">
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${statusTone(
-                                trip.status,
-                              )}`}
-                            >
-                              {String(trip.status).replace(/_/g, ' ')}
-                            </span>
-                          </td>
-                          <td className="px-5 py-4">
-                            <div className="flex items-center justify-end gap-2">
-                              {canManage && ['SCHEDULED', 'DELAYED', 'BOARDING'].includes(trip.status) && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  isLoading={busyId === trip.id}
-                                  onClick={() =>
-                                    runAction(
-                                      trip.id,
-                                      () => apiFetch(`/transport/trips/${trip.id}/start`, { method: 'POST' }),
-                                      'Trip started.',
-                                    )
-                                  }
-                                  leftIcon={<Play size={13} />}
-                                >
-                                  Start
-                                </Button>
-                              )}
-                              {canManage && ['IN_PROGRESS', 'DELAYED', 'BOARDING'].includes(trip.status) && (
-                                <Button
-                                  variant="primary"
-                                  size="sm"
-                                  isLoading={busyId === trip.id}
-                                  onClick={() =>
-                                    runAction(
-                                      trip.id,
-                                      () => apiFetch(`/transport/trips/${trip.id}/complete`, { method: 'POST' }),
-                                      'Trip completed.',
-                                    )
-                                  }
-                                  leftIcon={<CheckCheck size={13} />}
-                                >
-                                  Complete
-                                </Button>
-                              )}
-                              {!['SCHEDULED', 'DELAYED', 'BOARDING', 'IN_PROGRESS'].includes(trip.status) && (
-                                <span className="text-[11px] text-warm-400">—</span>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          )}
+            <TabsContent value="trips">
+              <TripsTab
+                rows={filteredTrips}
+                canManage={canManage}
+                busyId={busyId}
+                toolbar={filterToolbar}
+                onCreate={() => setTripModal(true)}
+                onStart={(trip) =>
+                  void runAction(
+                    trip.id,
+                    () => apiFetch(`/transport/trips/${trip.id}/start`, { method: 'POST' }),
+                    'Trip started.',
+                  )
+                }
+                onComplete={(trip) =>
+                  void runAction(
+                    trip.id,
+                    () => apiFetch(`/transport/trips/${trip.id}/complete`, { method: 'POST' }),
+                    'Trip completed.',
+                  )
+                }
+                activeFilterCount={activeFilterCount}
+              />
+            </TabsContent>
 
-          {activeTab === 'maintenance' && (
-            <section className="rounded-xl border border-warm-200 bg-card shadow-sm">
-              {filteredMaintenance.length === 0 ? (
-                <div className="p-6 sm:p-8">
-                  <EmptyState
-                    icon={<Wrench className="h-8 w-8" />}
-                    title={maintenance.length === 0 ? 'No maintenance records' : 'No records match your search'}
-                    description={
-                      maintenance.length === 0
-                        ? 'Schedule servicing to keep the fleet safe and roadworthy.'
-                        : 'Try a different vehicle, type or provider.'
-                    }
-                    actionButton={
-                      maintenance.length === 0 && canManage ? (
-                        <Button onClick={() => setMaintenanceModal(true)} leftIcon={<Wrench size={16} />}>
-                          Schedule the first service
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-warm-100 bg-ivory-50/60 text-[10px] font-semibold uppercase tracking-wide text-warm-400">
-                        <th className="px-5 py-4">Vehicle</th>
-                        <th className="px-5 py-4">Type</th>
-                        <th className="px-5 py-4">Scheduled</th>
-                        <th className="px-5 py-4">Completed</th>
-                        <th className="px-5 py-4">Cost</th>
-                        <th className="px-5 py-4">Status</th>
-                        {canManage && <th className="px-5 py-4 text-right">Actions</th>}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-warm-100 font-medium text-warm-700">
-                      {filteredMaintenance.map((record) => (
-                        <tr key={record.id} className="hover:bg-ivory-50/40">
-                          <td className="px-5 py-4 font-mono font-semibold text-forest-700">
-                            {record.vehicle?.registrationNumber}
-                          </td>
-                          <td className="px-5 py-4">
-                            <p className="font-semibold text-charcoal-900">{record.type}</p>
-                            {record.provider && <p className="text-[11px] text-warm-400">{record.provider}</p>}
-                          </td>
-                          <td className="px-5 py-4">{formatDate(record.scheduledDate)}</td>
-                          <td className="px-5 py-4">{formatDate(record.completedDate)}</td>
-                          <td className="px-5 py-4">{record.cost == null ? '—' : money(record.cost)}</td>
-                          <td className="px-5 py-4">
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${statusTone(
-                                record.status,
-                              )}`}
-                            >
-                              {record.status}
-                            </span>
-                          </td>
-                          {canManage && (
-                            <td className="px-5 py-4 text-right">
-                              {['SCHEDULED', 'REPORTED', 'ACTIVE'].includes(record.status) ? (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  isLoading={busyId === record.id}
-                                  onClick={() => {
-                                    if (!window.confirm(`Mark ${record.type} for ${record.vehicle?.registrationNumber} as completed?`)) {
-                                      return;
-                                    }
-                                    runAction(
-                                      record.id,
-                                      () =>
-                                        apiFetch(`/transport/maintenance/${record.id}`, {
-                                          method: 'PATCH',
-                                          body: JSON.stringify({
-                                            status: 'COMPLETED',
-                                            completedDate: new Date().toISOString(),
-                                          }),
-                                        }),
-                                      'Maintenance completed.',
-                                    );
-                                  }}
-                                  leftIcon={<CheckCircle size={13} />}
-                                >
-                                  Complete
-                                </Button>
-                              ) : (
-                                <span className="text-[11px] text-warm-400">—</span>
-                              )}
-                            </td>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          )}
+            <TabsContent value="maintenance">
+              <MaintenanceTab
+                rows={filteredMaintenance}
+                currency={schoolCurrency}
+                canManage={canManage}
+                busyId={busyId}
+                toolbar={filterToolbar}
+                onCreate={() => setMaintenanceModal(true)}
+                onComplete={(record) =>
+                  setPending({
+                    id: record.id,
+                    title: 'Complete maintenance',
+                    description: `Mark ${record.type} for ${
+                      record.vehicle?.registrationNumber ?? 'this vehicle'
+                    } as completed? The vehicle returns to service.`,
+                    confirmLabel: 'Mark completed',
+                    successMessage: 'Maintenance completed.',
+                    action: () =>
+                      apiFetch(`/transport/maintenance/${record.id}`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({
+                          status: 'COMPLETED',
+                          completedDate: new Date().toISOString(),
+                        }),
+                      }),
+                  })
+                }
+                activeFilterCount={activeFilterCount}
+              />
+            </TabsContent>
 
-          {activeTab === 'fuel' && (
-            <section className="rounded-xl border border-warm-200 bg-card shadow-sm">
-              {filteredFuel.length === 0 ? (
-                <div className="p-6 sm:p-8">
-                  <EmptyState
-                    icon={<Fuel className="h-8 w-8" />}
-                    title={fuelRecords.length === 0 ? 'No fuel records' : 'No records match your search'}
-                    description={
-                      fuelRecords.length === 0
-                        ? 'Record fuel purchases to track running costs per vehicle.'
-                        : 'Try a different vehicle, fuel type or supplier.'
-                    }
-                    actionButton={
-                      fuelRecords.length === 0 && canManage ? (
-                        <Button onClick={() => setFuelModal(true)} leftIcon={<Fuel size={16} />}>
-                          Record the first purchase
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                </div>
-              ) : (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-warm-100 bg-ivory-50/60 px-5 py-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-500">
-                      {filteredFuel.length} record{filteredFuel.length === 1 ? '' : 's'}
-                    </p>
-                    <p className="text-sm font-semibold text-charcoal-900">Total: {money(fuelTotal)}</p>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="min-w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-warm-100 text-[10px] font-semibold uppercase tracking-wide text-warm-400">
-                          <th className="px-5 py-4">Date</th>
-                          <th className="px-5 py-4">Vehicle</th>
-                          <th className="px-5 py-4">Fuel</th>
-                          <th className="px-5 py-4">Quantity</th>
-                          <th className="px-5 py-4">Unit price</th>
-                          <th className="px-5 py-4">Total</th>
-                          <th className="px-5 py-4">Supplier</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-warm-100 font-medium text-warm-700">
-                        {filteredFuel.map((record) => (
-                          <tr key={record.id} className="hover:bg-ivory-50/40">
-                            <td className="px-5 py-4 whitespace-nowrap">{formatDate(record.date)}</td>
-                            <td className="px-5 py-4 font-mono font-semibold text-forest-700">
-                              {record.vehicle?.registrationNumber}
-                            </td>
-                            <td className="px-5 py-4">{record.fuelType}</td>
-                            <td className="px-5 py-4">{Number(record.quantity).toLocaleString()} L</td>
-                            <td className="px-5 py-4">{money(record.unitPrice)}</td>
-                            <td className="px-5 py-4 font-semibold text-charcoal-900">{money(record.totalCost)}</td>
-                            <td className="px-5 py-4">{record.supplier || '—'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </section>
-          )}
-        </>
-      )}
+            <TabsContent value="fuel">
+              <FuelTab
+                rows={filteredFuel}
+                total={fuelTotal}
+                currency={schoolCurrency}
+                canManage={canManage}
+                toolbar={filterToolbar}
+                onCreate={() => setFuelModal(true)}
+                activeFilterCount={activeFilterCount}
+              />
+            </TabsContent>
+          </>
+        )}
+      </Tabs>
 
-      {vehicleModal && (
+      {vehicleModal ? (
         <VehicleModal
           vehicle={vehicleModal === 'new' ? null : vehicleModal}
           onClose={() => setVehicleModal(null)}
@@ -1059,12 +873,13 @@ export default function TransportManagementPage() {
             reload();
           }}
         />
-      )}
+      ) : null}
 
-      {driverModal && (
+      {driverModal ? (
         <DriverModal
           driver={driverModal === 'new' ? null : driverModal}
           staff={staff}
+          staffError={staffError}
           onClose={() => setDriverModal(null)}
           onSaved={() => {
             setDriverModal(null);
@@ -1072,9 +887,9 @@ export default function TransportManagementPage() {
             reload();
           }}
         />
-      )}
+      ) : null}
 
-      {routeModal && (
+      {routeModal ? (
         <RouteModal
           route={routeModal === 'new' ? null : routeModal}
           onClose={() => setRouteModal(null)}
@@ -1084,20 +899,21 @@ export default function TransportManagementPage() {
             reload();
           }}
         />
-      )}
+      ) : null}
 
-      {stopsModal && (
+      {stopsModal ? (
         <StopsModal
           route={stopsModal}
           canManage={canManage}
           onClose={() => setStopsModal(null)}
           onChanged={reload}
         />
-      )}
+      ) : null}
 
-      {assignmentModal && (
+      {assignmentModal ? (
         <AssignmentModal
           routes={routes}
+          currency={schoolCurrency}
           onClose={() => setAssignmentModal(false)}
           onSaved={() => {
             setAssignmentModal(false);
@@ -1105,13 +921,13 @@ export default function TransportManagementPage() {
             reload();
           }}
         />
-      )}
+      ) : null}
 
-      {tripModal && (
+      {tripModal ? (
         <TripModal
           routes={routes.filter((route) => route.status === 'ACTIVE')}
-          vehicles={vehicles}
-          drivers={drivers}
+          vehicles={vehicles.filter((vehicle) => !['RETIRED', 'OUT_OF_SERVICE'].includes(vehicle.status))}
+          drivers={drivers.filter((driver) => driver.status === 'ACTIVE')}
           onClose={() => setTripModal(false)}
           onSaved={() => {
             setTripModal(false);
@@ -1119,11 +935,12 @@ export default function TransportManagementPage() {
             reload();
           }}
         />
-      )}
+      ) : null}
 
-      {maintenanceModal && (
+      {maintenanceModal ? (
         <MaintenanceModal
           vehicles={vehicles}
+          currency={schoolCurrency}
           onClose={() => setMaintenanceModal(false)}
           onSaved={() => {
             setMaintenanceModal(false);
@@ -1131,11 +948,12 @@ export default function TransportManagementPage() {
             reload();
           }}
         />
-      )}
+      ) : null}
 
-      {fuelModal && (
+      {fuelModal ? (
         <FuelModal
           vehicles={vehicles}
+          currency={schoolCurrency}
           onClose={() => setFuelModal(false)}
           onSaved={() => {
             setFuelModal(false);
@@ -1143,142 +961,1094 @@ export default function TransportManagementPage() {
             reload();
           }}
         />
-      )}
+      ) : null}
+
+      <ConfirmDialog
+        isOpen={Boolean(pending)}
+        onClose={() => setPending(null)}
+        onConfirm={() => void confirmPending()}
+        title={pending?.title ?? ''}
+        description={pending?.description}
+        confirmLabel={pending?.confirmLabel ?? 'Confirm'}
+        variant={pending?.variant ?? 'primary'}
+        isLoading={Boolean(pending) && busyId === pending?.id}
+      />
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Overview                                                            */
+/* ------------------------------------------------------------------ */
+
+function KpiTile({
+  label,
+  value,
+  hint,
+  icon,
+}: {
+  label: string;
+  value: number;
+  hint: string;
+  icon: React.ReactNode;
+}) {
+  return (
+    <Card className="p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="space-y-1">
+          <p className="text-overline">{label}</p>
+          <p className="text-2xl font-semibold text-foreground">{value}</p>
+          <p className="text-xs text-muted-foreground">{hint}</p>
+        </div>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-surface bg-muted text-muted-foreground">
+          {icon}
+        </span>
+      </div>
+    </Card>
   );
 }
 
 function OverviewTab({
   metrics,
   trips,
+  driverNameById,
   canManage,
   busyId,
   onStart,
   onComplete,
 }: {
-  metrics: any;
-  trips: any[];
+  metrics: DashboardMetrics | null;
+  trips: Trip[];
+  driverNameById: Map<string, string>;
   canManage: boolean;
   busyId: string | null;
-  onStart: (trip: any) => void;
-  onComplete: (trip: any) => void;
+  onStart: (trip: Trip) => void;
+  onComplete: (trip: Trip) => void;
 }) {
+  const columns: DataTableColumn<Trip>[] = [
+    {
+      key: 'route',
+      header: 'Route',
+      accessor: (row) => row.route?.name ?? '',
+      cell: (row) => (
+        <div>
+          <p className="font-medium text-foreground">{row.route?.name ?? '—'}</p>
+          <p className="text-xs text-muted-foreground">{formatDate(row.date)}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'vehicle',
+      header: 'Vehicle',
+      accessor: (row) => row.vehicle?.registrationNumber ?? '',
+      cell: (row) => <span className="font-mono text-xs">{row.vehicle?.registrationNumber ?? '—'}</span>,
+    },
+    {
+      key: 'driver',
+      header: 'Driver',
+      accessor: (row) => row.driver?.staff ? staffName(row.driver.staff) : driverNameById.get(row.driverId) ?? '',
+      cell: (row) => (row.driver?.staff ? staffName(row.driver.staff) : driverNameById.get(row.driverId) ?? '—'),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      accessor: (row) => row.status,
+      cell: (row) => <StatusBadge status={row.status} />,
+    },
+  ];
+
+  const readiness: Array<{ label: string; value: number }> = [
+    { label: 'Available', value: metrics?.availableVehicles ?? 0 },
+    { label: 'In service', value: metrics?.activeVehicles ?? 0 },
+    { label: 'In maintenance', value: metrics?.maintenanceVehicles ?? 0 },
+    { label: 'Maintenance due', value: metrics?.maintenanceDue ?? 0 },
+    { label: 'Delayed trips today', value: metrics?.delayedTrips ?? 0 },
+  ];
+
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <KpiCard title="Active fleet" value={metrics?.activeVehicles ?? 0} sub="In service" icon={<Bus size={20} />} tone="bg-sage-50 text-forest-700" />
-        <KpiCard title="Available" value={metrics?.availableVehicles ?? 0} sub="Ready to deploy" icon={<CheckCircle size={20} />} tone="bg-success-50 text-success-700" />
-        <KpiCard title="Active routes" value={metrics?.activeRoutes ?? 0} sub="Established lines" icon={<MapPin size={20} />} tone="bg-sage-50 text-forest-600" />
-        <KpiCard title="Students" value={metrics?.studentsAssigned ?? 0} sub="Assigned to transport" icon={<Users size={20} />} tone="bg-terracotta-50 text-terracotta-600" />
-        <KpiCard title="Trips today" value={metrics?.totalTripsToday ?? 0} sub={`${metrics?.tripsInProgress ?? 0} in progress`} icon={<Clock size={20} />} tone="bg-warning-50 text-warning-700" />
+        <KpiTile
+          label="Active fleet"
+          value={metrics?.activeVehicles ?? 0}
+          hint="Vehicles in service"
+          icon={<Bus className="h-4 w-4" />}
+        />
+        <KpiTile
+          label="Available"
+          value={metrics?.availableVehicles ?? 0}
+          hint="Ready to deploy"
+          icon={<CheckCheck className="h-4 w-4" />}
+        />
+        <KpiTile
+          label="Active routes"
+          value={metrics?.activeRoutes ?? 0}
+          hint="Established lines"
+          icon={<MapPin className="h-4 w-4" />}
+        />
+        <KpiTile
+          label="Students"
+          value={metrics?.studentsAssigned ?? 0}
+          hint="Assigned to transport"
+          icon={<Users className="h-4 w-4" />}
+        />
+        <KpiTile
+          label="Trips today"
+          value={metrics?.totalTripsToday ?? 0}
+          hint={`${metrics?.tripsInProgress ?? 0} in progress`}
+          icon={<Navigation className="h-4 w-4" />}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6 xl:col-span-2">
-          <h2 className="mb-5 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-charcoal-900">
-            <Activity size={18} className="text-warm-400" /> Today &amp; upcoming trips
-          </h2>
-          {trips.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-warm-200 py-10 text-center text-xs font-semibold uppercase tracking-wide text-warm-400">
-              No trips scheduled
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-warm-100 text-[10px] font-semibold uppercase tracking-wide text-warm-400">
-                    <th className="pb-3">Route</th>
-                    <th className="pb-3">Vehicle</th>
-                    <th className="pb-3">Driver</th>
-                    <th className="pb-3">Status</th>
-                    <th className="pb-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-warm-100 font-medium text-warm-700">
-                  {trips.map((trip) => (
-                    <tr key={trip.id} className="hover:bg-ivory-50/40">
-                      <td className="py-4">
-                        <p className="font-semibold text-charcoal-900">{trip.route?.name}</p>
-                        <p className="text-[11px] font-bold uppercase text-warm-400">{formatDate(trip.date)}</p>
-                      </td>
-                      <td className="py-4 font-mono text-forest-700">{trip.vehicle?.registrationNumber}</td>
-                      <td className="py-4">
-                        {trip.driver?.staff?.firstName} {trip.driver?.staff?.lastName}
-                      </td>
-                      <td className="py-4">
-                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${statusTone(trip.status)}`}>
-                          {String(trip.status).replace(/_/g, ' ')}
-                        </span>
-                      </td>
-                      <td className="py-4">
-                        <div className="flex items-center justify-end gap-2">
-                          {canManage && ['SCHEDULED', 'DELAYED', 'BOARDING'].includes(trip.status) && (
-                            <Button variant="outline" size="sm" isLoading={busyId === trip.id} onClick={() => onStart(trip)}>
-                              Start
-                            </Button>
-                          )}
-                          {canManage && ['IN_PROGRESS', 'DELAYED', 'BOARDING'].includes(trip.status) && (
-                            <Button variant="primary" size="sm" isLoading={busyId === trip.id} onClick={() => onComplete(trip)}>
-                              Complete
-                            </Button>
-                          )}
-                          {!canManage && <span className="text-[11px] text-warm-400">—</span>}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        <Card className="xl:col-span-2">
+          <CardHeader>
+            <CardTitle>Today and upcoming trips</CardTitle>
+            <CardDescription>Every trip scheduled from today onwards, newest first.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <DataTable
+              data={trips}
+              columns={columns}
+              getRowId={(row) => row.id}
+              caption="Trips scheduled today and later"
+              pageSize={10}
+              empty={{
+                title: 'No trips scheduled',
+                description: 'Schedule a trip from the Trips tab once a route, vehicle and driver exist.',
+                icon: <Navigation className="h-6 w-6" />,
+              }}
+              rowActions={
+                canManage
+                  ? (row) => (
+                      <div className="flex items-center justify-end gap-2">
+                        {STARTABLE_TRIP_STATUSES.includes(row.status) ? (
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            isLoading={busyId === row.id}
+                            onClick={() => onStart(row)}
+                          >
+                            Start
+                          </Button>
+                        ) : null}
+                        {COMPLETABLE_TRIP_STATUSES.includes(row.status) ? (
+                          <Button size="xs" isLoading={busyId === row.id} onClick={() => onComplete(row)}>
+                            Complete
+                          </Button>
+                        ) : null}
+                      </div>
+                    )
+                  : undefined
+              }
+            />
+          </CardContent>
+        </Card>
 
-        <div className="space-y-3 rounded-xl bg-charcoal-900 p-5 text-white sm:p-6">
-          <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide">
-            <ShieldCheck size={18} className="text-sage-400" /> Fleet readiness
-          </h2>
-          <ReadinessRow label="Available" value={metrics?.availableVehicles ?? 0} tone="bg-success-400" />
-          <ReadinessRow label="In service" value={metrics?.activeVehicles ?? 0} tone="bg-sage-400" />
-          <ReadinessRow label="In maintenance" value={metrics?.maintenanceVehicles ?? 0} tone="bg-terracotta-400" />
-          <ReadinessRow label="Maintenance due" value={metrics?.maintenanceDue ?? 0} tone="bg-warning-400" />
-          <ReadinessRow label="Delayed trips" value={metrics?.delayedTrips ?? 0} tone="bg-danger-400" />
-          <p className="pt-2 text-[11px] leading-relaxed text-warm-400">
-            {metrics?.activeDrivers ?? 0} active driver{(metrics?.activeDrivers ?? 0) === 1 ? '' : 's'} available for dispatch.
-          </p>
-        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>Fleet readiness</CardTitle>
+            <CardDescription>
+              {metrics?.activeDrivers ?? 0} active driver{(metrics?.activeDrivers ?? 0) === 1 ? '' : 's'} available for
+              dispatch.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <dl className="divide-y divide-border">
+              {readiness.map((row) => (
+                <div key={row.label} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0">
+                  <dt className="text-sm text-muted-foreground">{row.label}</dt>
+                  <dd className="text-sm font-semibold text-foreground">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
 }
 
-function KpiCard({ title, value, sub, icon, tone }: any) {
+/* ------------------------------------------------------------------ */
+/* List tabs                                                           */
+/* ------------------------------------------------------------------ */
+
+interface ListTabProps {
+  canManage: boolean;
+  toolbar: React.ReactNode;
+  onCreate: () => void;
+  activeFilterCount: number;
+}
+
+function resetAction(activeFilterCount: number) {
+  return activeFilterCount > 0 ? undefined : undefined;
+}
+
+function VehiclesTab({
+  rows,
+  canManage,
+  toolbar,
+  onEdit,
+  onCreate,
+  activeFilterCount,
+}: ListTabProps & { rows: Vehicle[]; onEdit: (vehicle: Vehicle) => void }) {
+  const columns: DataTableColumn<Vehicle>[] = [
+    {
+      key: 'registrationNumber',
+      header: 'Registration',
+      accessor: (row) => row.registrationNumber,
+      sortable: true,
+      cell: (row) => (
+        <div>
+          <p className="font-medium text-foreground">{row.registrationNumber}</p>
+          <p className="text-xs text-muted-foreground">{row.type || 'Vehicle'}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'makeModel',
+      header: 'Make / model',
+      accessor: (row) => `${row.make ?? ''} ${row.model ?? ''}`.trim(),
+      sortable: true,
+      cell: (row) => `${row.make ?? ''} ${row.model ?? ''}`.trim() || '—',
+    },
+    {
+      key: 'year',
+      header: 'Year',
+      accessor: (row) => row.year ?? null,
+      sortable: true,
+      align: 'right',
+      cell: (row) => row.year ?? '—',
+    },
+    {
+      key: 'seatingCapacity',
+      header: 'Seats',
+      accessor: (row) => row.seatingCapacity,
+      sortable: true,
+      align: 'right',
+      cell: (row) => row.seatingCapacity,
+    },
+    {
+      key: 'currentMileage',
+      header: 'Mileage',
+      accessor: (row) => row.currentMileage ?? null,
+      sortable: true,
+      align: 'right',
+      cell: (row) => formatNumber(row.currentMileage, ' km'),
+    },
+    {
+      key: 'insurance',
+      header: 'Insurance',
+      accessor: (row) => row.insuranceNumber ?? '',
+      cell: (row) => (
+        <div>
+          <p className="text-sm">{row.insuranceNumber || '—'}</p>
+          <p className="text-xs text-muted-foreground">
+            {row.insuranceExpiry ? `Expires ${formatDate(row.insuranceExpiry)}` : 'No expiry recorded'}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'drivers',
+      header: 'Drivers',
+      accessor: (row) => (row.driverAssignments ?? []).map((item) => staffName(item.driver?.staff)).join(' '),
+      cell: (row) => {
+        const assigned = row.driverAssignments ?? [];
+        if (assigned.length === 0) return <span className="text-muted-foreground">None assigned</span>;
+        return (
+          <span>
+            {assigned.map((item) => staffName(item.driver?.staff)).join(', ')}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      accessor: (row) => row.status,
+      sortable: true,
+      cell: (row) => <StatusBadge status={row.status} />,
+    },
+  ];
+
   return (
-    <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm">
-      <div className={`mb-4 flex h-10 w-10 items-center justify-center rounded-2xl ${tone}`}>{icon}</div>
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-warm-400">{title}</p>
-      <p className="mt-1 text-2xl font-semibold text-charcoal-900">{value}</p>
-      <p className="mt-1 text-[11px] font-medium text-warm-400">{sub}</p>
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>Vehicles</CardTitle>
+        <CardDescription>
+          {rows.length} vehicle{rows.length === 1 ? '' : 's'} in the fleet. Registration numbers are unique per school.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <DataTable
+          data={rows}
+          columns={columns}
+          getRowId={(row) => row.id}
+          caption="Fleet vehicles"
+          searchable
+          searchPlaceholder="Registration, make, model or type"
+          toolbar={toolbar}
+          pageSize={10}
+          empty={{
+            title: activeFilterCount ? 'No vehicles match these filters' : 'No vehicles registered',
+            description: activeFilterCount
+              ? 'Reset the status filter to see the whole fleet.'
+              : 'Register the school fleet so routes, trips and maintenance can be scheduled.',
+            icon: <Bus className="h-6 w-6" />,
+            action:
+              canManage && !activeFilterCount ? (
+                <Button onClick={onCreate} leftIcon={<Plus className="h-4 w-4" />}>
+                  Register the first vehicle
+                </Button>
+              ) : undefined,
+          }}
+          rowActions={
+            canManage
+              ? (row) => (
+                  <Button variant="outline" size="xs" onClick={() => onEdit(row)} leftIcon={<PencilLine className="h-3.5 w-3.5" />}>
+                    Edit
+                  </Button>
+                )
+              : undefined
+          }
+        />
+      </CardContent>
+    </Card>
   );
 }
 
-function ReadinessRow({ label, value, tone }: any) {
+function DriversTab({
+  rows,
+  canManage,
+  toolbar,
+  onEdit,
+  onCreate,
+  activeFilterCount,
+}: ListTabProps & { rows: Driver[]; onEdit: (driver: Driver) => void }) {
+  const columns: DataTableColumn<Driver>[] = [
+    {
+      key: 'name',
+      header: 'Driver',
+      accessor: (row) => staffName(row.staff),
+      sortable: true,
+      cell: (row) => (
+        <div>
+          <p className="font-medium text-foreground">{staffName(row.staff)}</p>
+          <p className="text-xs text-muted-foreground">{row.staff?.employeeId || 'No employee ID'}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'licence',
+      header: 'Licence',
+      accessor: (row) => `${row.licenseNumber} ${row.licenseClass}`,
+      sortable: true,
+      cell: (row) => (
+        <div>
+          <p className="text-sm">{row.licenseNumber}</p>
+          <p className="text-xs text-muted-foreground">{row.licenseClass}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'licenseExpiry',
+      header: 'Licence expiry',
+      accessor: (row) => row.licenseExpiry,
+      sortable: true,
+      cell: (row) => {
+        const expired = new Date(row.licenseExpiry).getTime() < Date.now();
+        return (
+          <span className={expired ? 'font-medium text-destructive' : undefined}>
+            {formatDate(row.licenseExpiry)}
+            {expired ? ' (expired)' : ''}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'vehicles',
+      header: 'Vehicles',
+      accessor: (row) => (row.vehicleAssignments ?? []).map((item) => item.vehicle?.registrationNumber ?? '').join(' '),
+      cell: (row) => {
+        const assigned = (row.vehicleAssignments ?? []).map((item) => item.vehicle?.registrationNumber).filter(Boolean);
+        return assigned.length ? (
+          <span className="font-mono text-xs">{assigned.join(', ')}</span>
+        ) : (
+          <span className="text-muted-foreground">None</span>
+        );
+      },
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      accessor: (row) => row.status,
+      sortable: true,
+      cell: (row) => <StatusBadge status={row.status} />,
+    },
+  ];
+
   return (
-    <div className="flex items-center justify-between border-b border-white/5 py-2.5 last:border-0">
-      <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-warm-200">
-        <span className={`h-2 w-2 rounded-full ${tone}`} /> {label}
-      </span>
-      <span className="text-sm font-semibold text-white">{value}</span>
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>Drivers</CardTitle>
+        <CardDescription>
+          {rows.length} driver{rows.length === 1 ? '' : 's'}. Only active drivers can be scheduled on a trip.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <DataTable
+          data={rows}
+          columns={columns}
+          getRowId={(row) => row.id}
+          caption="Authorised drivers"
+          searchable
+          searchPlaceholder="Name, employee ID or licence"
+          toolbar={toolbar}
+          pageSize={10}
+          empty={{
+            title: activeFilterCount ? 'No drivers match these filters' : 'No drivers registered',
+            description: activeFilterCount
+              ? 'Reset the status filter to see every driver.'
+              : 'Authorise a staff member as a driver so trips can be scheduled.',
+            icon: <ShieldCheck className="h-6 w-6" />,
+            action:
+              canManage && !activeFilterCount ? (
+                <Button onClick={onCreate} leftIcon={<Plus className="h-4 w-4" />}>
+                  Add the first driver
+                </Button>
+              ) : undefined,
+          }}
+          rowActions={
+            canManage
+              ? (row) => (
+                  <Button variant="outline" size="xs" onClick={() => onEdit(row)} leftIcon={<PencilLine className="h-3.5 w-3.5" />}>
+                    Edit
+                  </Button>
+                )
+              : undefined
+          }
+        />
+      </CardContent>
+    </Card>
   );
 }
+
+function RoutesTab({
+  rows,
+  canManage,
+  busyId,
+  toolbar,
+  onStops,
+  onEdit,
+  onCreate,
+  onToggleStatus,
+  activeFilterCount,
+}: ListTabProps & {
+  rows: RouteRecord[];
+  busyId: string | null;
+  onStops: (route: RouteRecord) => void;
+  onEdit: (route: RouteRecord) => void;
+  onToggleStatus: (route: RouteRecord) => void;
+}) {
+  const columns: DataTableColumn<RouteRecord>[] = [
+    {
+      key: 'name',
+      header: 'Route',
+      accessor: (row) => `${row.name} ${row.code ?? ''}`,
+      sortable: true,
+      cell: (row) => (
+        <div>
+          <p className="font-medium text-foreground">{row.name}</p>
+          <p className="text-xs text-muted-foreground">{row.code || 'No code'}</p>
+          {row.description ? <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{row.description}</p> : null}
+        </div>
+      ),
+    },
+    {
+      key: 'direction',
+      header: 'Direction',
+      accessor: (row) => row.direction ?? '',
+      cell: (row) => humanizeStatus(row.direction),
+    },
+    {
+      key: 'stops',
+      header: 'Stops',
+      accessor: (row) => row.stops?.length ?? 0,
+      sortable: true,
+      align: 'right',
+      cell: (row) => row.stops?.length ?? 0,
+    },
+    {
+      key: 'students',
+      header: 'Students',
+      accessor: (row) => row._count?.assignments ?? 0,
+      sortable: true,
+      align: 'right',
+      cell: (row) => row._count?.assignments ?? 0,
+    },
+    {
+      key: 'estimate',
+      header: 'Distance / duration',
+      accessor: (row) => row.estimatedDistance ?? null,
+      sortable: true,
+      cell: (row) => {
+        const distance = formatNumber(row.estimatedDistance, ' km');
+        const duration = row.estimatedDuration == null ? '—' : `${row.estimatedDuration} min`;
+        return (
+          <span className="text-sm">
+            {distance} · {duration}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      accessor: (row) => row.status,
+      sortable: true,
+      cell: (row) => <StatusBadge status={row.status} />,
+    },
+  ];
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Routes</CardTitle>
+        <CardDescription>
+          {rows.length} route{rows.length === 1 ? '' : 's'}. Only active routes can take new assignments or trips.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <DataTable
+          data={rows}
+          columns={columns}
+          getRowId={(row) => row.id}
+          caption="Transport routes"
+          searchable
+          searchPlaceholder="Route name, code or description"
+          toolbar={toolbar}
+          pageSize={10}
+          empty={{
+            title: activeFilterCount ? 'No routes match these filters' : 'No routes yet',
+            description: activeFilterCount
+              ? 'Reset the status filter to see every route.'
+              : 'Create a route, add its stops, then assign students to it.',
+            icon: <MapPin className="h-6 w-6" />,
+            action:
+              canManage && !activeFilterCount ? (
+                <Button onClick={onCreate} leftIcon={<Plus className="h-4 w-4" />}>
+                  Create the first route
+                </Button>
+              ) : undefined,
+          }}
+          rowActions={(row) => (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button variant="outline" size="xs" onClick={() => onStops(row)} leftIcon={<MapPin className="h-3.5 w-3.5" />}>
+                Stops
+              </Button>
+              {canManage ? (
+                <>
+                  <Button variant="ghost" size="xs" onClick={() => onEdit(row)} leftIcon={<PencilLine className="h-3.5 w-3.5" />}>
+                    Edit
+                  </Button>
+                  <Button
+                    variant={row.status === 'ACTIVE' ? 'outline' : 'primary'}
+                    size="xs"
+                    isLoading={busyId === row.id}
+                    onClick={() => onToggleStatus(row)}
+                  >
+                    {row.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                  </Button>
+                </>
+              ) : null}
+            </div>
+          )}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+function AssignmentsTab({
+  rows,
+  currency,
+  canManage,
+  busyId,
+  toolbar,
+  onCreate,
+  onEnd,
+  activeFilterCount,
+}: ListTabProps & {
+  rows: Assignment[];
+  currency: string | null;
+  busyId: string | null;
+  onEnd: (assignment: Assignment) => void;
+}) {
+  const columns: DataTableColumn<Assignment>[] = [
+    {
+      key: 'student',
+      header: 'Student',
+      accessor: (row) => staffName(row.student),
+      sortable: true,
+      cell: (row) => (
+        <div>
+          <p className="font-medium text-foreground">{staffName(row.student)}</p>
+          <p className="text-xs text-muted-foreground">{row.student?.studentNumber || '—'}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'route',
+      header: 'Route',
+      accessor: (row) => row.route?.name ?? '',
+      sortable: true,
+      cell: (row) => row.route?.name ?? '—',
+    },
+    {
+      key: 'pickupStop',
+      header: 'Pickup',
+      accessor: (row) => row.pickupStop?.name ?? '',
+      cell: (row) => row.pickupStop?.name || '—',
+    },
+    {
+      key: 'dropoffStop',
+      header: 'Drop-off',
+      accessor: (row) => row.dropoffStop?.name ?? '',
+      cell: (row) => row.dropoffStop?.name || '—',
+    },
+    {
+      key: 'effectiveDate',
+      header: 'Effective',
+      accessor: (row) => row.effectiveDate ?? null,
+      sortable: true,
+      cell: (row) => (
+        <div>
+          <p className="text-sm">{formatDate(row.effectiveDate)}</p>
+          {row.endDate ? <p className="text-xs text-muted-foreground">Ends {formatDate(row.endDate)}</p> : null}
+        </div>
+      ),
+    },
+    {
+      key: 'feeAmount',
+      header: 'Fee',
+      accessor: (row) => row.feeAmount ?? null,
+      sortable: true,
+      align: 'right',
+      cell: (row) => money(row.feeAmount, row.currency ?? currency),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      accessor: (row) => row.status,
+      sortable: true,
+      cell: (row) => <StatusBadge status={row.status} />,
+    },
+  ];
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Student assignments</CardTitle>
+        <CardDescription>
+          {rows.length} assignment{rows.length === 1 ? '' : 's'}. A student can hold one active assignment per route.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <DataTable
+          data={rows}
+          columns={columns}
+          getRowId={(row) => row.id}
+          caption="Student transport assignments"
+          searchable
+          searchPlaceholder="Student, student number, route or stop"
+          toolbar={toolbar}
+          pageSize={10}
+          empty={{
+            title: activeFilterCount ? 'No assignments match these filters' : 'No student assignments',
+            description: activeFilterCount
+              ? 'Reset the status filter to see every assignment.'
+              : 'Assign a student to a route so their pickup and drop-off are tracked.',
+            icon: <Users className="h-6 w-6" />,
+            action:
+              canManage && !activeFilterCount ? (
+                <Button onClick={onCreate} leftIcon={<Plus className="h-4 w-4" />}>
+                  Create the first assignment
+                </Button>
+              ) : undefined,
+          }}
+          rowActions={
+            canManage
+              ? (row) =>
+                  row.status === 'ACTIVE' ? (
+                    <Button variant="outline" size="xs" isLoading={busyId === row.id} onClick={() => onEnd(row)}>
+                      End
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )
+              : undefined
+          }
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+function TripsTab({
+  rows,
+  canManage,
+  busyId,
+  toolbar,
+  onCreate,
+  onStart,
+  onComplete,
+  activeFilterCount,
+}: ListTabProps & {
+  rows: Trip[];
+  busyId: string | null;
+  onStart: (trip: Trip) => void;
+  onComplete: (trip: Trip) => void;
+}) {
+  const columns: DataTableColumn<Trip>[] = [
+    {
+      key: 'date',
+      header: 'Date',
+      accessor: (row) => row.date,
+      sortable: true,
+      cell: (row) => (
+        <div>
+          <p className="font-medium text-foreground">{formatDate(row.date)}</p>
+          <p className="text-xs text-muted-foreground">
+            {row.actualStartTime ? `Started ${formatTime(row.actualStartTime)}` : 'Not started'}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: 'route',
+      header: 'Route',
+      accessor: (row) => row.route?.name ?? '',
+      sortable: true,
+      cell: (row) => row.route?.name ?? '—',
+    },
+    {
+      key: 'vehicle',
+      header: 'Vehicle',
+      accessor: (row) => row.vehicle?.registrationNumber ?? '',
+      cell: (row) => <span className="font-mono text-xs">{row.vehicle?.registrationNumber ?? '—'}</span>,
+    },
+    {
+      key: 'driver',
+      header: 'Driver',
+      accessor: (row) => staffName(row.driver?.staff),
+      cell: (row) => staffName(row.driver?.staff),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      accessor: (row) => row.status,
+      sortable: true,
+      cell: (row) => <StatusBadge status={row.status} />,
+    },
+  ];
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Trips</CardTitle>
+        <CardDescription>
+          {rows.length} trip{rows.length === 1 ? '' : 's'} returned by the server (most recent 100).
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <DataTable
+          data={rows}
+          columns={columns}
+          getRowId={(row) => row.id}
+          caption="Scheduled trips"
+          searchable
+          searchPlaceholder="Route, vehicle or driver"
+          toolbar={toolbar}
+          pageSize={10}
+          empty={{
+            title: activeFilterCount ? 'No trips match these filters' : 'No trips scheduled',
+            description: activeFilterCount
+              ? 'Reset the filters to see every trip.'
+              : 'Schedule a trip with an active route, an available vehicle and an active driver.',
+            icon: <Navigation className="h-6 w-6" />,
+            action:
+              canManage && !activeFilterCount ? (
+                <Button onClick={onCreate} leftIcon={<Plus className="h-4 w-4" />}>
+                  Schedule the first trip
+                </Button>
+              ) : undefined,
+          }}
+          rowActions={
+            canManage
+              ? (row) => (
+                  <div className="flex items-center justify-end gap-2">
+                    {STARTABLE_TRIP_STATUSES.includes(row.status) ? (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        isLoading={busyId === row.id}
+                        onClick={() => onStart(row)}
+                        leftIcon={<Play className="h-3.5 w-3.5" />}
+                      >
+                        Start
+                      </Button>
+                    ) : null}
+                    {COMPLETABLE_TRIP_STATUSES.includes(row.status) ? (
+                      <Button
+                        size="xs"
+                        isLoading={busyId === row.id}
+                        onClick={() => onComplete(row)}
+                        leftIcon={<CheckCheck className="h-3.5 w-3.5" />}
+                      >
+                        Complete
+                      </Button>
+                    ) : null}
+                    {!STARTABLE_TRIP_STATUSES.includes(row.status) && !COMPLETABLE_TRIP_STATUSES.includes(row.status) ? (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    ) : null}
+                  </div>
+                )
+              : undefined
+          }
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+function MaintenanceTab({
+  rows,
+  currency,
+  canManage,
+  busyId,
+  toolbar,
+  onCreate,
+  onComplete,
+  activeFilterCount,
+}: ListTabProps & {
+  rows: MaintenanceRecord[];
+  currency: string | null;
+  busyId: string | null;
+  onComplete: (record: MaintenanceRecord) => void;
+}) {
+  const columns: DataTableColumn<MaintenanceRecord>[] = [
+    {
+      key: 'vehicle',
+      header: 'Vehicle',
+      accessor: (row) => row.vehicle?.registrationNumber ?? '',
+      sortable: true,
+      cell: (row) => <span className="font-mono text-xs">{row.vehicle?.registrationNumber ?? '—'}</span>,
+    },
+    {
+      key: 'type',
+      header: 'Service',
+      accessor: (row) => `${row.type} ${row.provider ?? ''}`,
+      sortable: true,
+      cell: (row) => (
+        <div>
+          <p className="font-medium text-foreground">{row.type}</p>
+          <p className="text-xs text-muted-foreground">{row.provider || 'No provider recorded'}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'scheduledDate',
+      header: 'Scheduled',
+      accessor: (row) => row.scheduledDate ?? null,
+      sortable: true,
+      cell: (row) => formatDate(row.scheduledDate),
+    },
+    {
+      key: 'completedDate',
+      header: 'Completed',
+      accessor: (row) => row.completedDate ?? null,
+      sortable: true,
+      cell: (row) => formatDate(row.completedDate),
+    },
+    {
+      key: 'cost',
+      header: 'Cost',
+      accessor: (row) => row.cost ?? null,
+      sortable: true,
+      align: 'right',
+      cell: (row) => money(row.cost, row.currency ?? currency),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      accessor: (row) => row.status,
+      sortable: true,
+      cell: (row) => <StatusBadge status={row.status} />,
+    },
+  ];
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Maintenance</CardTitle>
+        <CardDescription>
+          {rows.length} record{rows.length === 1 ? '' : 's'}. Scheduling a service marks the vehicle as in maintenance
+          until the job is completed.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <DataTable
+          data={rows}
+          columns={columns}
+          getRowId={(row) => row.id}
+          caption="Vehicle maintenance records"
+          searchable
+          searchPlaceholder="Vehicle, service type or provider"
+          toolbar={toolbar}
+          pageSize={10}
+          empty={{
+            title: activeFilterCount ? 'No records match these filters' : 'No maintenance records',
+            description: activeFilterCount
+              ? 'Reset the filters to see every record.'
+              : 'Schedule servicing to keep the fleet safe and roadworthy.',
+            icon: <Wrench className="h-6 w-6" />,
+            action:
+              canManage && !activeFilterCount ? (
+                <Button onClick={onCreate} leftIcon={<Wrench className="h-4 w-4" />}>
+                  Schedule the first service
+                </Button>
+              ) : undefined,
+          }}
+          rowActions={
+            canManage
+              ? (row) =>
+                  OPEN_MAINTENANCE_STATUSES.includes(row.status) ? (
+                    <Button variant="outline" size="xs" isLoading={busyId === row.id} onClick={() => onComplete(row)}>
+                      Complete
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )
+              : undefined
+          }
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+function FuelTab({
+  rows,
+  total,
+  currency,
+  canManage,
+  toolbar,
+  onCreate,
+  activeFilterCount,
+}: ListTabProps & { rows: FuelRecord[]; total: number; currency: string | null }) {
+  const columns: DataTableColumn<FuelRecord>[] = [
+    {
+      key: 'date',
+      header: 'Date',
+      accessor: (row) => row.date,
+      sortable: true,
+      cell: (row) => formatDate(row.date),
+    },
+    {
+      key: 'vehicle',
+      header: 'Vehicle',
+      accessor: (row) => row.vehicle?.registrationNumber ?? '',
+      sortable: true,
+      cell: (row) => <span className="font-mono text-xs">{row.vehicle?.registrationNumber ?? '—'}</span>,
+    },
+    {
+      key: 'fuelType',
+      header: 'Fuel',
+      accessor: (row) => row.fuelType,
+      sortable: true,
+      cell: (row) => row.fuelType,
+    },
+    {
+      key: 'quantity',
+      header: 'Quantity',
+      accessor: (row) => Number(row.quantity),
+      sortable: true,
+      align: 'right',
+      cell: (row) => formatNumber(row.quantity, ' L'),
+    },
+    {
+      key: 'unitPrice',
+      header: 'Unit price',
+      accessor: (row) => Number(row.unitPrice),
+      sortable: true,
+      align: 'right',
+      cell: (row) => money(row.unitPrice, row.currency ?? currency),
+    },
+    {
+      key: 'totalCost',
+      header: 'Total',
+      accessor: (row) => Number(row.totalCost),
+      sortable: true,
+      align: 'right',
+      cell: (row) => <span className="font-medium">{money(row.totalCost, row.currency ?? currency)}</span>,
+    },
+    {
+      key: 'supplier',
+      header: 'Supplier',
+      accessor: (row) => row.supplier ?? '',
+      cell: (row) => row.supplier || '—',
+    },
+  ];
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Fuel purchases</CardTitle>
+        <CardDescription>
+          {rows.length} record{rows.length === 1 ? '' : 's'} loaded. Total cost across these records:{' '}
+          <span className="font-medium text-foreground">{money(total, currency)}</span>
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <DataTable
+          data={rows}
+          columns={columns}
+          getRowId={(row) => row.id}
+          caption="Fuel purchase records"
+          searchable
+          searchPlaceholder="Vehicle, fuel type or supplier"
+          toolbar={toolbar}
+          pageSize={10}
+          empty={{
+            title: activeFilterCount ? 'No records match these filters' : 'No fuel records',
+            description: activeFilterCount
+              ? 'Reset the vehicle filter to see every purchase.'
+              : 'Record fuel purchases to track running costs per vehicle.',
+            icon: <Fuel className="h-6 w-6" />,
+            action:
+              canManage && !activeFilterCount ? (
+                <Button onClick={onCreate} leftIcon={<Fuel className="h-4 w-4" />}>
+                  Record the first purchase
+                </Button>
+              ) : undefined,
+          }}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Modals                                                              */
+/* ------------------------------------------------------------------ */
 
 function ModalError({ message }: { message: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="rounded-lg bg-danger-50 p-3 text-xs font-semibold text-danger-700">
+    <Alert type="error" compact>
       {message}
-    </p>
+    </Alert>
   );
 }
 
@@ -1287,7 +2057,7 @@ function VehicleModal({
   onClose,
   onSaved,
 }: {
-  vehicle: any | null;
+  vehicle: Vehicle | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -1297,11 +2067,13 @@ function VehicleModal({
     make: vehicle?.make ?? '',
     model: vehicle?.model ?? '',
     year: vehicle?.year ? String(vehicle.year) : '',
-    type: vehicle?.type ?? 'BUS',
+    type: vehicle?.type ?? 'Bus',
     seatingCapacity: vehicle?.seatingCapacity ? String(vehicle.seatingCapacity) : '30',
     status: vehicle?.status ?? 'AVAILABLE',
     currentMileage: vehicle?.currentMileage != null ? String(vehicle.currentMileage) : '',
     insuranceNumber: vehicle?.insuranceNumber ?? '',
+    insuranceExpiry: isoDate(vehicle?.insuranceExpiry),
+    notes: vehicle?.notes ?? '',
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -1310,6 +2082,7 @@ function VehicleModal({
     event.preventDefault();
     if (saving) return;
     const capacity = Number(form.seatingCapacity);
+    const maxYear = new Date().getFullYear() + 1;
     if (!form.registrationNumber.trim()) {
       setError('Enter the registration number.');
       return;
@@ -1318,6 +2091,18 @@ function VehicleModal({
       setError('Seating capacity must be a whole number of at least 1.');
       return;
     }
+    if (form.year.trim()) {
+      const year = Number(form.year);
+      if (!Number.isInteger(year) || year < 1950 || year > maxYear) {
+        setError(`Vehicle year must be between 1950 and ${maxYear}.`);
+        return;
+      }
+    }
+    if (form.currentMileage.trim() && Number(form.currentMileage) < 0) {
+      setError('Mileage cannot be negative.');
+      return;
+    }
+
     setSaving(true);
     setError('');
     try {
@@ -1329,16 +2114,18 @@ function VehicleModal({
         seatingCapacity: capacity,
         status: form.status,
         insuranceNumber: form.insuranceNumber.trim() || undefined,
+        insuranceExpiry: form.insuranceExpiry || (isNew ? undefined : null),
+        notes: form.notes.trim() || (isNew ? undefined : null),
       };
       if (form.year.trim()) payload.year = Number(form.year);
       if (form.currentMileage.trim()) payload.currentMileage = Number(form.currentMileage);
-      await apiFetch(isNew ? '/transport/vehicles' : `/transport/vehicles/${vehicle.id}`, {
+      await apiFetch(isNew ? '/transport/vehicles' : `/transport/vehicles/${vehicle!.id}`, {
         method: isNew ? 'POST' : 'PATCH',
         body: JSON.stringify(payload),
       });
       onSaved();
-    } catch (err: any) {
-      setError(err?.message || 'Could not save the vehicle.');
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -1348,7 +2135,7 @@ function VehicleModal({
     <Modal
       isOpen
       onClose={onClose}
-      title={isNew ? 'Register vehicle' : `Edit ${vehicle.registrationNumber}`}
+      title={isNew ? 'Register vehicle' : `Edit ${vehicle!.registrationNumber}`}
       size="lg"
       footerActions={
         <>
@@ -1374,10 +2161,7 @@ function VehicleModal({
           <Select
             label="Status"
             value={form.status}
-            options={VEHICLE_STATUSES.map((status) => ({
-              value: status,
-              label: status.replace(/_/g, ' '),
-            }))}
+            options={VEHICLE_STATUSES.map((status) => ({ value: status, label: humanizeStatus(status) }))}
             onChange={(event) => setForm({ ...form, status: event.target.value })}
           />
           <Input label="Make" value={form.make} onChange={(event) => setForm({ ...form, make: event.target.value })} />
@@ -1416,7 +2200,18 @@ function VehicleModal({
             value={form.insuranceNumber}
             onChange={(event) => setForm({ ...form, insuranceNumber: event.target.value })}
           />
+          <DateField
+            label="Insurance expiry"
+            value={form.insuranceExpiry}
+            onChange={(value) => setForm({ ...form, insuranceExpiry: value })}
+          />
         </div>
+        <Textarea
+          label="Notes"
+          rows={3}
+          value={form.notes}
+          onChange={(event) => setForm({ ...form, notes: event.target.value })}
+        />
       </form>
     </Modal>
   );
@@ -1425,11 +2220,13 @@ function VehicleModal({
 function DriverModal({
   driver,
   staff,
+  staffError,
   onClose,
   onSaved,
 }: {
-  driver: any | null;
-  staff: any[];
+  driver: Driver | null;
+  staff: StaffMember[];
+  staffError: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -1438,10 +2235,9 @@ function DriverModal({
     staffId: driver?.staffId ?? '',
     licenseNumber: driver?.licenseNumber ?? '',
     licenseClass: driver?.licenseClass ?? '',
-    licenseExpiry: driver?.licenseExpiry
-      ? new Date(driver.licenseExpiry).toISOString().slice(0, 10)
-      : '',
+    licenseExpiry: isoDate(driver?.licenseExpiry),
     status: driver?.status ?? 'ACTIVE',
+    notes: driver?.notes ?? '',
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -1457,23 +2253,25 @@ function DriverModal({
       setError('Licence number, class and expiry date are required.');
       return;
     }
+
     setSaving(true);
     setError('');
     try {
       const payload: Record<string, unknown> = {
         licenseNumber: form.licenseNumber.trim(),
         licenseClass: form.licenseClass.trim(),
-        licenseExpiry: new Date(`${form.licenseExpiry}T00:00:00`).toISOString(),
+        licenseExpiry: form.licenseExpiry,
         status: form.status,
+        notes: form.notes.trim() || (isNew ? undefined : null),
       };
       if (isNew) payload.staffId = form.staffId;
-      await apiFetch(isNew ? '/transport/drivers' : `/transport/drivers/${driver.id}`, {
+      await apiFetch(isNew ? '/transport/drivers' : `/transport/drivers/${driver!.id}`, {
         method: isNew ? 'POST' : 'PATCH',
         body: JSON.stringify(payload),
       });
       onSaved();
-    } catch (err: any) {
-      setError(err?.message || 'Could not save the driver.');
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -1483,14 +2281,14 @@ function DriverModal({
     <Modal
       isOpen
       onClose={onClose}
-      title={isNew ? 'Authorise driver' : `Edit ${driver.staff?.firstName ?? ''} ${driver.staff?.lastName ?? ''}`.trim()}
+      title={isNew ? 'Authorise driver' : `Edit ${staffName(driver!.staff)}`}
       size="lg"
       footerActions={
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" form="driver-form" isLoading={saving}>
+          <Button type="submit" form="driver-form" isLoading={saving} disabled={isNew && staff.length === 0}>
             {isNew ? 'Authorise driver' : 'Save changes'}
           </Button>
         </>
@@ -1499,22 +2297,32 @@ function DriverModal({
       <form id="driver-form" onSubmit={submit} className="space-y-4">
         <ModalError message={error} />
         {isNew ? (
-          <Select
-            label="Staff member *"
-            value={form.staffId}
-            options={[
-              { value: '', label: staff.length ? 'Select staff member' : 'No staff records available' },
-              ...staff.map((member) => ({
-                value: member.id,
-                label: `${member.firstName} ${member.lastName}${member.employeeId ? ` (${member.employeeId})` : ''}`,
-              })),
-            ]}
-            onChange={(event) => setForm({ ...form, staffId: event.target.value })}
-          />
+          <>
+            {staffError ? (
+              <Alert type="warning" title="Staff list unavailable">
+                {staffError} Ask a school administrator to authorise this driver.
+              </Alert>
+            ) : null}
+            <Select
+              label="Staff member *"
+              value={form.staffId}
+              searchable={staff.length > 10}
+              options={[
+                { value: '', label: staff.length ? 'Select staff member' : 'No staff records available' },
+                ...staff.map((member) => ({
+                  value: member.id,
+                  label: `${member.firstName ?? ''} ${member.lastName ?? ''}`.trim(),
+                  description: member.employeeId ?? undefined,
+                })),
+              ]}
+              onChange={(event) => setForm({ ...form, staffId: event.target.value })}
+            />
+          </>
         ) : (
-          <p className="rounded-lg bg-ivory-50 p-3 text-xs font-semibold text-warm-600">
-            Driver: {driver.staff?.firstName} {driver.staff?.lastName}
-          </p>
+          <Alert type="info" compact>
+            Driver: {staffName(driver!.staff)}
+            {driver!.staff?.employeeId ? ` (${driver!.staff.employeeId})` : ''}
+          </Alert>
         )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
@@ -1530,23 +2338,25 @@ function DriverModal({
             value={form.licenseClass}
             onChange={(event) => setForm({ ...form, licenseClass: event.target.value })}
           />
-          <Input
+          <DateField
             label="Licence expiry *"
-            type="date"
             required
             value={form.licenseExpiry}
-            onChange={(event) => setForm({ ...form, licenseExpiry: event.target.value })}
+            onChange={(value) => setForm({ ...form, licenseExpiry: value })}
           />
           <Select
             label="Status"
             value={form.status}
-            options={DRIVER_STATUSES.map((status) => ({
-              value: status,
-              label: status.replace(/_/g, ' '),
-            }))}
+            options={DRIVER_STATUSES.map((status) => ({ value: status, label: humanizeStatus(status) }))}
             onChange={(event) => setForm({ ...form, status: event.target.value })}
           />
         </div>
+        <Textarea
+          label="Notes"
+          rows={3}
+          value={form.notes}
+          onChange={(event) => setForm({ ...form, notes: event.target.value })}
+        />
       </form>
     </Modal>
   );
@@ -1557,7 +2367,7 @@ function RouteModal({
   onClose,
   onSaved,
 }: {
-  route: any | null;
+  route: RouteRecord | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -1580,6 +2390,15 @@ function RouteModal({
       setError('Enter a route name.');
       return;
     }
+    if (form.estimatedDuration.trim() && !Number.isInteger(Number(form.estimatedDuration))) {
+      setError('Estimated duration must be a whole number of minutes.');
+      return;
+    }
+    if (form.estimatedDistance.trim() && Number(form.estimatedDistance) < 0) {
+      setError('Estimated distance cannot be negative.');
+      return;
+    }
+
     setSaving(true);
     setError('');
     try {
@@ -1591,13 +2410,13 @@ function RouteModal({
       };
       if (form.estimatedDuration.trim()) payload.estimatedDuration = Number(form.estimatedDuration);
       if (form.estimatedDistance.trim()) payload.estimatedDistance = Number(form.estimatedDistance);
-      await apiFetch(isNew ? '/transport/routes' : `/transport/routes/${route.id}`, {
+      await apiFetch(isNew ? '/transport/routes' : `/transport/routes/${route!.id}`, {
         method: isNew ? 'POST' : 'PATCH',
         body: JSON.stringify(payload),
       });
       onSaved();
-    } catch (err: any) {
-      setError(err?.message || 'Could not save the route.');
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -1607,7 +2426,7 @@ function RouteModal({
     <Modal
       isOpen
       onClose={onClose}
-      title={isNew ? 'New transport route' : `Edit ${route.name}`}
+      title={isNew ? 'New transport route' : `Edit ${route!.name}`}
       size="lg"
       footerActions={
         <>
@@ -1630,11 +2449,7 @@ function RouteModal({
             value={form.name}
             onChange={(event) => setForm({ ...form, name: event.target.value })}
           />
-          <Input
-            label="Route code"
-            value={form.code}
-            onChange={(event) => setForm({ ...form, code: event.target.value })}
-          />
+          <Input label="Route code" value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} />
           <Select
             label="Direction"
             value={form.direction}
@@ -1657,18 +2472,12 @@ function RouteModal({
             onChange={(event) => setForm({ ...form, estimatedDistance: event.target.value })}
           />
         </div>
-        <div className="space-y-1.5">
-          <label htmlFor="route-description" className="block text-xs font-semibold text-charcoal-800">
-            Description
-          </label>
-          <textarea
-            id="route-description"
-            rows={3}
-            value={form.description}
-            onChange={(event) => setForm({ ...form, description: event.target.value })}
-            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
-          />
-        </div>
+        <Textarea
+          label="Description"
+          rows={3}
+          value={form.description}
+          onChange={(event) => setForm({ ...form, description: event.target.value })}
+        />
       </form>
     </Modal>
   );
@@ -1680,21 +2489,42 @@ function StopsModal({
   onClose,
   onChanged,
 }: {
-  route: any;
+  route: RouteRecord;
   canManage: boolean;
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const nextSequence =
-    (route.stops ?? []).reduce((max: number, stop: any) => Math.max(max, stop.sequence ?? 0), 0) + 1;
-  const [form, setForm] = useState({
-    name: '',
-    address: '',
-    sequence: String(nextSequence),
-    estimatedArrivalTime: '',
-  });
+  const [stops, setStops] = useState<RouteStop[]>(route.stops ?? []);
+  const [loadingStops, setLoadingStops] = useState(false);
+  const [form, setForm] = useState({ name: '', address: '', sequence: '', estimatedArrivalTime: '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  const nextSequence = useMemo(
+    () => stops.reduce((max, stop) => Math.max(max, stop.sequence ?? 0), 0) + 1,
+    [stops],
+  );
+
+  const refreshStops = useCallback(async () => {
+    setLoadingStops(true);
+    try {
+      const data = await apiFetch('/transport/routes');
+      const match = toArray<RouteRecord>(data).find((item) => item.id === route.id);
+      setStops(match?.stops ?? []);
+    } catch {
+      // Keep the list already on screen; the add form reports its own errors.
+    } finally {
+      setLoadingStops(false);
+    }
+  }, [route.id]);
+
+  useEffect(() => {
+    void refreshStops();
+  }, [refreshStops]);
+
+  useEffect(() => {
+    setForm((previous) => ({ ...previous, sequence: String(nextSequence) }));
+  }, [nextSequence]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -1721,10 +2551,11 @@ function StopsModal({
         }),
       });
       showFeedback('SUCCESS', 'Stop added to route.');
+      setForm({ name: '', address: '', sequence: '', estimatedArrivalTime: '' });
+      await refreshStops();
       onChanged();
-      onClose();
-    } catch (err: any) {
-      setError(err?.message || 'Could not add the stop.');
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -1733,39 +2564,36 @@ function StopsModal({
   return (
     <Modal isOpen onClose={onClose} title={`Stops on ${route.name}`} size="lg">
       <div className="space-y-5">
-        {(route.stops ?? []).length === 0 ? (
-          <p className="rounded-lg border border-dashed border-warm-200 p-6 text-center text-xs font-semibold uppercase tracking-wide text-warm-400">
-            No stops added yet
-          </p>
+        {stops.length === 0 ? (
+          <EmptyState
+            icon={<MapPin className="h-6 w-6" />}
+            title={loadingStops ? 'Loading stops…' : 'No stops added yet'}
+            description="Stops define where students are picked up and dropped off on this route."
+          />
         ) : (
           <ol className="space-y-2">
-            {(route.stops ?? []).map((stop: any) => (
-              <li
-                key={stop.id}
-                className="flex items-start justify-between gap-3 rounded-lg border border-warm-100 bg-ivory-50/60 p-3"
-              >
-                <div className="flex min-w-0 items-start gap-3">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-forest-700 text-[11px] font-semibold text-white">
-                    {stop.sequence}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-charcoal-900">{stop.name}</p>
-                    {(stop.address || stop.estimatedArrivalTime) && (
-                      <p className="truncate text-[11px] text-warm-500">
-                        {[stop.address, stop.estimatedArrivalTime].filter(Boolean).join(' • ')}
-                      </p>
-                    )}
-                  </div>
+            {stops.map((stop) => (
+              <li key={stop.id} className="flex items-start gap-3 rounded-surface border border-border p-3">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">
+                  {stop.sequence}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-foreground">{stop.name}</p>
+                  {stop.address || stop.estimatedArrivalTime ? (
+                    <p className="truncate text-xs text-muted-foreground">
+                      {[stop.address, stop.estimatedArrivalTime].filter(Boolean).join(' • ')}
+                    </p>
+                  ) : null}
                 </div>
               </li>
             ))}
           </ol>
         )}
 
-        {canManage && (
-          <form onSubmit={submit} className="space-y-4 rounded-xl border border-warm-200 p-4">
+        {canManage ? (
+          <form onSubmit={submit} className="space-y-4 rounded-surface border border-border p-4">
             <ModalError message={error} />
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-500">Add a stop</p>
+            <p className="text-overline">Add a stop</p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input
                 label="Stop name *"
@@ -1799,7 +2627,7 @@ function StopsModal({
               </Button>
             </div>
           </form>
-        )}
+        ) : null}
       </div>
     </Modal>
   );
@@ -1807,10 +2635,12 @@ function StopsModal({
 
 function AssignmentModal({
   routes,
+  currency,
   onClose,
   onSaved,
 }: {
-  routes: any[];
+  routes: RouteRecord[];
+  currency: string | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -1819,12 +2649,14 @@ function AssignmentModal({
     routeId: '',
     pickupStopId: '',
     dropoffStopId: '',
-    effectiveDate: new Date().toISOString().slice(0, 10),
+    effectiveDate: todayIso(),
+    feeAmount: '',
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const selectedRoute = routes.find((route) => route.id === form.routeId);
+  const activeRoutes = routes.filter((route) => route.status === 'ACTIVE');
+  const selectedRoute = activeRoutes.find((route) => route.id === form.routeId);
   const stops = selectedRoute?.stops ?? [];
 
   async function submit(event: React.FormEvent) {
@@ -1838,6 +2670,16 @@ function AssignmentModal({
       setError('Select a route.');
       return;
     }
+    if (!form.effectiveDate) {
+      setError('Choose the date the assignment starts.');
+      return;
+    }
+    const fee = form.feeAmount.trim() ? Number(form.feeAmount) : undefined;
+    if (fee !== undefined && (!Number.isFinite(fee) || fee < 0)) {
+      setError('The transport fee cannot be negative.');
+      return;
+    }
+
     setSaving(true);
     setError('');
     try {
@@ -1848,12 +2690,13 @@ function AssignmentModal({
           routeId: form.routeId,
           pickupStopId: form.pickupStopId || undefined,
           dropoffStopId: form.dropoffStopId || undefined,
-          effectiveDate: new Date(`${form.effectiveDate}T00:00:00`).toISOString(),
+          effectiveDate: form.effectiveDate,
+          feeAmount: fee,
         }),
       });
       onSaved();
-    } catch (err: any) {
-      setError(err?.message || 'Could not create the assignment.');
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -1870,7 +2713,7 @@ function AssignmentModal({
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" form="assignment-form" isLoading={saving}>
+          <Button type="submit" form="assignment-form" isLoading={saving} disabled={activeRoutes.length === 0}>
             Create assignment
           </Button>
         </>
@@ -1878,10 +2721,10 @@ function AssignmentModal({
     >
       <form id="assignment-form" onSubmit={submit} className="space-y-4">
         <ModalError message={error} />
-        {routes.filter((route) => route.status === 'ACTIVE').length === 0 ? (
-          <p className="rounded-lg bg-warning-50 p-3 text-xs font-semibold text-warning-800">
+        {activeRoutes.length === 0 ? (
+          <Alert type="warning" title="No active routes">
             Create and activate a route before assigning students.
-          </p>
+          </Alert>
         ) : (
           <>
             <StudentPicker selected={student} onSelect={setStudent} />
@@ -1890,9 +2733,7 @@ function AssignmentModal({
               value={form.routeId}
               options={[
                 { value: '', label: 'Select route' },
-                ...routes
-                  .filter((route) => route.status === 'ACTIVE')
-                  .map((route) => ({ value: route.id, label: route.name })),
+                ...activeRoutes.map((route) => ({ value: route.id, label: route.name })),
               ]}
               onChange={(event) =>
                 setForm({ ...form, routeId: event.target.value, pickupStopId: '', dropoffStopId: '' })
@@ -1904,7 +2745,7 @@ function AssignmentModal({
                 value={form.pickupStopId}
                 options={[
                   { value: '', label: 'Not specified' },
-                  ...stops.map((stop: any) => ({ value: stop.id, label: stop.name })),
+                  ...stops.map((stop) => ({ value: stop.id, label: stop.name })),
                 ]}
                 onChange={(event) => setForm({ ...form, pickupStopId: event.target.value })}
               />
@@ -1913,16 +2754,24 @@ function AssignmentModal({
                 value={form.dropoffStopId}
                 options={[
                   { value: '', label: 'Not specified' },
-                  ...stops.map((stop: any) => ({ value: stop.id, label: stop.name })),
+                  ...stops.map((stop) => ({ value: stop.id, label: stop.name })),
                 ]}
                 onChange={(event) => setForm({ ...form, dropoffStopId: event.target.value })}
               />
-              <Input
+              <DateField
                 label="Effective date *"
-                type="date"
                 required
                 value={form.effectiveDate}
-                onChange={(event) => setForm({ ...form, effectiveDate: event.target.value })}
+                onChange={(value) => setForm({ ...form, effectiveDate: value })}
+              />
+              <Input
+                label="Transport fee"
+                type="number"
+                min={0}
+                step="0.01"
+                helperText={currencyHint(currency)}
+                value={form.feeAmount}
+                onChange={(event) => setForm({ ...form, feeAmount: event.target.value })}
               />
             </div>
           </>
@@ -1939,9 +2788,9 @@ function TripModal({
   onClose,
   onSaved,
 }: {
-  routes: any[];
-  vehicles: any[];
-  drivers: any[];
+  routes: RouteRecord[];
+  vehicles: Vehicle[];
+  drivers: Driver[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -1949,13 +2798,13 @@ function TripModal({
     routeId: '',
     vehicleId: '',
     driverId: '',
-    date: new Date().toISOString().slice(0, 10),
+    date: todayIso(),
     time: '07:00',
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const availableDrivers = drivers.filter((driver) => driver.status === 'ACTIVE');
+  const blocked = routes.length === 0 || vehicles.length === 0 || drivers.length === 0;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -1964,6 +2813,16 @@ function TripModal({
       setError('Select a route, vehicle and driver.');
       return;
     }
+    if (!form.date) {
+      setError('Choose the trip date.');
+      return;
+    }
+    const departure = new Date(`${form.date}T${form.time || '07:00'}:00`);
+    if (Number.isNaN(departure.getTime())) {
+      setError('The departure date and time are not valid.');
+      return;
+    }
+
     setSaving(true);
     setError('');
     try {
@@ -1973,12 +2832,12 @@ function TripModal({
           routeId: form.routeId,
           vehicleId: form.vehicleId,
           driverId: form.driverId,
-          date: new Date(`${form.date}T${form.time || '07:00'}:00`).toISOString(),
+          date: departure.toISOString(),
         }),
       });
       onSaved();
-    } catch (err: any) {
-      setError(err?.message || 'Could not schedule the trip.');
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -1995,7 +2854,7 @@ function TripModal({
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" form="trip-form" isLoading={saving}>
+          <Button type="submit" form="trip-form" isLoading={saving} disabled={blocked}>
             Schedule trip
           </Button>
         </>
@@ -2003,10 +2862,10 @@ function TripModal({
     >
       <form id="trip-form" onSubmit={submit} className="space-y-4">
         <ModalError message={error} />
-        {routes.length === 0 || vehicles.length === 0 || availableDrivers.length === 0 ? (
-          <p className="rounded-lg bg-warning-50 p-3 text-xs font-semibold text-warning-800">
-            You need at least one active route, one vehicle and one active driver before scheduling a trip.
-          </p>
+        {blocked ? (
+          <Alert type="warning" title="Cannot schedule a trip yet">
+            You need at least one active route, one serviceable vehicle and one active driver.
+          </Alert>
         ) : (
           <>
             <Select
@@ -2022,35 +2881,32 @@ function TripModal({
               <Select
                 label="Vehicle *"
                 value={form.vehicleId}
+                searchable={vehicles.length > 10}
                 options={[
                   { value: '', label: 'Select vehicle' },
-                  ...vehicles
-                    .filter((vehicle) => !['RETIRED', 'OUT_OF_SERVICE'].includes(vehicle.status))
-                    .map((vehicle) => ({
-                      value: vehicle.id,
-                      label: `${vehicle.registrationNumber} (${vehicle.seatingCapacity} seats)`,
-                    })),
+                  ...vehicles.map((vehicle) => ({
+                    value: vehicle.id,
+                    label: vehicle.registrationNumber,
+                    description: `${vehicle.seatingCapacity} seats`,
+                  })),
                 ]}
                 onChange={(event) => setForm({ ...form, vehicleId: event.target.value })}
               />
               <Select
                 label="Driver *"
                 value={form.driverId}
+                searchable={drivers.length > 10}
                 options={[
                   { value: '', label: 'Select driver' },
-                  ...availableDrivers.map((driver) => ({
-                    value: driver.id,
-                    label: `${driver.staff?.firstName ?? ''} ${driver.staff?.lastName ?? ''}`.trim(),
-                  })),
+                  ...drivers.map((driver) => ({ value: driver.id, label: staffName(driver.staff) })),
                 ]}
                 onChange={(event) => setForm({ ...form, driverId: event.target.value })}
               />
-              <Input
+              <DateField
                 label="Trip date *"
-                type="date"
                 required
                 value={form.date}
-                onChange={(event) => setForm({ ...form, date: event.target.value })}
+                onChange={(value) => setForm({ ...form, date: value })}
               />
               <Input
                 label="Departure time"
@@ -2068,17 +2924,19 @@ function TripModal({
 
 function MaintenanceModal({
   vehicles,
+  currency,
   onClose,
   onSaved,
 }: {
-  vehicles: any[];
+  vehicles: Vehicle[];
+  currency: string | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [form, setForm] = useState({
     vehicleId: '',
     type: 'Scheduled service',
-    scheduledDate: new Date().toISOString().slice(0, 10),
+    scheduledDate: todayIso(),
     cost: '',
     provider: '',
     description: '',
@@ -2097,6 +2955,16 @@ function MaintenanceModal({
       setError('Enter the maintenance type.');
       return;
     }
+    if (!form.scheduledDate) {
+      setError('Choose the scheduled date.');
+      return;
+    }
+    const cost = form.cost.trim() ? Number(form.cost) : undefined;
+    if (cost !== undefined && (!Number.isFinite(cost) || cost < 0)) {
+      setError('Maintenance cost cannot be negative.');
+      return;
+    }
+
     setSaving(true);
     setError('');
     try {
@@ -2105,15 +2973,15 @@ function MaintenanceModal({
         body: JSON.stringify({
           vehicleId: form.vehicleId,
           type: form.type.trim(),
-          scheduledDate: new Date(`${form.scheduledDate}T00:00:00`).toISOString(),
-          cost: form.cost.trim() ? Number(form.cost) : undefined,
+          scheduledDate: form.scheduledDate,
+          cost,
           provider: form.provider.trim() || undefined,
           description: form.description.trim() || undefined,
         }),
       });
       onSaved();
-    } catch (err: any) {
-      setError(err?.message || 'Could not schedule maintenance.');
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -2130,7 +2998,7 @@ function MaintenanceModal({
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" form="maintenance-form" isLoading={saving}>
+          <Button type="submit" form="maintenance-form" isLoading={saving} disabled={vehicles.length === 0}>
             Schedule maintenance
           </Button>
         </>
@@ -2139,20 +3007,22 @@ function MaintenanceModal({
       <form id="maintenance-form" onSubmit={submit} className="space-y-4">
         <ModalError message={error} />
         {vehicles.length === 0 ? (
-          <p className="rounded-lg bg-warning-50 p-3 text-xs font-semibold text-warning-800">
+          <Alert type="warning" title="No vehicles">
             Register a vehicle before scheduling maintenance.
-          </p>
+          </Alert>
         ) : (
           <>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Select
                 label="Vehicle *"
                 value={form.vehicleId}
+                searchable={vehicles.length > 10}
                 options={[
                   { value: '', label: 'Select vehicle' },
                   ...vehicles.map((vehicle) => ({
                     value: vehicle.id,
-                    label: `${vehicle.registrationNumber} — ${vehicle.make ?? ''} ${vehicle.model ?? ''}`.trim(),
+                    label: vehicle.registrationNumber,
+                    description: `${vehicle.make ?? ''} ${vehicle.model ?? ''}`.trim() || undefined,
                   })),
                 ]}
                 onChange={(event) => setForm({ ...form, vehicleId: event.target.value })}
@@ -2163,18 +3033,18 @@ function MaintenanceModal({
                 options={MAINTENANCE_TYPES.map((type) => ({ value: type, label: type }))}
                 onChange={(event) => setForm({ ...form, type: event.target.value })}
               />
-              <Input
+              <DateField
                 label="Scheduled date *"
-                type="date"
                 required
                 value={form.scheduledDate}
-                onChange={(event) => setForm({ ...form, scheduledDate: event.target.value })}
+                onChange={(value) => setForm({ ...form, scheduledDate: value })}
               />
               <Input
-                label="Estimated cost (GH₵)"
+                label="Estimated cost"
                 type="number"
                 min={0}
                 step="0.01"
+                helperText={currencyHint(currency)}
                 value={form.cost}
                 onChange={(event) => setForm({ ...form, cost: event.target.value })}
               />
@@ -2184,19 +3054,13 @@ function MaintenanceModal({
                 onChange={(event) => setForm({ ...form, provider: event.target.value })}
               />
             </div>
-            <div className="space-y-1.5">
-              <label htmlFor="maintenance-description" className="block text-xs font-semibold text-charcoal-800">
-                Description
-              </label>
-              <textarea
-                id="maintenance-description"
-                rows={3}
-                value={form.description}
-                onChange={(event) => setForm({ ...form, description: event.target.value })}
-                className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
-              />
-            </div>
-            <p className="text-[11px] text-warm-500">
+            <Textarea
+              label="Description"
+              rows={3}
+              value={form.description}
+              onChange={(event) => setForm({ ...form, description: event.target.value })}
+            />
+            <p className="text-xs text-muted-foreground">
               Scheduling maintenance marks the vehicle as in maintenance until the job is completed.
             </p>
           </>
@@ -2208,16 +3072,18 @@ function MaintenanceModal({
 
 function FuelModal({
   vehicles,
+  currency,
   onClose,
   onSaved,
 }: {
-  vehicles: any[];
+  vehicles: Vehicle[];
+  currency: string | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [form, setForm] = useState({
     vehicleId: '',
-    date: new Date().toISOString().slice(0, 10),
+    date: todayIso(),
     fuelType: 'Petrol',
     quantity: '',
     unitPrice: '',
@@ -2226,7 +3092,9 @@ function FuelModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const total = Number(form.quantity || 0) * Number(form.unitPrice || 0);
+  const quantity = Number(form.quantity || 0);
+  const unitPrice = Number(form.unitPrice || 0);
+  const total = Number.isFinite(quantity) && Number.isFinite(unitPrice) ? quantity * unitPrice : 0;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -2235,8 +3103,14 @@ function FuelModal({
       setError('Select a vehicle.');
       return;
     }
-    const quantity = Number(form.quantity);
-    const unitPrice = Number(form.unitPrice);
+    if (!form.date) {
+      setError('Choose the purchase date.');
+      return;
+    }
+    if (!form.fuelType.trim()) {
+      setError('Enter the fuel type.');
+      return;
+    }
     if (!Number.isFinite(quantity) || quantity <= 0) {
       setError('Quantity must be greater than zero.');
       return;
@@ -2245,6 +3119,7 @@ function FuelModal({
       setError('Unit price cannot be negative.');
       return;
     }
+
     setSaving(true);
     setError('');
     try {
@@ -2252,7 +3127,7 @@ function FuelModal({
         method: 'POST',
         body: JSON.stringify({
           vehicleId: form.vehicleId,
-          date: new Date(`${form.date}T00:00:00`).toISOString(),
+          date: form.date,
           fuelType: form.fuelType.trim(),
           quantity,
           unitPrice,
@@ -2260,8 +3135,8 @@ function FuelModal({
         }),
       });
       onSaved();
-    } catch (err: any) {
-      setError(err?.message || 'Could not record the fuel purchase.');
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -2278,7 +3153,7 @@ function FuelModal({
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" form="fuel-form" isLoading={saving}>
+          <Button type="submit" form="fuel-form" isLoading={saving} disabled={vehicles.length === 0}>
             Record purchase
           </Button>
         </>
@@ -2287,30 +3162,31 @@ function FuelModal({
       <form id="fuel-form" onSubmit={submit} className="space-y-4">
         <ModalError message={error} />
         {vehicles.length === 0 ? (
-          <p className="rounded-lg bg-warning-50 p-3 text-xs font-semibold text-warning-800">
+          <Alert type="warning" title="No vehicles">
             Register a vehicle before recording fuel purchases.
-          </p>
+          </Alert>
         ) : (
           <>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Select
                 label="Vehicle *"
                 value={form.vehicleId}
+                searchable={vehicles.length > 10}
                 options={[
                   { value: '', label: 'Select vehicle' },
                   ...vehicles.map((vehicle) => ({
                     value: vehicle.id,
-                    label: `${vehicle.registrationNumber} — ${vehicle.make ?? ''} ${vehicle.model ?? ''}`.trim(),
+                    label: vehicle.registrationNumber,
+                    description: `${vehicle.make ?? ''} ${vehicle.model ?? ''}`.trim() || undefined,
                   })),
                 ]}
                 onChange={(event) => setForm({ ...form, vehicleId: event.target.value })}
               />
-              <Input
+              <DateField
                 label="Purchase date *"
-                type="date"
                 required
                 value={form.date}
-                onChange={(event) => setForm({ ...form, date: event.target.value })}
+                onChange={(value) => setForm({ ...form, date: value })}
               />
               <Input
                 label="Fuel type *"
@@ -2328,11 +3204,12 @@ function FuelModal({
                 onChange={(event) => setForm({ ...form, quantity: event.target.value })}
               />
               <Input
-                label="Unit price (GH₵) *"
+                label="Unit price *"
                 type="number"
                 min={0}
                 step="0.01"
                 required
+                helperText={currencyHint(currency)}
                 value={form.unitPrice}
                 onChange={(event) => setForm({ ...form, unitPrice: event.target.value })}
               />
@@ -2342,8 +3219,8 @@ function FuelModal({
                 onChange={(event) => setForm({ ...form, supplier: event.target.value })}
               />
             </div>
-            <p className="rounded-lg bg-ivory-50 p-3 text-sm font-semibold text-charcoal-900">
-              Total cost: {money(total)}
+            <p className="rounded-surface bg-muted p-3 text-sm font-medium text-foreground">
+              Total cost: {money(total, currency)}
             </p>
           </>
         )}

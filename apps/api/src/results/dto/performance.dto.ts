@@ -1,6 +1,7 @@
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -80,4 +81,30 @@ export class ListSharesQueryDto {
   @IsOptional()
   @IsUUID()
   studentId?: string;
+}
+
+export class PerformanceReportScheduleDto {
+  @IsBoolean()
+  enabled: boolean;
+
+  @IsIn(['DAILY', 'WEEKLY', 'MONTHLY', 'TERM'])
+  frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'TERM';
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(2)
+  @IsIn(['EMAIL', 'SMS'], { each: true })
+  channels?: string[];
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  expiresInDays?: number;
+
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  classIds?: string[];
 }

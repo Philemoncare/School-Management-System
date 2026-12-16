@@ -1,164 +1,281 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { apiFetch } from '@/lib/api/client';
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { PageHeader } from '@/components/layout/page-header';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { StatusBadge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { SkeletonTable } from '@/components/ui/loading-state';
 import {
-  ShoppingCart,
-  Plus,
-  Search,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  ArrowRight,
   ClipboardList,
+  FileText,
+  RefreshCw,
+  ShoppingCart,
   Truck,
   Users,
-  TrendingUp,
-  ArrowRight,
-  Clock,
-  CheckCircle,
-  FileText
 } from 'lucide-react';
-import Link from 'next/link';
+
+interface PurchaseOrder {
+  id: string;
+  poNumber: string;
+  status: string;
+  totalAmount: string | number | null;
+  currency?: string | null;
+  createdAt: string;
+  supplier?: { id: string; name: string } | null;
+}
+
+interface Dashboard {
+  pendingRequests: number;
+  pendingOrders: number;
+  suppliersCount: number;
+  recentOrders: PurchaseOrder[];
+}
+
+function money(value: string | number | null | undefined, currency?: string | null) {
+  const amount = Number(value ?? 0);
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const code = currency?.trim().toUpperCase();
+  if (code && /^[A-Z]{3}$/.test(code)) {
+    try {
+      return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(safe);
+    } catch {
+      /* fall through to the plain number */
+    }
+  }
+  return safe.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
 export default function ProcurementDashboard() {
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<Dashboard | null>(null);
+  const [schoolCurrency, setSchoolCurrency] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  useEffect(() => {
-    apiFetch('/procurement/dashboard')
-      .then(setStats)
-      .finally(() => setLoading(false));
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [dashboard, school] = await Promise.all([
+        apiFetch('/procurement/dashboard'),
+        apiFetch('/schools/me').catch(() => null),
+      ]);
+      setStats(dashboard as Dashboard);
+      setSchoolCurrency((school as any)?.currency ?? null);
+    } catch (err) {
+      setStats(null);
+      setError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  if (loading) return <div className="p-8 text-center text-warm-400 font-bold animate-pulse">Syncing Procurement Control...</div>;
+  useEffect(() => {
+    load();
+  }, [load]);
 
   return (
-    <div className="space-y-8">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-semibold text-charcoal-900 tracking-tight">Procurement <span className="text-forest-700">Hub</span></h1>
-          <p className="text-warm-500 font-medium">Streamline school acquisitions and supplier relations.</p>
-        </div>
-        <div className="flex gap-3">
-          <Link href="/procurement/requests/new" className="bg-forest-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-forest-800 transition-colors shadow-lg shadow-sage-100">
-            <Plus size={18} /> New Request
-          </Link>
-          <Link href="/procurement/orders/new" className="bg-charcoal-900 text-white px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-charcoal-950 transition-colors shadow-lg">
-            <ShoppingCart size={18} /> Create PO
-          </Link>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        badge="Operations"
+        title="Procurement"
+        description="Purchase requests, supplier records and goods receiving for this school."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={load}
+              disabled={loading}
+              leftIcon={<RefreshCw size={14} className={loading ? 'animate-spin' : undefined} />}
+            >
+              Refresh
+            </Button>
+            <Link href="/procurement/receipts/new">
+              <Button variant="outline" size="sm" leftIcon={<Truck size={14} />}>
+                Receive goods
+              </Button>
+            </Link>
+            <Link href="/procurement/requests/new">
+              <Button size="sm" leftIcon={<ClipboardList size={14} />}>
+                New request
+              </Button>
+            </Link>
+          </>
+        }
+      />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Pending Requests" value={stats.pendingRequests} icon={FileText} color="blue" />
-        <StatCard label="Approved POs" value={stats.pendingOrders} icon={ShoppingCart} color="amber" />
-        <StatCard label="Active Suppliers" value={stats.suppliersCount} icon={Users} color="emerald" />
-        <StatCard label="Goods Receipts" value="0" icon={Truck} color="purple" />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-6">
-           <section className="bg-card rounded-3xl border border-warm-100 shadow-sm overflow-hidden">
-              <div className="p-6 border-b border-warm-100 flex justify-between items-center bg-ivory-50/50">
-                 <h2 className="text-lg font-semibold text-charcoal-900 flex items-center gap-2">
-                   <Clock size={20} className="text-forest-700" /> Recent Purchase Orders
-                 </h2>
-                 <Link href="/procurement/orders" className="text-[11px] font-semibold text-forest-700 uppercase tracking-wide hover:underline">View All</Link>
-              </div>
-              <div className="divide-y divide-ivory-50">
-                 {stats.recentOrders.map((order: any) => (
-                   <div key={order.id} className="p-6 flex items-center justify-between hover:bg-ivory-50 transition-colors group">
-                      <div className="flex items-center gap-5">
-                         <div className="w-12 h-12 bg-warm-100 rounded-2xl flex items-center justify-center text-warm-400 group-hover:bg-sage-50 group-hover:text-forest-700 transition-colors">
-                            <ShoppingCart size={24} />
-                         </div>
-                         <div>
-                            <p className="text-sm font-semibold text-charcoal-900">{order.poNumber}</p>
-                            <p className="text-xs text-warm-500 font-bold uppercase">{order.supplier.name}</p>
-                         </div>
-                      </div>
-                      <div className="text-right">
-                         <p className="text-sm font-semibold text-charcoal-900">${parseFloat(order.totalAmount).toFixed(2)}</p>
-                         <span className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider ${
-                           order.status === 'APPROVED' ? 'bg-sage-50 text-forest-600' : 'bg-warning-50 text-warning-600'
-                         }`}>{order.status}</span>
-                      </div>
-                   </div>
-                 ))}
-                 {stats.recentOrders.length === 0 && (
-                   <div className="p-10 text-center text-warm-400 italic">No purchase orders found.</div>
-                 )}
-              </div>
-           </section>
-
-           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <Link href="/procurement/suppliers" className="bg-card rounded-3xl border border-warm-100 p-8 shadow-sm hover:shadow-md transition-all group">
-                 <div className="w-12 h-12 bg-sage-50 text-forest-600 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                    <Users size={24} />
-                 </div>
-                 <h4 className="text-lg font-semibold text-charcoal-900 mb-2">Supplier Registry</h4>
-                 <p className="text-xs text-warm-500 font-medium leading-relaxed mb-4">Manage certified vendors and performance ratings.</p>
-                 <span className="text-[11px] font-semibold text-forest-700 uppercase tracking-wide flex items-center gap-1">Open Registry <ArrowRight size={14} /></span>
-              </Link>
-
-              <Link href="/procurement/requests" className="bg-card rounded-3xl border border-warm-100 p-8 shadow-sm hover:shadow-md transition-all group">
-                 <div className="w-12 h-12 bg-sage-50 text-forest-700 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                    <ClipboardList size={24} />
-                 </div>
-                 <h4 className="text-lg font-semibold text-charcoal-900 mb-2">Purchase Requests</h4>
-                 <p className="text-xs text-warm-500 font-medium leading-relaxed mb-4">Monitor and approve internal supply requirements.</p>
-                 <span className="text-[11px] font-semibold text-forest-700 uppercase tracking-wide flex items-center gap-1">View Queue <ArrowRight size={14} /></span>
-              </Link>
-           </div>
-        </div>
-
-        <div className="space-y-6">
-           <section className="bg-charcoal-900 rounded-xl p-8 shadow-xs text-white relative overflow-hidden">
-              <div className="relative z-10">
-                <h3 className="text-lg font-semibold mb-4">Quotation Box</h3>
-                <p className="text-warm-400 text-sm font-medium mb-6">Compare supplier pricing and select best value offers for orders.</p>
-                <Link href="/procurement/quotations" className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-sage-400 hover:text-sage-300 transition-colors">
-                   Compare Quotes <ArrowRight size={14} />
-                </Link>
-              </div>
-              <TrendingUp size={120} className="absolute -bottom-10 -right-10 text-white/5 -rotate-12" />
-           </section>
-
-           <section className="bg-card rounded-3xl border border-warm-100 p-8 shadow-sm">
-              <h3 className="text-lg font-semibold text-charcoal-900 mb-6 flex items-center gap-2">
-                <Truck size={20} className="text-forest-700" /> Receiving
-              </h3>
-              <div className="space-y-4">
-                 <p className="text-xs text-warm-500 font-medium leading-relaxed">
-                   Confirm arrival of goods and automatically update inventory balances.
-                 </p>
-                 <Link href="/procurement/receipts/new" className="block w-full text-center py-3 bg-forest-700 text-white font-bold rounded-xl text-xs hover:bg-forest-800 transition-colors">
-                    Process Goods Receipt
-                 </Link>
-              </div>
-           </section>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function StatCard({ label, value, icon: Icon, color }: any) {
-  const colors: any = {
-    blue: 'bg-sage-50 text-forest-700 border-sage-100',
-    amber: 'bg-warning-50 text-warning-600 border-warning-100',
-    emerald: 'bg-sage-50 text-forest-600 border-sage-100',
-    purple: 'bg-terracotta-50 text-terracotta-600 border-terracotta-100',
-  };
-  return (
-    <div className={`p-6 rounded-3xl border shadow-sm transition-all hover:shadow-md ${colors[color]}`}>
-       <div className="flex justify-between items-start mb-4">
-          <div className="bg-card p-2.5 rounded-xl shadow-sm border border-inherit">
-             <Icon size={22} />
+      {loading && !stats ? (
+        <SkeletonTable rows={4} />
+      ) : error ? (
+        <ErrorState
+          title="Procurement summary unavailable"
+          description={error}
+          action={
+            <Button onClick={load} leftIcon={<RefreshCw size={14} />}>
+              Retry
+            </Button>
+          }
+        />
+      ) : !stats ? (
+        <EmptyState
+          title="No procurement data"
+          description="The procurement summary could not be loaded for this school."
+          actionButton={<Button onClick={load}>Retry</Button>}
+        />
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <StatTile
+              label="Requests under review"
+              value={stats.pendingRequests}
+              icon={<FileText size={16} />}
+              href="/procurement/requests"
+            />
+            <StatTile
+              label="Approved purchase orders"
+              value={stats.pendingOrders}
+              icon={<ShoppingCart size={16} />}
+            />
+            <StatTile
+              label="Registered suppliers"
+              value={stats.suppliersCount}
+              icon={<Users size={16} />}
+              href="/procurement/suppliers"
+            />
           </div>
-       </div>
-       <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70 mb-1">{label}</p>
-          <h3 className="text-3xl font-semibold text-charcoal-900">{value}</h3>
-       </div>
+
+          <Card variant="plain">
+            <CardHeader>
+              <CardTitle>Recent purchase orders</CardTitle>
+              <CardDescription>
+                The five most recent orders raised for this school.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-0">
+              <TableContainer className="rounded-none border-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order</TableHead>
+                      <TableHead>Supplier</TableHead>
+                      <TableHead align="right">Total</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead align="right">Raised</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {stats.recentOrders.length === 0 ? (
+                      <TableEmptyRow colSpan={5}>
+                        <EmptyState
+                          title="No purchase orders yet"
+                          description="Purchase orders appear here once they are raised against an approved request."
+                        />
+                      </TableEmptyRow>
+                    ) : (
+                      stats.recentOrders.map((order) => (
+                        <TableRow key={order.id}>
+                          <TableCell className="font-medium">{order.poNumber}</TableCell>
+                          <TableCell>{order.supplier?.name ?? '—'}</TableCell>
+                          <TableCell align="right" className="font-medium">
+                            {money(order.totalAmount, order.currency ?? schoolCurrency)}
+                          </TableCell>
+                          <TableCell>
+                            <StatusBadge status={order.status} />
+                          </TableCell>
+                          <TableCell align="right" className="text-muted-foreground">
+                            {new Date(order.createdAt).toLocaleDateString()}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </CardContent>
+          </Card>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Link href="/procurement/requests">
+              <Card hoverable className="h-full p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">Purchase requests</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Review, approve or reject internal requisitions.
+                    </p>
+                  </div>
+                  <ArrowRight size={16} className="mt-1 shrink-0 text-muted-foreground" />
+                </div>
+              </Card>
+            </Link>
+            <Link href="/procurement/suppliers">
+              <Card hoverable className="h-full p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">Supplier registry</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Vendors and service providers the school buys from.
+                    </p>
+                  </div>
+                  <ArrowRight size={16} className="mt-1 shrink-0 text-muted-foreground" />
+                </div>
+              </Card>
+            </Link>
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
+function StatTile({
+  label,
+  value,
+  icon,
+  href,
+}: {
+  label: string;
+  value: number;
+  icon: React.ReactNode;
+  href?: string;
+}) {
+  const content = (
+    <div className="flex items-start justify-between gap-3">
+      <div>
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="mt-2 text-2xl font-semibold text-foreground">{value}</p>
+      </div>
+      <span className="flex h-9 w-9 items-center justify-center rounded-surface bg-muted text-muted-foreground">
+        {icon}
+      </span>
+    </div>
+  );
+
+  if (href) {
+    return (
+      <Link href={href}>
+        <Card hoverable className="h-full p-5">
+          {content}
+        </Card>
+      </Link>
+    );
+  }
+
+  return <Card className="h-full p-5">{content}</Card>;
+}

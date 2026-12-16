@@ -1,155 +1,278 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Monitor, Save, Loader2 } from 'lucide-react';
-import { apiFetch } from '@/lib/api/client';
-import { Input, Select } from '@/components/ui/input';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { showFeedback } from '@/components/layout/global-feedback';
+import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DateField } from '@/components/ui/date-field';
+import { Input, Select } from '@/components/ui/input';
+import { Alert } from '@/components/ui/alert';
+import { LoadingSpinner } from '@/components/ui/loading-state';
+import { ArrowLeft, Save } from 'lucide-react';
+
+interface Option {
+  id: string;
+  name: string;
+  code?: string;
+  status?: string;
+}
+
+const CONDITION_OPTIONS = [
+  { value: 'NEW', label: 'New' },
+  { value: 'GOOD', label: 'Good' },
+  { value: 'FAIR', label: 'Fair' },
+  { value: 'DAMAGED', label: 'Damaged' },
+  { value: 'CRITICAL', label: 'Critical' },
+  { value: 'UNUSABLE', label: 'Unusable' },
+];
 
 export default function NewAssetPage() {
   const router = useRouter();
-  const [loading, setLoading] = useState(false);
+  const [locations, setLocations] = useState<Option[]>([]);
+  const [suppliers, setSuppliers] = useState<Option[]>([]);
+  const [items, setItems] = useState<Option[]>([]);
+  const [currency, setCurrency] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
   const [form, setForm] = useState({
     name: '',
     assetTag: '',
-    category: 'EQUIPMENT',
     serialNumber: '',
-    location: '',
-    purchaseDate: new Date().toISOString().split('T')[0],
-    purchaseValue: '',
+    locationId: '',
+    supplierId: '',
+    itemId: '',
+    purchaseDate: '',
+    acquisitionCost: '',
+    residualValue: '',
+    usefulLife: '',
     condition: 'NEW',
-    notes: '',
   });
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  const load = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
+    try {
+      const [locationsData, itemsData, school] = await Promise.all([
+        apiFetch('/inventory/locations'),
+        apiFetch('/inventory/items'),
+        apiFetch('/schools/me').catch(() => null),
+      ]);
+      setLocations(Array.isArray(locationsData) ? (locationsData as Option[]) : []);
+      setItems(
+        (Array.isArray(itemsData) ? (itemsData as Option[]) : []).filter(
+          (item) => item.status === 'ACTIVE',
+        ),
+      );
+      setCurrency((school as any)?.currency ?? null);
+      // Suppliers are optional; a role without procurement access simply cannot link one.
+      const suppliersData = await apiFetch('/procurement/suppliers').catch(() => []);
+      setSuppliers(Array.isArray(suppliersData) ? (suppliersData as Option[]) : []);
+    } catch (err) {
+      setLoadError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (saving) return;
     setError('');
 
+    if (!form.name.trim() || !form.assetTag.trim()) {
+      setError('Asset name and asset tag are required.');
+      return;
+    }
+    const cost = form.acquisitionCost.trim();
+    if (cost !== '' && (!Number.isFinite(Number(cost)) || Number(cost) < 0)) {
+      setError('Acquisition cost must be zero or more.');
+      return;
+    }
+
+    setSaving(true);
     try {
       await apiFetch('/inventory/assets', {
         method: 'POST',
         body: JSON.stringify({
-          ...form,
-          purchaseValue: Number(form.purchaseValue) || 0,
+          name: form.name.trim(),
+          assetTag: form.assetTag.trim(),
+          serialNumber: form.serialNumber.trim() || undefined,
+          locationId: form.locationId || undefined,
+          supplierId: form.supplierId || undefined,
+          itemId: form.itemId || undefined,
+          purchaseDate: form.purchaseDate || undefined,
+          acquisitionCost: cost === '' ? undefined : Number(cost),
+          residualValue:
+            form.residualValue.trim() === '' ? undefined : Number(form.residualValue),
+          usefulLife: form.usefulLife.trim() === '' ? undefined : Number(form.usefulLife),
+          condition: form.condition,
         }),
       });
+      showFeedback('SUCCESS', 'Asset registered.');
       router.push('/assets');
-    } catch (err: any) {
-      setError(err.message || 'Failed to register asset.');
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   }
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
-      <div className="flex items-center gap-3">
-        <Link
-          href="/assets"
-          className="p-2.5 bg-card border border-warm-200 rounded-xl text-warm-600 hover:text-charcoal-900 transition-colors"
-          aria-label="Back to assets"
-        >
-          <ArrowLeft size={18} />
-        </Link>
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-charcoal-900 tracking-tight flex items-center gap-2.5">
-            <Monitor className="text-forest-700 h-6 w-6" /> Register Fixed Asset
-          </h1>
-          <p className="text-xs sm:text-sm text-warm-500 font-medium mt-0.5">
-            Add a new physical asset or equipment to school registry.
-          </p>
-        </div>
-      </div>
-
-      {error && (
-        <div className="p-4 bg-danger-50 border border-danger-200 rounded-xl text-xs sm:text-sm font-semibold text-danger-700">
-          {error}
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit} className="bg-card border border-warm-200 rounded-2xl p-5 sm:p-8 shadow-xs space-y-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Input
-            label="Asset Name *"
-            required
-            placeholder="e.g. Dell Latitude 5420 Laptop"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-          />
-          <Input
-            label="Asset Tag / Code *"
-            required
-            placeholder="e.g. AST-LAB-042"
-            value={form.assetTag}
-            onChange={(e) => setForm({ ...form, assetTag: e.target.value })}
-          />
-          <Select
-            label="Category"
-            value={form.category}
-            onChange={(e) => setForm({ ...form, category: e.target.value })}
-          >
-            <option value="EQUIPMENT">IT & Computer Equipment</option>
-            <option value="FURNITURE">School Furniture</option>
-            <option value="VEHICLE">School Vehicle / Transport</option>
-            <option value="LABORATORY">Lab Instrumentation</option>
-            <option value="SPORTING">Sports Infrastructure</option>
-            <option value="OTHER">General Property</option>
-          </Select>
-          <Input
-            label="Serial Number"
-            placeholder="e.g. SN-8923491283"
-            value={form.serialNumber}
-            onChange={(e) => setForm({ ...form, serialNumber: e.target.value })}
-          />
-          <Input
-            label="Location / Room *"
-            required
-            placeholder="e.g. Computer Lab 2 - Building B"
-            value={form.location}
-            onChange={(e) => setForm({ ...form, location: e.target.value })}
-          />
-          <Input
-            label="Purchase Date"
-            type="date"
-            value={form.purchaseDate}
-            onChange={(e) => setForm({ ...form, purchaseDate: e.target.value })}
-          />
-          <Input
-            label="Purchase Value (GH₵)"
-            type="number"
-            step="0.01"
-            placeholder="0.00"
-            value={form.purchaseValue}
-            onChange={(e) => setForm({ ...form, purchaseValue: e.target.value })}
-          />
-          <Select
-            label="Initial Condition"
-            value={form.condition}
-            onChange={(e) => setForm({ ...form, condition: e.target.value })}
-          >
-            <option value="NEW">Brand New</option>
-            <option value="GOOD">Good / Functional</option>
-            <option value="FAIR">Fair / Needs Minor Maintenance</option>
-            <option value="POOR">Poor / Damaged</option>
-          </Select>
-        </div>
-
-        <div className="flex flex-col sm:flex-row justify-end gap-3 pt-4 border-t border-warm-100">
-          <Link
-            href="/assets"
-            className="px-5 py-2.5 border border-warm-200 rounded-xl text-xs font-bold text-warm-600 hover:bg-warm-50 text-center transition-colors"
-          >
-            Cancel
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader
+        badge="Inventory"
+        title="Register asset"
+        description="Add a physical asset to the school register so custody and maintenance can be tracked."
+        actions={
+          <Link href="/assets">
+            <Button variant="outline" size="sm" leftIcon={<ArrowLeft size={14} />}>
+              Back to assets
+            </Button>
           </Link>
-          <Button type="submit" isLoading={loading} leftIcon={<Save size={16} />}>
-            Save Asset Record
-          </Button>
-        </div>
-      </form>
+        }
+      />
+
+      {loading ? (
+        <LoadingSpinner label="Loading locations and catalogue…" />
+      ) : (
+        <form onSubmit={submit}>
+          <Card variant="plain">
+            <CardHeader>
+              <CardTitle>Asset details</CardTitle>
+              <CardDescription>
+                The asset tag must be unique. Link a location so the register shows where the asset
+                is held.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {loadError && <Alert type="warning">{loadError}</Alert>}
+              {error && <Alert type="error">{error}</Alert>}
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Input
+                  label="Asset name *"
+                  required
+                  placeholder="e.g. Dell Latitude 5420 Laptop"
+                  value={form.name}
+                  onChange={(event) => setForm({ ...form, name: event.target.value })}
+                />
+                <Input
+                  label="Asset tag *"
+                  required
+                  placeholder="e.g. AST-LAB-042"
+                  value={form.assetTag}
+                  onChange={(event) => setForm({ ...form, assetTag: event.target.value })}
+                />
+                <Input
+                  label="Serial number"
+                  placeholder="e.g. SN-8923491283"
+                  value={form.serialNumber}
+                  onChange={(event) => setForm({ ...form, serialNumber: event.target.value })}
+                />
+                <Select
+                  label="Condition"
+                  value={form.condition}
+                  options={CONDITION_OPTIONS}
+                  onChange={(event) => setForm({ ...form, condition: event.target.value })}
+                />
+                <Select
+                  label="Location"
+                  value={form.locationId}
+                  options={[
+                    { value: '', label: 'Not recorded' },
+                    ...locations.map((location) => ({
+                      value: location.id,
+                      label: location.code ? `${location.name} (${location.code})` : location.name,
+                    })),
+                  ]}
+                  onChange={(event) => setForm({ ...form, locationId: event.target.value })}
+                />
+                <Select
+                  label="Supplier"
+                  value={form.supplierId}
+                  options={[
+                    { value: '', label: 'Not recorded' },
+                    ...suppliers.map((supplier) => ({
+                      value: supplier.id,
+                      label: supplier.name,
+                    })),
+                  ]}
+                  onChange={(event) => setForm({ ...form, supplierId: event.target.value })}
+                  helperText={
+                    suppliers.length === 0 ? 'No suppliers available to link.' : undefined
+                  }
+                />
+                <Select
+                  label="Linked inventory item"
+                  value={form.itemId}
+                  options={[
+                    { value: '', label: 'Not linked' },
+                    ...items.map((item) => ({
+                      value: item.id,
+                      label: item.code ? `${item.name} (${item.code})` : item.name,
+                    })),
+                  ]}
+                  onChange={(event) => setForm({ ...form, itemId: event.target.value })}
+                />
+                <DateField
+                  label="Purchase date"
+                  value={form.purchaseDate}
+                  onChange={(value) => setForm({ ...form, purchaseDate: value })}
+                />
+                <Input
+                  label={`Acquisition cost${currency ? ` (${currency})` : ''}`}
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="0.00"
+                  value={form.acquisitionCost}
+                  onChange={(event) => setForm({ ...form, acquisitionCost: event.target.value })}
+                />
+                <Input
+                  label={`Residual value${currency ? ` (${currency})` : ''}`}
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="Optional"
+                  value={form.residualValue}
+                  onChange={(event) => setForm({ ...form, residualValue: event.target.value })}
+                />
+                <Input
+                  label="Useful life (months)"
+                  type="number"
+                  min={0}
+                  step={1}
+                  placeholder="Optional"
+                  value={form.usefulLife}
+                  onChange={(event) => setForm({ ...form, usefulLife: event.target.value })}
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="mt-6 flex justify-end gap-2">
+            <Link href="/assets">
+              <Button variant="outline" disabled={saving}>
+                Cancel
+              </Button>
+            </Link>
+            <Button type="submit" isLoading={saving} leftIcon={<Save size={16} />}>
+              Save asset
+            </Button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

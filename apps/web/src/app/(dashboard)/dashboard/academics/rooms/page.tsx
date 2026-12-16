@@ -1,23 +1,35 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiFetch } from '@/lib/api/client';
-import { Button } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/input';
-import { Modal } from '@/components/ui/modal';
-import { EmptyState } from '@/components/ui/empty-state';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles } from '@/lib/auth/roles';
+import { PageHeader } from '@/components/layout/page-header';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input, Select } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Modal } from '@/components/ui/modal';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { SearchField } from '@/components/ui/search-field';
+import { Pagination } from '@/components/ui/pagination';
+import { StatusBadge } from '@/components/ui/badge';
 import {
-  MapPin,
-  Plus,
-  Search,
-  Loader2,
-  Users,
-  ChevronRight,
-  Hash,
-  Layout,
-  PencilLine,
-} from 'lucide-react';
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Alert } from '@/components/ui/alert';
+import { MapPin, PencilLine, Plus, RefreshCw, Users } from 'lucide-react';
 
 interface Room {
   id: string;
@@ -31,6 +43,7 @@ interface Room {
   status: boolean;
 }
 
+/** Mirrors the `RoomType` enum in the Prisma schema. */
 const ROOM_TYPES = [
   { value: 'CLASSROOM', label: 'Classroom' },
   { value: 'LABORATORY', label: 'Laboratory' },
@@ -44,207 +57,270 @@ const ROOM_TYPES = [
   { value: 'OTHER', label: 'Other' },
 ];
 
+const ROOM_TYPE_FILTERS = [{ value: 'ALL', label: 'All room types' }, ...ROOM_TYPES];
+
+const STATUS_FILTERS = [
+  { value: 'ALL', label: 'All rooms' },
+  { value: 'ACTIVE', label: 'Available only' },
+  { value: 'INACTIVE', label: 'Unavailable only' },
+];
+
+function roomTypeLabel(type: string) {
+  return ROOM_TYPES.find((option) => option.value === type)?.label ?? type;
+}
+
 export default function RoomManagementPage() {
+  const { user, activeSchoolId } = useAuth();
+  const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
+  const canManage = roles.some((role) => ['SCHOOL_ADMIN', 'TIMETABLE_OFFICER'].includes(role));
+
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [editing, setEditing] = useState<Room | 'new' | null>(null);
 
   const loadRooms = useCallback(async () => {
     setLoading(true);
-    setError('');
+    setError(null);
     try {
       const data = await apiFetch('/timetable/rooms');
-      setRooms(Array.isArray(data) ? data : []);
-    } catch (err: any) {
+      setRooms(Array.isArray(data) ? (data as Room[]) : []);
+    } catch (err) {
       setRooms([]);
-      setError(err?.message || 'Could not load rooms.');
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadRooms();
+    void loadRooms();
   }, [loadRooms]);
 
-  const filteredRooms = useMemo(() => {
+  const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return rooms.filter((room) => {
       if (typeFilter !== 'ALL' && room.type !== typeFilter) return false;
+      if (statusFilter === 'ACTIVE' && !room.status) return false;
+      if (statusFilter === 'INACTIVE' && room.status) return false;
       if (!needle) return true;
       return (
         room.name.toLowerCase().includes(needle) ||
         room.code.toLowerCase().includes(needle) ||
-        (room.building ?? '').toLowerCase().includes(needle)
+        (room.building ?? '').toLowerCase().includes(needle) ||
+        (room.floor ?? '').toLowerCase().includes(needle) ||
+        (room.location ?? '').toLowerCase().includes(needle)
       );
     });
-  }, [rooms, search, typeFilter]);
+  }, [rooms, search, typeFilter, statusFilter]);
 
-  const filtersActive = Boolean(search) || typeFilter !== 'ALL';
+  useEffect(() => {
+    setPage(1);
+  }, [search, typeFilter, statusFilter]);
+
+  const paged = useMemo(
+    () => visible.slice((page - 1) * pageSize, page * pageSize),
+    [visible, page, pageSize],
+  );
+
+  const activeFilters =
+    (search.trim() ? 1 : 0) + (typeFilter !== 'ALL' ? 1 : 0) + (statusFilter !== 'ALL' ? 1 : 0);
+
+  function resetFilters() {
+    setSearch('');
+    setTypeFilter('ALL');
+    setStatusFilter('ALL');
+  }
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
-            Room Registry
-          </h1>
-          <p className="mt-1 text-sm font-medium text-warm-500">
-            Manage physical classrooms, laboratories and specialised facilities.
-          </p>
-        </div>
-        <Button onClick={() => setEditing('new')} leftIcon={<Plus size={18} />}>
-          Add New Room
-        </Button>
-      </div>
-
-      <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-warm-100 bg-ivory-50/50 p-4 sm:flex-row sm:items-center sm:p-6">
-          <div className="flex flex-1 items-center rounded-2xl border border-warm-200 bg-card px-5 py-3 shadow-sm">
-            <Search size={18} className="mr-3 shrink-0 text-warm-400" />
-            <input
-              type="search"
-              aria-label="Search rooms"
-              placeholder="Search by room name, code or building…"
-              className="w-full border-none bg-transparent text-sm font-bold focus:ring-0"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <Select
-            aria-label="Filter rooms by type"
-            value={typeFilter}
-            placeholder="All room types"
-            options={ROOM_TYPES}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="w-auto min-w-[160px]"
-          />
-        </div>
-
-        {error && (
-          <div
-            role="alert"
-            className="flex flex-col gap-3 border-b border-danger-200 bg-danger-50 px-6 py-3 text-xs font-semibold text-danger-700 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <span>{error}</span>
-            <Button variant="outline" size="sm" onClick={loadRooms}>
-              Try again
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Academics"
+        title="Rooms"
+        description="Physical classrooms, laboratories and specialised facilities available for timetables and examinations."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void loadRooms()}
+              isLoading={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
             </Button>
-          </div>
-        )}
+            {canManage && (
+              <Button size="sm" onClick={() => setEditing('new')} leftIcon={<Plus className="h-4 w-4" />}>
+                Add room
+              </Button>
+            )}
+          </>
+        }
+      />
 
-        <div className="relative min-h-[300px]">
-          {loading && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center bg-card/60">
-              <Loader2 className="animate-spin text-forest-700" size={32} />
-            </div>
-          )}
+      <FilterBar activeCount={activeFilters} onReset={resetFilters}>
+        <SearchField
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Search by room name, code, building or floor"
+          aria-label="Search rooms"
+          containerClassName="sm:w-80"
+        />
+        <Select
+          label="Room type"
+          value={typeFilter}
+          onChange={(event) => setTypeFilter(event.target.value)}
+          options={ROOM_TYPE_FILTERS}
+          className="sm:w-52"
+        />
+        <Select
+          label="Availability"
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value)}
+          options={STATUS_FILTERS}
+          className="sm:w-48"
+        />
+      </FilterBar>
 
-          {!loading && rooms.length === 0 && !error ? (
-            <div className="p-8">
-              <EmptyState
-                icon={<MapPin className="h-8 w-8" />}
-                title="No rooms in the registry"
-                description="Add classrooms and facilities so timetables and examinations can be scheduled."
-                actionButton={
-                  <Button onClick={() => setEditing('new')} leftIcon={<Plus size={16} />}>
-                    Add the first room
-                  </Button>
-                }
-              />
-            </div>
-          ) : !loading && filteredRooms.length === 0 ? (
-            <div className="p-8">
-              <EmptyState
-                icon={<Search className="h-8 w-8" />}
-                title="No rooms match this view"
-                description="Change the search text or room type filter."
-                actionButton={
-                  filtersActive ? (
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setSearch('');
-                        setTypeFilter('ALL');
-                      }}
-                    >
-                      Clear filters
-                    </Button>
-                  ) : undefined
-                }
-              />
-            </div>
+      <Card>
+        <CardContent className="p-0">
+          {loading ? (
+            <SkeletonTable rows={6} />
+          ) : error ? (
+            <ErrorState
+              title="Could not load rooms"
+              description={error}
+              action={
+                <Button variant="outline" size="sm" onClick={() => void loadRooms()}>
+                  Try again
+                </Button>
+              }
+            />
           ) : (
-            <div className="grid grid-cols-1 gap-6 p-4 sm:p-6 md:grid-cols-2 lg:grid-cols-3 lg:p-8">
-              {filteredRooms.map((room) => (
-                <div
-                  key={room.id}
-                  className="group rounded-xl border border-warm-100 border-b-4 border-b-transparent bg-ivory-50/50 p-5 transition-all hover:border-b-forest-500 hover:bg-card hover:shadow-xs sm:p-6"
-                >
-                  <div className="mb-5 flex items-start justify-between">
-                    <div className="rounded-2xl bg-card p-3 shadow-sm transition-all group-hover:bg-forest-700 group-hover:text-white">
-                      <Layout size={24} />
-                    </div>
-                    {room.status ? (
-                      <span className="flex items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-success-600">
-                        Active
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-1 rounded-full bg-danger-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-danger-600">
-                        Inactive
-                      </span>
-                    )}
-                  </div>
-
-                  <h2 className="text-lg font-semibold text-charcoal-900 transition-colors group-hover:text-forest-700">
-                    {room.name}
-                  </h2>
-                  <p className="mt-1 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-warm-400">
-                    <Hash size={10} /> {room.code} • {room.type.replace(/_/g, ' ')}
-                  </p>
-
-                  <div className="mt-6 grid grid-cols-2 gap-4">
-                    <div className="flex flex-col gap-1 rounded-xl border border-warm-100 bg-card p-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">Capacity</p>
-                      <p className="flex items-center gap-2 text-sm font-semibold text-charcoal-900">
-                        <Users size={14} className="text-forest-500" /> {room.capacity}
-                      </p>
-                    </div>
-                    <div className="flex flex-col gap-1 rounded-xl border border-warm-100 bg-card p-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">Location</p>
-                      <p className="flex items-center gap-2 truncate text-sm font-semibold text-charcoal-900">
-                        <MapPin size={14} className="text-terracotta-500" /> {room.building || 'Main'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-5 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => setEditing(room)}
-                      className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-warm-400 hover:text-forest-700"
-                    >
-                      <PencilLine size={13} /> Edit Details <ChevronRight size={14} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <TableContainer className="rounded-none border-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Room</TableHead>
+                    <TableHead>Code</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Capacity</TableHead>
+                    <TableHead>Location</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead align="right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {paged.length === 0 ? (
+                    <TableEmptyRow colSpan={7}>
+                      {rooms.length === 0 ? (
+                        <EmptyState
+                          icon={<MapPin className="h-6 w-6" />}
+                          title="No rooms in the registry"
+                          description="Add classrooms and facilities so timetables and examinations can be scheduled."
+                          actionButton={
+                            canManage ? (
+                              <Button
+                                size="sm"
+                                onClick={() => setEditing('new')}
+                                leftIcon={<Plus className="h-4 w-4" />}
+                              >
+                                Add the first room
+                              </Button>
+                            ) : undefined
+                          }
+                        />
+                      ) : (
+                        <EmptyState
+                          title="No rooms match these filters"
+                          description="Change the search text, room type or availability filter."
+                          actionButton={
+                            <Button variant="outline" size="sm" onClick={resetFilters}>
+                              Clear filters
+                            </Button>
+                          }
+                        />
+                      )}
+                    </TableEmptyRow>
+                  ) : (
+                    paged.map((room) => (
+                      <TableRow key={room.id}>
+                        <TableCell className="max-w-xs">
+                          <p className="font-medium text-foreground">{room.name}</p>
+                          {room.location && (
+                            <p className="line-clamp-1 text-xs text-muted-foreground">
+                              {room.location}
+                            </p>
+                          )}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {room.code}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {roomTypeLabel(room.type)}
+                        </TableCell>
+                        <TableCell>
+                          <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
+                            <Users className="h-4 w-4 text-muted-foreground" />
+                            {room.capacity}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {[room.building, room.floor].filter(Boolean).join(' · ') || '—'}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={room.status ? 'ACTIVE' : 'INACTIVE'} />
+                        </TableCell>
+                        <TableCell align="right">
+                          {canManage ? (
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              onClick={() => setEditing(room)}
+                              leftIcon={<PencilLine className="h-3.5 w-3.5" />}
+                            >
+                              Edit
+                            </Button>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
           )}
-        </div>
-      </div>
+        </CardContent>
+      </Card>
+
+      {!loading && !error && visible.length > 0 && (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={visible.length}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+        />
+      )}
 
       {editing && (
         <RoomModal
           room={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
-          onSaved={(saved, isNew) => {
+          onSaved={(isNew) => {
             setEditing(null);
             showFeedback('SUCCESS', isNew ? 'Room added.' : 'Room updated.');
-            loadRooms();
+            void loadRooms();
           }}
         />
       )}
@@ -259,7 +335,7 @@ function RoomModal({
 }: {
   room: Room | null;
   onClose: () => void;
-  onSaved: (room: Room, isNew: boolean) => void;
+  onSaved: (isNew: boolean) => void;
 }) {
   const isNew = !room;
   const [form, setForm] = useState({
@@ -273,22 +349,23 @@ function RoomModal({
     status: room?.status ?? true,
   });
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    const capacity = Number(form.capacity);
     if (!form.name.trim() || !form.code.trim()) {
       setError('Room name and code are required.');
       return;
     }
+    const capacity = Number(form.capacity);
     if (!Number.isInteger(capacity) || capacity < 1) {
       setError('Capacity must be a whole number of at least 1.');
       return;
     }
+
     setSaving(true);
-    setError('');
+    setError(null);
     try {
       const payload = {
         name: form.name.trim(),
@@ -298,18 +375,17 @@ function RoomModal({
         building: form.building.trim(),
         floor: form.floor.trim(),
         location: form.location.trim(),
-        status: form.status,
+        // `status` is not part of the create contract, so it is only sent when
+        // editing an existing room.
+        ...(isNew ? {} : { status: form.status }),
       };
-      const saved = await apiFetch(
-        isNew ? '/timetable/rooms' : `/timetable/rooms/${room!.id}`,
-        {
-          method: isNew ? 'POST' : 'PATCH',
-          body: JSON.stringify(payload),
-        },
-      );
-      onSaved(saved, isNew);
-    } catch (err: any) {
-      setError(err?.message || 'Could not save the room.');
+      await apiFetch(isNew ? '/timetable/rooms' : `/timetable/rooms/${room!.id}`, {
+        method: isNew ? 'POST' : 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      onSaved(isNew);
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -318,8 +394,8 @@ function RoomModal({
   return (
     <Modal
       isOpen
-      onClose={onClose}
-      title={isNew ? 'Add new room' : `Edit ${room!.name}`}
+      onClose={saving ? () => undefined : onClose}
+      title={isNew ? 'Add room' : `Edit ${room!.name}`}
       size="lg"
       footerActions={
         <>
@@ -333,67 +409,66 @@ function RoomModal({
       }
     >
       <form id="room-form" onSubmit={submit} className="space-y-4">
-        {error && (
-          <p role="alert" className="rounded-lg bg-danger-50 p-3 text-xs font-semibold text-danger-700">
-            {error}
-          </p>
-        )}
+        {error && <Alert type="error">{error}</Alert>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
-            label="Room name *"
+            label="Room name"
             required
-            placeholder="e.g. JHS 1A"
+            placeholder="JHS 1A"
             value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            onChange={(event) => setForm({ ...form, name: event.target.value })}
           />
           <Input
-            label="Room code *"
+            label="Room code"
             required
-            placeholder="e.g. JHS1A"
+            placeholder="JHS1A"
             value={form.code}
-            onChange={(e) => setForm({ ...form, code: e.target.value })}
+            onChange={(event) => setForm({ ...form, code: event.target.value })}
           />
           <Select
             label="Room type"
             value={form.type}
             options={ROOM_TYPES}
-            onChange={(e) => setForm({ ...form, type: e.target.value })}
+            onChange={(event) => setForm({ ...form, type: event.target.value })}
           />
           <Input
-            label="Capacity *"
+            label="Capacity"
             type="number"
             min={1}
+            step={1}
             required
             value={form.capacity}
-            onChange={(e) => setForm({ ...form, capacity: e.target.value })}
+            onChange={(event) => setForm({ ...form, capacity: event.target.value })}
           />
           <Input
             label="Building"
             value={form.building}
-            onChange={(e) => setForm({ ...form, building: e.target.value })}
+            onChange={(event) => setForm({ ...form, building: event.target.value })}
           />
           <Input
             label="Floor"
             value={form.floor}
-            onChange={(e) => setForm({ ...form, floor: e.target.value })}
+            onChange={(event) => setForm({ ...form, floor: event.target.value })}
           />
         </div>
-        <Input
+        <Textarea
           label="Location notes"
-          placeholder="e.g. West wing, next to the library"
+          rows={2}
+          placeholder="West wing, next to the library"
           value={form.location}
-          onChange={(e) => setForm({ ...form, location: e.target.value })}
+          onChange={(event) => setForm({ ...form, location: event.target.value })}
         />
         {!isNew && (
-          <label className="flex items-center gap-2 text-xs font-semibold text-charcoal-800">
-            <input
-              type="checkbox"
-              checked={form.status}
-              onChange={(e) => setForm({ ...form, status: e.target.checked })}
-              className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600"
-            />
-            Room is active and available for scheduling
-          </label>
+          <Select
+            label="Availability"
+            value={form.status ? 'ACTIVE' : 'INACTIVE'}
+            options={[
+              { value: 'ACTIVE', label: 'Available for scheduling' },
+              { value: 'INACTIVE', label: 'Unavailable for scheduling' },
+            ]}
+            helperText="Unavailable rooms stay in the registry but cannot be booked."
+            onChange={(event) => setForm({ ...form, status: event.target.value === 'ACTIVE' })}
+          />
         )}
       </form>
     </Modal>

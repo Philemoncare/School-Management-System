@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsInt, IsBoolean, IsOptional } from 'class-validator';
+import { IsNotEmpty, IsString, IsInt, IsBoolean, IsOptional, IsUUID } from 'class-validator';
 
 export class CreateClassDto {
   @IsString()
@@ -42,4 +42,26 @@ export class UpdateClassDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+}
+
+export class PromoteStudentDto {
+  @IsUUID()
+  @IsNotEmpty()
+  studentId: string;
+
+  @IsUUID()
+  @IsNotEmpty()
+  fromAcademicYearId: string;
+
+  @IsUUID()
+  @IsNotEmpty()
+  toAcademicYearId: string;
+
+  @IsUUID()
+  @IsNotEmpty()
+  toClassId: string;
+
+  @IsUUID()
+  @IsOptional()
+  toSectionId?: string;
 }

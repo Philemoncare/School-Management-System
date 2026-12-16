@@ -3,30 +3,62 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { apiFetch } from '@/lib/api/client';
+import { apiFetch, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
-import { Button } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/input';
-import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/layout/page-header';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { Alert } from '@/components/ui/alert';
+import { StatusBadge, humanizeStatus } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { Input, Select } from '@/components/ui/input';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import { Pagination } from '@/components/ui/pagination';
+import { SearchField } from '@/components/ui/search-field';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import {
   ArrowLeft,
-  BarChart3,
-  CheckCircle2,
-  Loader2,
   RefreshCw,
   Save,
   Send,
+  ShieldCheck,
   UploadCloud,
   Users,
 } from 'lucide-react';
+
+const PAGE_SIZE = 25;
+const NOT_PROVIDED = '—';
+
+/**
+ * Mirrors `EDITABLE_STATUSES` in apps/api/src/assessments/scores.service.ts:
+ * scores can only be written while the assessment sits in one of these statuses.
+ */
+const EDITABLE_STATUSES = ['DRAFT', 'SCHEDULED', 'OPEN', 'SUBMISSION_OPEN'];
+const APPROVABLE_STATUSES = ['SUBMITTED', 'UNDER_REVIEW'];
+
+const SCORE_STATUSES = ['NOT_ENTERED', 'SUBMITTED', 'ABSENT', 'EXCUSED', 'EXEMPTED'];
+
+type StatusAction = 'submit' | 'approve' | 'publish';
 
 interface Student {
   id: string;
   firstName: string;
   lastName: string;
-  studentNumber: string;
+  studentNumber?: string | null;
 }
 
 interface Row {
@@ -45,22 +77,13 @@ interface AssessmentInfo {
   status: string;
   totalMarks: number;
   weight: number;
-  assessmentType?: { name: string };
-  class?: { name: string };
+  assessmentType?: { name: string } | null;
+  class?: { name: string } | null;
   section?: { name: string } | null;
-  subject?: { name: string };
+  subject?: { name: string } | null;
+  academicYear?: { name: string } | null;
   term?: { name: string } | null;
 }
-
-const STATUS_STYLES: Record<string, string> = {
-  DRAFT: 'bg-warm-100 text-warm-700',
-  SUBMITTED: 'bg-warning-100 text-warning-800',
-  APPROVED: 'bg-success-100 text-success-800',
-  PUBLISHED: 'bg-success-100 text-success-800',
-  LOCKED: 'bg-charcoal-100 text-charcoal-800',
-};
-
-const SCORE_STATUSES = ['NOT_ENTERED', 'SUBMITTED', 'ABSENT', 'EXCUSED', 'EXEMPTED'];
 
 export default function AssessmentScoresPage() {
   const params = useParams();
@@ -72,11 +95,16 @@ export default function AssessmentScoresPage() {
 
   const [assessment, setAssessment] = useState<AssessmentInfo | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
+  const [changedIds, setChangedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [pendingAction, setPendingAction] = useState<StatusAction | null>(null);
+  const [confirmRefresh, setConfirmRefresh] = useState(false);
 
   const load = useCallback(async () => {
     if (!assessmentId) return;
@@ -84,53 +112,95 @@ export default function AssessmentScoresPage() {
     setError('');
     try {
       const data = await apiFetch(`/assessments/${assessmentId}/scores`);
-      setAssessment(data.assessment);
+      setAssessment(data?.assessment ?? null);
       const saved = new Map<string, any>(
-        (data.scores ?? []).map((score: any) => [score.studentId, score]),
+        (data?.scores ?? []).map((score: any) => [score.studentId, score]),
       );
-      const list: Row[] = (data.students ?? []).map((entry: any) => {
-        const score = saved.get(entry.student.id);
-        return {
-          studentId: entry.student.id,
-          student: entry.student,
+      // A student can hold more than one active enrollment row for the same
+      // class and year. The bulk endpoint rejects a duplicated student id, so
+      // the sheet must only list each student once.
+      const seen = new Set<string>();
+      const list: Row[] = [];
+      for (const entry of data?.students ?? []) {
+        const student = entry?.student;
+        if (!student?.id || seen.has(student.id)) continue;
+        seen.add(student.id);
+        const score = saved.get(student.id);
+        list.push({
+          studentId: student.id,
+          student,
           rawScore: score?.rawScore == null ? '' : String(score.rawScore),
           status: score?.status ?? 'NOT_ENTERED',
           remarks: score?.remarks ?? '',
           saved: Boolean(score),
-        };
-      });
+        });
+      }
       setRows(list);
-      setDirty(false);
-    } catch (err: any) {
+      setChangedIds([]);
+    } catch (err) {
       setAssessment(null);
       setRows([]);
-      setError(err?.message || 'Could not load the score sheet.');
+      setChangedIds([]);
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setLoading(false);
     }
   }, [assessmentId]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!activeSchoolId) return;
+    void load();
+  }, [activeSchoolId, load]);
 
   const totalMarks = Number(assessment?.totalMarks ?? 0);
-  const locked = assessment?.status === 'LOCKED' || assessment?.status === 'PUBLISHED';
+  const status = assessment?.status ?? '';
+  const editable = EDITABLE_STATUSES.includes(status);
+  const dirty = changedIds.length > 0;
 
   function updateRow(studentId: string, patch: Partial<Row>) {
     setRows((previous) =>
       previous.map((row) => (row.studentId === studentId ? { ...row, ...patch } : row)),
     );
-    setDirty(true);
+    setChangedIds((previous) => (previous.includes(studentId) ? previous : [...previous, studentId]));
   }
 
+  const visible = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return rows.filter((row) => {
+      if (statusFilter && row.status !== statusFilter) return false;
+      if (!needle) return true;
+      return (
+        `${row.student.firstName} ${row.student.lastName}`.toLowerCase().includes(needle) ||
+        `${row.student.lastName} ${row.student.firstName}`.toLowerCase().includes(needle) ||
+        (row.student.studentNumber ?? '').toLowerCase().includes(needle)
+      );
+    });
+  }, [rows, search, statusFilter]);
+
+  const paged = useMemo(
+    () => visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [visible, page],
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter]);
+
+  const scoredRows = rows.filter((row) => row.rawScore !== '' && !Number.isNaN(Number(row.rawScore)));
+  const recorded = rows.filter((row) => row.saved).length;
+  const average = scoredRows.length
+    ? scoredRows.reduce((sum, row) => sum + Number(row.rawScore), 0) / scoredRows.length
+    : null;
+
   function validate(): string | null {
-    for (const row of rows) {
-      if (row.rawScore === '') continue;
+    for (const studentId of changedIds) {
+      const row = rows.find((item) => item.studentId === studentId);
+      if (!row || row.rawScore === '') continue;
       const value = Number(row.rawScore);
-      if (Number.isNaN(value)) return `Enter a valid score for ${row.student.firstName} ${row.student.lastName}.`;
+      const name = `${row.student.firstName} ${row.student.lastName}`;
+      if (Number.isNaN(value)) return `Enter a valid score for ${name}.`;
       if (value < 0 || value > totalMarks) {
-        return `Score for ${row.student.firstName} ${row.student.lastName} must be between 0 and ${totalMarks}.`;
+        return `The score for ${name} must be between 0 and ${totalMarks}.`;
       }
     }
     return null;
@@ -138,306 +208,464 @@ export default function AssessmentScoresPage() {
 
   async function saveScores() {
     if (saving || !assessmentId) return;
+    if (!editable) {
+      showFeedback('ERROR', `Scores cannot be changed while this assessment is ${humanizeStatus(status).toLowerCase()}.`);
+      return;
+    }
     const problem = validate();
     if (problem) {
       showFeedback('ERROR', problem);
       return;
     }
+    const payloadRows = changedIds
+      .map((studentId) => rows.find((row) => row.studentId === studentId))
+      .filter((row): row is Row => Boolean(row))
+      // A brand new row with nothing recorded would otherwise be written as an
+      // empty score. A row that already exists is always sent, so clearing it
+      // really clears the stored mark.
+      .filter(
+        (row) =>
+          row.saved ||
+          row.rawScore !== '' ||
+          row.status !== 'NOT_ENTERED' ||
+          row.remarks.trim() !== '',
+      );
+
+    if (payloadRows.length === 0) {
+      showFeedback('INFO', 'There is nothing to save.');
+      return;
+    }
+
     setSaving(true);
     try {
-      const scores = rows
-        .filter((row) => row.rawScore !== '' || row.status !== 'NOT_ENTERED')
-        .map((row) => ({
-          studentId: row.studentId,
-          rawScore: row.rawScore === '' ? undefined : Number(row.rawScore),
-          status: row.status === 'NOT_ENTERED' ? undefined : row.status,
-          remarks: row.remarks.trim() || undefined,
-        }));
-      await apiFetch(`/assessments/${assessmentId}/bulk-mark`, {
+      const scores = payloadRows.map((row) => ({
+        studentId: row.studentId,
+        rawScore: row.rawScore === '' ? undefined : Number(row.rawScore),
+        // Always explicit: the backend falls back to SUBMITTED when the status
+        // is omitted, which would mislabel a remark-only or cleared row.
+        status: row.status,
+        // `null` clears a stored remark; omitting the field would keep it.
+        remarks: row.remarks.trim() || null,
+      }));
+      const result = await apiFetch(`/assessments/${assessmentId}/bulk-mark`, {
         method: 'POST',
         body: JSON.stringify({ scores }),
       });
-      showFeedback('SUCCESS', `Saved ${scores.length} score${scores.length === 1 ? '' : 's'}.`);
+      const written = Array.isArray(result) ? result.length : scores.length;
+      showFeedback(
+        'SUCCESS',
+        `Saved ${written} score${written === 1 ? '' : 's'}.`,
+      );
       await load();
-    } catch (err: any) {
-      showFeedback('ERROR', err?.message || 'Could not save the scores.');
+    } catch (err) {
+      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
     } finally {
       setSaving(false);
     }
   }
 
-  async function changeStatus(action: 'submit' | 'publish') {
+  async function changeStatus(action: StatusAction) {
     if (!assessmentId || busy) return;
     if (dirty) {
       showFeedback('WARNING', 'Save the scores before changing the assessment status.');
       return;
     }
-    if (action === 'publish' && !window.confirm('Publish this assessment? Scores will become visible in results.')) {
-      return;
-    }
     setBusy(true);
     try {
-      await apiFetch(`/assessments/${assessmentId}/${action}`, { method: 'POST' });
-      showFeedback('SUCCESS', action === 'submit' ? 'Assessment submitted.' : 'Assessment published.');
+      if (action === 'approve') {
+        await apiFetch(`/assessments/${assessmentId}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'APPROVED' }),
+        });
+        showFeedback('SUCCESS', 'Assessment approved.');
+      } else {
+        await apiFetch(`/assessments/${assessmentId}/${action}`, { method: 'POST' });
+        showFeedback('SUCCESS', action === 'submit' ? 'Assessment submitted for review.' : 'Assessment published.');
+      }
+      setPendingAction(null);
       await load();
-    } catch (err: any) {
-      showFeedback('ERROR', err?.message || 'Could not update the assessment status.');
+    } catch (err) {
+      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
     } finally {
       setBusy(false);
     }
   }
 
+  const activeFilters = (search ? 1 : 0) + (statusFilter ? 1 : 0);
+
   if (loading) {
     return (
-      <div className="flex items-center justify-center gap-2 py-20 text-sm font-medium text-warm-500">
-        <Loader2 className="h-4 w-4 animate-spin" /> Loading score sheet…
+      <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <Card className="p-4 sm:p-6">
+          <SkeletonTable rows={8} />
+        </Card>
       </div>
     );
   }
 
   if (error || !assessment) {
     return (
-      <div className="mx-auto max-w-lg space-y-4 py-16 text-center">
-        <h1 className="text-xl font-bold text-charcoal-900">Assessment not available</h1>
-        <p className="text-sm text-warm-500">{error || 'This assessment could not be found.'}</p>
-        <div className="flex flex-col justify-center gap-3 sm:flex-row">
-          <Button variant="outline" onClick={load} leftIcon={<RefreshCw size={16} />}>
-            Try again
-          </Button>
-          <Link href="/dashboard/assessments/list">
-            <Button>Back to assessments</Button>
-          </Link>
-        </div>
+      <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <Link
+          href="/dashboard/assessments/list"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to assessments
+        </Link>
+        <Card className="p-4 sm:p-6">
+          <ErrorState
+            title="This score sheet is not available"
+            description={error || 'The assessment could not be found in this school.'}
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button variant="outline" onClick={() => void load()} leftIcon={<RefreshCw className="h-4 w-4" />}>
+                  Try again
+                </Button>
+                <Link href="/dashboard/assessments/list">
+                  <Button>Back to assessments</Button>
+                </Link>
+              </div>
+            }
+          />
+        </Card>
       </div>
     );
   }
 
-  const entered = rows.filter((row) => row.saved).length;
-
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Link
-          href="/dashboard/assessments/list"
-          className="inline-flex items-center gap-2 text-xs font-semibold text-warm-600 hover:text-charcoal-900"
-        >
-          <ArrowLeft size={16} /> Back to assessments
-        </Link>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={load}
-          disabled={loading || saving}
-          leftIcon={<RefreshCw size={14} className={loading ? 'animate-spin' : undefined} />}
-        >
-          Refresh
-        </Button>
-      </div>
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <Link
+        href="/dashboard/assessments/list"
+        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to assessments
+      </Link>
 
-      <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-charcoal-900 sm:text-2xl">
-                {assessment.name}
-              </h1>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                  STATUS_STYLES[assessment.status] ?? 'bg-warm-100 text-warm-700'
-                }`}
-              >
-                {assessment.status.replaceAll('_', ' ')}
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-warm-500">
-              {assessment.class?.name ?? '—'}
-              {assessment.section ? ` · ${assessment.section.name}` : ''} ·{' '}
-              {assessment.subject?.name ?? '—'} · {assessment.assessmentType?.name ?? 'Assessment'}
-              {assessment.term?.name ? ` · ${assessment.term.name}` : ''}
-            </p>
-            <p className="mt-1 font-mono text-[11px] text-warm-400">
-              {assessment.code} · out of {totalMarks} marks · weight {Number(assessment.weight ?? 1).toFixed(2)}
-            </p>
-          </div>
-
-          {canManage && (
-            <div className="flex flex-wrap gap-2">
-              {!locked && (
-                <Button
-                  onClick={saveScores}
-                  isLoading={saving}
-                  disabled={rows.length === 0}
-                  leftIcon={<Save size={16} />}
-                >
-                  Save scores
-                </Button>
-              )}
-              {assessment.status === 'DRAFT' && (
-                <Button
-                  variant="outline"
-                  onClick={() => changeStatus('submit')}
-                  isLoading={busy}
-                  leftIcon={<Send size={16} />}
-                >
-                  Submit
-                </Button>
-              )}
-              {['SUBMITTED', 'UNDER_REVIEW', 'APPROVED'].includes(assessment.status) && (
-                <Button
-                  variant="outline"
-                  onClick={() => changeStatus('publish')}
-                  isLoading={busy}
-                  leftIcon={<UploadCloud size={16} />}
-                >
-                  Publish
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Metric label="Students" value={String(rows.length)} />
-          <Metric label="Entered" value={String(entered)} />
-          <Metric label="Total marks" value={String(totalMarks)} />
-          <Metric
-            label="Average"
-            value={
-              rows.filter((row) => row.rawScore !== '').length
-                ? `${(
-                    rows.reduce((sum, row) => sum + Number(row.rawScore || 0), 0) /
-                    Math.max(1, rows.filter((row) => row.rawScore !== '').length)
-                  ).toFixed(1)}`
-                : '—'
-            }
-          />
-        </div>
-      </section>
-
-      {locked && (
-        <div className="rounded-xl border border-warning-200 bg-warning-50 p-3 text-xs font-semibold text-warning-800">
-          This assessment is {assessment.status.toLowerCase()}. Scores are read-only.
-        </div>
-      )}
-
-      {rows.length === 0 ? (
-        <EmptyState
-          icon={<Users className="h-8 w-8" />}
-          title="No eligible students"
-          description="No active enrollments match this assessment's class, section and academic year. Enroll students first, then return to enter scores."
-          actionButton={
-            <Link href="/dashboard/academics/enrollments">
-              <Button variant="outline">Go to enrollments</Button>
-            </Link>
-          }
-        />
-      ) : (
-        <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-warm-200">
-              <caption className="sr-only">Student scores for {assessment.name}</caption>
-              <thead className="bg-ivory-50">
-                <tr>
-                  {['Student', `Score (0–${totalMarks})`, 'Status', 'Remarks'].map((heading) => (
-                    <th
-                      key={heading}
-                      scope="col"
-                      className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide text-warm-500 sm:px-5"
-                    >
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-warm-100">
-                {rows.map((row) => (
-                  <tr key={row.studentId} className="hover:bg-sage-50/30">
-                    <td className="whitespace-nowrap px-4 py-3 sm:px-5">
-                      <p className="text-sm font-semibold text-charcoal-900">
-                        {row.student.lastName}, {row.student.firstName}
-                      </p>
-                      <p className="font-mono text-[11px] text-warm-500">{row.student.studentNumber}</p>
-                    </td>
-                    <td className="px-4 py-3 sm:px-5">
-                      <div className="w-32">
-                        <Input
-                          type="number"
-                          min={0}
-                          max={totalMarks}
-                          step="0.5"
-                          aria-label={`Score for ${row.student.firstName} ${row.student.lastName}`}
-                          value={row.rawScore}
-                          disabled={locked || !canManage}
-                          placeholder="—"
-                          onChange={(event) =>
-                            updateRow(row.studentId, {
-                              rawScore: event.target.value,
-                              status:
-                                event.target.value === '' && row.status === 'NOT_ENTERED'
-                                  ? 'NOT_ENTERED'
-                                  : row.status === 'NOT_ENTERED'
-                                    ? 'SUBMITTED'
-                                    : row.status,
-                            })
-                          }
-                        />
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 sm:px-5">
-                      <div className="w-40">
-                        <Select
-                          aria-label={`Score status for ${row.student.firstName} ${row.student.lastName}`}
-                          value={row.status}
-                          disabled={locked || !canManage}
-                          options={SCORE_STATUSES.map((status) => ({
-                            value: status,
-                            label: status.replaceAll('_', ' '),
-                          }))}
-                          onChange={(event) => updateRow(row.studentId, { status: event.target.value })}
-                        />
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 sm:px-5">
-                      <Input
-                        aria-label={`Remarks for ${row.student.firstName} ${row.student.lastName}`}
-                        placeholder="Optional remark"
-                        value={row.remarks}
-                        disabled={locked || !canManage}
-                        onChange={(event) => updateRow(row.studentId, { remarks: event.target.value })}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {canManage && !locked && (
-            <div className="flex flex-col gap-2 border-t border-warm-100 bg-ivory-50/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <p className="flex items-center gap-1.5 text-xs text-warm-500">
-                <BarChart3 size={14} />
-                {dirty ? 'You have unsaved score changes.' : 'All changes saved.'}
-              </p>
+      <PageHeader
+        badge="Score entry"
+        title={assessment.name}
+        description={`${assessment.class?.name ?? NOT_PROVIDED}${
+          assessment.section?.name ? ` · ${assessment.section.name}` : ''
+        } · ${assessment.subject?.name ?? NOT_PROVIDED} · ${
+          assessment.assessmentType?.name ?? 'Assessment'
+        }${assessment.term?.name ? ` · ${assessment.term.name}` : ''}`}
+        actions={
+          <>
+            <StatusBadge status={assessment.status} />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => (dirty ? setConfirmRefresh(true) : void load())}
+              disabled={saving}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
+            </Button>
+            {canManage && editable && (
               <Button
                 size="sm"
-                onClick={saveScores}
+                onClick={() => void saveScores()}
                 isLoading={saving}
-                leftIcon={<Save size={14} />}
+                disabled={rows.length === 0}
+                leftIcon={<Save className="h-4 w-4" />}
               >
                 Save scores
               </Button>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
+            )}
+            {canManage && editable && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPendingAction('submit')}
+                disabled={busy}
+                leftIcon={<Send className="h-4 w-4" />}
+              >
+                Submit
+              </Button>
+            )}
+            {canManage && APPROVABLE_STATUSES.includes(status) && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPendingAction('approve')}
+                disabled={busy}
+                leftIcon={<ShieldCheck className="h-4 w-4" />}
+              >
+                Approve
+              </Button>
+            )}
+            {canManage && status === 'APPROVED' && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPendingAction('publish')}
+                disabled={busy}
+                leftIcon={<UploadCloud className="h-4 w-4" />}
+              >
+                Publish
+              </Button>
+            )}
+          </>
+        }
+      />
 
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-warm-100 bg-ivory-50 px-3 py-2">
-      <p className="text-[10px] font-bold uppercase tracking-wide text-warm-500">{label}</p>
-      <p className="mt-0.5 text-sm font-bold text-charcoal-900">{value}</p>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Card className="p-4">
+          <p className="text-overline">Students</p>
+          <p className="mt-1 text-2xl font-semibold text-foreground">{rows.length}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Active enrollments</p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-overline">Recorded</p>
+          <p className="mt-1 text-2xl font-semibold text-foreground">{recorded}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Rows already saved</p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-overline">Total marks</p>
+          <p className="mt-1 text-2xl font-semibold text-foreground">{totalMarks}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Weight {Number(assessment.weight ?? 1).toFixed(2)}
+          </p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-overline">Average</p>
+          <p className="mt-1 text-2xl font-semibold text-foreground">
+            {average == null ? NOT_PROVIDED : average.toFixed(1)}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {average == null || totalMarks === 0
+              ? 'No marks entered yet'
+              : `${((average / totalMarks) * 100).toFixed(1)}% of the total`}
+          </p>
+        </Card>
+      </div>
+
+      {!editable && (
+        <Alert type="warning" title={`Scores are read-only while this assessment is ${humanizeStatus(status).toLowerCase()}`}>
+          {status === 'SUBMITTED' || status === 'UNDER_REVIEW'
+            ? 'Approve the assessment to publish it, or ask an administrator to reopen it before changing scores.'
+            : 'Scores can only be entered while an assessment is a draft, scheduled, open or open for submission.'}
+        </Alert>
+      )}
+
+      {dirty && (
+        <Alert type="info" title="You have unsaved changes" compact>
+          {changedIds.length} row{changedIds.length === 1 ? '' : 's'} changed. Saving applies to
+          every change, including rows on other pages.
+        </Alert>
+      )}
+
+      {rows.length === 0 ? (
+        <Card className="p-4 sm:p-6">
+          <EmptyState
+            icon={<Users className="h-6 w-6" />}
+            title="No eligible students"
+            description="No active enrollments match this assessment's class, section and academic year. Enroll students first, then return to enter scores."
+            actionButton={
+              <Link href="/dashboard/academics/enrollments">
+                <Button variant="outline">Go to enrollments</Button>
+              </Link>
+            }
+          />
+        </Card>
+      ) : (
+        <>
+          <FilterBar
+            activeCount={activeFilters}
+            onReset={() => {
+              setSearch('');
+              setStatusFilter('');
+            }}
+          >
+            <div className="w-full sm:w-72">
+              <SearchField
+                value={search}
+                onValueChange={setSearch}
+                placeholder="Search student name or number…"
+                aria-label="Search students on this score sheet"
+              />
+            </div>
+            <div className="w-full sm:w-48">
+              <Select
+                label="Score status"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                options={[
+                  { value: '', label: 'All statuses' },
+                  ...SCORE_STATUSES.map((value) => ({ value, label: humanizeStatus(value) })),
+                ]}
+              />
+            </div>
+          </FilterBar>
+
+          <Card className="overflow-hidden">
+            <TableContainer className="rounded-none border-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Student</TableHead>
+                    <TableHead>Score (0–{totalMarks})</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Remarks</TableHead>
+                    <TableHead align="right">State</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {paged.length === 0 ? (
+                    <TableEmptyRow colSpan={5}>
+                      <EmptyState
+                        icon={<Users className="h-6 w-6" />}
+                        title="No students on this page"
+                        description="Clear the filters or go back to an earlier page."
+                      />
+                    </TableEmptyRow>
+                  ) : (
+                    paged.map((row) => {
+                      const changed = changedIds.includes(row.studentId);
+                      const disabled = !editable || !canManage;
+                      return (
+                        <TableRow key={row.studentId}>
+                          <TableCell className="font-medium text-foreground">
+                            {row.student.lastName}, {row.student.firstName}
+                            <span className="block font-mono text-xs text-muted-foreground">
+                              {row.student.studentNumber ?? NOT_PROVIDED}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <div className="w-32">
+                              <Input
+                                type="number"
+                                min={0}
+                                max={totalMarks}
+                                step="0.5"
+                                aria-label={`Score for ${row.student.firstName} ${row.student.lastName}`}
+                                value={row.rawScore}
+                                disabled={disabled}
+                                placeholder={NOT_PROVIDED}
+                                onChange={(event) =>
+                                  updateRow(row.studentId, {
+                                    rawScore: event.target.value,
+                                    status:
+                                      row.status === 'NOT_ENTERED'
+                                        ? event.target.value === ''
+                                          ? 'NOT_ENTERED'
+                                          : 'SUBMITTED'
+                                        : row.status,
+                                  })
+                                }
+                              />
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="w-40">
+                              <Select
+                                aria-label={`Score status for ${row.student.firstName} ${row.student.lastName}`}
+                                value={row.status}
+                                disabled={disabled}
+                                onChange={(event) =>
+                                  updateRow(row.studentId, { status: event.target.value })
+                                }
+                                options={SCORE_STATUSES.map((value) => ({
+                                  value,
+                                  label: humanizeStatus(value),
+                                }))}
+                              />
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              aria-label={`Remarks for ${row.student.firstName} ${row.student.lastName}`}
+                              placeholder="Optional remark"
+                              value={row.remarks}
+                              disabled={disabled}
+                              onChange={(event) =>
+                                updateRow(row.studentId, { remarks: event.target.value })
+                              }
+                            />
+                          </TableCell>
+                          <TableCell align="right" className="text-xs text-muted-foreground">
+                            {changed ? 'Unsaved' : row.saved ? 'Saved' : NOT_PROVIDED}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+
+            {canManage && editable && (
+              <div className="flex flex-col gap-2 border-t border-border bg-muted/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <p className="text-xs text-muted-foreground">
+                  {dirty
+                    ? `${changedIds.length} unsaved row${changedIds.length === 1 ? '' : 's'}.`
+                    : 'All changes are saved.'}
+                </p>
+                <Button
+                  size="sm"
+                  onClick={() => void saveScores()}
+                  isLoading={saving}
+                  leftIcon={<Save className="h-4 w-4" />}
+                >
+                  Save scores
+                </Button>
+              </div>
+            )}
+          </Card>
+
+          <Pagination
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={visible.length}
+            onPageChange={setPage}
+          />
+        </>
+      )}
+
+      {pendingAction && (
+        <ConfirmDialog
+          isOpen
+          onClose={() => setPendingAction(null)}
+          onConfirm={() => void changeStatus(pendingAction)}
+          title={
+            pendingAction === 'submit'
+              ? 'Submit this assessment?'
+              : pendingAction === 'approve'
+                ? 'Approve this assessment?'
+                : 'Publish this assessment?'
+          }
+          description={
+            pendingAction === 'submit'
+              ? 'The scores move to review and can no longer be edited here.'
+              : pendingAction === 'approve'
+                ? 'Approving confirms the entered scores are final. Only an approved assessment can be published.'
+                : 'Published scores become visible in the results and report cards.'
+          }
+          confirmLabel={
+            pendingAction === 'submit'
+              ? 'Submit for review'
+              : pendingAction === 'approve'
+                ? 'Approve'
+                : 'Publish'
+          }
+          isLoading={busy}
+        />
+      )}
+
+      {confirmRefresh && (
+        <ConfirmDialog
+          isOpen
+          onClose={() => setConfirmRefresh(false)}
+          onConfirm={() => {
+            setConfirmRefresh(false);
+            void load();
+          }}
+          title="Discard unsaved changes?"
+          description="Reloading the score sheet discards every change you have not saved yet."
+          confirmLabel="Discard and reload"
+          variant="danger"
+        />
+      )}
     </div>
   );
 }

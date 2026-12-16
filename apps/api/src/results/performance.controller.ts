@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
@@ -9,6 +9,7 @@ import { PerformanceService } from './performance.service';
 import {
   ListSharesQueryDto,
   PerformanceQueryDto,
+  PerformanceReportScheduleDto,
   SharePerformanceDto,
   StudentPerformanceQueryDto,
 } from './dto/performance.dto';
@@ -63,5 +64,21 @@ export class PerformanceController {
     @CurrentUser() user: any,
   ) {
     return this.performance.revokeShare(schoolId, id, user?.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Get('report-schedule')
+  getReportSchedule(@ActiveSchool() schoolId: string) {
+    return this.performance.getReportSchedule(schoolId);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL')
+  @Put('report-schedule')
+  updateReportSchedule(
+    @ActiveSchool() schoolId: string,
+    @Body() dto: PerformanceReportScheduleDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.performance.updateReportSchedule(schoolId, dto, user?.id);
   }
 }

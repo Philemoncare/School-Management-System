@@ -5,36 +5,57 @@ import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function SkeletonLine({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse bg-muted rounded-lg h-4 w-full", className)} />;
+  return <div className={cn("h-4 w-full animate-pulse rounded-control bg-muted", className)} />;
 }
 
 export function SkeletonCircle({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse bg-muted rounded-full h-10 w-10 shrink-0", className)} />;
+  return (
+    <div className={cn("h-10 w-10 shrink-0 animate-pulse rounded-full bg-muted", className)} />
+  );
 }
 
-export function LoadingSpinner({ label = "Loading data stream..." }: { label?: string }) {
+/** Inline spinner for buttons and toolbars. */
+export function Spinner({ className }: { className?: string }) {
   return (
-    <div className="flex flex-col items-center justify-center p-20 gap-4 text-center select-none animate-in fade-in duration-500">
-      <div className="h-12 w-12 rounded-2xl border-2 border-forest-700 border-t-terracotta-500 animate-spin" />
-      <p className="text-[11px] font-bold tracking-wide uppercase text-muted-foreground">{label}</p>
+    <Loader2
+      className={cn("h-4 w-4 animate-spin text-muted-foreground", className)}
+      aria-hidden="true"
+    />
+  );
+}
+
+export function LoadingSpinner({ label = "Loading…" }: { label?: string }) {
+  return (
+    <div
+      role="status"
+      className="flex flex-col items-center justify-center gap-3 px-4 py-12 text-center"
+    >
+      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden="true" />
+      <p className="text-sm text-muted-foreground">{label}</p>
     </div>
   );
 }
 
-export function SkeletonTable() {
+/** Placeholder matching the standard table geometry. */
+export function SkeletonTable({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="w-full border border-border rounded-2xl p-6 bg-card space-y-6 shadow-sm">
-      <div className="flex justify-between items-center pb-2">
-        <SkeletonLine className="w-1/4 h-6" />
-        <SkeletonLine className="w-20 h-9 rounded-xl" />
+    <div
+      aria-hidden="true"
+      className="w-full overflow-hidden rounded-surface border border-border bg-card"
+    >
+      <div className="flex h-10 items-center gap-6 border-b border-border bg-muted/60 px-4">
+        <SkeletonLine className="h-3 w-28" />
+        <SkeletonLine className="h-3 w-24" />
+        <SkeletonLine className="h-3 w-20" />
+        <SkeletonLine className="ml-auto h-3 w-12" />
       </div>
-      <div className="space-y-4">
-        {[1, 2, 3, 4, 5].map((i) => (
-          <div key={i} className="flex gap-6 items-center py-4 border-b border-border/50 last:border-0">
-            <SkeletonLine className="w-1/3 h-4" />
-            <SkeletonLine className="w-1/4 h-4" />
-            <SkeletonLine className="w-1/6 h-4" />
-            <SkeletonLine className="w-12 h-4 ml-auto" />
+      <div className="divide-y divide-border">
+        {Array.from({ length: rows }, (_, index) => (
+          <div key={index} className="flex items-center gap-6 px-4 py-3">
+            <SkeletonLine className="h-3.5 w-1/3" />
+            <SkeletonLine className="h-3.5 w-1/4" />
+            <SkeletonLine className="h-3.5 w-1/6" />
+            <SkeletonLine className="ml-auto h-3.5 w-12" />
           </div>
         ))}
       </div>

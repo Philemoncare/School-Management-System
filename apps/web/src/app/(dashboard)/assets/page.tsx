@@ -1,164 +1,295 @@
 'use client';
 
-import { Select } from '@/components/ui/input';
-import React, { useEffect, useState } from 'react';
-import { apiFetch } from '@/lib/api/client';
-import {
-  Monitor,
-  Search,
-  Plus,
-  Tag,
-  MapPin,
-  User,
-  ArrowRight,
-  ShieldCheck,
-  CheckCircle,
-  AlertTriangle
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { PageHeader } from '@/components/layout/page-header';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { StatusBadge } from '@/components/ui/badge';
+import { Select } from '@/components/ui/input';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { SearchField } from '@/components/ui/search-field';
+import { Pagination } from '@/components/ui/pagination';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { ArrowRight, Monitor, Plus, RefreshCw, Search } from 'lucide-react';
+
+interface Asset {
+  id: string;
+  name: string;
+  assetTag: string;
+  serialNumber: string | null;
+  condition: string;
+  status: string;
+  location?: { id: string; name: string } | null;
+  staff?: { firstName: string; lastName: string } | null;
+  department?: { id: string; name: string } | null;
+}
+
+const CONDITION_OPTIONS = [
+  { value: 'ALL', label: 'All conditions' },
+  { value: 'NEW', label: 'New' },
+  { value: 'GOOD', label: 'Good' },
+  { value: 'FAIR', label: 'Fair' },
+  { value: 'DAMAGED', label: 'Damaged' },
+  { value: 'CRITICAL', label: 'Critical' },
+  { value: 'UNUSABLE', label: 'Unusable' },
+];
+
+const STATUS_OPTIONS = [
+  { value: 'ALL', label: 'All statuses' },
+  { value: 'IN_STORAGE', label: 'In storage' },
+  { value: 'ASSIGNED', label: 'Assigned' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'UNDER_MAINTENANCE', label: 'Under maintenance' },
+  { value: 'DAMAGED', label: 'Damaged' },
+  { value: 'LOST', label: 'Lost' },
+  { value: 'DISPOSED', label: 'Disposed' },
+  { value: 'RETIRED', label: 'Retired' },
+];
+
+const PAGE_SIZE = 10;
 
 export default function AssetsPage() {
-  const [assets, setAssets] = useState<any[]>([]);
+  const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [condition, setCondition] = useState('ALL');
+  const [status, setStatus] = useState('ALL');
+  const [page, setPage] = useState(1);
 
-  useEffect(() => {
-    apiFetch('/inventory/assets')
-      .then(setAssets)
-      .finally(() => setLoading(false));
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await apiFetch('/inventory/assets');
+      setAssets(Array.isArray(data) ? (data as Asset[]) : []);
+    } catch (err) {
+      setAssets([]);
+      setError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const filteredAssets = assets.filter(asset =>
-    asset.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    asset.assetTag.toLowerCase().includes(searchQuery.toLowerCase())
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const visible = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return assets.filter((asset) => {
+      if (condition !== 'ALL' && asset.condition !== condition) return false;
+      if (status !== 'ALL' && asset.status !== status) return false;
+      if (!needle) return true;
+      return (
+        asset.name.toLowerCase().includes(needle) ||
+        asset.assetTag.toLowerCase().includes(needle) ||
+        (asset.serialNumber ?? '').toLowerCase().includes(needle) ||
+        (asset.location?.name ?? '').toLowerCase().includes(needle)
+      );
+    });
+  }, [assets, search, condition, status]);
+
+  const paged = useMemo(
+    () => visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [visible, page],
   );
 
+  useEffect(() => {
+    setPage(1);
+  }, [search, condition, status]);
+
+  const activeFilters =
+    (search ? 1 : 0) + (condition !== 'ALL' ? 1 : 0) + (status !== 'ALL' ? 1 : 0);
+
   return (
-    <div className="space-y-8">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-charcoal-900">Asset Register</h1>
-          <p className="text-warm-500 text-sm">Official registry of fixed assets, equipment and property.</p>
+    <div className="space-y-6">
+      <PageHeader
+        badge="Inventory"
+        title="Asset register"
+        description="Fixed assets, equipment and property owned by this school."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={load}
+              disabled={loading}
+              leftIcon={<RefreshCw size={14} className={loading ? 'animate-spin' : undefined} />}
+            >
+              Refresh
+            </Button>
+            <Link href="/assets/new">
+              <Button size="sm" leftIcon={<Plus size={14} />}>
+                Register asset
+              </Button>
+            </Link>
+          </>
+        }
+      />
+
+      <FilterBar
+        activeCount={activeFilters}
+        onReset={() => {
+          setSearch('');
+          setCondition('ALL');
+          setStatus('ALL');
+        }}
+      >
+        <div className="min-w-[220px] flex-1">
+          <SearchField
+            value={search}
+            onValueChange={setSearch}
+            placeholder="Search by name, tag, serial or location…"
+            aria-label="Search assets"
+          />
         </div>
-        <Link href="/assets/new" className="bg-forest-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-forest-800 transition-colors">
-          <Plus size={18} /> Register Asset
-        </Link>
-      </div>
+        <div className="w-full sm:w-48">
+          <Select
+            aria-label="Filter by condition"
+            value={condition}
+            options={CONDITION_OPTIONS}
+            onChange={(event) => setCondition(event.target.value)}
+          />
+        </div>
+        <div className="w-full sm:w-48">
+          <Select
+            aria-label="Filter by status"
+            value={status}
+            options={STATUS_OPTIONS}
+            onChange={(event) => setStatus(event.target.value)}
+          />
+        </div>
+      </FilterBar>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-         <div className="lg:col-span-1 space-y-6">
-            <section className="bg-card rounded-3xl border border-warm-100 p-6 shadow-sm">
-               <h3 className="font-bold text-charcoal-900 mb-4 flex items-center gap-2">
-                 <Search size={18} className="text-forest-700" /> Quick Filter
-               </h3>
-               <div className="space-y-4">
-                  <div className="relative">
-                    <input
-                      type="text"
-                      placeholder="Asset tag or name..."
-                      className="w-full pl-10 pr-4 py-2 bg-ivory-50 border border-warm-100 rounded-xl text-sm font-medium focus:outline-none focus:border-forest-500 transition-all"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                    />
-                    <Search className="absolute left-3 top-2.5 text-warm-400" size={16} />
-                  </div>
-                  <div className="space-y-2">
-                     <p className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide ml-1">Condition</p>
-                     <Select className="w-full px-3 py-2 bg-ivory-50 border border-warm-100 rounded-xl text-sm font-bold outline-none">
-                        <option>All Conditions</option>
-                        <option>New</option>
-                        <option>Good</option>
-                        <option>Damaged</option>
-                     </Select>
-                  </div>
-                  <div className="space-y-2">
-                     <p className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide ml-1">Status</p>
-                     <Select className="w-full px-3 py-2 bg-ivory-50 border border-warm-100 rounded-xl text-sm font-bold outline-none">
-                        <option>All Statuses</option>
-                        <option>Assigned</option>
-                        <option>In Storage</option>
-                        <option>Maintenance</option>
-                     </Select>
-                  </div>
-               </div>
-            </section>
-         </div>
+      {loading && assets.length === 0 ? (
+        <SkeletonTable rows={5} />
+      ) : error ? (
+        <ErrorState
+          title="Asset register unavailable"
+          description={error}
+          action={
+            <Button onClick={load} leftIcon={<RefreshCw size={14} />}>
+              Retry
+            </Button>
+          }
+        />
+      ) : assets.length === 0 ? (
+        <EmptyState
+          icon={<Monitor className="h-6 w-6" />}
+          title="No assets registered"
+          description="Register the school's fixed assets to track custody, maintenance and disposal."
+          actionButton={
+            <Link href="/assets/new">
+              <Button>Register the first asset</Button>
+            </Link>
+          }
+        />
+      ) : visible.length === 0 ? (
+        <EmptyState
+          icon={<Search className="h-6 w-6" />}
+          title="No assets match these filters"
+          description="Change the search text, condition or status filter."
+          actionButton={
+            <Button
+              variant="outline"
+              onClick={() => {
+                setSearch('');
+                setCondition('ALL');
+                setStatus('ALL');
+              }}
+            >
+              Clear filters
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          <Card variant="plain">
+            <CardContent className="p-0">
+              <TableContainer className="rounded-none border-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Asset</TableHead>
+                      <TableHead>Assignment / location</TableHead>
+                      <TableHead>Condition</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead align="right">Details</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paged.length === 0 ? (
+                      <TableEmptyRow colSpan={5}>No assets on this page.</TableEmptyRow>
+                    ) : (
+                      paged.map((asset) => (
+                        <TableRow key={asset.id}>
+                          <TableCell>
+                            <p className="font-medium text-foreground">{asset.name}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {asset.assetTag}
+                              {asset.serialNumber ? ` · ${asset.serialNumber}` : ''}
+                            </p>
+                          </TableCell>
+                          <TableCell>
+                            {asset.status === 'ASSIGNED' ? (
+                              <div>
+                                <p className="text-sm text-foreground">
+                                  {asset.staff
+                                    ? `${asset.staff.firstName} ${asset.staff.lastName}`
+                                    : asset.department?.name ?? 'Unassigned'}
+                                </p>
+                                {asset.department?.name && asset.staff && (
+                                  <p className="text-xs text-muted-foreground">
+                                    {asset.department.name}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-sm text-muted-foreground">
+                                {asset.location?.name ?? 'Location not recorded'}
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <StatusBadge status={asset.condition} />
+                          </TableCell>
+                          <TableCell>
+                            <StatusBadge status={asset.status} />
+                          </TableCell>
+                          <TableCell align="right">
+                            <Link href={`/assets/${asset.id}`}>
+                              <Button variant="ghost" size="xs" rightIcon={<ArrowRight size={12} />}>
+                                Open
+                              </Button>
+                            </Link>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </CardContent>
+          </Card>
 
-         <div className="lg:col-span-3">
-            <div className="bg-card rounded-3xl border border-warm-100 shadow-sm overflow-hidden">
-               <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                     <thead>
-                        <tr className="bg-ivory-50/30 text-[11px] font-semibold text-warm-400 uppercase tracking-wide border-b border-warm-100">
-                           <th className="px-8 py-4">Asset Details</th>
-                           <th className="px-8 py-4">Assignment / Location</th>
-                           <th className="px-8 py-4">Condition</th>
-                           <th className="px-8 py-4">Status</th>
-                           <th className="px-8 py-4 text-right">Actions</th>
-                        </tr>
-                     </thead>
-                     <tbody className="divide-y divide-ivory-50">
-                        {loading ? (
-                          <tr><td colSpan={5} className="p-20 text-center text-warm-400 font-bold animate-pulse">Syncing asset register...</td></tr>
-                        ) : filteredAssets.length === 0 ? (
-                          <tr><td colSpan={5} className="p-20 text-center text-warm-400 font-bold">No assets found matching your criteria.</td></tr>
-                        ) : filteredAssets.map((asset) => (
-                           <tr key={asset.id} className="hover:bg-ivory-50/50 transition-colors">
-                              <td className="px-8 py-5">
-                                 <div className="flex items-center gap-4">
-                                    <div className="w-10 h-10 bg-sage-50 rounded-xl flex items-center justify-center text-forest-700">
-                                       <Monitor size={20} />
-                                    </div>
-                                    <div>
-                                       <p className="text-sm font-semibold text-charcoal-900 leading-tight">{asset.name}</p>
-                                       <p className="text-[11px] text-warm-400 font-bold uppercase">{asset.assetTag}</p>
-                                    </div>
-                                 </div>
-                              </td>
-                              <td className="px-8 py-5">
-                                 {asset.status === 'ASSIGNED' ? (
-                                    <div className="flex items-center gap-2">
-                                       <User size={14} className="text-warm-400" />
-                                       <div>
-                                          <p className="text-xs font-bold text-warm-700">{asset.staff?.firstName} {asset.staff?.lastName}</p>
-                                          <p className="text-[11px] text-warm-400 font-medium">{asset.department?.name}</p>
-                                       </div>
-                                    </div>
-                                 ) : (
-                                    <div className="flex items-center gap-2 text-warm-400">
-                                       <MapPin size={14} />
-                                       <span className="text-xs font-bold uppercase">{asset.location?.name || 'TBA'}</span>
-                                    </div>
-                                 )}
-                              </td>
-                              <td className="px-8 py-5">
-                                 <span className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider ${
-                                    asset.condition === 'NEW' ? 'bg-sage-50 text-forest-700' :
-                                    asset.condition === 'GOOD' ? 'bg-sage-50 text-forest-600' :
-                                    'bg-danger-50 text-danger-600'
-                                 }`}>{asset.condition}</span>
-                              </td>
-                              <td className="px-8 py-5">
-                                 <span className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider ${
-                                    asset.status === 'ASSIGNED' ? 'bg-terracotta-50 text-terracotta-600' :
-                                    asset.status === 'IN_STORAGE' ? 'bg-warm-100 text-warm-500' :
-                                    'bg-warning-50 text-warning-600'
-                                 }`}>{asset.status.replace('_', ' ')}</span>
-                              </td>
-                              <td className="px-8 py-5 text-right">
-                                 <Link href={`/assets/${asset.id}`} className="p-2 text-warm-400 hover:text-forest-700 transition-colors">
-                                    <ArrowRight size={18} />
-                                 </Link>
-                              </td>
-                           </tr>
-                        ))}
-                     </tbody>
-                  </table>
-               </div>
-            </div>
-         </div>
-      </div>
+          <Pagination page={page} pageSize={PAGE_SIZE} total={visible.length} onPageChange={setPage} />
+        </>
+      )}
     </div>
   );
 }
-

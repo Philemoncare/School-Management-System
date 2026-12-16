@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 export default function LaunchReadinessPage() {
   const [data, setData] = useState<any>(null);
@@ -53,9 +54,9 @@ export default function LaunchReadinessPage() {
           </h1>
           <p className="mt-1 font-medium text-warm-500">Live production certification derived from database, security, queue, and integration checks.</p>
         </div>
-        <button onClick={loadReadiness} disabled={loading} className="rounded-xl border border-warm-200 bg-card p-3 text-warm-500 shadow-sm transition hover:text-forest-700">
-          <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
-        </button>
+        <Button variant="outline" onClick={loadReadiness} disabled={loading} leftIcon={<RefreshCw className={loading ? 'animate-spin' : ''} size={18} />}>
+          Refresh
+        </Button>
       </div>
 
       {error && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}

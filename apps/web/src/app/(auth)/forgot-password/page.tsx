@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
 import { OtpCodeInput } from '@/components/auth/otp-code-input';
 import { useOtpTimer } from '@/components/auth/use-otp-timer';
-import { toast } from 'sonner';
+import { showFeedback } from '@/components/layout/global-feedback';
 
 type Step = 'email' | 'code' | 'password' | 'done';
 type OtpDelivery = 'sent' | 'pending' | 'failed' | 'skipped';
@@ -99,7 +99,7 @@ export default function ForgotPasswordPage() {
       if (data?.accountFound === false) {
         setEmail(targetEmail);
         setNoAccount(true);
-        toast.error('No SchooMA account uses that email');
+        showFeedback('ERROR', 'No SchooMA account uses that email');
         return;
       }
 
@@ -114,11 +114,11 @@ export default function ForgotPasswordPage() {
 
       const deliveryState = readDelivery(data?.emailDelivery);
       if (deliveryState === 'failed') {
-        toast.warning('We could not confirm the code reached your inbox.');
+        showFeedback('WARNING', 'We could not confirm the code reached your inbox.');
       } else if (deliveryState === 'pending') {
-        toast.success('Your reset code is on its way.');
+        showFeedback('SUCCESS', 'Your reset code is on its way.');
       } else {
-        toast.success('Reset code sent');
+        showFeedback('SUCCESS', 'Reset code sent');
       }
     } catch (err: any) {
       const message =
@@ -181,7 +181,7 @@ export default function ForgotPasswordPage() {
         body: JSON.stringify({ otpToken, code: otpCode, password }),
       });
       setStep('done');
-      toast.success('Password updated');
+      showFeedback('SUCCESS', 'Password updated');
     } catch (err: any) {
       const message =
         err?.message || 'We could not update your password. Request a new code and try again.';

@@ -12,22 +12,36 @@ import {
   CheckCircle2,
   ClipboardList,
   EyeOff,
-  Filter,
   Info,
-  Loader2,
   Medal,
   RefreshCw,
-  RotateCcw,
   Target,
   TrendingUp,
 } from 'lucide-react';
+import { PageHeader } from '@/components/layout/page-header';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DateField } from '@/components/ui/date-field';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { Select } from '@/components/ui/input';
+import { LoadingSpinner, Spinner } from '@/components/ui/loading-state';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import {
   AchievementTimeline,
   AssignmentCompletionChart,
   AttendanceConsistencyChart,
-  EmptyBlock,
   formatPercent,
-  formatShortDate,
   InsightIcon,
   PerformanceTrendChart,
   SubjectComparisonChart,
@@ -56,7 +70,7 @@ interface Props {
   developmentLabel?: string;
 }
 
-function Card({
+function Section({
   title,
   description,
   icon,
@@ -72,19 +86,19 @@ function Card({
   className?: string;
 }) {
   return (
-    <section className={`overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs ${className}`}>
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-warm-100 p-5">
+    <Card className={className}>
+      <CardHeader className="flex-row items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-2.5">
-          {icon && <span className="mt-0.5 shrink-0 text-forest-700">{icon}</span>}
+          {icon && <span className="mt-0.5 shrink-0 text-primary">{icon}</span>}
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-charcoal-900 sm:text-base">{title}</h2>
-            {description && <p className="mt-0.5 text-[11px] font-medium leading-relaxed text-warm-500">{description}</p>}
+            <CardTitle>{title}</CardTitle>
+            {description && <CardDescription className="mt-0.5">{description}</CardDescription>}
           </div>
         </div>
         {action}
-      </div>
-      <div className="p-5">{children}</div>
-    </section>
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
   );
 }
 
@@ -102,20 +116,22 @@ function SummaryCard({
   children?: React.ReactNode;
 }) {
   const tones: Record<string, string> = {
-    neutral: 'bg-card border-warm-200',
-    forest: 'bg-sage-50 border-sage-200',
-    amber: 'bg-warning-50 border-warning-200',
-    terracotta: 'bg-terracotta-50 border-terracotta-200',
+    neutral: '',
+    forest: 'border-sage-200 bg-sage-50',
+    amber: 'border-warning-200 bg-warning-50',
+    terracotta: 'border-terracotta-200 bg-terracotta-50',
   };
   return (
-    <div className={`rounded-2xl border p-4 shadow-xs sm:p-5 ${tones[tone]}`}>
+    <Card className={`p-4 sm:p-5 ${tones[tone]}`}>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">{label}</p>
-        <span className="rounded-lg border border-warm-200/70 bg-card p-1.5 text-forest-700">{icon}</span>
+        <p className="text-overline">{label}</p>
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-border bg-card text-primary">
+          {icon}
+        </span>
       </div>
-      <div className="mt-2 text-2xl font-black tabular-nums tracking-tight text-charcoal-900">{value}</div>
-      {children && <div className="mt-2 space-y-1.5 text-[11px] font-medium leading-relaxed text-warm-600">{children}</div>}
-    </div>
+      <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-foreground">{value}</p>
+      {children && <div className="mt-2 space-y-1.5 text-xs leading-relaxed text-muted-foreground">{children}</div>}
+    </Card>
   );
 }
 
@@ -133,29 +149,32 @@ export default function ProgressDashboard({
 }: Props) {
   if (loading && !data) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-warm-200 bg-card py-20 text-center">
-        <Loader2 className="animate-spin text-forest-700" size={28} />
-        <p className="text-xs font-semibold text-warm-500">Loading verified records…</p>
-      </div>
+      <Card className="p-4 sm:p-6">
+        <LoadingSpinner label="Loading verified records…" />
+      </Card>
     );
   }
 
   if (error && !data) {
     return (
-      <div className="rounded-2xl border border-danger-200 bg-danger-50 p-6 text-center">
-        <AlertCircle className="mx-auto mb-2 text-danger-600" size={28} />
-        <p className="text-sm font-bold text-danger-800">Could not load progress data</p>
-        <p className="mx-auto mt-1 max-w-md text-xs font-medium text-danger-700">{error}</p>
-        {onRetry && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-forest-700 px-4 py-2 text-xs font-bold text-white hover:bg-forest-800"
-          >
-            <RefreshCw size={14} /> Try again
-          </button>
-        )}
-      </div>
+      <Card className="p-4 sm:p-6">
+        <ErrorState
+          title="Could not load progress data"
+          description={error}
+          action={
+            onRetry ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onRetry}
+                leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
+              >
+                Try again
+              </Button>
+            ) : undefined
+          }
+        />
+      </Card>
     );
   }
 
@@ -168,6 +187,13 @@ export default function ProgressDashboard({
   );
   const hasAcademicData = Boolean(summary?.hasAcademicData);
   const position = summary?.classPosition;
+  const activeFilterCount = [
+    filters.academicYearId,
+    filters.termId,
+    filters.subjectId,
+    filters.from,
+    filters.to,
+  ].filter(Boolean).length;
 
   function changeFilter(patch: Partial<ProgressFilterState>) {
     const next: ProgressFilterState = { ...filters, ...patch };
@@ -183,117 +209,96 @@ export default function ProgressDashboard({
 
   return (
     <div className="space-y-6">
-      {/* Header & filters */}
-      <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-black tracking-tight text-charcoal-900 sm:text-2xl">{title}</h1>
-              {loading && <Loader2 size={16} className="animate-spin text-forest-700" aria-label="Refreshing progress data" />}
-            </div>
-            <p className="mt-1 max-w-2xl text-xs font-medium leading-relaxed text-warm-500">{subtitle}</p>
-            {student && (
-              <p className="mt-2 text-[11px] font-bold uppercase tracking-wide text-forest-700">
-                {student.fullName} · {student.className || 'No active class'}
-                {student.sectionName ? ` / ${student.sectionName}` : ''}
-                {student.academicYearName ? ` · ${student.academicYearName}` : ''}
-              </p>
+      <PageHeader
+        title={title}
+        description={subtitle}
+        actions={
+          <>
+            {loading && (
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Spinner />
+                Refreshing…
+              </span>
             )}
-          </div>
-          {developmentHref && (
-            <Link
-              href={developmentHref}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-forest-200 bg-forest-50 px-3.5 py-2 text-xs font-bold text-forest-800 transition hover:bg-forest-100"
-            >
-              {developmentLabel} <ArrowRight size={14} />
-            </Link>
-          )}
-        </div>
+            {developmentHref && (
+              <Link
+                href={developmentHref}
+                className="inline-flex h-9 items-center gap-2 rounded-control border border-input bg-card px-3 text-sm font-medium text-foreground shadow-surface transition-colors hover:border-warm-400 hover:bg-muted"
+              >
+                {developmentLabel}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            )}
+          </>
+        }
+      >
+        {student && (
+          <p className="text-overline text-primary">
+            {student.fullName} · {student.className || 'No active class'}
+            {student.sectionName ? ` / ${student.sectionName}` : ''}
+            {student.academicYearName ? ` · ${student.academicYearName}` : ''}
+          </p>
+        )}
 
-        <div className="mt-5 grid grid-cols-1 gap-3 border-t border-warm-100 pt-4 sm:grid-cols-2 lg:grid-cols-5">
-          <label className="block">
-            <span className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-warm-500">
-              <Filter size={11} /> Academic year
-            </span>
-            <select
+        <FilterBar className="mt-3" onReset={resetFilters} activeCount={activeFilterCount}>
+          <div className="min-w-[180px] flex-1">
+            <Select
+              label="Academic year"
               value={selectedYear}
               onChange={(event) => changeFilter({ academicYearId: event.target.value })}
-              className="mt-1.5 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
-            >
-              {(filterOptions?.academicYears || []).length === 0 && <option value="">No academic years</option>}
-              {(filterOptions?.academicYears || []).map((year: any) => (
-                <option key={year.id} value={year.id}>
-                  {year.name}
-                  {year.isCurrent ? ' (current)' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Term</span>
-            <select
+              options={
+                (filterOptions?.academicYears || []).length === 0
+                  ? [{ value: '', label: 'No academic years' }]
+                  : (filterOptions?.academicYears || []).map((year: any) => ({
+                      value: year.id,
+                      label: `${year.name}${year.isCurrent ? ' (current)' : ''}`,
+                    }))
+              }
+            />
+          </div>
+          <div className="min-w-[180px] flex-1">
+            <Select
+              label="Term"
               value={filters.termId || ''}
               onChange={(event) => changeFilter({ termId: event.target.value })}
-              className="mt-1.5 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
-            >
-              <option value="">All terms in year</option>
-              {availableTerms.map((term: any) => (
-                <option key={term.id} value={term.id}>
-                  {term.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Subject</span>
-            <select
+              options={[
+                { value: '', label: 'All terms in year' },
+                ...availableTerms.map((term: any) => ({ value: term.id, label: term.name })),
+              ]}
+            />
+          </div>
+          <div className="min-w-[180px] flex-1">
+            <Select
+              label="Subject"
               value={filters.subjectId || ''}
               onChange={(event) => changeFilter({ subjectId: event.target.value })}
-              className="mt-1.5 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
-            >
-              <option value="">All subjects</option>
-              {(filterOptions?.subjects || []).map((subject: any) => (
-                <option key={subject.id} value={subject.id}>
-                  {subject.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">From</span>
-            <input
-              type="date"
-              value={filters.from || ''}
-              onChange={(event) => changeFilter({ from: event.target.value })}
-              className="mt-1.5 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
+              options={[
+                { value: '', label: 'All subjects' },
+                ...(filterOptions?.subjects || []).map((subject: any) => ({
+                  value: subject.id,
+                  label: subject.name,
+                })),
+              ]}
             />
-          </label>
-          <div className="flex items-end gap-2">
-            <label className="block flex-1">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">To</span>
-              <input
-                type="date"
-                value={filters.to || ''}
-                onChange={(event) => changeFilter({ to: event.target.value })}
-                className="mt-1.5 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
-              />
-            </label>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border border-warm-200 bg-ivory-50 px-3 text-[11px] font-bold text-warm-600 transition hover:bg-warm-100"
-              title="Reset all filters"
-            >
-              <RotateCcw size={13} /> Reset
-            </button>
           </div>
-        </div>
+          <div className="min-w-[160px] flex-1">
+            <DateField
+              label="From"
+              value={filters.from || ''}
+              onChange={(value) => changeFilter({ from: value })}
+            />
+          </div>
+          <div className="min-w-[160px] flex-1">
+            <DateField label="To" value={filters.to || ''} onChange={(value) => changeFilter({ to: value })} />
+          </div>
+        </FilterBar>
+
         {error && (
-          <div role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-[11px] font-semibold text-danger-800">
-            <AlertCircle size={14} className="mt-0.5 shrink-0" /> {error}
-          </div>
+          <p role="alert" className="mt-3 rounded-control border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-medium text-danger-800">
+            {error}
+          </p>
         )}
-      </div>
+      </PageHeader>
 
       {/* Summary cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -324,7 +329,7 @@ export default function ProgressDashboard({
         >
           {data.attendance?.available ? (
             <>
-              <p className="font-bold text-charcoal-800">
+              <p className="font-medium text-foreground">
                 {data.attendance.consistency === 'EXCELLENT'
                   ? 'Excellent consistency'
                   : data.attendance.consistency === 'GOOD'
@@ -337,7 +342,7 @@ export default function ProgressDashboard({
                 {data.attendance.present + data.attendance.late} present/late of {data.attendance.totalRecords} sessions · {data.attendance.absent} absent · {data.attendance.late} late · {data.attendance.excused} excused
               </p>
               {data.attendance.change !== null && data.attendance.change !== undefined && (
-                <p className="font-semibold text-charcoal-700">
+                <p className="font-medium text-foreground">
                   {data.attendance.change > 0 ? '+' : ''}
                   {data.attendance.change} points vs {data.attendance.previousTermName || 'previous term'}
                 </p>
@@ -381,7 +386,7 @@ export default function ProgressDashboard({
             </p>
           ) : summary?.positionPolicyEnabled === false ? (
             <p className="flex items-start gap-1.5">
-              <EyeOff size={13} className="mt-0.5 shrink-0" /> Class position is hidden by your school&apos;s reporting policy.
+              <EyeOff size={13} className="mt-0.5 shrink-0" aria-hidden="true" /> Class position is hidden by your school&apos;s reporting policy.
             </p>
           ) : (
             <p>Class position will appear after overall results with ranking are published for this period.</p>
@@ -390,7 +395,7 @@ export default function ProgressDashboard({
       </div>
 
       {/* Growth indicators */}
-      <Card
+      <Section
         title="Growth indicators"
         description="Indicators activate only when real records exist. Missing data never lowers your profile — it simply shows what is not recorded yet."
         icon={<Target size={18} />}
@@ -399,19 +404,19 @@ export default function ProgressDashboard({
           {(data.growthIndicators || []).map((indicator: any) => (
             <div
               key={indicator.key}
-              className={`rounded-xl border p-3.5 ${
-                indicator.available ? 'border-warm-200 bg-ivory-50/50' : 'border-dashed border-warm-200 bg-card'
+              className={`rounded-surface border p-3.5 ${
+                indicator.available ? 'border-border bg-muted/40' : 'border-dashed border-border bg-card'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-xs font-bold text-charcoal-900">{indicator.label}</p>
-                  <p className={`mt-0.5 text-[10px] font-extrabold uppercase tracking-wide ${indicator.available ? 'text-forest-700' : 'text-warm-400'}`}>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-foreground">{indicator.label}</p>
+                  <p className={`mt-0.5 text-overline ${indicator.available ? 'text-primary' : 'text-muted-foreground'}`}>
                     {indicator.statusLabel}
                   </p>
                 </div>
                 {indicator.available && indicator.value !== null && indicator.value !== undefined && (
-                  <span className="text-base font-black tabular-nums text-charcoal-900">
+                  <span className="text-base font-semibold tabular-nums text-foreground">
                     {indicator.key === 'academics' || indicator.key === 'attendance' || indicator.key === 'assignments'
                       ? formatPercent(indicator.value, indicator.key === 'assignments' ? 0 : 1)
                       : indicator.value}
@@ -423,14 +428,14 @@ export default function ProgressDashboard({
                   <TrendPill direction={indicator.direction} delta={indicator.change} />
                 </div>
               )}
-              <p className="mt-2 text-[11px] font-medium leading-relaxed text-warm-500">{indicator.detail}</p>
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{indicator.detail}</p>
             </div>
           ))}
         </div>
-      </Card>
+      </Section>
 
       {/* Insights */}
-      <Card
+      <Section
         title="Personalised insights"
         description="Deterministic observations computed from your verified records — no predictions, estimates or invented scores."
         icon={<Info size={18} />}
@@ -439,29 +444,29 @@ export default function ProgressDashboard({
           {(data.insights || []).map((insight: any, index: number) => (
             <div
               key={`${insight.type}-${index}`}
-              className={`flex items-start gap-3 rounded-xl border p-3.5 ${
+              className={`flex items-start gap-3 rounded-surface border p-3.5 ${
                 insight.type === 'attention'
-                  ? 'border-terracotta-200 bg-terracotta-50/60'
+                  ? 'border-danger-200 bg-danger-50/60'
                   : insight.type === 'strength' || insight.type === 'improvement'
-                    ? 'border-sage-200 bg-sage-50/60'
-                    : 'border-warm-200 bg-ivory-50/50'
+                    ? 'border-success-200 bg-success-50/60'
+                    : 'border-border bg-muted/40'
               }`}
             >
               <span className="mt-0.5 shrink-0">
                 <InsightIcon type={insight.type} />
               </span>
-              <div>
-                <p className="text-xs font-bold text-charcoal-900">{insight.title}</p>
-                <p className="mt-1 text-[11px] font-medium leading-relaxed text-warm-600">{insight.description}</p>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground">{insight.title}</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{insight.description}</p>
               </div>
             </div>
           ))}
         </div>
-      </Card>
+      </Section>
 
       {/* Charts */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <Card
+        <Section
           title="Performance trend"
           description="Verified assessment scores and published subject results over time. Hover or focus a point for exact details."
           icon={<TrendingUp size={18} />}
@@ -469,120 +474,135 @@ export default function ProgressDashboard({
         >
           <PerformanceTrendChart points={data.trendPoints || []} />
           {(data.trendPoints || []).length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-4 text-[10px] font-semibold text-warm-500">
+            <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-forest-600" /> Verified score or published result (%)
+                <span className="h-2.5 w-2.5 rounded-full bg-forest-600" aria-hidden="true" /> Verified score or published result (%)
               </span>
               <span>Showing {data.trendPoints.length} point{data.trendPoints.length === 1 ? '' : 's'} for the selected filters.</span>
             </div>
           )}
-        </Card>
+        </Section>
 
-        <Card
+        <Section
           title="Subject comparison"
           description="Latest verified score per subject, with a marker showing the previous score where available."
           icon={<BarChart3 size={18} />}
         >
           <SubjectComparisonChart subjects={data.subjectPerformance || []} />
-        </Card>
+        </Section>
 
-        <Card
+        <Section
           title="Attendance consistency"
           description="Monthly attendance rate across recorded sessions in the selected period."
           icon={<CalendarCheck size={18} />}
         >
           <AttendanceConsistencyChart timeline={data.attendance?.timeline || []} />
-        </Card>
+        </Section>
 
-        <Card
+        <Section
           title="Term comparison"
           description="Average performance per term from published overall or subject results."
           icon={<BarChart3 size={18} />}
         >
           <TermComparisonChart terms={data.termComparison || []} />
-        </Card>
+        </Section>
 
-        <Card
+        <Section
           title="Assignment completion"
           description="Published assignments for your class and your recorded submissions."
           icon={<ClipboardList size={18} />}
         >
           <AssignmentCompletionChart summary={data.assignments} />
-        </Card>
+        </Section>
       </div>
 
       {/* Subject detail + highlights */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <Card
+        <Section
           title="Subject-by-subject performance"
           description="Current score, previous comparison and improvement status for each subject with verified records."
           icon={<BookOpen size={18} />}
           className="xl:col-span-2"
         >
           {subjectPerformanceHasData(data.subjectPerformance) ? (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-warm-200 text-left">
-                <thead>
-                  <tr>
+            <TableContainer>
+              <Table>
+                <TableHeader>
+                  <TableRow>
                     {['Subject', 'Current', 'Previous', 'Change', 'Trend', 'Status'].map((heading) => (
-                      <th key={heading} className="px-3 py-2 text-[10px] font-extrabold uppercase tracking-wider text-warm-400">
-                        {heading}
-                      </th>
+                      <TableHead key={heading}>{heading}</TableHead>
                     ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-warm-100">
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {(data.subjectPerformance || []).map((subject: any) => (
-                    <tr key={subject.subjectId} className={subject.needsImprovement ? 'bg-terracotta-50/40' : 'hover:bg-ivory-50/60'}>
-                      <td className="px-3 py-3">
-                        <p className="text-xs font-bold text-charcoal-900">{subject.subjectName}</p>
-                        <p className="text-[10px] font-semibold text-warm-400">
-                          {subject.source === 'SUBJECT_RESULT' ? 'Published result' : `${subject.assessmentsCount} verified assessment${subject.assessmentsCount === 1 ? '' : 's'}`}
+                    <TableRow
+                      key={subject.subjectId}
+                      className={subject.needsImprovement ? 'bg-danger-50/40' : undefined}
+                    >
+                      <TableCell>
+                        <p className="text-sm font-semibold text-foreground">{subject.subjectName}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {subject.source === 'SUBJECT_RESULT'
+                            ? 'Published result'
+                            : `${subject.assessmentsCount} verified assessment${subject.assessmentsCount === 1 ? '' : 's'}`}
                         </p>
-                      </td>
-                      <td className="px-3 py-3 text-xs font-black tabular-nums text-charcoal-900">{formatPercent(subject.currentPercentage, 1)}</td>
-                      <td className="px-3 py-3 text-xs font-semibold tabular-nums text-warm-500">{formatPercent(subject.previousPercentage, 1)}</td>
-                      <td className={`px-3 py-3 text-xs font-bold tabular-nums ${subject.change === null ? 'text-warm-400' : subject.change > 0 ? 'text-success-700' : subject.change < 0 ? 'text-danger-700' : 'text-warm-600'}`}>
+                      </TableCell>
+                      <TableCell className="font-semibold tabular-nums">
+                        {formatPercent(subject.currentPercentage, 1)}
+                      </TableCell>
+                      <TableCell className="tabular-nums text-muted-foreground">
+                        {formatPercent(subject.previousPercentage, 1)}
+                      </TableCell>
+                      <TableCell
+                        className={`font-semibold tabular-nums ${
+                          subject.change === null
+                            ? 'text-muted-foreground'
+                            : subject.change > 0
+                              ? 'text-success-700'
+                              : subject.change < 0
+                                ? 'text-danger-700'
+                                : 'text-muted-foreground'
+                        }`}
+                      >
                         {subject.change === null ? '—' : `${subject.change > 0 ? '+' : ''}${subject.change}`}
-                      </td>
-                      <td className="px-3 py-3">
+                      </TableCell>
+                      <TableCell>
                         <TrendPill direction={subject.trend} label={subject.trendLabel} />
-                      </td>
-                      <td className="px-3 py-3">
+                      </TableCell>
+                      <TableCell>
                         {subject.needsImprovement ? (
-                          <span className="rounded-full border border-terracotta-200 bg-terracotta-50 px-2 py-0.5 text-[10px] font-bold text-terracotta-800">
-                            Needs improvement
-                          </span>
+                          <Badge variant="error">Needs improvement</Badge>
                         ) : subject.currentPercentage === null ? (
-                          <span className="text-[10px] font-semibold text-warm-400">No score yet</span>
+                          <span className="text-xs text-muted-foreground">No score yet</span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-forest-700">
-                            <CheckCircle2 size={11} /> On track
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-success-700">
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> On track
                           </span>
                         )}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </TableBody>
+              </Table>
+            </TableContainer>
           ) : (
-            <EmptyBlock
+            <EmptyState
               title="No subject results yet"
               description="When your teachers publish subject results or validate assessment scores, each subject will appear here with its trend and comparison."
             />
           )}
-        </Card>
+        </Section>
 
         <div className="space-y-6">
-          <Card title="Highest & lowest results" icon={<Award size={18} />}>
+          <Section title="Highest & lowest results" icon={<Award size={18} />}>
             {summary.highestResult || summary.lowestResult ? (
               <div className="space-y-3">
                 {summary.highestResult && (
-                  <div className="rounded-xl border border-sage-200 bg-sage-50/60 p-3">
-                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-forest-700">Highest result</p>
-                    <p className="mt-1 text-sm font-bold text-charcoal-900">{summary.highestResult.subjectName}</p>
-                    <p className="text-xs font-semibold text-warm-600">
+                  <div className="rounded-surface border border-success-200 bg-success-50/60 p-3">
+                    <p className="text-overline text-success-700">Highest result</p>
+                    <p className="mt-1 text-sm font-semibold text-foreground">{summary.highestResult.subjectName}</p>
+                    <p className="text-xs text-muted-foreground">
                       {formatPercent(summary.highestResult.percentage, 1)}
                       {summary.highestResult.grade ? ` · Grade ${summary.highestResult.grade}` : ''}
                       {summary.highestResult.termName ? ` · ${summary.highestResult.termName}` : ''}
@@ -590,10 +610,10 @@ export default function ProgressDashboard({
                   </div>
                 )}
                 {summary.lowestResult && (
-                  <div className="rounded-xl border border-warm-200 bg-ivory-50/60 p-3">
-                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Lowest result</p>
-                    <p className="mt-1 text-sm font-bold text-charcoal-900">{summary.lowestResult.subjectName}</p>
-                    <p className="text-xs font-semibold text-warm-600">
+                  <div className="rounded-surface border border-border bg-muted/40 p-3">
+                    <p className="text-overline">Lowest result</p>
+                    <p className="mt-1 text-sm font-semibold text-foreground">{summary.lowestResult.subjectName}</p>
+                    <p className="text-xs text-muted-foreground">
                       {formatPercent(summary.lowestResult.percentage, 1)}
                       {summary.lowestResult.grade ? ` · Grade ${summary.lowestResult.grade}` : ''}
                       {summary.lowestResult.termName ? ` · ${summary.lowestResult.termName}` : ''}
@@ -602,53 +622,69 @@ export default function ProgressDashboard({
                 )}
               </div>
             ) : (
-              <p className="rounded-xl border border-dashed border-warm-200 bg-ivory-50/40 p-4 text-xs font-medium leading-relaxed text-warm-500">
-                Highest and lowest results will appear once at least one subject result is published.
-              </p>
+              <EmptyState
+                className="py-6"
+                title="No results published yet"
+                description="Highest and lowest results will appear once at least one subject result is published."
+              />
             )}
-          </Card>
+          </Section>
 
-          <Card title="Best subjects" icon={<Target size={18} />}>
+          <Section title="Best subjects" icon={<Target size={18} />}>
             {(summary.bestSubjects || []).length > 0 ? (
               <ol className="space-y-2">
                 {summary.bestSubjects.map((subject: any, index: number) => (
-                  <li key={subject.subjectId} className="flex items-center justify-between gap-2 rounded-xl border border-warm-100 bg-ivory-50/50 px-3 py-2">
-                    <span className="flex items-center gap-2 text-xs font-bold text-charcoal-900">
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-forest-700 text-[10px] font-black text-white">{index + 1}</span>
-                      {subject.subjectName}
+                  <li
+                    key={subject.subjectId}
+                    className="flex items-center justify-between gap-2 rounded-surface border border-border bg-muted/40 px-3 py-2"
+                  >
+                    <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-2xs font-semibold text-primary-foreground">
+                        {index + 1}
+                      </span>
+                      <span className="truncate">{subject.subjectName}</span>
                     </span>
-                    <span className="text-xs font-black tabular-nums text-forest-700">{formatPercent(subject.currentPercentage, 1)}</span>
+                    <span className="text-sm font-semibold tabular-nums text-primary">
+                      {formatPercent(subject.currentPercentage, 1)}
+                    </span>
                   </li>
                 ))}
               </ol>
             ) : (
-              <p className="rounded-xl border border-dashed border-warm-200 bg-ivory-50/40 p-4 text-xs font-medium leading-relaxed text-warm-500">
-                Your strongest subjects will be highlighted when verified scores are available.
-              </p>
+              <EmptyState
+                className="py-6"
+                title="No strongest subjects yet"
+                description="Your strongest subjects will be highlighted when verified scores are available."
+              />
             )}
-          </Card>
+          </Section>
 
-          <Card title="Improvement subjects" icon={<TrendingUp size={18} />}>
+          <Section title="Improvement subjects" icon={<TrendingUp size={18} />}>
             {(summary.improvementSubjects || []).length > 0 ? (
               <ul className="space-y-2">
                 {summary.improvementSubjects.map((subject: any) => (
-                  <li key={subject.subjectId} className="flex items-center justify-between gap-2 rounded-xl border border-sage-100 bg-sage-50/60 px-3 py-2">
-                    <span className="text-xs font-bold text-charcoal-900">{subject.subjectName}</span>
-                    <span className="text-xs font-black tabular-nums text-forest-700">+{subject.change} pts</span>
+                  <li
+                    key={subject.subjectId}
+                    className="flex items-center justify-between gap-2 rounded-surface border border-success-200 bg-success-50/60 px-3 py-2"
+                  >
+                    <span className="min-w-0 truncate text-sm font-medium text-foreground">{subject.subjectName}</span>
+                    <span className="text-sm font-semibold tabular-nums text-success-700">+{subject.change} pts</span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="rounded-xl border border-dashed border-warm-200 bg-ivory-50/40 p-4 text-xs font-medium leading-relaxed text-warm-500">
-                Subjects showing improvement will appear when a later result is compared with a previous one.
-              </p>
+              <EmptyState
+                className="py-6"
+                title="No improvement recorded yet"
+                description="Subjects showing improvement will appear when a later result is compared with a previous one."
+              />
             )}
-          </Card>
+          </Section>
         </div>
       </div>
 
       {/* Needs attention */}
-      <Card
+      <Section
         title="Subjects needing attention"
         description="Calculated from low current scores or significant declines in verified records. Ask your teacher for feedback and consider setting a personal goal."
         icon={<AlertCircle size={18} />}
@@ -656,12 +692,14 @@ export default function ProgressDashboard({
         {(summary.subjectsNeedingImprovement || []).length > 0 ? (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {summary.subjectsNeedingImprovement.map((subject: any) => (
-              <div key={subject.subjectId} className="rounded-xl border border-terracotta-200 bg-terracotta-50/50 p-3.5">
+              <div key={subject.subjectId} className="rounded-surface border border-danger-200 bg-danger-50/50 p-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-bold text-charcoal-900">{subject.subjectName}</p>
-                  <span className="text-sm font-black tabular-nums text-terracotta-800">{formatPercent(subject.currentPercentage, 1)}</span>
+                  <p className="text-sm font-semibold text-foreground">{subject.subjectName}</p>
+                  <span className="text-sm font-semibold tabular-nums text-danger-800">
+                    {formatPercent(subject.currentPercentage, 1)}
+                  </span>
                 </div>
-                <p className="mt-1 text-[11px] font-medium leading-relaxed text-warm-600">
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                   {subject.change !== null && subject.change < 0
                     ? `Down ${Math.abs(subject.change)} points from ${formatPercent(subject.previousPercentage, 1)}.`
                     : 'Below the school attention threshold. Review feedback and practice materials for this subject.'}
@@ -673,17 +711,17 @@ export default function ProgressDashboard({
             ))}
           </div>
         ) : (
-          <EmptyBlock
+          <EmptyState
             title="No subjects flagged for improvement"
             description="No published subject currently meets the attention criteria. This does not hide missing data — subjects without verified scores are shown separately above."
           />
         )}
-      </Card>
+      </Section>
 
       {/* Recent achievements preview */}
-      <Card title="Recent achievements" icon={<Award size={18} />}>
+      <Section title="Recent achievements" icon={<Award size={18} />}>
         <AchievementTimeline achievements={data.achievements || []} compact />
-      </Card>
+      </Section>
     </div>
   );
 }

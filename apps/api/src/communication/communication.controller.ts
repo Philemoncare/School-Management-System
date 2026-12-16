@@ -261,6 +261,17 @@ export class CommunicationController {
     return this.guardianMessaging.list(schoolId, { page, limit }, user);
   }
 
+  @Post('guardians/:id/recipients/:recipientId/retry')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'ADMIN', 'TEACHER', 'ACADEMIC_COORDINATOR')
+  retryGuardianRecipient(
+    @ActiveSchool() schoolId: string,
+    @CurrentUser() user: any,
+    @Param('id') id: string,
+    @Param('recipientId') recipientId: string,
+  ) {
+    return this.guardianMessaging.retryRecipient(schoolId, id, recipientId, user);
+  }
+
   @Get('guardians/:id')
   @Roles(
     'SCHOOL_ADMIN',

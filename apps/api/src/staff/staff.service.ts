@@ -147,6 +147,58 @@ export class StaffService {
   }
 
   /**
+   * Contact details must identify exactly one employee. Reject an email or
+   * phone number that already belongs to another staff member or teacher in
+   * this school, so a directory search or an invitation can never resolve to
+   * the wrong person.
+   */
+  private async assertUniqueContact(
+    schoolId: string,
+    contact: { email?: string | null; phone?: string | null },
+    selfId?: string,
+  ) {
+    const email = contact.email ?? null;
+    if (email) {
+      const [staffOwner, teacherOwner] = await Promise.all([
+        this.prisma.staff.findFirst({
+          where: { schoolId, email, ...(selfId ? { NOT: { id: selfId } } : {}) },
+          select: { firstName: true, lastName: true },
+        }),
+        this.prisma.teacher.findFirst({
+          where: { schoolId, email },
+          select: { firstName: true, lastName: true },
+        }),
+      ]);
+      const owner = staffOwner ?? teacherOwner;
+      if (owner) {
+        throw new ConflictException(
+          `This email address is already registered to ${owner.firstName} ${owner.lastName}.`,
+        );
+      }
+    }
+
+    const phone = contact.phone ?? null;
+    if (phone) {
+      const [staffOwner, teacherOwner] = await Promise.all([
+        this.prisma.staff.findFirst({
+          where: { schoolId, phone, ...(selfId ? { NOT: { id: selfId } } : {}) },
+          select: { firstName: true, lastName: true },
+        }),
+        this.prisma.teacher.findFirst({
+          where: { schoolId, phone },
+          select: { firstName: true, lastName: true },
+        }),
+      ]);
+      const owner = staffOwner ?? teacherOwner;
+      if (owner) {
+        throw new ConflictException(
+          `This phone number is already registered to ${owner.firstName} ${owner.lastName}.`,
+        );
+      }
+    }
+  }
+
+  /**
    * Enrich a staff record with the two statuses that must always be shown
    * independently: the profile completion (against the standard data
    * structure) and the derived login-account status.
@@ -224,6 +276,12 @@ export class StaffService {
 
     const supervisorStaffId = await this.validateSupervisor(schoolId, dto.supervisorStaffId);
 
+    const details = this.buildCreateDetails(dto);
+    if (details.phone && !isValidPhone(details.phone)) {
+      throw new BadRequestException('Enter a valid phone number (7 to 15 digits).');
+    }
+    await this.assertUniqueContact(schoolId, { email: details.email, phone: details.phone });
+
     const staff = await this.prisma.staff.create({
       data: {
         schoolId,
@@ -235,7 +293,7 @@ export class StaffService {
         departmentId: department?.id ?? null,
         positionId: position?.id ?? null,
         status: dto.status ?? 'ACTIVE',
-        ...this.buildCreateDetails(dto),
+        ...details,
         supervisorStaffId,
       },
       include: { department: true, position: true, user: true },
@@ -525,6 +583,18 @@ export class StaffService {
     }
 
     const details = this.buildUpdateDetails(dto);
+
+    if (dto.phone !== undefined && details.phone && !isValidPhone(details.phone as string)) {
+      throw new BadRequestException('Enter a valid phone number (7 to 15 digits).');
+    }
+    await this.assertUniqueContact(
+      schoolId,
+      {
+        email: dto.email !== undefined ? (details.email as string | null) : undefined,
+        phone: dto.phone !== undefined ? (details.phone as string | null) : undefined,
+      },
+      id,
+    );
 
     const updated = await this.prisma.staff.update({
       where: { id },

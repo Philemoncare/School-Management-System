@@ -1,77 +1,118 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { apiFetch } from '@/lib/api/client';
-import { useAuth } from '@/context/auth-context';
-import { collectUserRoles } from '@/lib/auth/roles';
-import { Button } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Modal } from '@/components/ui/modal';
 import {
-  AlertCircle,
   CheckCircle2,
   Clock,
+  Copy,
   Mail,
-  Loader2,
-  Plus,
   RefreshCw,
-  Search,
+  Send,
+  Trash2,
   UserPlus,
-  X,
-  Clock as ClockIcon,
+  Users,
+  XCircle,
 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles, PLATFORM_ROLE_VALUES } from '@/lib/auth/roles';
+import { PageHeader } from '@/components/layout/page-header';
+import { showFeedback } from '@/components/layout/global-feedback';
+import { Alert } from '@/components/ui/alert';
+import { Badge, StatusBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { Input, Select } from '@/components/ui/input';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import { Modal } from '@/components/ui/modal';
+import { Pagination } from '@/components/ui/pagination';
+import { SearchField } from '@/components/ui/search-field';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
-const STATUS_STYLES: Record<string, string> = {
-  PENDING: 'bg-warm-100 text-warm-700',
-  ACCEPTED: 'bg-success-100 text-success-800',
-  EXPIRED: 'bg-muted-100 text-muted-500',
-  REVOKED: 'bg-danger-100 text-danger-700',
-};
-
-type Invitation = {
+interface Invitation {
   id: string;
   email: string;
   status: string;
   expiresAt: string;
   createdAt: string;
   role: { id: string; name: string };
-  school: { name: string };
-  invitedBy?: { firstName: string; lastName: string };
-};
+}
 
-type Role = {
+interface Role {
   id: string;
   name: string;
-  description?: string;
-};
+  description?: string | null;
+}
+
+interface InvitationResult {
+  id?: string;
+  email: string;
+  status?: string;
+  expiresAt?: string;
+  role?: { id: string; name: string };
+  inviteLink?: string;
+  delivery?: { success?: boolean; error?: string };
+}
+
+/**
+ * Platform roles are never school-grantable. The API only returns roles owned
+ * by the active school; this list is a second guard against a mis-seeded
+ * tenant role.
+ */
+const BLOCKED_ROLE_NAMES = new Set<string>([...PLATFORM_ROLE_VALUES, 'SUPER_ADMIN']);
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function copyToClipboard(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand('copy');
+    textarea.remove();
+  }
+}
 
 export default function InvitationsPage() {
   const { user, activeSchoolId } = useAuth();
-  const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [
-    user,
-    activeSchoolId,
-  ]);
-  const canManage = roles.some((r) =>
-    ['SCHOOL_ADMIN', 'PRINCIPAL'].includes(r),
-  );
+  const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
+  const canManage = roles.some((role) => ['SCHOOL_ADMIN', 'PRINCIPAL'].includes(role));
 
   const [invitations, setInvitations] = useState<Invitation[]>([]);
-  const [rolesList, setRolesList] = useState<Role[]>([]);
+  const [roleOptions, setRoleOptions] = useState<Role[]>([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [showInviteModal, setShowInviteModal] = useState(false);
-  const [inviteForm, setInviteForm] = useState({
-    email: '',
-    roleId: '',
-    roleName: '',
-  });
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [result, setResult] = useState<InvitationResult | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<Invitation | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
+    if (!canManage) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -79,292 +120,539 @@ export default function InvitationsPage() {
         apiFetch('/users/invitations'),
         apiFetch('/users/invitations/roles'),
       ]);
-      setInvitations(Array.isArray(invitesData) ? invitesData : []);
-      setRolesList(Array.isArray(rolesData) ? rolesData : []);
-    } catch (err: any) {
-      setError(err.message || 'Unable to load invitations');
+      setInvitations(Array.isArray(invitesData) ? (invitesData as Invitation[]) : []);
+      const available = Array.isArray(rolesData) ? (rolesData as Role[]) : [];
+      setRoleOptions(
+        available.filter((role) => !BLOCKED_ROLE_NAMES.has((role.name ?? '').toUpperCase())),
+      );
+    } catch (err) {
+      setInvitations([]);
+      setRoleOptions([]);
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [canManage]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
-  const handleInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setSaving(true);
+  const counts = useMemo(
+    () => ({
+      total: invitations.length,
+      pending: invitations.filter((invitation) => invitation.status === 'PENDING').length,
+      accepted: invitations.filter((invitation) => invitation.status === 'ACCEPTED').length,
+    }),
+    [invitations],
+  );
+
+  const visible = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return invitations.filter((invitation) => {
+      if (statusFilter !== 'ALL' && invitation.status !== statusFilter) return false;
+      if (!needle) return true;
+      return (
+        invitation.email.toLowerCase().includes(needle) ||
+        (invitation.role?.name ?? '').toLowerCase().includes(needle)
+      );
+    });
+  }, [invitations, search, statusFilter]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter]);
+
+  const paged = useMemo(
+    () => visible.slice((page - 1) * pageSize, page * pageSize),
+    [visible, page, pageSize],
+  );
+
+  const activeFilters = (search.trim() ? 1 : 0) + (statusFilter !== 'ALL' ? 1 : 0);
+
+  async function resend(invitation: Invitation) {
+    setBusyId(invitation.id);
     try {
-      const body: any = {
-        email: inviteForm.email.trim(),
-      };
-      if (inviteForm.roleId) {
-        body.roleId = inviteForm.roleId;
-      } else if (inviteForm.roleName) {
-        body.roleName = inviteForm.roleName;
-      }
-      await apiFetch('/users/invitations', {
+      const response = await apiFetch(`/users/invitations/${invitation.id}/resend`, {
         method: 'POST',
-        body: JSON.stringify(body),
       });
-      setShowInviteModal(false);
-      setInviteForm({ email: '', roleId: '', roleName: '' });
+      showFeedback('SUCCESS', 'Invitation renewed.');
+      setResult({ ...(response ?? {}), email: invitation.email, role: invitation.role });
       await loadData();
-    } catch (err: any) {
-      setError(err.message || 'Unable to send invitation');
+    } catch (err) {
+      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
     } finally {
-      setSaving(false);
+      setBusyId(null);
     }
-  };
+  }
 
-  const handleResend = async (id: string) => {
-    setError('');
+  async function revoke() {
+    if (!revokeTarget) return;
+    setBusyId(revokeTarget.id);
     try {
-      await apiFetch(`/users/invitations/${id}/resend`, { method: 'POST' });
+      await apiFetch(`/users/invitations/${revokeTarget.id}`, { method: 'DELETE' });
+      showFeedback('SUCCESS', 'Invitation revoked.');
+      setRevokeTarget(null);
       await loadData();
-    } catch (err: any) {
-      setError(err.message || 'Unable to resend invitation');
+    } catch (err) {
+      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
+    } finally {
+      setBusyId(null);
     }
-  };
+  }
 
-  const handleRevoke = async (id: string) => {
-    if (!window.confirm('Are you sure you want to revoke this invitation?')) return;
-    setError('');
-    try {
-      await apiFetch(`/users/invitations/${id}`, { method: 'DELETE' });
-      await loadData();
-    } catch (err: any) {
-      setError(err.message || 'Unable to revoke invitation');
-    }
-  };
-
-  if (loading) {
+  if (!canManage) {
     return (
-      <div className="flex h-screen items-center justify-center bg-ivory-50">
-        <Loader2 className="animate-spin text-forest-700" size={34} />
+      <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <PageHeader
+          badge="Access & permissions"
+          title="Staff invitations"
+          description="Invite teachers and staff to join this school."
+        />
+        <Card>
+          <CardContent className="p-0">
+            <EmptyState
+              icon={<Users className="h-6 w-6" />}
+              title="Not available for your role"
+              description="Only a school administrator or principal can send or manage invitations."
+            />
+          </CardContent>
+        </Card>
       </div>
     );
   }
-
-  if (error) {
-    return (
-      <div className="max-w-2xl mx-auto p-6">
-        <div className="rounded-xl border border-danger-200 bg-danger-50 p-6 text-center">
-          <h2 className="text-lg font-bold text-danger-800 mb-2">Unable to load invitations</h2>
-          <p className="text-danger-700 mb-4">{error}</p>
-          <Button onClick={() => window.location.reload()}>Retry</Button>
-        </div>
-      </div>
-    );
-  }
-
-  const pendingInvites = invitations.filter((i) => i.status === 'PENDING');
-  const acceptedInvites = invitations.filter((i) => i.status === 'ACCEPTED');
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8 p-4 sm:p-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-charcoal-900">
-            Teacher Invitations
-          </h1>
-          <p className="text-warm-500 font-medium mt-1">
-            Invite teachers and staff to join your school workspace.
-          </p>
-        </div>
-        {canManage && (
-          <Button
-            onClick={() => setShowInviteModal(true)}
-            leftIcon={<UserPlus className="w-4 h-4" />}
-            className="shadow-xs"
-          >
-            Invite Teacher
-          </Button>
-        )}
-      </div>
-
-      {error && (
-        <div className="rounded-xl border border-danger-200 bg-danger-50 p-4 text-sm font-semibold text-danger-700">
-          {error}
-        </div>
-      )}
-
-      {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
-        <StatCard
-          title="Total Invitations"
-          value={invitations.length}
-          icon={<UserPlus className="w-5 h-5" />}
-          color="bg-sage-50"
-        />
-        <StatCard
-          title="Pending"
-          value={pendingInvites.length}
-          icon={<ClockIcon className="w-5 h-5" />}
-          color="bg-warm-50"
-        />
-        <StatCard
-          title="Accepted"
-          value={acceptedInvites.length}
-          icon={<CheckCircle2 className="w-5 h-5" />}
-          color="bg-success-50"
-        />
-      </div>
-
-      <Separator />
-
-      {/* Invitations List */}
-      <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-sm">
-        <table className="min-w-full divide-y divide-warm-200">
-          <thead className="bg-ivory-50">
-            <tr>
-              <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase text-warm-400">Email</th>
-              <th className="px-5 py-3 text-left text-[11px] font-semibold uppercase text-warm-400">Role</th>
-              <th className="px-5 py-3 text-center text-[11px] font-semibold uppercase text-warm-400">Status</th>
-              <th className="px-5 py-3 text-center text-[11px] font-semibold uppercase text-warm-400">Expires</th>
-              <th className="px-5 py-3 text-right text-[11px] font-semibold uppercase text-warm-400">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-warm-100">
-            {invitations.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-5 py-12 text-center text-xs font-semibold text-warm-400">
-                  No invitations found.
-                </td>
-              </tr>
-            )}
-            {invitations.map((inv) => (
-              <tr key={inv.id} className="hover:bg-ivory-50">
-                <td className="px-5 py-4">
-                  <div className="text-sm font-medium text-charcoal-900">{inv.email}</div>
-                  <p className="text-[10px] text-warm-500">
-                    Invited by {inv.invitedBy?.firstName || 'Admin'} {inv.invitedBy?.lastName || ''}
-                  </p>
-                </td>
-                <td className="px-5 py-4 text-sm text-charcoal-900">{inv.role.name}</td>
-                <td className="px-5 py-4 text-center">
-                  <Badge
-                    variant={STATUS_STYLES[inv.status] ? 'default' : 'secondary'}
-                    className={`text-[10px] font-bold ${STATUS_STYLES[inv.status] || ''}`}
-                  >
-                    {inv.status}
-                  </Badge>
-                </td>
-                <td className="px-5 py-4 text-center text-xs font-medium text-charcoal-900">
-                  {new Date(inv.expiresAt).toLocaleDateString()}
-                </td>
-                <td className="px-5 py-4 text-right text-[10px]">
-                  {inv.status === 'PENDING' && canManage && (
-                    <>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleResend(inv.id)}
-                        disabled={saving}
-                      >
-                        <ClockIcon className="w-3 h-3" /> Resend
-                      </Button>
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => handleRevoke(inv.id)}
-                        disabled={saving}
-                      >
-                        <X className="w-3 h-3" />
-                      </Button>
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Invite Modal */}
-      <Modal
-        isOpen={showInviteModal}
-        onClose={() => setShowInviteModal(false)}
-        title="Invite Teacher"
-        footerActions={
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Access & permissions"
+        title="Staff invitations"
+        description="Invite teachers and staff to this school. An invitation expires seven days after it is sent or renewed."
+        actions={
           <>
-            <Button variant="outline" onClick={() => setShowInviteModal(false)}>
-              Cancel
+            <Button
+              variant="outline"
+              onClick={loadData}
+              isLoading={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
             </Button>
-            <Button onClick={handleInvite} isLoading={saving} leftIcon={<Mail className="w-4 h-4" />}>
-              Send Invitation
+            <Button
+              onClick={() => setInviteOpen(true)}
+              disabled={roleOptions.length === 0}
+              tooltip={
+                roleOptions.length === 0 ? 'No roles are available for this school yet.' : undefined
+              }
+              leftIcon={<UserPlus className="h-4 w-4" />}
+            >
+              Invite user
             </Button>
           </>
         }
+      />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard title="Total invitations" value={counts.total} icon={<Mail className="h-5 w-5" />} />
+        <StatCard title="Pending" value={counts.pending} icon={<Clock className="h-5 w-5" />} />
+        <StatCard
+          title="Accepted"
+          value={counts.accepted}
+          icon={<CheckCircle2 className="h-5 w-5" />}
+        />
+      </div>
+
+      <FilterBar
+        activeCount={activeFilters}
+        onReset={() => {
+          setSearch('');
+          setStatusFilter('ALL');
+        }}
       >
-        <form onSubmit={handleInvite} className="space-y-4">
-          {error && (
-            <div className="rounded-lg border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-semibold text-danger-700">
-              {error}
-            </div>
-          )}
-          <Input
-            label="Email Address *"
-            type="email"
-            value={inviteForm.email}
-            onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
-            placeholder="teacher@school.edu"
-            leftIcon={<Mail className="w-4 h-4" />}
-          />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Select
-              label="Select Role"
-              value={inviteForm.roleId}
-              onChange={(e) => {
-                setInviteForm({
-                  ...inviteForm,
-                  roleId: e.target.value,
-                  roleName: '',
-                });
-              }}
-              className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm outline-none focus:ring-2 focus:ring-forest-700"
-            >
-              <option value="">Select an existing role...</option>
-              {rolesList.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </Select>
-            <Input
-              label="Or Enter Role Name"
-              value={inviteForm.roleName}
-              onChange={(e) =>
-                setInviteForm({ ...inviteForm, roleName: e.target.value, roleId: '' })
+        <SearchField
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Search by email or role"
+          aria-label="Search invitations"
+          containerClassName="sm:w-72"
+        />
+        <Select
+          label="Status"
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value)}
+          options={[
+            { value: 'ALL', label: 'All statuses' },
+            { value: 'PENDING', label: 'Pending' },
+            { value: 'ACCEPTED', label: 'Accepted' },
+            { value: 'EXPIRED', label: 'Expired' },
+            { value: 'REVOKED', label: 'Revoked' },
+          ]}
+          className="sm:w-48"
+        />
+      </FilterBar>
+
+      <Card className="overflow-hidden">
+        <CardContent className="p-0">
+          {loading ? (
+            <SkeletonTable rows={6} />
+          ) : error ? (
+            <ErrorState
+              title="Could not load invitations"
+              description={error}
+              action={
+                <Button variant="outline" onClick={loadData}>
+                  Try again
+                </Button>
               }
-              placeholder="e.g. TEACHER"
             />
-          </div>
-          <p className="text-[10px] text-warm-500">
-            The invited teacher will receive an email with a secure link to activate their
-            account and set their password. The invitation expires in 7 days.
-          </p>
-        </form>
-      </Modal>
+          ) : (
+            <TableContainer className="rounded-none border-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Role</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Sent</TableHead>
+                    <TableHead>Expires</TableHead>
+                    <TableHead align="right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {paged.length === 0 ? (
+                    <TableEmptyRow colSpan={6}>
+                      {invitations.length === 0 ? (
+                        <EmptyState
+                          icon={<Send className="h-6 w-6" />}
+                          title="No invitations yet"
+                          description="Invite a teacher or member of staff to give them access to this school."
+                          actionButton={
+                            <Button
+                              onClick={() => setInviteOpen(true)}
+                              disabled={roleOptions.length === 0}
+                              leftIcon={<UserPlus className="h-4 w-4" />}
+                            >
+                              Invite user
+                            </Button>
+                          }
+                        />
+                      ) : (
+                        <EmptyState
+                          title="No invitations match these filters"
+                          description="Change the search text or status to see other invitations."
+                          actionButton={
+                            <Button
+                              variant="outline"
+                              onClick={() => {
+                                setSearch('');
+                                setStatusFilter('ALL');
+                              }}
+                            >
+                              Clear filters
+                            </Button>
+                          }
+                        />
+                      )}
+                    </TableEmptyRow>
+                  ) : (
+                    paged.map((invitation) => {
+                      const expired = new Date(invitation.expiresAt) < new Date();
+                      const isPending = invitation.status === 'PENDING';
+                      return (
+                        <TableRow key={invitation.id}>
+                          <TableCell className="font-medium text-foreground">
+                            {invitation.email}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="neutral">{invitation.role?.name ?? '—'}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            <StatusBadge status={invitation.status} />
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {new Date(invitation.createdAt).toLocaleDateString()}
+                          </TableCell>
+                          <TableCell
+                            className={
+                              expired ? 'font-medium text-destructive' : 'text-muted-foreground'
+                            }
+                          >
+                            {new Date(invitation.expiresAt).toLocaleDateString()}
+                            {expired ? ' (expired)' : ''}
+                          </TableCell>
+                          <TableCell align="right">
+                            {isPending ? (
+                              <div className="flex items-center justify-end gap-2">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => resend(invitation)}
+                                  isLoading={busyId === invitation.id}
+                                  leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                                >
+                                  Resend
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setRevokeTarget(invitation)}
+                                  disabled={busyId === invitation.id}
+                                  leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+                                >
+                                  Revoke
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-sm text-muted-foreground">—</span>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </CardContent>
+      </Card>
+
+      {!loading && !error && visible.length > 0 && (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={visible.length}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+        />
+      )}
+
+      {inviteOpen && (
+        <InviteModal
+          roles={roleOptions}
+          onClose={() => setInviteOpen(false)}
+          onCreated={async (created) => {
+            setInviteOpen(false);
+            setResult(created);
+            await loadData();
+          }}
+        />
+      )}
+
+      {result && <InvitationResultModal result={result} onClose={() => setResult(null)} />}
+
+      <ConfirmDialog
+        isOpen={Boolean(revokeTarget)}
+        onClose={() => setRevokeTarget(null)}
+        onConfirm={revoke}
+        isLoading={Boolean(revokeTarget && busyId === revokeTarget.id)}
+        variant="danger"
+        title="Revoke invitation"
+        confirmLabel="Revoke"
+        description={
+          revokeTarget
+            ? `The invitation link sent to ${revokeTarget.email} will stop working.`
+            : undefined
+        }
+      />
     </div>
   );
 }
 
-function StatCard({ title, value, icon, color }: any) {
+function StatCard({
+  title,
+  value,
+  icon,
+}: {
+  title: string;
+  value: number;
+  icon: React.ReactNode;
+}) {
   return (
     <Card>
-      <CardContent className="p-5">
-        <div className="flex items-baseline gap-1">
-          <span className="text-3xl sm:text-4xl font-bold text-charcoal-900">
-            {value}
-          </span>
+      <CardContent className="flex items-center justify-between gap-3 p-4 sm:p-5">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {title}
+          </p>
+          <p className="mt-1 text-2xl font-semibold text-foreground">{value}</p>
         </div>
-        <p className="mt-2 text-xs font-semibold text-warm-400 uppercase tracking-wider">
-          {title}
-        </p>
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-surface bg-muted text-muted-foreground">
+          {icon}
+        </span>
       </CardContent>
     </Card>
+  );
+}
+
+function InviteModal({
+  roles,
+  onClose,
+  onCreated,
+}: {
+  roles: Role[];
+  onClose: () => void;
+  onCreated: (result: InvitationResult) => void | Promise<void>;
+}) {
+  const [email, setEmail] = useState('');
+  const [roleId, setRoleId] = useState(roles[0]?.id ?? '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    if (!email.trim() || !EMAIL_PATTERN.test(email.trim())) {
+      setError('Enter a valid email address to invite.');
+      return;
+    }
+    if (!roleId) {
+      setError('Select a role for the invited user.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      const invitation = await apiFetch('/users/invitations', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim().toLowerCase(), roleId }),
+      });
+      showFeedback('SUCCESS', 'Invitation created.');
+      await onCreated(invitation as InvitationResult);
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      isOpen
+      onClose={saving ? () => undefined : onClose}
+      title="Invite a user"
+      description="The invited person sets their own password and joins this school with the role you pick."
+      footerActions={
+        <>
+          <Button variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" form="invite-user-form" isLoading={saving} leftIcon={<Send className="h-4 w-4" />}>
+            Send invitation
+          </Button>
+        </>
+      }
+    >
+      <form id="invite-user-form" onSubmit={submit} className="space-y-4" noValidate>
+        {error && (
+          <Alert type="error" title="Could not create the invitation">
+            {error}
+          </Alert>
+        )}
+        <Input
+          label="Email address"
+          type="email"
+          required
+          value={email}
+          error={error && !email.trim() ? error : undefined}
+          onChange={(event) => setEmail(event.target.value)}
+          placeholder="teacher@school.edu"
+          leftIcon={<Mail className="h-4 w-4" />}
+        />
+        <Select
+          label="Role"
+          required
+          value={roleId}
+          searchable={roles.length > 10}
+          options={roles.map((role) => ({
+            value: role.id,
+            label: role.name,
+            description: role.description ?? undefined,
+          }))}
+          onChange={(event) => setRoleId(event.target.value)}
+          helperText="Only roles owned by this school can be granted."
+        />
+      </form>
+    </Modal>
+  );
+}
+
+function InvitationResultModal({
+  result,
+  onClose,
+}: {
+  result: InvitationResult;
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    if (!result.inviteLink) return;
+    await copyToClipboard(result.inviteLink);
+    setCopied(true);
+    showFeedback('SUCCESS', 'Invitation link copied.');
+  }
+
+  return (
+    <Modal
+      isOpen
+      onClose={onClose}
+      title="Invitation ready"
+      footerActions={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Done
+          </Button>
+          {result.inviteLink && (
+            <Button onClick={copy} leftIcon={<Copy className="h-4 w-4" />}>
+              {copied ? 'Copied' : 'Copy invite link'}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="flex items-start gap-3 rounded-surface border border-success-200 bg-success-50 p-4 text-sm text-success-900">
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="font-semibold">Invitation for {result.email}</p>
+            <p className="mt-1">
+              {result.role?.name ? `Role: ${result.role.name}. ` : ''}
+              {result.expiresAt
+                ? `Expires ${new Date(result.expiresAt).toLocaleDateString()}.`
+                : ''}
+            </p>
+          </div>
+        </div>
+
+        {result.delivery && result.delivery.success === false && (
+          <div className="flex items-start gap-2 rounded-surface border border-warning-200 bg-warning-50 p-3 text-sm text-warning-900">
+            <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              The invitation was saved, but the email could not be sent
+              {result.delivery.error ? `: ${result.delivery.error}` : '.'} Copy the link and share
+              it directly.
+            </span>
+          </div>
+        )}
+
+        {result.inviteLink && (
+          <div>
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Invitation link
+            </p>
+            <Input
+              readOnly
+              value={result.inviteLink}
+              onFocus={(event) => event.currentTarget.select()}
+              aria-label="Invitation link"
+            />
+          </div>
+        )}
+      </div>
+    </Modal>
   );
 }

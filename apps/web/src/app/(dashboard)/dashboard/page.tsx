@@ -1,626 +1,1205 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { apiFetch } from '@/lib/api/client';
+import { useRouter } from 'next/navigation';
+import { apiFetch, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
 import { useSchoolAppearance } from '@/hooks/use-school-appearance';
 import { useRealtime, useRealtimeEvent } from '@/hooks/use-realtime';
+import { PageHeader } from '@/components/layout/page-header';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { StatusBadge, humanizeStatus } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { SkeletonTable } from '@/components/ui/loading-state';
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  Activity,
+  ArrowUpRight,
+  Bell,
+  BookOpen,
   Building2,
   CalendarCheck,
-  ChevronRight,
-  Clock,
+  ClipboardList,
   CreditCard,
-  AlertCircle,
   GraduationCap,
-  Loader2,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  Users,
-  BookOpen,
-  Heart,
-  Bus,
-  Library,
-  MessageSquare,
-  Bell,
-  ArrowUpRight,
-  Activity,
-  CheckCircle2,
-  DollarSign,
-  TrendingUp,
-  Sparkles,
   Layers,
-  FileText,
+  Megaphone,
+  RefreshCw,
+  TrendingUp,
   UserPlus,
+  Users,
 } from 'lucide-react';
-import { Tooltip } from '@/components/ui/tooltip';
 
-function getGreeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
+/* ------------------------------------------------------------------ types */
+
+interface AuditActor {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  email: string | null;
 }
 
-interface StatCardProps {
+interface Announcement {
+  id: string;
   title: string;
-  value: string | number;
-  subtitle?: string;
-  badge: string;
-  icon: React.ReactNode;
-  colorClass: string;
-  href: string;
-  description?: string;
+  content: string;
+  targetAudience?: string | null;
+  priority?: string | null;
+  createdAt: string;
 }
 
-function StatCard({ title, value, subtitle, badge, icon, colorClass, href, description }: StatCardProps) {
+interface MetricsResponse {
+  stats: {
+    students: number;
+    teachers: number;
+    staff: number;
+    activeClasses: number;
+    attendanceRate: string;
+    outstandingFees: number | string;
+    totalInvoiced: number | string;
+  };
+  academicContext: { year: string; term: string };
+  recentActivity: {
+    id: string;
+    action: string;
+    module: string;
+    userId?: string | null;
+    user?: AuditActor | null;
+    time: string;
+  }[];
+  announcements: Announcement[];
+}
+
+interface SchoolProfile {
+  id: string;
+  name: string;
+  currency?: string | null;
+  timezone?: string | null;
+}
+
+interface DepartmentSummary {
+  id: string;
+  name: string;
+  isActive: boolean;
+}
+
+interface SubjectSummary {
+  id: string;
+  name: string;
+  isActive?: boolean;
+}
+
+interface AttendanceClassRow {
+  classId: string;
+  className: string;
+  present: number;
+  absent: number;
+  late: number;
+  total: number;
+  attendanceRate: number;
+}
+
+interface AttendanceReport {
+  summary: {
+    totalRecords: number;
+    present: number;
+    absent: number;
+    late: number;
+    excused: number;
+    attendanceRate: number;
+  };
+  classBreakdown: AttendanceClassRow[];
+  notClockedIn?: { date: string; count: number; items?: unknown[] };
+  policy?: { timezone?: string | null };
+}
+
+interface ExamPeriod {
+  id: string;
+  name: string;
+  code: string;
+  status: string;
+  startDate: string;
+  endDate: string;
+  academicYear?: { name?: string | null } | null;
+  term?: { name?: string | null } | null;
+  _count?: { sessions?: number };
+}
+
+interface PerformanceOverview {
+  academicYear?: { id: string; name: string } | null;
+  term?: { id: string; name: string } | null;
+  summary: {
+    studentCount: number;
+    classAverage: number;
+    attendanceRate: number;
+    topPerformers: number;
+    needsSupport: number;
+  };
+  access?: { restricted?: boolean; message?: string };
+}
+
+interface FinanceMetrics {
+  totalBilled: number | string;
+  totalCollected: number | string;
+  outstanding: number | string;
+  overdueCount: number;
+  collectionRate: string | number;
+  studentsWithBalance: number;
+  unpaidInvoices: number;
+  partiallyPaidInvoices: number;
+}
+
+interface ActivityEntry {
+  id: string;
+  action: string;
+  module: string;
+  createdAt: string;
+  userId?: string | null;
+  user?: AuditActor | null;
+}
+
+interface TaskStats {
+  total: number;
+  pending: number;
+  inProgress: number;
+  completed: number;
+  overdue: number;
+  submittedForReview: number;
+  returnedForRevision: number;
+  cancelled: number;
+}
+
+interface AdminTask {
+  id: string;
+  title: string;
+  category: string;
+  priority: string;
+  status: string;
+  dueDate: string;
+  assignedTo?: { firstName?: string | null; lastName?: string | null } | null;
+}
+
+interface Section<T> {
+  data: T | null;
+  error: string | null;
+}
+
+interface DashboardState {
+  metrics: Section<MetricsResponse>;
+  school: Section<SchoolProfile>;
+  departments: Section<DepartmentSummary[]>;
+  subjects: Section<SubjectSummary[]>;
+  attendance: Section<AttendanceReport>;
+  exams: Section<ExamPeriod[]>;
+  performance: Section<PerformanceOverview>;
+  finance: Section<FinanceMetrics>;
+  activity: Section<ActivityEntry[]>;
+  taskStats: Section<TaskStats>;
+  tasks: Section<AdminTask[]>;
+}
+
+type SectionKey = keyof DashboardState;
+
+const EMPTY_STATE: DashboardState = {
+  metrics: { data: null, error: null },
+  school: { data: null, error: null },
+  departments: { data: null, error: null },
+  subjects: { data: null, error: null },
+  attendance: { data: null, error: null },
+  exams: { data: null, error: null },
+  performance: { data: null, error: null },
+  finance: { data: null, error: null },
+  activity: { data: null, error: null },
+  taskStats: { data: null, error: null },
+  tasks: { data: null, error: null },
+};
+
+/* ---------------------------------------------------------------- helpers */
+
+function todayKey() {
+  const now = new Date();
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+function money(value: string | number | null | undefined, currency?: string | null) {
+  const amount = Number(value ?? 0);
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const code = currency?.trim().toUpperCase();
+  if (code && /^[A-Z]{3}$/.test(code)) {
+    try {
+      return new Intl.NumberFormat(undefined, {
+        style: 'currency',
+        currency: code,
+        maximumFractionDigits: 2,
+      }).format(safe);
+    } catch {
+      // Unknown currency code: fall back to a plain amount.
+    }
+  }
+  return safe.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function formatDate(value?: string | null) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function formatDateTime(value?: string | null) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function actorName(user?: AuditActor | null) {
+  if (!user) return 'System';
+  const name = `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim();
+  return name || user.email || 'System';
+}
+
+function percent(value: string | number | null | undefined) {
+  const amount = Number(value ?? 0);
+  if (!Number.isFinite(amount)) return '—';
+  return `${amount.toFixed(1)}%`;
+}
+
+function toSection<T>(result: PromiseSettledResult<T>): Section<T> {
+  if (result.status === 'fulfilled') {
+    return { data: result.value, error: null };
+  }
+  return { data: null, error: ApiError.getStandardErrorMessage(result.reason) };
+}
+
+function isOpenTask(task: AdminTask) {
+  return !['COMPLETED', 'CANCELLED'].includes(task.status);
+}
+
+/* ------------------------------------------------------------- components */
+
+function MetricTile({
+  label,
+  value,
+  hint,
+  href,
+  icon,
+  loading,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  href: string;
+  icon: React.ReactNode;
+  loading?: boolean;
+}) {
   return (
-    <Tooltip content={title} description={description || `View details and telemetry for ${title.toLowerCase()}`} badge="ANALYTICS" position="top" className="w-full">
-      <Link
-        href={href}
-        className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border/80 bg-card p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-forest-500/40 hover:shadow-md w-full"
-      >
-        <div className="flex items-start justify-between">
-          <div className={`rounded-xl p-3 ${colorClass} transition-transform duration-200 group-hover:scale-110`}>
+    <Link href={href} className="group block">
+      <Card className="h-full p-4 transition-colors group-hover:border-warm-300">
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-overline">{label}</p>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-muted text-muted-foreground">
             {icon}
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-              {badge}
-            </span>
-            <ArrowUpRight className="w-4 h-4 text-muted-foreground opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
-          </div>
+          </span>
         </div>
-        <div className="mt-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{title}</p>
-          <p className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">{value}</p>
-          {subtitle && (
-            <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-              {subtitle}
-            </p>
+        <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
+          {loading ? <span className="inline-block h-6 w-20 animate-pulse rounded bg-muted" /> : value}
+        </p>
+        <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+          {hint}
+          <ArrowUpRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
+        </p>
+      </Card>
+    </Link>
+  );
+}
+
+function SectionCard({
+  title,
+  description,
+  href,
+  linkLabel,
+  icon,
+  children,
+}: {
+  title: string;
+  description?: string;
+  href?: string;
+  linkLabel?: string;
+  icon?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card className="overflow-hidden">
+      <div className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+            {icon}
+            {title}
+          </h2>
+          {description && (
+            <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
           )}
         </div>
-      </Link>
-    </Tooltip>
-  );
-}
-
-function HubShortcut({ title, desc, icon, href, color, badge }: { title: string; desc: string; icon: React.ReactNode; href: string; color: string; badge?: string }) {
-  return (
-    <Tooltip content={title} description={desc} badge="MODULE" position="top" className="w-full">
-      <Link
-        href={href}
-        className="group flex items-center gap-3.5 rounded-xl border border-border/70 bg-card p-3.5 shadow-2xs transition-all hover:border-forest-500/30 hover:bg-forest-50/20 hover:shadow-sm w-full"
-      >
-        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${color} text-white shadow-xs transition-transform group-hover:scale-105`}>
-          {icon}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <h4 className="truncate text-xs font-bold text-foreground group-hover:text-forest-700">{title}</h4>
-            {badge && (
-              <span className="rounded-full bg-forest-100 text-forest-800 text-[9px] font-extrabold px-1.5 py-0.2 uppercase">
-                {badge}
-              </span>
-            )}
-          </div>
-          <p className="truncate text-[11px] font-medium text-muted-foreground">{desc}</p>
-        </div>
-        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-forest-700" />
-      </Link>
-    </Tooltip>
-  );
-}
-
-function QuickActionButton({ label, icon, href, colorClass, description }: { label: string; icon: React.ReactNode; href: string; colorClass: string; description?: string }) {
-  return (
-    <Tooltip content={label} description={description || `Launch workflow for ${label.toLowerCase()}`} badge="ACTION" position="top" className="w-full">
-      <Link
-        href={href}
-        className={`flex items-center justify-center gap-2 rounded-xl p-3 text-xs font-bold transition-all shadow-2xs hover:shadow-xs w-full ${colorClass}`}
-      >
-        {icon}
-        <span>{label}</span>
-      </Link>
-    </Tooltip>
-  );
-}
-
-function AnnouncementsSection({ announcements }: { announcements: any[] }) {
-  const current = announcements[0];
-  return (
-    <div className="relative overflow-hidden rounded-2xl border border-charcoal-800 bg-charcoal-950 p-5 text-white shadow-sm sm:p-6">
-      <div className="relative z-10 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-forest-600 bg-forest-900/80 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sage-200">
-            <Sparkles className="w-3 h-3 text-sage-300" />
-            {announcements.length > 0 ? 'Official Noticeboard' : 'School Notices'}
-          </span>
-          <Link href="/dashboard/announcements" className="text-[11px] font-bold text-sage-300 hover:text-white hover:underline flex items-center gap-1">
-            View All <ChevronRight size={13} />
+        {href && (
+          <Link
+            href={href}
+            className="shrink-0 text-xs font-medium text-primary underline-offset-4 hover:underline"
+          >
+            {linkLabel ?? 'View all'}
           </Link>
-        </div>
-
-        {current ? (
-          <div>
-            <h3 className="text-base font-bold text-white leading-snug">{current.title}</h3>
-            <p className="mt-1.5 line-clamp-2 text-xs font-medium text-warm-300 leading-relaxed">
-              {current.content}
-            </p>
-            <div className="mt-3 flex items-center gap-3 text-[10px] text-warm-400 font-semibold">
-              <span className="flex items-center gap-1">
-                <Clock className="w-3 h-3" /> {new Date(current.createdAt).toLocaleDateString()}
-              </span>
-              <span>&bull;</span>
-              <span>Target: {current.targetAudience?.replace(/_/g, ' ') || 'All School'}</span>
-            </div>
-          </div>
-        ) : (
-          <div className="py-2">
-            <h3 className="text-sm font-semibold text-white">No active announcements</h3>
-            <p className="text-xs text-warm-400 mt-1">Official circulars and notices will appear here once published.</p>
-          </div>
         )}
       </div>
-      <div className="absolute right-0 top-0 h-40 w-40 -translate-y-1/2 translate-x-1/2 rounded-full bg-forest-600/10 blur-2xl" />
-    </div>
+      {children}
+    </Card>
   );
 }
 
-function AuditActivitySection({ activities }: { activities: any[] }) {
-  return (
-    <div className="rounded-2xl border border-border bg-card shadow-2xs overflow-hidden">
-      <div className="p-4 border-b border-border/60 flex items-center justify-between bg-muted/20">
-        <h3 className="font-bold text-xs sm:text-sm text-foreground flex items-center gap-2">
-          <Clock size={16} className="text-forest-600" />
-          Real-time Audit Log
-        </h3>
-        <Link href="/dashboard/activity" className="text-[11px] font-bold text-forest-700 hover:underline flex items-center gap-1">
-          Full Log <ChevronRight size={12} />
-        </Link>
-      </div>
-
-      <div className="p-2 divide-y divide-border/40">
-        {activities.map((item: any) => (
-          <div key={item.id} className="flex gap-3 p-3 rounded-xl transition-colors hover:bg-muted/30">
-            <div className="w-8 h-8 rounded-lg bg-forest-50 text-forest-700 flex items-center justify-center shrink-0 border border-forest-100 font-bold text-xs">
-              <Activity size={14} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold text-foreground leading-snug truncate">
-                {item.action?.replace(/_/g, ' ')}
-              </p>
-              <div className="mt-0.5 flex items-center gap-2 text-[10px] font-medium text-muted-foreground">
-                <span className="font-semibold text-foreground/80">{item.user?.firstName ? `${item.user.firstName} ${item.user.lastName}` : 'System'}</span>
-                <span>&bull;</span>
-                <span className="uppercase text-[9px] font-bold bg-muted px-1.5 py-0.2 rounded text-muted-foreground">{item.module}</span>
-              </div>
-            </div>
-            <span className="text-[10px] font-semibold text-muted-foreground shrink-0 self-center">
-              {new Date(item.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-            </span>
-          </div>
-        ))}
-        {activities.length === 0 && (
-          <div className="p-6 text-center text-muted-foreground text-xs font-semibold">
-            No recent system activity recorded.
-          </div>
-        )}
-      </div>
-    </div>
-  );
+function SectionMessage({
+  error,
+  onRetry,
+  empty,
+}: {
+  error: string | null;
+  onRetry: () => void;
+  empty?: { title: string; description: string; icon?: React.ReactNode };
+}) {
+  if (error) {
+    return (
+      <ErrorState
+        title="This section could not be loaded"
+        description={error}
+        action={
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  }
+  if (empty) {
+    return (
+      <EmptyState
+        icon={empty.icon}
+        title={empty.title}
+        description={empty.description}
+      />
+    );
+  }
+  return null;
 }
 
-export default function SchoolDashboard() {
+/* ------------------------------------------------------------------- page */
+
+export default function SchoolDashboardPage() {
+  const router = useRouter();
   const { user, activeSchoolId } = useAuth();
-  const { socket, isConnected } = useRealtime();
   const { appearance } = useSchoolAppearance();
-  const [data, setData] = useState<any>(null);
+  const { socket } = useRealtime();
+
+  const [state, setState] = useState<DashboardState>(EMPTY_STATE);
   const [loading, setLoading] = useState(true);
-  const [alerts, setAlerts] = useState<any>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
 
-  const roles = collectUserRoles(user, activeSchoolId);
-  const isSchoolAdmin =
-    roles.includes('SCHOOL_ADMIN') &&
-    !roles.some((role) => role.startsWith('PLATFORM_'));
-  const background =
-    isSchoolAdmin && appearance?.backgroundImage ? appearance : null;
-  const overlay = Math.min(
-    100,
-    Math.max(0, Number(background?.backgroundOverlay ?? 78)),
+  const lastRealtimeRefresh = useRef(0);
+
+  const roles = useMemo(
+    () => collectUserRoles(user, activeSchoolId),
+    [user, activeSchoolId],
   );
+  const isSchoolAdmin =
+    roles.includes('SCHOOL_ADMIN') && !roles.some((role) => role.startsWith('PLATFORM_'));
 
-  const schoolName = user?.memberships?.[0]?.school?.name || 'School Workspace';
+  const background = isSchoolAdmin && appearance?.backgroundImage ? appearance : null;
+  const overlay = Math.min(100, Math.max(0, Number(background?.backgroundOverlay ?? 78)));
 
-  const loadMetrics = async () => {
-    try {
-      const [metricsData, alertsData] = await Promise.all([
-        apiFetch('/schools/dashboard/metrics'),
-        apiFetch('/attendance/notifications/summary?days=30').catch(() => null),
-      ]);
-      setData(metricsData);
-      setAlerts(alertsData);
-      setError(null);
-    } catch (err: any) {
-      setError(err?.message || 'Unable to load dashboard metrics.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
+  const schoolName =
+    state.school.data?.name ||
+    user?.memberships?.find((m: any) => m.schoolId === activeSchoolId)?.school?.name ||
+    user?.memberships?.[0]?.school?.name ||
+    'School workspace';
 
-  useEffect(() => {
-    loadMetrics();
+  const currency = state.school.data?.currency ?? null;
+
+  const load = useCallback(async () => {
+    const day = todayKey();
+    const results = await Promise.allSettled([
+      apiFetch('/schools/dashboard/metrics') as Promise<MetricsResponse>,
+      apiFetch('/schools/me') as Promise<SchoolProfile>,
+      apiFetch('/hr/departments?includeInactive=false') as Promise<DepartmentSummary[]>,
+      apiFetch('/subjects') as Promise<SubjectSummary[]>,
+      apiFetch(`/attendance/reports/summary?startDate=${day}&endDate=${day}`) as Promise<AttendanceReport>,
+      apiFetch('/results/exam-periods') as Promise<ExamPeriod[]>,
+      apiFetch('/results/performance/overview') as Promise<PerformanceOverview>,
+      apiFetch('/finance/dashboard') as Promise<{ metrics: FinanceMetrics }>,
+      apiFetch('/schools/dashboard/activity') as Promise<ActivityEntry[]>,
+      apiFetch('/teacher-tasks/stats') as Promise<TaskStats>,
+      apiFetch('/teacher-tasks?limit=25') as Promise<{ items: AdminTask[] }>,
+    ]);
+
+    const [
+      metricsResult,
+      schoolResult,
+      departmentsResult,
+      subjectsResult,
+      attendanceResult,
+      examsResult,
+      performanceResult,
+      financeResult,
+      activityResult,
+      taskStatsResult,
+      tasksResult,
+    ] = results;
+
+    const metrics = toSection(metricsResult);
+    // The activity log is restricted to administrators; fall back to the
+    // short feed embedded in the metrics payload rather than showing nothing.
+    const activity: Section<ActivityEntry[]> =
+      activityResult.status === 'fulfilled'
+        ? { data: activityResult.value, error: null }
+        : metrics.data
+          ? {
+              data: metrics.data.recentActivity.map((entry) => ({
+                id: entry.id,
+                action: entry.action,
+                module: entry.module,
+                createdAt: entry.time,
+                userId: entry.userId ?? null,
+                user: entry.user ?? null,
+              })),
+              error: null,
+            }
+          : { data: null, error: ApiError.getStandardErrorMessage(activityResult.reason) };
+
+    setState({
+      metrics,
+      school: toSection(schoolResult),
+      departments: toSection(departmentsResult),
+      subjects: toSection(subjectsResult),
+      attendance: toSection(attendanceResult),
+      exams: toSection(examsResult),
+      performance: toSection(performanceResult),
+      finance:
+        financeResult.status === 'fulfilled'
+          ? { data: financeResult.value?.metrics ?? null, error: null }
+          : { data: null, error: ApiError.getStandardErrorMessage(financeResult.reason) },
+      activity,
+      taskStats: toSection(taskStatsResult),
+      tasks:
+        tasksResult.status === 'fulfilled'
+          ? { data: tasksResult.value?.items ?? [], error: null }
+          : { data: null, error: ApiError.getStandardErrorMessage(tasksResult.reason) },
+    });
+
+    setHasLoadedOnce(true);
+    setLoading(false);
+    setRefreshing(false);
   }, []);
 
-  useRealtimeEvent(socket, 'STUDENT_CREATED', () => loadMetrics());
-  useRealtimeEvent(socket, 'PAYMENT_RECEIVED', () => loadMetrics());
-  useRealtimeEvent(socket, 'ATTENDANCE_UPDATED', () => loadMetrics());
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  const handleRefresh = () => {
+  const handleRefresh = useCallback(() => {
     setRefreshing(true);
-    loadMetrics();
-  };
+    void load();
+  }, [load]);
 
-  if (loading) {
-    return (
-      <div className="flex h-[70vh] flex-col items-center justify-center gap-3">
-        <Loader2 className="h-8 w-8 animate-spin text-forest-700" />
-        <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-          Loading command center...
+  const realtimeRefresh = useCallback(() => {
+    const now = Date.now();
+    if (now - lastRealtimeRefresh.current < 5000) return;
+    lastRealtimeRefresh.current = now;
+    void load();
+  }, [load]);
+
+  useRealtimeEvent(socket, 'STUDENT_CREATED', realtimeRefresh);
+  useRealtimeEvent(socket, 'ATTENDANCE_UPDATED', realtimeRefresh);
+  useRealtimeEvent(socket, 'dashboard:refresh', realtimeRefresh);
+  useRealtimeEvent(socket, 'dashboard:finance:refresh', realtimeRefresh);
+
+  /* ------------------------------------------------------------- derived */
+
+  const metrics = state.metrics.data;
+  const attendance = state.attendance.data;
+  const performance = state.performance.data;
+  const finance = state.finance.data;
+  const taskStats = state.taskStats.data;
+
+  const activeSubjects = useMemo(
+    () => (state.subjects.data ?? []).filter((subject) => subject.isActive !== false),
+    [state.subjects.data],
+  );
+
+  const openTasks = useMemo(() => {
+    return [...(state.tasks.data ?? [])]
+      .filter(isOpenTask)
+      .sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime())
+      .slice(0, 6);
+  }, [state.tasks.data]);
+
+  const recentActivity = useMemo(
+    () => (state.activity.data ?? []).slice(0, 8),
+    [state.activity.data],
+  );
+
+  const examPeriods = useMemo(() => {
+    return [...(state.exams.data ?? [])]
+      .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime())
+      .slice(0, 6);
+  }, [state.exams.data]);
+
+  const attendanceClasses = useMemo(
+    () => (attendance?.classBreakdown ?? []).slice(0, 6),
+    [attendance],
+  );
+
+  const announcements = metrics?.announcements ?? [];
+
+  const metricsFailed = !metrics && Boolean(state.metrics.error);
+
+  const academicContext = metrics?.academicContext;
+  const headerDescription = [
+    schoolName,
+    academicContext?.year && academicContext.year !== 'Not Set' ? academicContext.year : null,
+    academicContext?.term && academicContext.term !== 'Not Set' ? academicContext.term : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  /* -------------------------------------------------------------- render */
+
+  const pageBody = (
+    <div className="space-y-6">
+      <PageHeader
+        badge="School administration"
+        title="School dashboard"
+        description={
+          headerDescription ||
+          'Live records for the active school: enrolment, attendance, examinations, finance and pending work.'
+        }
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              isLoading={refreshing}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
+            </Button>
+            <Button
+              size="sm"
+              leftIcon={<UserPlus className="h-4 w-4" />}
+              onClick={() => router.push('/dashboard/students/new')}
+            >
+              Register student
+            </Button>
+          </>
+        }
+      />
+
+      {metricsFailed ? (
+        <Card className="p-4 sm:p-6">
+          <ErrorState
+            title="Dashboard metrics could not be loaded"
+            description={state.metrics.error ?? undefined}
+            action={
+              <Button variant="outline" size="sm" onClick={handleRefresh} isLoading={refreshing}>
+                Try again
+              </Button>
+            }
+          />
+        </Card>
+      ) : (
+        <>
+          {/* School structure */}
+          <section aria-label="School structure" className="space-y-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+              <MetricTile
+                label="Students"
+                value={(metrics?.stats.students ?? 0).toLocaleString()}
+                hint="Active enrolments"
+                href="/dashboard/students"
+                icon={<GraduationCap className="h-4 w-4" />}
+                loading={loading}
+              />
+              <MetricTile
+                label="Teachers"
+                value={(metrics?.stats.teachers ?? 0).toLocaleString()}
+                hint={`${(metrics?.stats.staff ?? 0).toLocaleString()} non-teaching staff`}
+                href="/dashboard/hr/staff?type=TEACHER"
+                icon={<Users className="h-4 w-4" />}
+                loading={loading}
+              />
+              <MetricTile
+                label="Active classes"
+                value={(metrics?.stats.activeClasses ?? 0).toLocaleString()}
+                hint="Class streams in use"
+                href="/dashboard/academics/classes"
+                icon={<Layers className="h-4 w-4" />}
+                loading={loading}
+              />
+              <MetricTile
+                label="Departments"
+                value={
+                  state.departments.data
+                    ? state.departments.data.length.toLocaleString()
+                    : state.departments.error
+                      ? '—'
+                      : '…'
+                }
+                hint="Active departments"
+                href="/dashboard/hr/departments"
+                icon={<Building2 className="h-4 w-4" />}
+              />
+              <MetricTile
+                label="Subjects"
+                value={
+                  state.subjects.data
+                    ? activeSubjects.length.toLocaleString()
+                    : state.subjects.error
+                      ? '—'
+                      : '…'
+                }
+                hint="Active subjects"
+                href="/dashboard/academics/subjects"
+                icon={<BookOpen className="h-4 w-4" />}
+              />
+            </div>
+            {(state.departments.error || state.subjects.error) && (
+              <p className="text-xs text-muted-foreground">
+                {state.departments.error ? `Departments: ${state.departments.error}. ` : ''}
+                {state.subjects.error ? `Subjects: ${state.subjects.error}.` : ''}
+              </p>
+            )}
+          </section>
+
+          {/* Headline operational figures */}
+          <section aria-label="Key figures" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <MetricTile
+              label="Attendance today"
+              value={attendance ? percent(attendance.summary.attendanceRate) : state.attendance.error ? '—' : '…'}
+              hint={
+                attendance
+                  ? `${attendance.summary.present.toLocaleString()} present · ${attendance.summary.absent.toLocaleString()} absent`
+                  : 'Recorded roll call'
+              }
+              href="/dashboard/attendance"
+              icon={<CalendarCheck className="h-4 w-4" />}
+            />
+            <MetricTile
+              label="Class average"
+              value={performance ? percent(performance.summary.classAverage) : state.performance.error ? '—' : '…'}
+              hint={
+                performance
+                  ? `${performance.summary.studentCount.toLocaleString()} published results`
+                  : 'Published results'
+              }
+              href="/dashboard/results/performance"
+              icon={<TrendingUp className="h-4 w-4" />}
+            />
+            <MetricTile
+              label="Fees collected"
+              value={finance ? money(finance.totalCollected, currency) : state.finance.error ? '—' : '…'}
+              hint={finance ? `${percent(finance.collectionRate)} of billed` : 'Recorded payments'}
+              href="/dashboard/finance"
+              icon={<CreditCard className="h-4 w-4" />}
+            />
+            <MetricTile
+              label="Outstanding balance"
+              value={finance ? money(finance.outstanding, currency) : state.finance.error ? '—' : '…'}
+              hint={
+                finance
+                  ? `${finance.overdueCount.toLocaleString()} overdue invoice(s)`
+                  : 'Unpaid invoices'
+              }
+              href="/dashboard/finance/invoices"
+              icon={<CreditCard className="h-4 w-4" />}
+            />
+          </section>
+
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+            {/* Attendance */}
+            <SectionCard
+              title="Attendance today"
+              description={
+                attendance
+                  ? `${attendance.summary.totalRecords.toLocaleString()} record(s) for ${formatDate(new Date().toISOString())}`
+                  : 'Roll call recorded for today'
+              }
+              href="/dashboard/attendance/reports"
+              linkLabel="Attendance reports"
+              icon={<CalendarCheck className="h-4 w-4" aria-hidden="true" />}
+            >
+              {state.attendance.error ? (
+                <SectionMessage error={state.attendance.error} onRetry={handleRefresh} />
+              ) : !attendance ? (
+                <div className="p-4 sm:p-5">
+                  <SkeletonTable rows={4} />
+                </div>
+              ) : attendance.summary.totalRecords === 0 ? (
+                <SectionMessage
+                  error={null}
+                  onRetry={handleRefresh}
+                  empty={{
+                    title: 'No attendance recorded today',
+                    description: 'Roll call has not been taken for any class today.',
+                    icon: <CalendarCheck className="h-6 w-6" />,
+                  }}
+                />
+              ) : (
+                <>
+                  <dl className="grid grid-cols-2 gap-3 border-b border-border px-4 py-3 sm:grid-cols-4 sm:px-5">
+                    {[
+                      { label: 'Present', value: attendance.summary.present },
+                      { label: 'Late', value: attendance.summary.late },
+                      { label: 'Absent', value: attendance.summary.absent },
+                      { label: 'Excused', value: attendance.summary.excused },
+                    ].map((entry) => (
+                      <div key={entry.label}>
+                        <dt className="text-overline">{entry.label}</dt>
+                        <dd className="mt-0.5 text-lg font-semibold text-foreground">
+                          {entry.value.toLocaleString()}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {attendance.notClockedIn && (
+                    <p className="border-b border-border px-4 py-2 text-xs text-muted-foreground sm:px-5">
+                      {attendance.notClockedIn.count.toLocaleString()} enrolled student(s) have not
+                      clocked in for {attendance.notClockedIn.date}.
+                    </p>
+                  )}
+                  <TableContainer className="rounded-none border-0">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Class</TableHead>
+                          <TableHead align="right">Present</TableHead>
+                          <TableHead align="right">Absent</TableHead>
+                          <TableHead align="right">Rate</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {attendanceClasses.length === 0 ? (
+                          <TableEmptyRow colSpan={4}>
+                            <p className="text-sm text-muted-foreground">
+                              No class breakdown available for today.
+                            </p>
+                          </TableEmptyRow>
+                        ) : (
+                          attendanceClasses.map((row) => (
+                            <TableRow key={row.classId}>
+                              <TableCell className="font-medium text-foreground">
+                                {row.className}
+                              </TableCell>
+                              <TableCell align="right">{row.present.toLocaleString()}</TableCell>
+                              <TableCell align="right">{row.absent.toLocaleString()}</TableCell>
+                              <TableCell align="right">{percent(row.attendanceRate)}</TableCell>
+                            </TableRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </>
+              )}
+            </SectionCard>
+
+            {/* Examinations */}
+            <SectionCard
+              title="Examination activity"
+              description="Examination periods configured for this school"
+              href="/dashboard/examinations"
+              linkLabel="Manage examinations"
+              icon={<ClipboardList className="h-4 w-4" aria-hidden="true" />}
+            >
+              {state.exams.error ? (
+                <SectionMessage error={state.exams.error} onRetry={handleRefresh} />
+              ) : !state.exams.data ? (
+                <div className="p-4 sm:p-5">
+                  <SkeletonTable rows={4} />
+                </div>
+              ) : (
+                <TableContainer className="rounded-none border-0">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Period</TableHead>
+                        <TableHead>Term</TableHead>
+                        <TableHead>Dates</TableHead>
+                        <TableHead align="right">Sessions</TableHead>
+                        <TableHead>Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {examPeriods.length === 0 ? (
+                        <TableEmptyRow colSpan={5}>
+                          <EmptyState
+                            icon={<ClipboardList className="h-6 w-6" />}
+                            title="No examination periods"
+                            description="Create an examination period to schedule assessments for this school."
+                          />
+                        </TableEmptyRow>
+                      ) : (
+                        examPeriods.map((period) => (
+                          <TableRow key={period.id}>
+                            <TableCell className="font-medium text-foreground">
+                              {period.name}
+                              <p className="text-xs font-normal text-muted-foreground">{period.code}</p>
+                            </TableCell>
+                            <TableCell>
+                              {period.term?.name ?? period.academicYear?.name ?? '—'}
+                            </TableCell>
+                            <TableCell>
+                              {formatDate(period.startDate)} – {formatDate(period.endDate)}
+                            </TableCell>
+                            <TableCell align="right">
+                              {(period._count?.sessions ?? 0).toLocaleString()}
+                            </TableCell>
+                            <TableCell>
+                              <StatusBadge status={period.status} />
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+            </SectionCard>
+
+            {/* Academic performance */}
+            <SectionCard
+              title="Academic performance"
+              description={
+                performance?.term?.name
+                  ? `Published results for ${performance.term.name}`
+                  : 'Published results for the current academic year'
+              }
+              href="/dashboard/results/performance"
+              linkLabel="Performance reports"
+              icon={<TrendingUp className="h-4 w-4" aria-hidden="true" />}
+            >
+              {state.performance.error ? (
+                <SectionMessage error={state.performance.error} onRetry={handleRefresh} />
+              ) : !performance ? (
+                <div className="p-4 sm:p-5">
+                  <SkeletonTable rows={3} />
+                </div>
+              ) : performance.summary.studentCount === 0 ? (
+                <SectionMessage
+                  error={null}
+                  onRetry={handleRefresh}
+                  empty={{
+                    title: 'No published results yet',
+                    description:
+                      performance.access?.message ??
+                      'Results appear here once they have been calculated and published.',
+                    icon: <TrendingUp className="h-6 w-6" />,
+                  }}
+                />
+              ) : (
+                <dl className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-4 sm:p-5">
+                  {[
+                    { label: 'Class average', value: percent(performance.summary.classAverage) },
+                    {
+                      label: 'Students assessed',
+                      value: performance.summary.studentCount.toLocaleString(),
+                    },
+                    { label: 'Top performers', value: performance.summary.topPerformers.toLocaleString() },
+                    { label: 'Needs support', value: performance.summary.needsSupport.toLocaleString() },
+                  ].map((entry) => (
+                    <div key={entry.label}>
+                      <dt className="text-overline">{entry.label}</dt>
+                      <dd className="mt-1 text-xl font-semibold text-foreground">{entry.value}</dd>
+                    </div>
+                  ))}
+                  <div className="col-span-2 sm:col-span-4">
+                    <p className="text-xs text-muted-foreground">
+                      Attendance rate across assessed students: {percent(performance.summary.attendanceRate)}
+                      {performance.academicYear?.name ? ` · ${performance.academicYear.name}` : ''}
+                    </p>
+                  </div>
+                </dl>
+              )}
+            </SectionCard>
+
+            {/* Finance */}
+            <SectionCard
+              title="Fee collection"
+              description="Invoices, collections and outstanding balances"
+              href="/dashboard/finance"
+              linkLabel="Open finance"
+              icon={<CreditCard className="h-4 w-4" aria-hidden="true" />}
+            >
+              {state.finance.error ? (
+                <SectionMessage error={state.finance.error} onRetry={handleRefresh} />
+              ) : !finance ? (
+                <div className="p-4 sm:p-5">
+                  <SkeletonTable rows={3} />
+                </div>
+              ) : (
+                <dl className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 sm:p-5">
+                  {[
+                    { label: 'Total billed', value: money(finance.totalBilled, currency) },
+                    { label: 'Collected', value: money(finance.totalCollected, currency) },
+                    { label: 'Outstanding', value: money(finance.outstanding, currency) },
+                    { label: 'Collection rate', value: percent(finance.collectionRate) },
+                    { label: 'Overdue invoices', value: finance.overdueCount.toLocaleString() },
+                    { label: 'Students with balance', value: finance.studentsWithBalance.toLocaleString() },
+                  ].map((entry) => (
+                    <div key={entry.label}>
+                      <dt className="text-overline">{entry.label}</dt>
+                      <dd className="mt-1 text-lg font-semibold text-foreground">{entry.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </SectionCard>
+
+            {/* Notices */}
+            <SectionCard
+              title="Important notices"
+              description="Published announcements that have not expired"
+              href="/dashboard/announcements"
+              linkLabel="All announcements"
+              icon={<Megaphone className="h-4 w-4" aria-hidden="true" />}
+            >
+              {state.metrics.error ? (
+                <SectionMessage error={state.metrics.error} onRetry={handleRefresh} />
+              ) : announcements.length === 0 ? (
+                <SectionMessage
+                  error={null}
+                  onRetry={handleRefresh}
+                  empty={{
+                    title: 'No published notices',
+                    description: 'Announcements published for this school will appear here.',
+                    icon: <Bell className="h-6 w-6" />,
+                  }}
+                />
+              ) : (
+                <ul className="divide-y divide-border">
+                  {announcements.map((notice) => (
+                    <li key={notice.id} className="px-4 py-3 sm:px-5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <p className="text-sm font-medium text-foreground">{notice.title}</p>
+                        <span className="text-xs text-muted-foreground">
+                          {formatDate(notice.createdAt)}
+                        </span>
+                      </div>
+                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                        {notice.content}
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Audience: {humanizeStatus(notice.targetAudience ?? 'ALL')}
+                        {notice.priority ? ` · ${humanizeStatus(notice.priority)} priority` : ''}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </SectionCard>
+
+            {/* Pending administrative tasks */}
+            <SectionCard
+              title="Pending administrative tasks"
+              description="Open assignments ordered by due date"
+              href="/dashboard/tasks"
+              linkLabel="Task management"
+              icon={<ClipboardList className="h-4 w-4" aria-hidden="true" />}
+            >
+              {state.tasks.error || state.taskStats.error ? (
+                <SectionMessage
+                  error={state.tasks.error ?? state.taskStats.error}
+                  onRetry={handleRefresh}
+                />
+              ) : !state.tasks.data ? (
+                <div className="p-4 sm:p-5">
+                  <SkeletonTable rows={4} />
+                </div>
+              ) : (
+                <>
+                  {taskStats && (
+                    <dl className="grid grid-cols-2 gap-3 border-b border-border px-4 py-3 sm:grid-cols-4 sm:px-5">
+                      {[
+                        { label: 'Assigned', value: taskStats.pending },
+                        { label: 'In progress', value: taskStats.inProgress },
+                        { label: 'Awaiting review', value: taskStats.submittedForReview },
+                        { label: 'Overdue', value: taskStats.overdue },
+                      ].map((entry) => (
+                        <div key={entry.label}>
+                          <dt className="text-overline">{entry.label}</dt>
+                          <dd className="mt-0.5 text-lg font-semibold text-foreground">
+                            {entry.value.toLocaleString()}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  <TableContainer className="rounded-none border-0">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Task</TableHead>
+                          <TableHead>Assignee</TableHead>
+                          <TableHead>Due</TableHead>
+                          <TableHead>Status</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {openTasks.length === 0 ? (
+                          <TableEmptyRow colSpan={4}>
+                            <EmptyState
+                              icon={<ClipboardList className="h-6 w-6" />}
+                              title="No open tasks"
+                              description="Every assigned task is completed or cancelled."
+                            />
+                          </TableEmptyRow>
+                        ) : (
+                          openTasks.map((task) => (
+                            <TableRow key={task.id}>
+                              <TableCell className="font-medium text-foreground">
+                                <Link
+                                  href={`/dashboard/tasks/${task.id}`}
+                                  className="underline-offset-4 hover:underline"
+                                >
+                                  {task.title}
+                                </Link>
+                                <p className="text-xs font-normal text-muted-foreground">
+                                  {task.category}
+                                </p>
+                              </TableCell>
+                              <TableCell>
+                                {task.assignedTo
+                                  ? `${task.assignedTo.firstName ?? ''} ${task.assignedTo.lastName ?? ''}`.trim() || '—'
+                                  : '—'}
+                              </TableCell>
+                              <TableCell>{formatDate(task.dueDate)}</TableCell>
+                              <TableCell>
+                                <StatusBadge status={task.status} />
+                              </TableCell>
+                            </TableRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </>
+              )}
+            </SectionCard>
+          </div>
+
+          {/* Recent activity */}
+          <SectionCard
+            title="Recent school activity"
+            description="Most recent audited actions in this workspace"
+            href="/dashboard/activity"
+            linkLabel="Full audit log"
+            icon={<Activity className="h-4 w-4" aria-hidden="true" />}
+          >
+            {state.activity.error ? (
+              <SectionMessage error={state.activity.error} onRetry={handleRefresh} />
+            ) : !state.activity.data ? (
+              <div className="p-4 sm:p-5">
+                <SkeletonTable rows={5} />
+              </div>
+            ) : (
+              <TableContainer className="rounded-none border-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Action</TableHead>
+                      <TableHead>Module</TableHead>
+                      <TableHead>Actor</TableHead>
+                      <TableHead align="right">When</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {recentActivity.length === 0 ? (
+                      <TableEmptyRow colSpan={4}>
+                        <EmptyState
+                          icon={<Activity className="h-6 w-6" />}
+                          title="No recorded activity"
+                          description="Administrative actions are written to the audit log automatically."
+                        />
+                      </TableEmptyRow>
+                    ) : (
+                      recentActivity.map((entry) => (
+                        <TableRow key={entry.id}>
+                          <TableCell className="font-medium text-foreground">
+                            {humanizeStatus(entry.action)}
+                          </TableCell>
+                          <TableCell>
+                            <StatusBadge status={entry.module} label={humanizeStatus(entry.module)} />
+                          </TableCell>
+                          <TableCell>{actorName(entry.user)}</TableCell>
+                          <TableCell align="right" className="text-muted-foreground">
+                            {formatDateTime(entry.createdAt)}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </SectionCard>
+        </>
+      )}
+
+      {hasLoadedOnce && !metricsFailed && state.metrics.error && (
+        <p className="text-xs text-muted-foreground">
+          The dashboard could not be refreshed: {state.metrics.error}
         </p>
-      </div>
-    );
-  }
+      )}
+    </div>
+  );
 
-  if (!data && error) {
-    return (
-      <div className="flex h-[70vh] flex-col items-center justify-center gap-3 px-4 text-center">
-        <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-danger-700">
-          <AlertCircle className="h-7 w-7" />
-        </div>
-        <h2 className="text-base font-extrabold text-foreground">Dashboard metrics unavailable</h2>
-        <p className="max-w-md text-xs font-medium text-muted-foreground">{error}</p>
-        <button
-          onClick={handleRefresh}
-          disabled={refreshing}
-          className="mt-1 inline-flex items-center gap-1.5 rounded-xl bg-forest-700 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-forest-800 disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          {refreshing ? 'Retrying…' : 'Try again'}
-        </button>
-      </div>
-    );
-  }
-
-  const attendanceValue = data?.stats?.attendanceRate || '0%';
-  const attendanceNum = parseFloat(attendanceValue) || 0;
-  const outstandingFeesNum = parseFloat(data?.stats?.outstandingFees || 0);
-  const totalInvoicedNum = parseFloat(data?.stats?.totalInvoiced || 0);
-  const collectedFeesNum = Math.max(0, totalInvoicedNum - outstandingFeesNum);
-  const feeCollectionRate = totalInvoicedNum > 0 ? Math.round((collectedFeesNum / totalInvoicedNum) * 100) : 0;
+  if (!background) return pageBody;
 
   return (
-    <div className="relative -m-3 min-h-[calc(100vh-8rem)] overflow-hidden sm:-m-5 lg:-m-6">
-      {background && (
+    <div className="relative -m-4 min-h-[calc(100vh-8rem)] overflow-hidden sm:-m-6 lg:-m-8">
+      <div
+        className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+        aria-hidden="true"
+        data-dashboard-background={background.id}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={background.backgroundImage || ''}
+          alt=""
+          className="h-full w-full scale-[1.03] object-cover blur-[3px]"
+          style={{ objectPosition: background.backgroundPosition || 'center' }}
+        />
         <div
-          className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
-          aria-hidden="true"
-          data-dashboard-background={background.id}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={background.backgroundImage || ''}
-            alt=""
-            className="h-full w-full scale-[1.03] object-cover blur-[3px]"
-            style={{ objectPosition: background.backgroundPosition || 'center' }}
-          />
-          <div
-            className="absolute inset-0"
-            style={{
-              backgroundColor: `rgba(248, 246, 240, ${(overlay / 100).toFixed(2)})`,
-            }}
-          />
-        </div>
-      )}
-
-      <div className="relative z-10 space-y-6 p-3 sm:p-5 lg:p-6">
-      {/* Top Welcome Header */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 mb-1">
-            <span className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-forest-700 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
-              <Building2 className="w-3.5 h-3.5" /> {schoolName}
-            </span>
-            <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/60 px-2.5 py-0.5 rounded-full">
-              <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-success-500 animate-pulse' : 'bg-warning-500'}`} />
-              {isConnected ? 'Real-time Live' : 'Connected'}
-            </span>
-          </div>
-
-          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
-            {getGreeting()}, {user?.firstName || 'Administrator'}! 👋
-          </h1>
-          <p className="mt-1 text-xs font-medium text-muted-foreground">
-            Academic Session: <strong className="text-foreground">{data?.academicContext?.year || 'Active'}</strong> &bull; Term: <strong className="text-foreground">{data?.academicContext?.term || 'Current'}</strong>
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Tooltip content="Refresh metrics" description="Click to re-fetch live system metrics and attendance" position="bottom">
-            <button
-              onClick={handleRefresh}
-              disabled={refreshing}
-              className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground transition-all hover:bg-muted/50 disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
-          </Tooltip>
-
-          <Tooltip content="Register new student" description="Click to open the new student registration wizard" position="bottom">
-            <Link
-              href="/dashboard/students/new"
-              className="flex items-center gap-1.5 rounded-xl bg-forest-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all hover:bg-forest-800 hover:shadow"
-            >
-              <UserPlus size={15} />
-              Register Student
-            </Link>
-          </Tooltip>
-        </div>
-      </div>
-
-      {error && (
-        <div className="flex flex-col gap-2 rounded-2xl border border-warning-200 bg-warning-50 px-4 py-3 text-warning-900 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <p className="text-xs font-semibold">
-              Showing the last loaded dashboard metrics. Refresh failed: {error}
-            </p>
-          </div>
-          <button
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="self-start rounded-lg border border-warning-300 bg-card px-3 py-1.5 text-[11px] font-bold text-warning-900 hover:bg-warning-100 disabled:opacity-50 sm:self-auto"
-          >
-            {refreshing ? 'Retrying…' : 'Retry'}
-          </button>
-        </div>
-      )}
-
-      {/* KPI Overview Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="Total Students"
-          value={data?.stats?.students || 0}
-          subtitle="Enrolled active learners"
-          description="View active student directory, enrollment profiles & class rosters"
-          badge="Students"
-          icon={<GraduationCap className="w-5 h-5 text-forest-700" />}
-          colorClass="bg-forest-50 text-forest-700"
-          href="/dashboard/students"
-        />
-        <StatCard
-          title="Teachers & Staff"
-          value={(data?.stats?.teachers || 0) + (data?.stats?.staff || 0)}
-          subtitle={`${data?.stats?.teachers || 0} teachers • ${data?.stats?.staff || 0} staff`}
-          description="Manage teaching directory, non-teaching personnel & staff roles"
-          badge="Personnel"
-          icon={<Users className="w-5 h-5 text-terracotta-700" />}
-          colorClass="bg-terracotta-50 text-terracotta-700"
-          href="/dashboard/hr/staff"
-        />
-        <StatCard
-          title="Today's Attendance"
-          value={attendanceValue}
-          subtitle={`Roll call completion status`}
-          description="Track today's student roll call completion, daily rates & class records"
-          badge="Daily Rate"
-          icon={<CalendarCheck className="w-5 h-5 text-success-700" />}
-          colorClass="bg-success-50 text-success-700"
-          href="/dashboard/attendance"
-        />
-        <StatCard
-          title="Outstanding Fees"
-          value={`GH₵ ${outstandingFeesNum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-          subtitle={`Collection rate: ${feeCollectionRate}%`}
-          description="Review unpaid tuition balances, fee collections & student payment ledgers"
-          badge="Receivables"
-          icon={<CreditCard className="w-5 h-5 text-warning-700" />}
-          colorClass="bg-warning-50 text-warning-800"
-          href="/dashboard/finance"
+          className="absolute inset-0"
+          style={{ backgroundColor: `rgba(248, 246, 240, ${(overlay / 100).toFixed(2)})` }}
         />
       </div>
-
-      {alerts && (
-        <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-2xs">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
-                <Bell className="w-4 h-4 text-forest-600" /> Guardian attendance alerts · last 30 days
-              </h3>
-              <p className="mt-1 text-[11px] font-medium text-muted-foreground">
-                SMS, email and in-app alerts sent to linked guardians for attendance events.
-              </p>
-            </div>
-            <Link href="/dashboard/attendance/notifications" className="text-xs font-bold text-forest-700 hover:underline">
-              View notification history
-            </Link>
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
-            {[
-              { label: 'Today', value: alerts.todayCount ?? 0 },
-              { label: 'Sent', value: alerts.byStatus?.SENT ?? 0 },
-              { label: 'Delivered', value: alerts.byStatus?.DELIVERED ?? 0 },
-              { label: 'Failed', value: alerts.byStatus?.FAILED ?? 0 },
-              { label: 'Scheduled', value: alerts.pendingScheduled ?? 0 },
-            ].map((item) => (
-              <div key={item.label} className="rounded-xl border border-border/70 bg-muted/30 p-2.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{item.label}</p>
-                <p className="mt-0.5 text-lg font-extrabold text-foreground">{item.value}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Main Content Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column (2 Cols wide) */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Quick Flow Actions Toolbar */}
-          <div className="rounded-2xl border border-border/80 bg-card p-4 sm:p-5 shadow-2xs space-y-3">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-forest-600" /> Quick Flow Actions
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <QuickActionButton
-                label="Mark Attendance"
-                icon={<CalendarCheck className="w-4 h-4" />}
-                href="/dashboard/attendance"
-                colorClass="bg-forest-50 text-forest-800 hover:bg-forest-100"
-              />
-              <QuickActionButton
-                label="Issue Fee Invoice"
-                icon={<FileText className="w-4 h-4" />}
-                href="/accountant/billing/new"
-                colorClass="bg-terracotta-50 text-terracotta-800 hover:bg-terracotta-100"
-              />
-              <QuickActionButton
-                label="Log Clinic Visit"
-                icon={<Heart className="w-4 h-4" />}
-                href="/health/visits/new"
-                colorClass="bg-danger-50 text-danger-800 hover:bg-danger-100"
-              />
-              <QuickActionButton
-                label="Send SMS Broadcast"
-                icon={<MessageSquare className="w-4 h-4" />}
-                href="/communications/sms"
-                colorClass="bg-warning-50 text-warning-900 hover:bg-warning-100"
-              />
-            </div>
-          </div>
-
-          {/* Core Modules Hub */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
-                School Operations Hub
-              </h3>
-              <span className="text-[11px] font-semibold text-muted-foreground">
-                Quick Module Access
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <HubShortcut
-                title="Academics & Timetable"
-                desc="Classes, subjects & term schedules"
-                icon={<BookOpen className="w-5 h-5" />}
-                href="/dashboard/academics/classes"
-                color="bg-forest-700"
-                badge={`${data?.stats?.activeClasses || 0} Classes`}
-              />
-              <HubShortcut
-                title="Finance & Fees"
-                desc="Invoices, fee collection & receipts"
-                icon={<DollarSign className="w-5 h-5" />}
-                href="/dashboard/finance"
-                color="bg-terracotta-600"
-              />
-              <HubShortcut
-                title="Admissions & Prospects"
-                desc="Enquiries & applicant registrations"
-                icon={<UserPlus className="w-5 h-5" />}
-                href="/dashboard/admissions"
-                color="bg-forest-800"
-              />
-              <HubShortcut
-                title="HR & Staff Management"
-                desc="Staff directory, attendance & leave"
-                icon={<Users className="w-5 h-5" />}
-                href="/dashboard/hr/staff"
-                color="bg-amber-600"
-              />
-              <HubShortcut
-                title="Health & Clinic Queue"
-                desc="Student triage, visits & medical logs"
-                icon={<Heart className="w-5 h-5" />}
-                href="/health"
-                color="bg-rose-600"
-              />
-              <HubShortcut
-                title="Transport & Bus Routes"
-                desc="Routes, vehicles & assignments"
-                icon={<Bus className="w-5 h-5" />}
-                href="/dashboard/transport"
-                color="bg-emerald-600"
-              />
-            </div>
-          </div>
-
-          {/* Announcements Card */}
-          <AnnouncementsSection announcements={data?.announcements || []} />
-        </div>
-
-        {/* Right Column (Sidebar) */}
-        <div className="space-y-6">
-          {/* Institutional Health & Progress */}
-          <div className="rounded-2xl border border-border bg-card p-5 shadow-2xs space-y-4">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <TrendingUp className="w-4 h-4 text-forest-600" /> Operational Progress
-            </h3>
-
-            {/* Attendance Bar */}
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs font-bold">
-                <span>Today's Attendance</span>
-                <span className="text-forest-700">{attendanceValue}</span>
-              </div>
-              <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                <div
-                  className="h-full bg-forest-600 transition-all duration-500 rounded-full"
-                  style={{ width: `${Math.min(100, Math.max(0, attendanceNum))}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Fee Collection Bar */}
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs font-bold">
-                <span>Fee Collection Target</span>
-                <span className="text-terracotta-700">{feeCollectionRate}%</span>
-              </div>
-              <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
-                <div
-                  className="h-full bg-terracotta-600 transition-all duration-500 rounded-full"
-                  style={{ width: `${Math.min(100, Math.max(0, feeCollectionRate))}%` }}
-                />
-              </div>
-            </div>
-
-            <div className="pt-2 border-t border-border/50 grid grid-cols-2 gap-2 text-center">
-              <div className="p-2 rounded-xl bg-muted/40">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase block">Classes</span>
-                <span className="text-base font-extrabold text-foreground">{data?.stats?.activeClasses || 0}</span>
-              </div>
-              <div className="p-2 rounded-xl bg-muted/40">
-                <span className="text-[10px] font-bold text-muted-foreground uppercase block">Term Status</span>
-                <span className="text-xs font-bold text-forest-700 truncate block mt-0.5">{data?.academicContext?.term || 'Active'}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Audit Activity Feed */}
-          <AuditActivitySection activities={data?.recentActivity || []} />
-        </div>
-      </div>
-      </div>
+      <div className="relative z-10 p-4 sm:p-6 lg:p-8">{pageBody}</div>
     </div>
   );
 }

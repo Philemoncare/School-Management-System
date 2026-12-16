@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards, Req, ForbiddenException, Query } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Put, Delete, Body, Param, UseGuards, Req, ForbiddenException, Query } from '@nestjs/common';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { ActiveSchool } from '../../auth/decorators/active-school.decorator';
@@ -9,12 +9,14 @@ import { PrivacyService } from '../services/privacy.service';
 import { SecurityIncidentService } from '../services/security-incident.service';
 import { SecurityPolicyService } from '../services/security-policy.service';
 import { ImpersonationService } from '../services/impersonation.service';
+import { RolePermissionService } from '../services/role-permission.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { TenantGuard } from '../../auth/guards/tenant.guard';
-import { PrivacyRequestType, PrivacyRequestStatus, IncidentStatus, SecuritySeverity } from '@prisma/client';
+import { PrivacyRequestType, PrivacyRequestStatus, IncidentStatus, SecuritySeverity, SecurityEventType } from '@prisma/client';
 import { UpdateSecurityPolicyDto } from '../dto/security-policy.dto';
+import { SetRolePermissionsDto } from '../dto/role-permission.dto';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('security')
@@ -28,6 +30,7 @@ export class SecurityController {
     private readonly incidentService: SecurityIncidentService,
     private readonly policyService: SecurityPolicyService,
     private readonly impersonationService: ImpersonationService,
+    private readonly rolePermissionService: RolePermissionService,
   ) {}
 
   // ... (existing methods)
@@ -178,6 +181,39 @@ export class SecurityController {
       metadata: { changedFields: Object.keys(dto) },
     });
     return policy;
+  }
+
+  // --- Roles & Permissions ---
+  @UseGuards(TenantGuard)
+  @Roles('SCHOOL_ADMIN')
+  @Get('roles')
+  async getRoles(@ActiveSchool() schoolId: string) {
+    return this.rolePermissionService.listRoles(schoolId);
+  }
+
+  @UseGuards(TenantGuard)
+  @Roles('SCHOOL_ADMIN')
+  @Put('roles/:roleId/permissions')
+  async setRolePermissions(
+    @ActiveSchool() schoolId: string,
+    @Param('roleId') roleId: string,
+    @Body() dto: SetRolePermissionsDto,
+    @CurrentUser() user: any,
+  ) {
+    const roles = await this.rolePermissionService.setRolePermissions(
+      schoolId,
+      roleId,
+      dto.permissionNames,
+      user.id,
+    );
+    await this.securityEventService.logEvent({
+      userId: user.id,
+      schoolId,
+      sessionId: user.sessionId,
+      eventType: SecurityEventType.SECURITY_POLICY_CHANGED,
+      metadata: { action: 'ROLE_PERMISSIONS_UPDATED', roleId, permissionNames: dto.permissionNames },
+    });
+    return roles;
   }
 
   // --- Dashboards ---

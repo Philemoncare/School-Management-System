@@ -215,7 +215,7 @@ export class TimetableService {
       }),
       this.prisma.class.findFirst({
         where: { id: dto.classId, schoolId },
-        select: { id: true },
+        select: { id: true, name: true },
       }),
       this.prisma.subject.findFirst({
         where: { id: dto.subjectId, schoolId },
@@ -260,6 +260,52 @@ export class TimetableService {
         select: { id: true },
       });
       if (!term) throw new BadRequestException('Select a term that belongs to the academic year.');
+    }
+
+    // The subject must be allocated to the class (only enforced once the class has
+    // any subject allocation at all, so legacy timetables keep working).
+    const [classSubjectTotal, classSubjectMatch] = await Promise.all([
+      this.prisma.classSubject.count({ where: { classId: dto.classId } }),
+      this.prisma.classSubject.findFirst({
+        where: {
+          classId: dto.classId,
+          subjectId: dto.subjectId,
+          ...(dto.sectionId ? { OR: [{ sectionId: dto.sectionId }, { sectionId: null }] } : {}),
+        },
+        select: { id: true },
+      }),
+    ]);
+    if (classSubjectTotal > 0 && !classSubjectMatch) {
+      throw new BadRequestException(
+        `This subject is not allocated to ${clazz.name ?? 'the selected class'}${
+          dto.sectionId ? ' or its section' : ''
+        }. Allocate it under Classes first.`,
+      );
+    }
+
+    // The teacher must actually teach this subject to this class. Only enforced when the
+    // teacher has at least one active assignment in the selected academic year.
+    const teacherAssignmentWhere: Prisma.TeacherAssignmentWhereInput = {
+      teacherId: dto.teacherId,
+      academicYearId: dto.academicYearId,
+      status: 'ACTIVE',
+    };
+    const [assignmentTotal, assignmentMatch] = await Promise.all([
+      this.prisma.teacherAssignment.count({ where: teacherAssignmentWhere }),
+      this.prisma.teacherAssignment.findFirst({
+        where: {
+          ...teacherAssignmentWhere,
+          subjectId: dto.subjectId,
+          ...(dto.sectionId ? { sectionId: dto.sectionId } : {}),
+          section: { classId: dto.classId },
+        },
+        select: { id: true },
+      }),
+    ]);
+    if (assignmentTotal > 0 && !assignmentMatch) {
+      throw new BadRequestException(
+        'This teacher is not assigned to teach this subject to the selected class. Create the teacher assignment first.',
+      );
     }
 
     // Check for conflicts
@@ -406,13 +452,13 @@ export class TimetableService {
         (where as any)[key] = value.trim();
       }
     }
-    if (filters?.dayOfWeek !== undefined && filters.dayOfWeek !== '') {
-      const day = Number(filters.dayOfWeek);
-      if (Number.isInteger(day) && day >= 1 && day <= 7) {
-        where.dayOfWeek = day;
+    const rawDay = filters?.dayOfWeek;
+    if (rawDay !== undefined && rawDay !== null && String(rawDay).trim() !== '') {
+      const day = Number(rawDay);
+      if (!Number.isInteger(day) || day < 1 || day > 7) {
+        throw new BadRequestException('Day of week must be between 1 and 7.');
       }
-    } else if (filters?.dayOfWeek !== undefined) {
-      throw new BadRequestException('Day of week must be between 1 and 7.');
+      where.dayOfWeek = day;
     }
 
     return this.prisma.timetableEntry.findMany({
@@ -534,9 +580,68 @@ export class TimetableService {
 
   // Calendar
   async createCalendarEvent(schoolId: string, dto: CreateCalendarEventDto, actorId: string) {
-    return this.prisma.academicCalendar.create({
-      data: { ...dto, schoolId }
+    const title = dto.title?.trim();
+    if (!title) {
+      throw new BadRequestException('Event title is required.');
+    }
+
+    const year = await this.prisma.academicYear.findFirst({
+      where: { id: dto.academicYearId, schoolId },
+      select: { id: true, name: true },
     });
+    if (!year) {
+      throw new BadRequestException('Select an academic year from this school.');
+    }
+
+    if (dto.termId) {
+      const term = await this.prisma.term.findFirst({
+        where: { id: dto.termId, academicYearId: dto.academicYearId },
+        select: { id: true },
+      });
+      if (!term) {
+        throw new BadRequestException('Select a term that belongs to the academic year.');
+      }
+    }
+
+    const startDate = dto.startDate instanceof Date ? dto.startDate : new Date(String(dto.startDate));
+    const endDate = dto.endDate instanceof Date ? dto.endDate : new Date(String(dto.endDate));
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+      throw new BadRequestException('Enter valid start and end dates.');
+    }
+    if (endDate < startDate) {
+      throw new BadRequestException('The event cannot end before it starts.');
+    }
+
+    const event = await this.prisma.academicCalendar.create({
+      data: {
+        schoolId,
+        academicYearId: dto.academicYearId,
+        ...(dto.termId ? { termId: dto.termId } : {}),
+        title,
+        ...(dto.description !== undefined ? { description: dto.description.trim() || null } : {}),
+        startDate,
+        endDate,
+        type: dto.type,
+        status: 'PUBLISHED',
+      },
+    });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'CALENDAR_EVENT_CREATED',
+      module: 'TIMETABLE',
+      resourceId: event.id,
+      metadata: {
+        title: event.title,
+        type: event.type,
+        academicYearId: event.academicYearId,
+        startDate: event.startDate.toISOString().slice(0, 10),
+        endDate: event.endDate.toISOString().slice(0, 10),
+      },
+    });
+
+    return event;
   }
 
   async getCalendar(schoolId: string, academicYearId: string) {

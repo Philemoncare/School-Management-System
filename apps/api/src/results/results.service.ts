@@ -1,9 +1,14 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { TeacherAccessService } from '../common/access/teacher-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { ResultCalculationService } from './result-calculation.service';
-import { CreateExamPeriodDto, CreateExamSessionDto, MarkExamAttendanceDto } from './dto/examination.dto';
+import {
+  CreateExamPeriodDto,
+  CreateExamSessionDto,
+  UpdateExamPeriodDto,
+  UpdateExamSessionDto,
+} from './dto/examination.dto';
 import { CreateGradingScaleDto, CreateGradingPolicyDto } from './dto/grading.dto';
 import { GenerateReportCardsDto } from './dto/report-card.dto';
 import { ResultStatus, ExamPeriodStatus } from '@prisma/client';
@@ -21,9 +26,135 @@ export class ResultsService {
   ) {}
 
   // Examination Periods
+  /**
+   * An examination period is only visible to students once it is published, and
+   * the student portal filters on `isPublished`. Keep the flag and the status
+   * consistent so a cancelled or draft period can never leak to the portal.
+   */
+  private static readonly PUBLISHABLE_PERIOD_STATUSES: ExamPeriodStatus[] = [
+    ExamPeriodStatus.SCHEDULED,
+    ExamPeriodStatus.ACTIVE,
+    ExamPeriodStatus.COMPLETED,
+  ];
+
+  private static readonly TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+  private static toMinutes(time: string) {
+    const [hours, minutes] = time.split(':').map(Number);
+    return hours * 60 + minutes;
+  }
+
+  private normaliseTime(value: string, field: string) {
+    const trimmed = (value || '').trim();
+    const match = ResultsService.TIME_PATTERN.exec(trimmed);
+    if (!match) {
+      throw new BadRequestException(`${field} must be a 24-hour time such as 09:00.`);
+    }
+    return `${match[1]}:${match[2]}`;
+  }
+
+  /**
+   * Verifies the year/term pair belongs to this school and that the period
+   * window sits inside the year (and inside the term when one is chosen), so a
+   * period can never be recorded against an unrelated academic period.
+   */
+  private async assertPeriodAssociations(
+    schoolId: string,
+    academicYearId: string,
+    termId: string | null | undefined,
+    startDate: Date,
+    endDate: Date,
+  ) {
+    if (!(startDate instanceof Date) || Number.isNaN(startDate.getTime())) {
+      throw new BadRequestException('A valid start date is required.');
+    }
+    if (!(endDate instanceof Date) || Number.isNaN(endDate.getTime())) {
+      throw new BadRequestException('A valid end date is required.');
+    }
+    if (endDate < startDate) {
+      throw new BadRequestException('The examination period end date cannot be before its start date.');
+    }
+
+    const year = await this.prisma.academicYear.findFirst({
+      where: { id: academicYearId, schoolId },
+    });
+    if (!year) throw new NotFoundException('Academic year not found in this school.');
+
+    if (startDate < year.startDate || endDate > year.endDate) {
+      throw new BadRequestException(
+        `Examination period dates must fall within ${year.name} (${year.startDate
+          .toISOString()
+          .slice(0, 10)} to ${year.endDate.toISOString().slice(0, 10)}).`,
+      );
+    }
+
+    if (termId) {
+      const term = await this.prisma.term.findFirst({
+        where: { id: termId, academicYearId },
+      });
+      if (!term) {
+        throw new BadRequestException('Select a term that belongs to the chosen academic year.');
+      }
+      if (startDate < term.startDate || endDate > term.endDate) {
+        throw new BadRequestException(
+          `Examination period dates must fall within ${term.name} (${term.startDate
+            .toISOString()
+            .slice(0, 10)} to ${term.endDate.toISOString().slice(0, 10)}).`,
+        );
+      }
+    }
+  }
+
+  private assertPeriodPublishable(status: ExamPeriodStatus, isPublished: boolean) {
+    if (isPublished && !ResultsService.PUBLISHABLE_PERIOD_STATUSES.includes(status)) {
+      throw new BadRequestException(
+        `A ${status} examination period cannot be published. Schedule or activate it first.`,
+      );
+    }
+  }
+
   async createExamPeriod(schoolId: string, dto: CreateExamPeriodDto, actorId: string) {
+    const code = dto.code.trim();
+    const name = dto.name.trim();
+    if (!code || !name) {
+      throw new BadRequestException('Examination period name and code are required.');
+    }
+
+    await this.assertPeriodAssociations(
+      schoolId,
+      dto.academicYearId,
+      dto.termId,
+      dto.startDate,
+      dto.endDate,
+    );
+
+    const duplicate = await this.prisma.examinationPeriod.findFirst({
+      where: { schoolId, code },
+      select: { id: true },
+    });
+    if (duplicate) {
+      throw new ConflictException('An examination period with this code already exists.');
+    }
+
+    const status = dto.status ?? ExamPeriodStatus.DRAFT;
+    const isPublished =
+      dto.isPublished === undefined ? false : Boolean(dto.isPublished);
+    this.assertPeriodPublishable(status, isPublished);
+
     const period = await this.prisma.examinationPeriod.create({
-      data: { ...dto, schoolId }
+      data: {
+        schoolId,
+        academicYearId: dto.academicYearId,
+        termId: dto.termId ?? null,
+        name,
+        code,
+        description: dto.description?.trim() || null,
+        startDate: dto.startDate,
+        endDate: dto.endDate,
+        status,
+        isPublished,
+      },
+      include: { academicYear: true, term: true, _count: { select: { sessions: true } } },
     });
 
     await this.audit.log({
@@ -32,6 +163,7 @@ export class ResultsService {
       action: 'EXAM_PERIOD_CREATED',
       module: 'EXAMINATIONS',
       resourceId: period.id,
+      metadata: { code: period.code, status: period.status },
     });
 
     return period;
@@ -40,15 +172,339 @@ export class ResultsService {
   async findAllExamPeriods(schoolId: string) {
     return this.prisma.examinationPeriod.findMany({
       where: { schoolId },
-      include: { academicYear: true, term: true },
+      include: {
+        academicYear: true,
+        term: true,
+        _count: { select: { sessions: true } },
+      },
       orderBy: { startDate: 'desc' }
     });
   }
 
+  async updateExamPeriod(
+    schoolId: string,
+    id: string,
+    dto: UpdateExamPeriodDto,
+    actorId: string,
+  ) {
+    const existing = await this.prisma.examinationPeriod.findFirst({
+      where: { id, schoolId },
+    });
+    if (!existing) throw new NotFoundException('Examination period not found');
+
+    const academicYearId = dto.academicYearId ?? existing.academicYearId;
+    const termId = dto.termId === undefined ? existing.termId : dto.termId;
+    const startDate = dto.startDate ?? existing.startDate;
+    const endDate = dto.endDate ?? existing.endDate;
+    const status = dto.status ?? existing.status;
+
+    const code = dto.code === undefined ? existing.code : dto.code.trim();
+    const name = dto.name === undefined ? existing.name : dto.name.trim();
+    if (!code || !name) {
+      throw new BadRequestException('Examination period name and code are required.');
+    }
+
+    if (code !== existing.code) {
+      const duplicate = await this.prisma.examinationPeriod.findFirst({
+        where: { schoolId, code, NOT: { id } },
+        select: { id: true },
+      });
+      if (duplicate) {
+        throw new ConflictException('An examination period with this code already exists.');
+      }
+    }
+
+    await this.assertPeriodAssociations(schoolId, academicYearId, termId, startDate, endDate);
+
+    const requestedPublished =
+      dto.isPublished === undefined ? existing.isPublished : Boolean(dto.isPublished);
+    // A period that is no longer publishable must stop being visible to students.
+    const isPublished = ResultsService.PUBLISHABLE_PERIOD_STATUSES.includes(status)
+      ? requestedPublished
+      : false;
+    this.assertPeriodPublishable(status, requestedPublished);
+
+    const updated = await this.prisma.examinationPeriod.update({
+      where: { id },
+      data: {
+        academicYearId,
+        termId: termId ?? null,
+        name,
+        code,
+        description:
+          dto.description === undefined
+            ? existing.description
+            : dto.description?.trim() || null,
+        startDate,
+        endDate,
+        status,
+        isPublished,
+      },
+      include: { academicYear: true, term: true, _count: { select: { sessions: true } } },
+    });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'EXAM_PERIOD_UPDATED',
+      module: 'EXAMINATIONS',
+      resourceId: id,
+      metadata: {
+        previousStatus: existing.status,
+        status: updated.status,
+        isPublished: updated.isPublished,
+      },
+    });
+
+    return updated;
+  }
+
   // Examination Sessions
-  async createExamSession(schoolId: string, dto: CreateExamSessionDto, actorId: string) {
+  private sessionInclude() {
+    return {
+      class: { select: { id: true, name: true, code: true } },
+      section: { select: { id: true, name: true, code: true } },
+      subject: { select: { id: true, name: true, code: true } },
+      room: { select: { id: true, name: true, code: true } },
+      invigilator: { select: { id: true, firstName: true, lastName: true, email: true } },
+      period: {
+        select: {
+          id: true,
+          name: true,
+          code: true,
+          status: true,
+          startDate: true,
+          endDate: true,
+          academicYearId: true,
+          termId: true,
+        },
+      },
+    } as const;
+  }
+
+  /**
+   * Every session must belong to a class and subject this school actually
+   * teaches, sit inside its examination period, and use a room and invigilator
+   * from the same tenant.
+   */
+  private async assertSessionAssociations(
+    schoolId: string,
+    period: { id: string; startDate: Date; endDate: Date },
+    input: {
+      classId: string;
+      sectionId?: string | null;
+      subjectId: string;
+      date: Date;
+      startTime: string;
+      endTime: string;
+      roomId?: string | null;
+      invigilatorId?: string | null;
+    },
+  ) {
+    if (!(input.date instanceof Date) || Number.isNaN(input.date.getTime())) {
+      throw new BadRequestException('A valid examination date is required.');
+    }
+    const day = new Date(input.date);
+    day.setUTCHours(0, 0, 0, 0);
+    const periodStart = new Date(period.startDate);
+    periodStart.setUTCHours(0, 0, 0, 0);
+    const periodEnd = new Date(period.endDate);
+    periodEnd.setUTCHours(0, 0, 0, 0);
+    if (day < periodStart || day > periodEnd) {
+      throw new BadRequestException(
+        'The examination date must fall inside the selected examination period.',
+      );
+    }
+
+    if (
+      ResultsService.toMinutes(input.endTime) <= ResultsService.toMinutes(input.startTime)
+    ) {
+      throw new BadRequestException('The end time must be after the start time.');
+    }
+
+    const [clazz, subject] = await Promise.all([
+      this.prisma.class.findFirst({
+        where: { id: input.classId, schoolId },
+        select: { id: true, name: true },
+      }),
+      this.prisma.subject.findFirst({
+        where: { id: input.subjectId, schoolId },
+        select: { id: true, name: true },
+      }),
+    ]);
+    if (!clazz) throw new NotFoundException('Class not found in this school.');
+    if (!subject) throw new NotFoundException('Subject not found in this school.');
+
+    if (input.sectionId) {
+      const section = await this.prisma.section.findFirst({
+        where: { id: input.sectionId, classId: input.classId },
+        select: { id: true },
+      });
+      if (!section) {
+        throw new BadRequestException('Select a section that belongs to the chosen class.');
+      }
+    }
+
+    // Mirror the assessment rule: if the school curates class subjects, the
+    // examination must be for a subject the class actually offers.
+    const classSubjectCount = await this.prisma.classSubject.count({
+      where: { classId: input.classId },
+    });
+    if (classSubjectCount > 0) {
+      const offered = await this.prisma.classSubject.findFirst({
+        where: { classId: input.classId, subjectId: input.subjectId },
+        select: { id: true },
+      });
+      if (!offered) {
+        throw new BadRequestException(
+          `${subject.name} is not offered in ${clazz.name}. Assign it under Classes → Subjects first.`,
+        );
+      }
+    }
+
+    if (input.roomId) {
+      const room = await this.prisma.room.findFirst({
+        where: { id: input.roomId, schoolId },
+        select: { id: true },
+      });
+      if (!room) throw new NotFoundException('Room not found in this school.');
+    }
+
+    if (input.invigilatorId) {
+      const invigilator = await this.prisma.teacher.findFirst({
+        where: { userId: input.invigilatorId, schoolId },
+        select: { id: true },
+      });
+      if (!invigilator) {
+        throw new BadRequestException('Select an invigilator who is a teacher in this school.');
+      }
+    }
+  }
+
+  private async assertNoSessionClash(
+    periodId: string,
+    input: {
+      classId: string;
+      sectionId?: string | null;
+      subjectId: string;
+      date: Date;
+      startTime: string;
+      endTime: string;
+      roomId?: string | null;
+    },
+    excludeId?: string,
+  ) {
+    const day = new Date(input.date);
+    day.setUTCHours(0, 0, 0, 0);
+    const nextDay = new Date(day.getTime() + 24 * 60 * 60 * 1000);
+
+    const sameDay = await this.prisma.examinationSession.findMany({
+      where: {
+        examPeriodId: periodId,
+        status: { not: 'CANCELLED' },
+        date: { gte: day, lt: nextDay },
+        ...(excludeId ? { NOT: { id: excludeId } } : {}),
+      },
+      select: {
+        id: true,
+        classId: true,
+        sectionId: true,
+        subjectId: true,
+        startTime: true,
+        endTime: true,
+        roomId: true,
+      },
+    });
+
+    const start = ResultsService.toMinutes(input.startTime);
+    const end = ResultsService.toMinutes(input.endTime);
+    const overlaps = (other: { startTime: string; endTime: string }) => {
+      const otherStart = ResultsService.toMinutes(other.startTime);
+      const otherEnd = ResultsService.toMinutes(other.endTime);
+      return start < otherEnd && otherStart < end;
+    };
+
+    for (const other of sameDay) {
+      if (!overlaps(other)) continue;
+
+      const sameCohort =
+        other.classId === input.classId && (other.sectionId ?? null) === (input.sectionId ?? null);
+      const sameSubject = sameCohort && other.subjectId === input.subjectId;
+      if (sameSubject) {
+        throw new ConflictException(
+          'This class already has an examination for that subject at an overlapping time.',
+        );
+      }
+      if (sameCohort) {
+        throw new ConflictException(
+          'This class already has another examination scheduled at an overlapping time.',
+        );
+      }
+      if (input.roomId && other.roomId === input.roomId) {
+        throw new ConflictException('That room is already booked for an overlapping session.');
+      }
+    }
+  }
+
+  async findExamSessions(schoolId: string, periodId: string) {
+    const period = await this.prisma.examinationPeriod.findFirst({
+      where: { id: periodId, schoolId },
+      select: { id: true },
+    });
+    if (!period) throw new NotFoundException('Examination period not found');
+
+    return this.prisma.examinationSession.findMany({
+      where: { examPeriodId: periodId, period: { schoolId } },
+      include: this.sessionInclude(),
+      orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+    });
+  }
+
+  async createExamSession(
+    schoolId: string,
+    periodId: string,
+    dto: CreateExamSessionDto,
+    actorId: string,
+  ) {
+    const period = await this.prisma.examinationPeriod.findFirst({
+      where: { id: periodId, schoolId },
+    });
+    if (!period) throw new NotFoundException('Examination period not found');
+    if (period.status === ExamPeriodStatus.CANCELLED) {
+      throw new BadRequestException('Sessions cannot be added to a cancelled examination period.');
+    }
+
+    const startTime = this.normaliseTime(dto.startTime, 'Start time');
+    const endTime = this.normaliseTime(dto.endTime, 'End time');
+    const associations = {
+      classId: dto.classId,
+      sectionId: dto.sectionId ?? null,
+      subjectId: dto.subjectId,
+      date: dto.date,
+      startTime,
+      endTime,
+      roomId: dto.roomId ?? null,
+      invigilatorId: dto.invigilatorId ?? null,
+    };
+
+    await this.assertSessionAssociations(schoolId, period, associations);
+    await this.assertNoSessionClash(period.id, associations);
+
     const session = await this.prisma.examinationSession.create({
-      data: dto
+      data: {
+        examPeriodId: period.id,
+        classId: dto.classId,
+        sectionId: dto.sectionId ?? null,
+        subjectId: dto.subjectId,
+        date: dto.date,
+        startTime,
+        endTime,
+        roomId: dto.roomId ?? null,
+        invigilatorId: dto.invigilatorId ?? null,
+        instructions: dto.instructions?.trim() || null,
+        status: dto.status ?? 'SCHEDULED',
+      },
+      include: this.sessionInclude(),
     });
 
     await this.audit.log({
@@ -57,56 +513,239 @@ export class ResultsService {
       action: 'EXAM_SESSION_CREATED',
       module: 'EXAMINATIONS',
       resourceId: session.id,
+      metadata: { examPeriodId: period.id, classId: dto.classId, subjectId: dto.subjectId },
     });
 
     return session;
   }
 
+  async updateExamSession(
+    schoolId: string,
+    id: string,
+    dto: UpdateExamSessionDto,
+    actorId: string,
+  ) {
+    const existing = await this.prisma.examinationSession.findFirst({
+      where: { id, period: { schoolId } },
+      include: { period: true },
+    });
+    if (!existing) throw new NotFoundException('Examination session not found');
+
+    const associations = {
+      classId: dto.classId ?? existing.classId,
+      sectionId: dto.sectionId === undefined ? existing.sectionId : dto.sectionId,
+      subjectId: dto.subjectId ?? existing.subjectId,
+      date: dto.date ?? existing.date,
+      startTime:
+        dto.startTime === undefined
+          ? existing.startTime
+          : this.normaliseTime(dto.startTime, 'Start time'),
+      endTime:
+        dto.endTime === undefined
+          ? existing.endTime
+          : this.normaliseTime(dto.endTime, 'End time'),
+      roomId: dto.roomId === undefined ? existing.roomId : dto.roomId,
+      invigilatorId:
+        dto.invigilatorId === undefined ? existing.invigilatorId : dto.invigilatorId,
+    };
+    const status = dto.status ?? existing.status;
+
+    await this.assertSessionAssociations(schoolId, existing.period, associations);
+    if (status !== 'CANCELLED') {
+      await this.assertNoSessionClash(existing.examPeriodId, associations, existing.id);
+    }
+
+    const updated = await this.prisma.examinationSession.update({
+      where: { id },
+      data: {
+        classId: associations.classId,
+        sectionId: associations.sectionId ?? null,
+        subjectId: associations.subjectId,
+        date: associations.date,
+        startTime: associations.startTime,
+        endTime: associations.endTime,
+        roomId: associations.roomId ?? null,
+        invigilatorId: associations.invigilatorId ?? null,
+        instructions:
+          dto.instructions === undefined
+            ? existing.instructions
+            : dto.instructions?.trim() || null,
+        status,
+      },
+      include: this.sessionInclude(),
+    });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'EXAM_SESSION_UPDATED',
+      module: 'EXAMINATIONS',
+      resourceId: id,
+      metadata: { previousStatus: existing.status, status: updated.status },
+    });
+
+    return updated;
+  }
+
   // Result Management
-  async calculateResultsForClass(schoolId: string, classId: string, academicYearId: string, termId?: string) {
+  async calculateResultsForClass(
+    schoolId: string,
+    classId: string,
+    academicYearId: string,
+    termId?: string,
+    actorId?: string,
+  ) {
+    if (!classId || !academicYearId) {
+      throw new BadRequestException('A class and an academic year are required to calculate results.');
+    }
+
+    const [klass, year] = await Promise.all([
+      this.prisma.class.findFirst({ where: { id: classId, schoolId }, select: { id: true, name: true } }),
+      this.prisma.academicYear.findFirst({ where: { id: academicYearId, schoolId }, select: { id: true, name: true } }),
+    ]);
+    if (!klass) throw new NotFoundException('Class not found in this school');
+    if (!year) throw new NotFoundException('Academic year not found in this school');
+
     const enrollments = await this.prisma.enrollment.findMany({
       where: { schoolId, classId, academicYearId, termId, status: 'ACTIVE' }
     });
 
+    // Class subjects must never be read across tenants, otherwise a foreign
+    // class id could inject subjects into this school's calculation run.
     const subjects = await this.prisma.classSubject.findMany({
-      where: { classId }
+      where: { classId, schoolId }
     });
 
+    let subjectResults = 0;
+    let overallResults = 0;
     for (const enrollment of enrollments) {
       for (const subject of subjects) {
         await this.calculation.calculateSubjectResult(enrollment.id, subject.subjectId);
+        subjectResults += 1;
       }
-      await this.calculation.calculateOverallResult(enrollment.id);
+      const overall = await this.calculation.calculateOverallResult(enrollment.id);
+      if (overall) overallResults += 1;
     }
 
-    await this.calculation.rankStudents(classId, academicYearId, termId);
+    await this.calculation.rankStudents(schoolId, classId, academicYearId, termId);
 
-    return { message: `Results calculated for ${enrollments.length} students` };
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'RESULTS_CALCULATED',
+      module: 'RESULTS',
+      resourceId: classId,
+      metadata: {
+        classId,
+        academicYearId,
+        termId: termId ?? null,
+        students: enrollments.length,
+        subjectResults,
+        overallResults,
+      },
+    });
+
+    return {
+      message: `Results calculated for ${enrollments.length} student${enrollments.length === 1 ? '' : 's'}`,
+      students: enrollments.length,
+      subjectResults,
+      overallResults,
+    };
   }
 
-  async publishResults(schoolId: string, classId: string, academicYearId: string, termId?: string, actorId?: string) {
-    await this.prisma.subjectResult.updateMany({
-      where: { schoolId, classId, academicYearId, termId },
-      data: { status: ResultStatus.PUBLISHED, publishedAt: new Date() }
-    });
+  /**
+   * Publishes the results of one class for one academic year. `termId` must be
+   * supplied explicitly — pass `null` for annual (term-less) results — so a
+   * missing value can never widen the scope to every term of the school.
+   */
+  async publishResults(
+    schoolId: string,
+    classId: string,
+    academicYearId: string,
+    termId: string | null | undefined,
+    actorId?: string,
+  ) {
+    if (!classId || !academicYearId) {
+      throw new BadRequestException('A class and an academic year are required to publish results.');
+    }
+    if (termId === undefined) {
+      throw new BadRequestException('A term is required to publish results. Send null for annual results.');
+    }
 
-    await this.prisma.overallResult.updateMany({
-      where: { schoolId, classId, academicYearId, termId },
-      data: { status: ResultStatus.PUBLISHED, publishedAt: new Date() }
-    });
+    const [klass, year] = await Promise.all([
+      this.prisma.class.findFirst({ where: { id: classId, schoolId }, select: { id: true } }),
+      this.prisma.academicYear.findFirst({ where: { id: academicYearId, schoolId }, select: { id: true } }),
+    ]);
+    if (!klass) throw new NotFoundException('Class not found in this school');
+    if (!year) throw new NotFoundException('Academic year not found in this school');
 
-    await this.outbox.dispatch(
-      new DomainEvent(
-        'RESULT_PUBLISHED',
-        'CLASS',
+    // Never re-stamp rows that are already published or locked, and never
+    // resurrect withdrawn results.
+    const publishable: ResultStatus[] = [
+      ResultStatus.DRAFT,
+      ResultStatus.CALCULATED,
+      ResultStatus.UNDER_REVIEW,
+      ResultStatus.APPROVED,
+    ];
+    const where: any = {
+      schoolId,
+      classId,
+      academicYearId,
+      termId: termId ?? null,
+      status: { in: publishable },
+    };
+
+    const now = new Date();
+    const [subjectUpdate, overallUpdate] = await this.prisma.$transaction([
+      this.prisma.subjectResult.updateMany({
+        where,
+        data: { status: ResultStatus.PUBLISHED, approvedAt: now, publishedAt: now },
+      }),
+      this.prisma.overallResult.updateMany({
+        where,
+        data: { status: ResultStatus.PUBLISHED, approvedAt: now, publishedAt: now },
+      }),
+    ]);
+
+    const published = subjectUpdate.count + overallUpdate.count;
+
+    if (published > 0) {
+      await this.outbox.dispatch(
+        new DomainEvent(
+          'RESULT_PUBLISHED',
+          'CLASS',
+          classId,
+          { classId, academicYearId, termId: termId ?? null, count: published },
+          schoolId,
+          actorId
+        )
+      );
+    }
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'RESULTS_PUBLISHED',
+      module: 'RESULTS',
+      resourceId: classId,
+      metadata: {
         classId,
-        { classId, academicYearId, termId },
-        schoolId,
-        actorId
-      )
-    );
+        academicYearId,
+        termId: termId ?? null,
+        subjectResults: subjectUpdate.count,
+        overallResults: overallUpdate.count,
+      },
+    });
 
-    return { message: 'Results published successfully' };
+    return {
+      published,
+      subjectResults: subjectUpdate.count,
+      overallResults: overallUpdate.count,
+      message:
+        published > 0
+          ? `${subjectUpdate.count} subject result${subjectUpdate.count === 1 ? '' : 's'} and ${overallUpdate.count} overall result${overallUpdate.count === 1 ? '' : 's'} published`
+          : 'No unpublished results matched this class, academic year and term.',
+    };
   }
 
   // Report Cards
@@ -224,6 +863,54 @@ export class ResultsService {
   }
 
   // Student/Guardian Portal
+  /**
+   * Resolves which student a portal caller may read results for. Staff keep the
+   * existing behaviour; students are pinned to their own record and guardians to
+   * students they are actually linked to, so a query-string studentId can never
+   * widen the scope.
+   */
+  async resolvePortalStudentId(
+    userId: string,
+    schoolId: string,
+    requestedStudentId: string | undefined,
+    roles: string[],
+  ): Promise<string | null> {
+    const staffRoles = [
+      'SCHOOL_ADMIN',
+      'PRINCIPAL',
+      'ACADEMIC_COORDINATOR',
+      'TEACHER',
+      'SUPER_ADMIN',
+      'PLATFORM_SUPER_ADMIN',
+      'PLATFORM_OPERATIONS_ADMIN',
+      'PLATFORM_SUPPORT_ADMIN',
+    ];
+    if (roles.some((role) => staffRoles.includes(role))) return requestedStudentId || null;
+
+    if (roles.includes('STUDENT')) {
+      const student = await this.prisma.student.findFirst({
+        where: { userId, schoolId },
+        select: { id: true },
+      });
+      return student?.id ?? null;
+    }
+
+    if (roles.includes('GUARDIAN') || roles.includes('PARENT')) {
+      if (!requestedStudentId) return null;
+      const link = await this.prisma.studentGuardian.findFirst({
+        where: {
+          studentId: requestedStudentId,
+          guardian: { userId },
+          student: { schoolId },
+        },
+        select: { studentId: true },
+      });
+      return link?.studentId ?? null;
+    }
+
+    return null;
+  }
+
   async getStudentResults(schoolId: string, studentId: string, academicYearId?: string, termId?: string) {
     return this.prisma.overallResult.findMany({
       where: { schoolId, studentId, academicYearId, termId, status: ResultStatus.PUBLISHED },
@@ -290,6 +977,7 @@ export class ResultsService {
           published: 0,
           generated: 0,
           draft: 0,
+          locked: 0,
           lastPublishedAt: null as Date | null,
         });
       }
@@ -297,6 +985,7 @@ export class ResultsService {
       group.totalStudents += 1;
       if (card.status === 'PUBLISHED') group.published += 1;
       else if (card.status === 'GENERATED') group.generated += 1;
+      else if (card.status === 'LOCKED') group.locked += 1;
       else if (card.status === 'DRAFT') group.draft += 1;
       if (card.publishedAt && (!group.lastPublishedAt || card.publishedAt > group.lastPublishedAt)) {
         group.lastPublishedAt = card.publishedAt;
@@ -466,7 +1155,7 @@ export class ResultsService {
     return { grade, gradePoint, remark };
   }
 
-  async approveCorrectionRequest(schoolId: string, id: string, actorId: string) {
+  async approveCorrectionRequest(schoolId: string, id: string, actorId: string, comments?: string) {
     const request = await this.prisma.resultCorrectionRequest.findFirst({
       where: { id, schoolId },
       include: { subjectResult: true },
@@ -489,9 +1178,10 @@ export class ResultsService {
 
     await this.calculation.calculateOverallResult(request.subjectResult.enrollmentId);
     await this.calculation.rankStudents(
+      schoolId,
       request.subjectResult.classId,
       request.subjectResult.academicYearId,
-      request.subjectResult.termId || undefined,
+      request.subjectResult.termId,
     );
 
     // Keep any generated report card snapshot consistent with the correction.
@@ -537,6 +1227,7 @@ export class ResultsService {
         subjectResultId: request.subjectResultId,
         previousScore: request.previousScore,
         newScore: request.newScore,
+        comments: comments?.trim() || null,
       },
     });
 

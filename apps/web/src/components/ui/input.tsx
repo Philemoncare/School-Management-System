@@ -4,6 +4,12 @@ import React, { forwardRef, ReactNode, useEffect, useId, useImperativeHandle, us
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  Field,
+  controlClassName,
+  controlErrorClassName,
+  controlHeightClassName,
+} from "./field";
 
 // useLayoutEffect on the client, useEffect during server rendering (where it
 // never runs), so the panel can be measured before the browser paints without
@@ -24,67 +30,63 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, helperText, leftIcon, rightIcon, className, id, as, rows, type, ...props }, ref) => {
-    const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, "-") : undefined);
+  ({ label, error, helperText, leftIcon, rightIcon, className, id, as, rows, type, required, ...props }, ref) => {
     const controlClass = cn(
-      "flex w-full rounded-2xl border border-warm-200/80 bg-card px-3.5 py-2 text-xs font-bold text-foreground outline-none transition-all file:border-0 file:bg-transparent file:text-xs file:font-bold placeholder:text-muted-foreground focus-visible:border-forest-600 focus-visible:ring-2 focus-visible:ring-forest-600/20 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 shadow-2xs",
-      as === "textarea" ? "min-h-[80px]" : "h-11 min-h-[44px]",
-      leftIcon && "pl-10",
-      rightIcon && "pr-10",
-      error && "border-danger-400 focus-visible:border-danger-500 focus-visible:ring-danger-500/15",
+      controlClassName,
+      as === "textarea" ? "min-h-[88px] py-2" : controlHeightClassName,
+      "px-3",
+      leftIcon && "pl-9",
+      rightIcon && "pr-9",
+      error && controlErrorClassName,
       className
     );
 
     return (
-      <div className="w-full flex flex-col gap-1.5">
-        {label && (
-          <label
-            htmlFor={inputId}
-            className="ml-0.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground"
-          >
-            {label}
-          </label>
+      <Field
+        label={label}
+        required={required}
+        error={error}
+        helperText={helperText}
+        htmlFor={id}
+      >
+        {({ id: fieldId, describedBy, invalid, required: isRequired }) => (
+          <div className="group relative flex items-center">
+            {leftIcon && (
+              <span className="pointer-events-none absolute left-3 z-10 text-muted-foreground transition-colors group-focus-within:text-foreground">
+                {leftIcon}
+              </span>
+            )}
+            {as === "textarea" ? (
+              <textarea
+                id={fieldId}
+                ref={ref as unknown as React.Ref<HTMLTextAreaElement>}
+                rows={rows}
+                required={isRequired}
+                aria-required={isRequired || undefined}
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedBy}
+                className={controlClass}
+                {...(props as unknown as React.TextareaHTMLAttributes<HTMLTextAreaElement>)}
+              />
+            ) : (
+              <input
+                id={fieldId}
+                ref={ref}
+                type={type}
+                required={isRequired}
+                aria-required={isRequired || undefined}
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedBy}
+                className={controlClass}
+                {...props}
+              />
+            )}
+            {rightIcon && (
+              <span className="absolute right-3 z-10 text-muted-foreground">{rightIcon}</span>
+            )}
+          </div>
         )}
-        <div className="group relative flex items-center">
-          {leftIcon && (
-            <div className="pointer-events-none absolute left-3.5 z-10 text-warm-500 transition-colors group-focus-within:text-forest-700">
-              {leftIcon}
-            </div>
-          )}
-          {as === "textarea" ? (
-            <textarea
-              id={inputId}
-              ref={ref as unknown as React.Ref<HTMLTextAreaElement>}
-              rows={rows}
-              className={controlClass}
-              {...(props as unknown as React.TextareaHTMLAttributes<HTMLTextAreaElement>)}
-            />
-          ) : (
-            <input
-              id={inputId}
-              ref={ref}
-              type={type}
-              className={controlClass}
-              {...props}
-            />
-          )}
-          {rightIcon && (
-            <div className="absolute right-3.5 text-muted-foreground z-10">
-              {rightIcon}
-            </div>
-          )}
-        </div>
-        {error && (
-          <p className="text-xs font-semibold text-destructive ml-0.5 animate-slide-up">
-            {error}
-          </p>
-        )}
-        {!error && helperText && (
-          <p className="text-xs text-muted-foreground ml-0.5">
-            {helperText}
-          </p>
-        )}
-      </div>
+      </Field>
     );
   }
 );
@@ -200,7 +202,6 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
   ) => {
     const generatedId = useId();
     const selectId = id || `select-${generatedId.replace(/:/g, "")}`;
-    const labelId = label ? `${selectId}-label` : undefined;
     const listboxId = `${selectId}-listbox`;
     const triggerRef = useRef<HTMLButtonElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
@@ -471,12 +472,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
 
     const panel = open && mounted
       ? createPortal(
-          <div className="fixed inset-0 z-[200000]">
+          <div className="fixed inset-0 z-select">
             <button
               type="button"
               className={cn(
                 "absolute inset-0 cursor-default",
-                isMobile ? "bg-charcoal-950/50 backdrop-blur-xs" : "bg-transparent",
+                isMobile ? "bg-charcoal-950/50" : "bg-transparent",
               )}
               onClick={() => closePanel()}
               aria-label="Close options"
@@ -487,26 +488,24 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
               ref={panelRef}
               style={isMobile ? undefined : panelStyle}
               className={cn(
-                "flex flex-col overflow-hidden border border-warm-200/80 bg-card shadow-2xl shadow-charcoal-950/25",
+                "flex flex-col overflow-hidden border border-border bg-popover shadow-popover",
                 isMobile
-                  ? "absolute inset-x-0 bottom-0 max-h-[72vh] rounded-t-3xl pb-[env(safe-area-inset-bottom)]"
-                  : "rounded-2xl",
+                  ? "absolute inset-x-0 bottom-0 max-h-[72vh] rounded-t-surface pb-[env(safe-area-inset-bottom)]"
+                  : "rounded-surface",
               )}
             >
               {isMobile && (
-                <div className="flex items-center justify-between border-b border-warm-200/80 px-4 py-3.5 bg-muted/20">
-                  <div>
-                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
-                      {label || "Choose an option"}
-                    </p>
-                    <p className="mt-0.5 text-xs font-extrabold text-foreground">
+                <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-overline">{label || "Choose an option"}</p>
+                    <p className="mt-0.5 truncate text-sm font-medium text-foreground">
                       {displayText}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => closePanel()}
-                    className="flex h-8 w-8 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
                     aria-label="Close options"
                   >
                     <X className="h-4 w-4" />
@@ -515,8 +514,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
               )}
 
               {searchable && !loading && (
-                <div className="relative border-b border-warm-200/60 p-2 bg-muted/20">
-                  <Search className="pointer-events-none absolute left-4 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <div className="relative border-b border-border p-2">
+                  <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <input
                     ref={searchRef}
                     type="text"
@@ -527,7 +526,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
                     aria-label={`Filter ${label || "options"}`}
                     aria-controls={listboxId}
                     aria-autocomplete="list"
-                    className="h-9 w-full rounded-xl border border-warm-200 bg-card pl-9 pr-8 text-xs font-bold text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-forest-600 focus-visible:ring-2 focus-visible:ring-forest-600/20"
+                    className={cn(controlClassName, "h-9 pl-9 pr-8")}
                   />
                   {query && (
                     <button
@@ -536,7 +535,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
                         setQuery("");
                         searchRef.current?.focus();
                       }}
-                      className="absolute right-3 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                      className="absolute right-3 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-control text-muted-foreground hover:bg-muted hover:text-foreground"
                       aria-label="Clear filter"
                     >
                       <X className="h-3 w-3" />
@@ -548,18 +547,19 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
               <div
                 id={listboxId}
                 role="listbox"
-                aria-labelledby={labelId}
-                aria-label={!label ? ariaLabel || placeholder : undefined}
+                aria-label={label || ariaLabel || placeholder}
                 aria-busy={loading || undefined}
-                className="overflow-y-auto p-1.5 scrollbar-thin max-h-[280px]"
+                className="max-h-[280px] overflow-y-auto p-1 scrollbar-thin"
               >
                 {loading ? (
-                  <div className="flex items-center justify-center gap-2 px-3 py-6 text-xs font-bold text-muted-foreground">
-                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-warm-300 border-t-forest-700" />
+                  <div className="flex items-center justify-center gap-2 px-3 py-6 text-sm text-muted-foreground">
+                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-border border-t-foreground" />
                     Loading options…
                   </div>
                 ) : filteredOptions.length === 0 ? (
-                  <p className="px-3 py-6 text-center text-xs font-bold text-muted-foreground">{resolvedEmptyMessage}</p>
+                  <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+                    {resolvedEmptyMessage}
+                  </p>
                 ) : (
                   filteredOptions.map((option, index) => {
                     const isSelected = option.value === selectedValue;
@@ -569,9 +569,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
                     return (
                       <React.Fragment key={`${option.value}-${index}`}>
                         {showGroup && (
-                          <p className="px-3 pb-1 pt-2 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
-                            {option.group}
-                          </p>
+                          <p className="px-2 pb-1 pt-2 text-overline">{option.group}</p>
                         )}
                         <button
                           ref={(node) => {
@@ -584,23 +582,23 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
                           onMouseEnter={() => setActiveIndex(index)}
                           onClick={() => chooseOption(option)}
                           className={cn(
-                            "flex min-h-[40px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-xs transition-colors cursor-pointer my-0.5",
+                            "my-0.5 flex min-h-[38px] w-full cursor-pointer items-center justify-between gap-3 rounded-control px-2 py-1.5 text-left text-sm transition-colors",
                             isSelected
-                              ? "bg-forest-50 border border-forest-200/80 font-extrabold text-forest-900"
-                              : "font-semibold text-foreground hover:bg-forest-50/50 hover:text-forest-900",
-                            isActive && !isSelected && !option.disabled && "bg-muted/60",
-                            option.disabled && "cursor-not-allowed opacity-40",
+                              ? "bg-accent font-medium text-accent-foreground"
+                              : "text-foreground hover:bg-muted",
+                            isActive && !isSelected && !option.disabled && "bg-muted",
+                            option.disabled && "cursor-not-allowed opacity-50",
                           )}
                         >
                           <span className="min-w-0 flex-1">
                             <span className="block truncate">{option.label}</span>
                             {option.description && (
-                              <span className="block truncate text-[10px] font-medium text-muted-foreground mt-0.5">
+                              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                                 {option.description}
                               </span>
                             )}
                           </span>
-                          {isSelected && <Check className="h-4 w-4 shrink-0 text-forest-700" />}
+                          {isSelected && <Check className="h-4 w-4 shrink-0 text-primary" />}
                         </button>
                       </React.Fragment>
                     );
@@ -614,73 +612,70 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
       : null;
 
     return (
-      <div className="flex w-full flex-col gap-1.5">
-        {label && (
-          <label
-            id={labelId}
-            htmlFor={selectId}
-            className="ml-0.5 select-none text-[11px] font-semibold text-warm-600 sm:text-xs"
-          >
-            {label}
-          </label>
-        )}
-        {name && <input type="hidden" name={name} value={selectedValue} />}
-        <div className="relative w-full">
-          {leftIcon && (
-            <div className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-warm-500">
-              {leftIcon}
-            </div>
-          )}
-          <button
-            ref={triggerRef}
-            id={selectId}
-            type="button"
-            role="combobox"
-            aria-haspopup="listbox"
-            aria-expanded={open}
-            aria-controls={listboxId}
-            aria-labelledby={ariaLabelledBy || labelId}
-            aria-describedby={ariaDescribedBy}
-            aria-label={!label ? ariaLabel || placeholder : undefined}
-            aria-required={required || undefined}
-            aria-invalid={Boolean(error) || undefined}
-            aria-busy={loading || undefined}
-            disabled={isDisabled}
-            onClick={() => setOpen((current) => !current)}
-            onKeyDown={handleTriggerKeyDown}
-            tabIndex={tabIndex}
-            title={title}
-            className={cn(
-              "flex h-11 min-h-[44px] w-full cursor-pointer items-center gap-2 rounded-2xl border border-warm-200/80 bg-card py-2 pl-3.5 pr-10 text-left text-xs font-bold text-foreground outline-none transition-all hover:border-forest-500/50 focus-visible:border-forest-600 focus-visible:ring-2 focus-visible:ring-forest-600/20 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60 shadow-2xs",
-              leftIcon && "pl-10",
-              !selectedValue && "text-muted-foreground",
-              error && "border-danger-400 focus-visible:border-danger-500 focus-visible:ring-danger-500/15",
-              className,
-            )}
-          >
-            <span className="min-w-0 flex-1 truncate">
-              {loading ? "Loading options…" : displayText}
-            </span>
-            {loading ? (
-              <span className="absolute right-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin rounded-full border-2 border-warm-300 border-t-forest-700" />
-            ) : (
-              <ChevronDown
+      <Field
+        label={label}
+        required={required}
+        error={error}
+        helperText={helperText}
+        htmlFor={selectId}
+      >
+        {({ describedBy, invalid, required: isRequired }) => (
+          <>
+            {name && <input type="hidden" name={name} value={selectedValue} />}
+            <div className="relative w-full">
+              {leftIcon && (
+                <span className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-muted-foreground">
+                  {leftIcon}
+                </span>
+              )}
+              <button
+                ref={triggerRef}
+                id={selectId}
+                type="button"
+                role="combobox"
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                aria-controls={listboxId}
+                aria-labelledby={ariaLabelledBy}
+                aria-describedby={ariaDescribedBy || describedBy}
+                aria-label={!label ? ariaLabel || placeholder : undefined}
+                aria-required={isRequired || undefined}
+                aria-invalid={invalid || undefined}
+                aria-busy={loading || undefined}
+                disabled={isDisabled}
+                onClick={() => setOpen((current) => !current)}
+                onKeyDown={handleTriggerKeyDown}
+                tabIndex={tabIndex}
+                title={title}
                 className={cn(
-                  "absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-warm-500 transition-transform",
-                  open && "rotate-180",
+                  controlClassName,
+                  controlHeightClassName,
+                  "flex cursor-pointer items-center gap-2 py-2 pl-3 pr-9 text-left",
+                  leftIcon && "pl-9",
+                  !selectedValue && "text-muted-foreground",
+                  error && controlErrorClassName,
+                  className,
                 )}
-              />
-            )}
-          </button>
-        </div>
-        {error && (
-          <p className="ml-0.5 text-xs font-medium text-danger-600">{error}</p>
+              >
+                <span className="min-w-0 flex-1 truncate">
+                  {loading ? "Loading options…" : displayText}
+                </span>
+                {loading ? (
+                  <span className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin rounded-full border-2 border-border border-t-foreground" />
+                ) : (
+                  <ChevronDown
+                    className={cn(
+                      "absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground transition-transform",
+                      open && "rotate-180",
+                    )}
+                  />
+                )}
+              </button>
+            </div>
+            {panel}
+          </>
         )}
-        {!error && helperText && (
-          <p className="ml-0.5 text-xs text-warm-500">{helperText}</p>
-        )}
-        {panel}
-      </div>
+      </Field>
     );
   },
 );

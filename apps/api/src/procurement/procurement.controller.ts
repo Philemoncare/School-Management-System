@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, UseGuards, Query } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, UseGuards, Query, Patch } from '@nestjs/common';
 import { ProcurementService } from './procurement.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
@@ -40,6 +40,16 @@ export class ProcurementController {
   @Roles('SCHOOL_ADMIN', 'PROCUREMENT_OFFICER', 'TEACHER', 'STAFF')
   createRequest(@ActiveSchool() schoolId: string, @CurrentUser() user: any, @Body() dto: any) {
     return this.procurementService.createPurchaseRequest(schoolId, user.id, dto);
+  }
+
+  @Patch('requests/:id/status')
+  @Roles('SCHOOL_ADMIN', 'PROCUREMENT_OFFICER')
+  updateRequestStatus(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Body() dto: any,
+  ) {
+    return this.procurementService.updatePurchaseRequestStatus(schoolId, id, dto);
   }
 
   @Get('orders')

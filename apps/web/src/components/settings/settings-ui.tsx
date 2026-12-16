@@ -2,10 +2,15 @@
 
 import React, { ReactNode } from 'react';
 import Link from 'next/link';
+import { ChevronRight, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Alert, type AlertType } from '@/components/ui/alert';
+import { ErrorState } from '@/components/ui/error-state';
+import { LoadingSpinner } from '@/components/ui/loading-state';
+import { PageHeader } from '@/components/layout/page-header';
 
 /**
  * Shared building blocks that define the SchooMA Settings standard.
@@ -17,6 +22,10 @@ import { Button } from '@/components/ui/button';
  *  - <SettingRow> for "opens another page" links (single owner of that row)
  *  - <SettingsLoading> / <SettingsError> for initial states
  *  - <SettingsNotice> for save success/error banners
+ *
+ * These are thin compositions of the shared design-system primitives
+ * (PageHeader / Card / Alert / ErrorState / LoadingSpinner) so settings pages
+ * look and behave exactly like every other page in the portal.
  */
 
 /** Roles that may modify school settings unless a page narrows/widens them. */
@@ -27,9 +36,7 @@ export const DEFAULT_SETTINGS_ROLES = ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'];
  * school so memberships from other schools never grant access here.
  */
 export function useSettingsAccess(allowedRoles: string[] = DEFAULT_SETTINGS_ROLES) {
-  const { user } = useAuth();
-  const activeSchoolId =
-    typeof window !== 'undefined' ? localStorage.getItem('schoolId') : null;
+  const { user, activeSchoolId } = useAuth();
   const roles = user ? collectUserRoles(user, activeSchoolId || undefined) : [];
   const canManage = roles.some((r) => allowedRoles.includes(r));
   return { roles, canManage };
@@ -38,24 +45,20 @@ export function useSettingsAccess(allowedRoles: string[] = DEFAULT_SETTINGS_ROLE
 export function SettingsPageHeader({
   title,
   description,
+  badge,
   actions,
+  children,
 }: {
   title: string;
   description?: string;
+  badge?: string;
   actions?: ReactNode;
+  children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-2">
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-charcoal-900">
-          {title}
-        </h1>
-        {description && (
-          <p className="text-xs text-warm-500 font-medium mt-0.5">{description}</p>
-        )}
-      </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
-    </div>
+    <PageHeader title={title} description={description} badge={badge} actions={actions}>
+      {children}
+    </PageHeader>
   );
 }
 
@@ -76,15 +79,15 @@ export function SettingsSection({
     <Card>
       <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
         <div className="flex items-start gap-2">
-          {Icon && <Icon className="w-5 h-5 mt-0.5 text-forest-700" />}
-          <div>
+          {Icon && <Icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />}
+          <div className="min-w-0">
             <CardTitle>{title}</CardTitle>
             {description && (
-              <p className="text-xs text-warm-500 mt-1">{description}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{description}</p>
             )}
           </div>
         </div>
-        {actions}
+        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </CardHeader>
       <CardContent className="space-y-4">{children}</CardContent>
     </Card>
@@ -111,30 +114,36 @@ export function SettingRow({
   return (
     <Link
       href={href}
-      className="flex items-center gap-3 p-3 rounded-lg border border-warm-200 hover:bg-forest-50/50 transition-all"
+      className="flex items-center gap-3 rounded-surface border border-border p-3 transition-colors hover:bg-muted/60"
     >
-      <Icon className="w-4 h-4 text-warm-500 shrink-0" />
-      <span className="flex-1">
-        <span className="block text-sm font-medium text-charcoal-900">{label}</span>
-        <span className="block text-[10px] text-warm-500">{description}</span>
+      <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-foreground">{label}</span>
+        <span className="block text-xs text-muted-foreground">{description}</span>
       </span>
       {!canManage && (
-        <span className="text-[10px] font-bold uppercase text-warm-400">View only</span>
+        <span className="text-overline shrink-0 text-muted-foreground">View only</span>
       )}
-      <span className="text-[10px] font-bold text-warm-400">→</span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
     </Link>
   );
 }
 
 export function SettingsLoading({ label = 'Loading settings…' }: { label?: string }) {
   return (
-    <div
-      className="flex min-h-[40vh] w-full items-center justify-center"
-      role="status"
-      aria-label={label}
-    >
-      <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-forest-700" />
+    <div className="flex min-h-[40vh] w-full items-center justify-center">
+      <LoadingSpinner label={label} />
     </div>
+  );
+}
+
+/** Compact inline busy indicator for panels that refresh without a full page load. */
+export function SettingsInlineLoading({ label = 'Refreshing…' }: { label?: string }) {
+  return (
+    <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+      {label}
+    </p>
   );
 }
 
@@ -148,33 +157,33 @@ export function SettingsError({
   onRetry?: () => void;
 }) {
   return (
-    <div className="max-w-2xl mx-auto p-6">
-      <div className="rounded-xl border border-danger-200 bg-danger-50 p-6 text-center">
-        <h2 className="text-lg font-bold text-danger-800 mb-2">{title}</h2>
-        <p className="text-danger-700 mb-4">{message}</p>
-        {onRetry && <Button onClick={onRetry}>Retry</Button>}
-      </div>
-    </div>
+    <ErrorState
+      title={title}
+      description={message}
+      action={
+        onRetry ? (
+          <Button variant="outline" onClick={onRetry}>
+            Try again
+          </Button>
+        ) : undefined
+      }
+    />
   );
 }
 
 export function SettingsNotice({
   kind,
   message,
+  title,
 }: {
-  kind: 'error' | 'success';
-  message: string;
+  kind: 'error' | 'success' | 'info' | 'warning';
+  message: ReactNode;
+  title?: string;
 }) {
-  const styles =
-    kind === 'error'
-      ? 'border-danger-200 bg-danger-50 text-danger-700'
-      : 'border-success-200 bg-success-50 text-success-700';
+  const type: AlertType = kind;
   return (
-    <div
-      className={`rounded-xl border p-4 text-sm font-semibold ${styles}`}
-      role={kind === 'error' ? 'alert' : 'status'}
-    >
+    <Alert type={type} title={title}>
       {message}
-    </div>
+    </Alert>
   );
 }

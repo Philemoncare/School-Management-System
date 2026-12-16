@@ -295,12 +295,19 @@ export class SmsService {
     return purchase;
   }
 
+  /**
+   * Cancels one of the school's own pending credit requests.
+   *
+   * The lookup is scoped to `schoolId` so a school can never cancel another
+   * school's request by guessing its identifier.
+   */
   async cancelSmsCreditPurchase(
+    schoolId: string,
     purchaseId: string,
     actorId: string,
   ) {
-    const purchase = await this.prisma.smsCreditPurchase.findUnique({
-      where: { id: purchaseId },
+    const purchase = await this.prisma.smsCreditPurchase.findFirst({
+      where: { id: purchaseId, schoolId },
       include: { school: true },
     });
     if (!purchase) throw new NotFoundException('SMS credit purchase not found');

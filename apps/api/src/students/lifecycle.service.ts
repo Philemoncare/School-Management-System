@@ -4,6 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import { OutboxService } from '../workflow/events/outbox.service';
 import { DomainEvent } from '../workflow/events/domain-event';
 import { EnrollmentStatus, StudentStatus } from '@prisma/client';
+import { BulkStudentStatusDto } from './dto/bulk-student-status.dto';
 
 const LEAVING_STATUSES: StudentStatus[] = [
   StudentStatus.WITHDRAWN,
@@ -87,5 +88,84 @@ export class LifecycleService {
 
       return updated;
     });
+  }
+
+  /**
+   * Applies the same status transition to many students of the active school.
+   * Every student is processed independently so a single failure (student not in
+   * this school, already in that status, ...) never blocks the rest of the batch.
+   */
+  async bulkUpdateStatus(
+    schoolId: string,
+    dto: BulkStudentStatusDto,
+    actorId?: string,
+  ) {
+    const ids = Array.from(new Set(dto.studentIds));
+    const reason = dto.reason?.trim() || undefined;
+
+    if (LEAVING_STATUSES.includes(dto.status) && !reason) {
+      throw new BadRequestException(
+        'A reason is required when withdrawing, transferring, or graduating students.',
+      );
+    }
+
+    const existing = await this.prisma.student.findMany({
+      where: { schoolId, id: { in: ids } },
+      select: { id: true, status: true },
+    });
+    const currentStatus = new Map(existing.map((s) => [s.id, s.status]));
+
+    const results: Array<{
+      studentId: string;
+      success: boolean;
+      unchanged?: boolean;
+      message?: string;
+    }> = [];
+
+    for (const studentId of ids) {
+      if (!currentStatus.has(studentId)) {
+        results.push({
+          studentId,
+          success: false,
+          message: 'Student not found in this school',
+        });
+        continue;
+      }
+
+      if (currentStatus.get(studentId) === dto.status) {
+        results.push({ studentId, success: true, unchanged: true });
+        continue;
+      }
+
+      try {
+        await this.updateStatus(schoolId, studentId, dto.status, reason, actorId);
+        results.push({ studentId, success: true });
+      } catch (error: any) {
+        const message =
+          error?.response?.message ?? error?.message ?? 'Unable to update this student.';
+        results.push({
+          studentId,
+          success: false,
+          message: Array.isArray(message) ? message.join(', ') : String(message),
+        });
+      }
+    }
+
+    const updated = results.filter((r) => r.success && !r.unchanged).length;
+    const unchanged = results.filter((r) => r.success && r.unchanged).length;
+    const failed = results.filter((r) => !r.success).length;
+
+    this.logger.log(
+      `Bulk status change to ${dto.status} for school ${schoolId}: ${updated} updated, ${unchanged} unchanged, ${failed} failed`,
+    );
+
+    return {
+      status: dto.status,
+      total: ids.length,
+      updated,
+      unchanged,
+      failed,
+      results,
+    };
   }
 }

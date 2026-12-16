@@ -176,10 +176,23 @@ export class HealthService {
   }
 
   async updateStudentProfile(schoolId: string, studentId: string, dto: UpdateHealthProfileDto, requesterId: string) {
-    const profile = await this.prisma.studentHealthProfile.upsert({
-      where: { studentId },
-      update: dto,
-      create: { ...dto, studentId }
+    // Resolve (or create) the profile through the tenant-scoped helper first:
+    // the previous upsert created rows without a schoolId when no profile
+    // existed yet, which left health records outside the tenant filter.
+    const existing = await this.getOrCreateProfile(schoolId, studentId);
+
+    const profile = await this.prisma.studentHealthProfile.update({
+      where: { id: existing.id },
+      data: {
+        ...(dto.bloodGroup !== undefined ? { bloodGroup: dto.bloodGroup?.trim() || null } : {}),
+        ...(dto.preferredHospital !== undefined
+          ? { preferredHospital: dto.preferredHospital?.trim() || null }
+          : {}),
+        ...(dto.emergencyInstructions !== undefined
+          ? { emergencyInstructions: dto.emergencyInstructions?.trim() || null }
+          : {}),
+        ...(dto.consentStatus !== undefined ? { consentStatus: dto.consentStatus } : {}),
+      },
     });
 
     await this.audit.log({

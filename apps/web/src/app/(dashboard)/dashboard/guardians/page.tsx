@@ -1,32 +1,30 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { apiFetch } from '@/lib/api/client';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Mail, PencilLine, Phone, Plus, RefreshCw, UserCircle, Users } from 'lucide-react';
+import { apiFetch, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
+import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
-import { showFeedback } from '@/components/layout/global-feedback';
+import { ErrorState } from '@/components/ui/error-state';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import { Pagination } from '@/components/ui/pagination';
+import { SearchField } from '@/components/ui/search-field';
 import {
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  Loader2,
-  Plus,
-  RefreshCw,
-  Search,
-  Users,
-  UserCircle,
-  Mail,
-  Phone,
-  AlertCircle,
-  Edit3,
-  Trash2,
-} from 'lucide-react';
-
-const PAGE_SIZE = 20;
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 interface GuardianRow {
   id: string;
@@ -37,27 +35,42 @@ interface GuardianRow {
   _count?: { students?: number };
 }
 
+interface GuardianMeta {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+const DEFAULT_META: GuardianMeta = { total: 0, page: 1, limit: 20, totalPages: 1 };
+
 export default function GuardiansPage() {
+  const router = useRouter();
   const { user, activeSchoolId } = useAuth();
-  const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
+  const roles = React.useMemo(
+    () => collectUserRoles(user, activeSchoolId),
+    [user, activeSchoolId],
+  );
   const canManage = roles.some((role) =>
     ['SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST'].includes(role),
   );
 
   const [items, setItems] = useState<GuardianRow[]>([]);
-  const [meta, setMeta] = useState({ total: 0, page: 1, limit: PAGE_SIZE, totalPages: 1 });
+  const [meta, setMeta] = useState<GuardianMeta>(DEFAULT_META);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // Debounce so a typed word does not fire one request per keystroke.
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const timer = window.setTimeout(() => {
       setPage(1);
       setSearch(searchInput.trim());
     }, 300);
-    return () => clearTimeout(timer);
+    return () => window.clearTimeout(timer);
   }, [searchInput]);
 
   const loadGuardians = useCallback(async () => {
@@ -66,227 +79,215 @@ export default function GuardiansPage() {
     try {
       const params = new URLSearchParams({
         page: String(page),
-        limit: String(PAGE_SIZE),
+        limit: String(pageSize),
       });
       if (search) params.set('search', search);
       const result = await apiFetch(`/guardians?${params.toString()}`);
-      setItems(Array.isArray(result?.items) ? result.items : []);
-      setMeta(result?.meta ?? { total: 0, page, limit: PAGE_SIZE, totalPages: 1 });
-    } catch (err: any) {
+      setItems(Array.isArray(result?.items) ? (result.items as GuardianRow[]) : []);
+      setMeta({ ...DEFAULT_META, ...(result?.meta ?? {}), page, limit: pageSize });
+    } catch (err) {
       setItems([]);
-      setError(err?.message || 'Could not load guardians.');
+      setMeta(DEFAULT_META);
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [page, search]);
+  }, [page, pageSize, search]);
 
   useEffect(() => {
     loadGuardians();
   }, [loadGuardians]);
 
-  const rangeStart = meta.total === 0 ? 0 : (meta.page - 1) * meta.limit + 1;
-  const rangeEnd = Math.min(meta.page * meta.limit, meta.total);
+  const activeFilters = search.trim() ? 1 : 0;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
-            <UserCircle className="mr-2 h-5 w-5 text-forest-700" />
-            Parents &amp; Guardians
-          </h1>
-          <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
-            Verified guardians linked to students. Used for SMS/Email communication
-            and parent portal access.
-          </p>
-        </div>
-        {canManage && (
-          <Link
-            href="/dashboard/guardians/new"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-forest-800 px-4 py-2.5 text-sm font-semibold text-ivory-50 shadow-xs transition-colors hover:bg-forest-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30 sm:w-auto"
-          >
-            <Plus size={16} />
-            Add Guardian
-          </Link>
-        )}
-      </div>
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="w-full max-w-md">
-          <Input
-            type="search"
-            aria-label="Search guardians"
-            placeholder="Search by name, email, or phone..."
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-            leftIcon={<Search size={16} />}
-          />
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={loadGuardians}
-          disabled={loading}
-          leftIcon={<RefreshCw size={14} className={loading ? 'animate-spin' : undefined} />}
-        >
-          Refresh
-        </Button>
-      </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-danger-200 bg-danger-50 p-4 text-xs font-semibold text-danger-700 sm:flex-row sm:items-center sm:justify-between sm:text-sm"
-        >
-          <span>{error}</span>
-          <Button variant="outline" size="sm" onClick={loadGuardians}>
-            Try again
-          </Button>
-        </div>
-      )}
-
-      {loading && items.length === 0 ? (
-        <div className="flex items-center justify-center gap-2 py-16 text-sm font-medium text-warm-500">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading guardians…
-        </div>
-      ) : items.length === 0 && !error ? (
-        <EmptyState
-          icon={<Users className="h-8 w-8" />}
-          title={search ? 'No matching guardians' : 'No guardians yet'}
-          description={
-            search
-              ? `No guardian matches "${search}". Try a different name or contact.`
-              : 'No guardians have been registered yet. Add a guardian and link them to students.'
-          }
-          actionButton={
-            canManage && !search ? (
-              <Link
-                href="/dashboard/guardians/new"
-                className="inline-flex items-center gap-2 rounded-lg bg-forest-800 px-4 py-2.5 text-sm font-semibold text-ivory-50 hover:bg-forest-900"
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Students & families"
+        title="Parents & guardians"
+        description="Guardians linked to students in this school. They receive attendance alerts and can be given parent portal access."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              onClick={loadGuardians}
+              isLoading={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
+            </Button>
+            {canManage && (
+              <Button
+                onClick={() => router.push('/dashboard/guardians/new')}
+                leftIcon={<Plus className="h-4 w-4" />}
               >
-                <Plus size={16} />
-                Add Guardian
-              </Link>
-            ) : undefined
-          }
+                Add guardian
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      <FilterBar
+        activeCount={activeFilters}
+        onReset={() => {
+          setSearchInput('');
+          setSearch('');
+          setPage(1);
+        }}
+      >
+        <SearchField
+          value={searchInput}
+          onValueChange={setSearchInput}
+          placeholder="Search by name, email or phone"
+          aria-label="Search guardians"
+          containerClassName="sm:w-80"
         />
-      ) : (
-        <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-warm-200">
-              <caption className="sr-only">Guardians and their linked students</caption>
-              <thead className="bg-ivory-50">
-                <tr>
-                  {[
-                    'Guardian',
-                    'Relationship',
-                    'Contact',
-                    'Students',
-                    'Actions',
-                  ].map((heading) => (
-                    <th
-                      key={heading}
-                      scope="col"
-                      className={`px-4 py-3 text-[11px] font-bold uppercase tracking-wide text-warm-500 sm:px-6 ${heading === 'Actions' ? 'text-right' : 'text-left'}`}
-                    >
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-warm-100 bg-card">
-                {items.map((guardian) => {
-                  const fullName = `${guardian.firstName} ${guardian.lastName}`;
-                  return (
-                    <tr key={guardian.id} className="transition-colors hover:bg-sage-50/40">
-                      <td className="whitespace-nowrap px-4 py-3.5 sm:px-6">
-                        <div className="flex items-center gap-3">
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sage-100 text-forest-800">
-                            <UserCircle size={16} />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-charcoal-900">
-                              {fullName}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs text-warm-600 sm:px-6">
-                        {guardian.email ? (
-                          <div className="flex items-center gap-1.5 text-xs text-warm-600">
-                            <Mail size={12} /> {guardian.email}
-                          </div>
-                        ) : (
-                          <span className="text-warm-400">No email</span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs text-warm-600 sm:px-6">
-                        {guardian.phone ? (
-                          <div className="flex items-center gap-1.5 text-xs text-warm-600">
-                            <Phone size={12} /> {guardian.phone}
-                          </div>
-                        ) : (
-                          <span className="text-warm-400">No phone</span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs font-semibold text-charcoal-800 sm:px-6">
-                        {guardian._count?.students ?? 0}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right text-xs font-bold sm:px-6">
-                        <Link
-                          href={`/dashboard/guardians/${guardian.id}`}
-                          className="text-forest-700 underline-offset-4 hover:text-forest-950 hover:underline"
-                        >
-                          View Details
-                        </Link>
-                        {canManage && (
-                          <>
-                            <br />
-                            <Link
-                              href={`/dashboard/guardians/${guardian.id}?edit=1`}
-                              className="text-xs text-danger-600 hover:text-danger-800 hover:underline"
-                            >
-                              Edit
-                            </Link>
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+      </FilterBar>
 
-          <div className="flex flex-col items-center justify-between gap-3 border-t border-warm-100 bg-ivory-50/60 px-4 py-3 sm:flex-row sm:px-6">
-            <p className="text-xs font-medium text-warm-500">
-              Showing {rangeStart}&ndash;{rangeEnd} of {meta.total} guardian{meta.total === 1 ? '' : 's'}
-            </p>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((current) => Math.max(1, current - 1))}
-                disabled={loading || meta.page <= 1}
-                leftIcon={<ChevronLeft size={14} />}
-              >
-                Previous
-              </Button>
-              <span className="text-xs font-semibold text-warm-600">
-                Page {meta.page} of {meta.totalPages || 1}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((current) => Math.min(meta.totalPages || 1, current + 1))}
-                disabled={loading || meta.page >= (meta.totalPages || 1)}
-                rightIcon={<ChevronRight size={14} />}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
-        </div>
+      <Card className="overflow-hidden">
+        <CardContent className="p-0">
+          {loading ? (
+            <SkeletonTable rows={6} />
+          ) : error ? (
+            <ErrorState
+              title="Could not load guardians"
+              description={error}
+              action={
+                <Button variant="outline" onClick={loadGuardians}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : (
+            <TableContainer className="rounded-none border-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Guardian</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Phone</TableHead>
+                    <TableHead>Students</TableHead>
+                    <TableHead align="right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.length === 0 ? (
+                    <TableEmptyRow colSpan={5}>
+                      {search ? (
+                        <EmptyState
+                          icon={<Users className="h-6 w-6" />}
+                          title="No guardians match this search"
+                          description={`Nothing matched "${search}". Try another name, email address or phone number.`}
+                          actionButton={
+                            <Button
+                              variant="outline"
+                              onClick={() => {
+                                setSearchInput('');
+                                setSearch('');
+                                setPage(1);
+                              }}
+                            >
+                              Clear search
+                            </Button>
+                          }
+                        />
+                      ) : (
+                        <EmptyState
+                          icon={<UserCircle className="h-6 w-6" />}
+                          title="No guardians linked yet"
+                          description="A guardian appears here once they are linked to a student in this school. Add a guardian and link them to a student to get started."
+                          actionButton={
+                            canManage ? (
+                              <Button
+                                onClick={() => router.push('/dashboard/guardians/new')}
+                                leftIcon={<Plus className="h-4 w-4" />}
+                              >
+                                Add guardian
+                              </Button>
+                            ) : undefined
+                          }
+                        />
+                      )}
+                    </TableEmptyRow>
+                  ) : (
+                    items.map((guardian) => (
+                      <TableRow key={guardian.id}>
+                        <TableCell className="font-medium text-foreground">
+                          {guardian.firstName} {guardian.lastName}
+                        </TableCell>
+                        <TableCell>
+                          {guardian.email ? (
+                            <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
+                              <Mail className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                              {guardian.email}
+                            </span>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">No email</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {guardian.phone ? (
+                            <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
+                              <Phone className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                              {guardian.phone}
+                            </span>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">No phone</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
+                            <Users className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                            {guardian._count?.students ?? 0}
+                          </span>
+                        </TableCell>
+                        <TableCell align="right">
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => router.push(`/dashboard/guardians/${guardian.id}`)}
+                            >
+                              View
+                            </Button>
+                            {canManage && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  router.push(`/dashboard/guardians/${guardian.id}?edit=1`)
+                                }
+                                leftIcon={<PencilLine className="h-3.5 w-3.5" />}
+                              >
+                                Edit
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </CardContent>
+      </Card>
+
+      {!loading && !error && meta.total > 0 && (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={meta.total}
+          isLoading={loading}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+          pageSizeOptions={[10, 20, 50]}
+        />
       )}
     </div>
   );

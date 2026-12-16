@@ -111,6 +111,7 @@ export class AssessmentsService {
       data: {
         ...(dto.name ? { name: dto.name.trim() } : {}),
         ...(code ? { code } : {}),
+        ...(dto.category ? { category: dto.category } : {}),
         ...(dto.description !== undefined
           ? { description: dto.description?.trim() || null }
           : {}),
@@ -276,6 +277,8 @@ export class AssessmentsService {
         class: true,
         section: true,
         subject: true,
+        academicYear: true,
+        term: true,
         _count: { select: { scores: true } },
       },
       orderBy: { createdAt: 'desc' },
@@ -290,6 +293,8 @@ export class AssessmentsService {
         class: true,
         section: true,
         subject: true,
+        academicYear: true,
+        term: true,
         components: true,
         scores: {
           include: { student: true }
@@ -326,9 +331,64 @@ export class AssessmentsService {
       });
     }
 
+    const code = dto.code?.trim();
+    if (code && code.toLowerCase() !== assessment.code.toLowerCase()) {
+      const duplicate = await this.prisma.assessment.findFirst({
+        where: {
+          schoolId,
+          academicYearId: assessment.academicYearId,
+          code: { equals: code, mode: 'insensitive' },
+          NOT: { id },
+        },
+        select: { id: true },
+      });
+      if (duplicate) {
+        throw new ConflictException(
+          `An assessment with code "${code}" already exists for this academic year.`,
+        );
+      }
+    }
+
+    if (dto.totalMarks !== undefined) {
+      if (!Number.isFinite(dto.totalMarks) || dto.totalMarks <= 0) {
+        throw new BadRequestException('Total marks must be greater than zero.');
+      }
+      if (dto.totalMarks !== assessment.totalMarks) {
+        // Recorded scores store their own maximum and percentage, so changing
+        // the total would silently invalidate every mark already entered.
+        const scoreCount = await this.prisma.studentAssessmentScore.count({
+          where: { assessmentId: id, schoolId },
+        });
+        if (scoreCount > 0) {
+          throw new BadRequestException(
+            `Total marks cannot be changed because ${scoreCount} score${
+              scoreCount === 1 ? ' has' : 's have'
+            } already been recorded. Create a new assessment instead.`,
+          );
+        }
+      }
+    }
+
     const updated = await this.prisma.assessment.update({
       where: { id },
-      data: dto,
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(code ? { code } : {}),
+        ...(dto.description !== undefined
+          ? { description: dto.description?.trim() || null }
+          : {}),
+        ...(dto.totalMarks !== undefined ? { totalMarks: dto.totalMarks } : {}),
+        ...(dto.weight !== undefined ? { weight: dto.weight } : {}),
+      },
+      include: {
+        assessmentType: true,
+        class: true,
+        section: true,
+        subject: true,
+        academicYear: true,
+        term: true,
+        _count: { select: { scores: true } },
+      },
     });
 
     await this.audit.log({

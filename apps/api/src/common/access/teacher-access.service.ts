@@ -9,6 +9,8 @@ const MANAGER_ROLES = new Set([
   'PLATFORM_SUPER_ADMIN',
 ]);
 
+const WHOLE_SCHOOL_PERFORMANCE_PERMISSION = 'school.results.read.all';
+
 export interface ScopeAssignment {
   id: string;
   subjectId: string;
@@ -69,12 +71,25 @@ export class TeacherAccessService {
     const isManager = names.some((name) => MANAGER_ROLES.has(name));
     const isTeacher = names.includes('TEACHER');
 
+    // A school admin can explicitly grant a teacher whole-school performance
+    // access without promoting them to a manager role (see spec 2.D). This is
+    // checked against the school-scoped Role/RolePermission rows only — never
+    // inferred from the role name alone.
+    let hasWholeSchoolPerformanceGrant = false;
+    if (isTeacher && !isManager && actorId) {
+      hasWholeSchoolPerformanceGrant = await this.hasPermission(
+        schoolId,
+        actorId,
+        WHOLE_SCHOOL_PERFORMANCE_PERMISSION,
+      );
+    }
+
     const base: TeacherScope = {
       actorId,
       roleNames: names,
       isTeacher,
       isManager,
-      unrestricted: !isTeacher || isManager,
+      unrestricted: !isTeacher || isManager || hasWholeSchoolPerformanceGrant,
       teacherId: null,
       assignments: [],
       sectionIds: [],
@@ -165,5 +180,15 @@ export class TeacherAccessService {
       select: { id: true },
     });
     if (!enrollment) throw new ForbiddenException(message);
+  }
+
+  private async hasPermission(schoolId: string, userId: string, permissionName: string): Promise<boolean> {
+    const userRoles = await this.prisma.userRole.findMany({
+      where: { userId, schoolId },
+      include: { role: { include: { permissions: { include: { permission: true } } } } },
+    });
+    return userRoles.some((userRole) =>
+      userRole.role.permissions.some((rolePermission) => rolePermission.permission.name === permissionName),
+    );
   }
 }

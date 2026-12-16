@@ -139,17 +139,32 @@ export class ResultCalculationService {
     });
   }
 
-  async rankStudents(classId: string, academicYearId: string, termId?: string) {
+  /**
+   * Ranks the overall results of one class. When no term is supplied every term
+   * of the academic year is ranked inside its own term, so positions are never
+   * mixed across terms. Results are always scoped to the calling school.
+   */
+  async rankStudents(schoolId: string, classId: string, academicYearId: string, termId?: string | null) {
     const results = await this.prisma.overallResult.findMany({
-      where: { classId, academicYearId, termId },
+      where: { schoolId, classId, academicYearId, ...(termId === undefined ? {} : { termId: termId ?? null }) },
       orderBy: { averagePercentage: 'desc' }
     });
 
-    for (let i = 0; i < results.length; i++) {
-      await this.prisma.overallResult.update({
-        where: { id: results[i].id },
-        data: { position: i + 1, totalStudents: results.length }
-      });
+    const byTerm = new Map<string, typeof results>();
+    for (const result of results) {
+      const key = result.termId ?? 'annual';
+      const bucket = byTerm.get(key);
+      if (bucket) bucket.push(result);
+      else byTerm.set(key, [result]);
+    }
+
+    for (const bucket of byTerm.values()) {
+      for (let i = 0; i < bucket.length; i++) {
+        await this.prisma.overallResult.update({
+          where: { id: bucket[i].id },
+          data: { position: i + 1, totalStudents: bucket.length }
+        });
+      }
     }
   }
 }

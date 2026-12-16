@@ -1,128 +1,524 @@
 ﻿'use client';
 
-import React, { useEffect, useState } from 'react';
-import { apiFetch } from '@/lib/api/client';
-import {
-  AlertCircle,
-  CheckCircle,
-  ChevronRight,
-  Clock,
-  FileText,
-  Loader2,
-  Plus,
-  Search,
-  XCircle,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { CreditCard, Eye, FileText, RefreshCw } from 'lucide-react';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { PageHeader } from '@/components/layout/page-header';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { SkeletonTable, LoadingSpinner } from '@/components/ui/loading-state';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { SearchField } from '@/components/ui/search-field';
+import { Select } from '@/components/ui/input';
+import { Pagination } from '@/components/ui/pagination';
+import { Modal } from '@/components/ui/modal';
+import { StatusBadge, humanizeStatus } from '@/components/ui/badge';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
-export default function InvoicesPage() {
-  const [invoices, setInvoices] = useState<any[]>([]);
+interface InvoiceItem {
+  id: string;
+  description: string;
+  unitAmount?: string | number;
+  totalAmount: string | number;
+  feeCategory?: { id: string; name: string; code: string } | null;
+}
+
+interface InvoiceRow {
+  id: string;
+  invoiceNumber: string;
+  currency: string;
+  subtotal: string | number;
+  discountTotal: string | number;
+  totalAmount: string | number;
+  amountPaid: string | number;
+  balance: string | number;
+  status: string;
+  issueDate: string;
+  dueDate: string;
+  student?: { id: string; firstName?: string; lastName?: string; studentNumber?: string } | null;
+  items?: InvoiceItem[];
+}
+
+interface InvoiceDetail extends InvoiceRow {
+  academicYear?: { name?: string } | null;
+  term?: { name?: string } | null;
+  class?: { name?: string } | null;
+  allocations?: Array<{
+    id: string;
+    amount: string | number;
+    payment?: {
+      id: string;
+      paymentReference: string;
+      paymentDate: string;
+      status: string;
+      paymentMethod: string;
+    } | null;
+  }>;
+}
+
+const INVOICE_STATUSES = [
+  'DRAFT',
+  'ISSUED',
+  'PARTIALLY_PAID',
+  'PAID',
+  'OVERDUE',
+  'VOID',
+  'CANCELLED',
+];
+
+function money(value: unknown, currency?: string | null) {
+  const amount = Number(value ?? 0);
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
+  if (/^[A-Z]{3}$/.test(code)) {
+    try {
+      return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(safe);
+    } catch {
+      // Unknown ISO code — fall through to a plain amount.
+    }
+  }
+  return safe.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function formatDate(value?: string | null) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function studentName(student?: { firstName?: string; lastName?: string } | null) {
+  if (!student) return 'Unknown student';
+  const name = `${student.firstName ?? ''} ${student.lastName ?? ''}`.trim();
+  return name || 'Unknown student';
+}
+
+export default function FinanceInvoicesPage() {
+  const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<InvoiceDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
 
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      setLoading(true);
-      setError('');
-      apiFetch(`/finance/invoices?search=${encodeURIComponent(search.trim())}`)
-        .then(setInvoices)
-        .catch((err) => setError(err.message || 'Unable to load invoices.'))
-        .finally(() => setLoading(false));
-    }, 300);
-    return () => clearTimeout(timeout);
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(timer);
   }, [search]);
 
-  return (
-    <div className="p-8">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
-        <div>
-          <h1 className="text-3xl font-semibold text-charcoal-900 tracking-tight">Fee Invoices</h1>
-          <p className="text-warm-500 mt-1">Generate and manage student fee bills.</p>
-        </div>
-        <Link href="/accountant/billing/new" className="bg-forest-700 text-white px-6 py-2.5 rounded-xl font-semibold hover:bg-forest-800 flex items-center gap-2">
-          <Plus size={18} /> Create New Invoice
-        </Link>
-      </div>
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const params = new URLSearchParams();
+      if (debouncedSearch) params.set('search', debouncedSearch);
+      if (statusFilter) params.set('status', statusFilter);
+      const query = params.toString();
+      const data = await apiFetch(`/finance/invoices${query ? `?${query}` : ''}`);
+      setInvoices(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setInvoices([]);
+      setError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [debouncedSearch, statusFilter]);
 
-      {error && (
-        <div className="mb-6 flex items-start gap-3 rounded-xl border border-danger-200 bg-danger-50 p-4 text-danger-700">
-          <AlertCircle size={18} className="shrink-0 mt-0.5" />
-          <p className="text-sm font-semibold">{error}</p>
-        </div>
-      )}
+  useEffect(() => {
+    load();
+  }, [load]);
 
-      <div className="bg-card border border-warm-200 rounded-xl shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-warm-100 flex items-center gap-4 bg-ivory-50/50">
-          <div className="flex-1 bg-card border border-warm-200 px-4 py-2.5 rounded-xl flex items-center">
-            <Search size={18} className="text-warm-400 mr-3" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} type="text" placeholder="Search by invoice number or student name..." className="bg-transparent border-none w-full focus:ring-0 text-sm font-medium outline-none" />
-          </div>
-        </div>
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, statusFilter]);
 
-        <div className="relative overflow-x-auto min-h-[300px]">
-          {loading && <div className="absolute inset-0 bg-card/60 z-10 flex items-center justify-center"><Loader2 className="animate-spin text-forest-700" size={32} /></div>}
-          <table className="min-w-full divide-y divide-warm-200">
-            <thead className="bg-ivory-50">
-              <tr>
-                <th className="px-8 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Invoice Details</th>
-                <th className="px-8 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Student</th>
-                <th className="px-8 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Amount</th>
-                <th className="px-8 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Status</th>
-                <th className="px-8 py-4 text-right text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Open</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-warm-100 bg-card">
-              {invoices.map((invoice) => (
-                <tr key={invoice.id} className="hover:bg-ivory-50 transition-colors">
-                  <td className="px-8 py-5">
-                    <p className="text-sm font-semibold text-charcoal-900 leading-tight">{invoice.invoiceNumber}</p>
-                    <p className="text-[11px] font-bold text-warm-400 uppercase mt-0.5 tracking-tight">Due: {new Date(invoice.dueDate).toLocaleDateString()}</p>
-                  </td>
-                  <td className="px-8 py-5">
-                    <p className="text-sm font-semibold text-warm-700">{invoice.student.firstName} {invoice.student.lastName}</p>
-                    <p className="text-[11px] font-medium text-warm-400">{invoice.student.studentNumber}</p>
-                  </td>
-                  <td className="px-8 py-5">
-                    <p className="text-sm font-semibold text-charcoal-900">{invoice.currency} {parseFloat(invoice.totalAmount).toFixed(2)}</p>
-                    <p className="text-[11px] font-medium text-danger-500">Balance: {invoice.currency} {parseFloat(invoice.balance).toFixed(2)}</p>
-                  </td>
-                  <td className="px-8 py-5"><StatusBadge status={invoice.status} /></td>
-                  <td className="px-8 py-5 text-right">
-                    <Link href={`/accountant/invoices/${invoice.id}`} className="inline-flex p-2 text-warm-400 hover:text-forest-700 transition-colors" aria-label={`Open ${invoice.invoiceNumber}`}><ChevronRight size={18} /></Link>
-                  </td>
-                </tr>
-              ))}
-              {invoices.length === 0 && !loading && (
-                <tr>
-                  <td colSpan={5} className="px-8 py-20 text-center">
-                    <FileText className="mx-auto text-warm-200 mb-4" size={64} />
-                    <p className="text-warm-400 font-bold text-lg">No invoices found</p>
-                    <p className="text-warm-400 text-sm mt-1">Invoices will appear here once students are billed.</p>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+  const openDetail = useCallback(async (id: string) => {
+    setDetailId(id);
+    setDetail(null);
+    setDetailError('');
+    setDetailLoading(true);
+    try {
+      const data = await apiFetch(`/finance/invoices/${id}`);
+      setDetail(data);
+    } catch (err) {
+      setDetailError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setDetailLoading(false);
+    }
+  }, []);
+
+  function closeDetail() {
+    setDetailId(null);
+    setDetail(null);
+    setDetailError('');
+  }
+
+  const paged = useMemo(
+    () => invoices.slice((page - 1) * pageSize, page * pageSize),
+    [invoices, page, pageSize],
   );
-}
 
-function StatusBadge({ status }: { status: string }) {
-  const configs: Record<string, { color: string; icon: any }> = {
-    PAID: { color: 'bg-success-100 text-success-700', icon: CheckCircle },
-    ISSUED: { color: 'bg-sage-100 text-forest-800', icon: Clock },
-    PARTIALLY_PAID: { color: 'bg-terracotta-100 text-terracotta-700', icon: Clock },
-    OVERDUE: { color: 'bg-danger-100 text-danger-700', icon: AlertCircle },
-    VOID: { color: 'bg-warm-100 text-warm-700', icon: XCircle },
-  };
-  const config = configs[status] || configs.ISSUED;
-  const Icon = config.icon;
+  const activeFilters = (search.trim() ? 1 : 0) + (statusFilter ? 1 : 0);
+
   return (
-    <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-tight ${config.color}`}>
-      <Icon size={12} /> {status.replace(/_/g, ' ')}
-    </span>
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Finance"
+        title="Fee invoices"
+        description="Every student fee invoice issued by your school, with its paid amount, balance and status."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={load}
+              disabled={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
+            </Button>
+            <Link href="/dashboard/finance/payments">
+              <Button size="sm" leftIcon={<CreditCard className="h-4 w-4" />}>
+                Record payment
+              </Button>
+            </Link>
+          </>
+        }
+      />
+
+      <Card className="overflow-hidden">
+        <div className="p-4 sm:px-5">
+          <FilterBar
+            activeCount={activeFilters}
+            onReset={() => {
+              setSearch('');
+              setStatusFilter('');
+            }}
+          >
+            <div className="min-w-[220px] flex-1">
+              <SearchField
+                value={search}
+                onValueChange={setSearch}
+                placeholder="Search invoice number, student name or number…"
+                aria-label="Search invoices"
+              />
+            </div>
+            <div className="w-full sm:w-52">
+              <Select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                options={[
+                  { value: '', label: 'All statuses' },
+                  ...INVOICE_STATUSES.map((status) => ({
+                    value: status,
+                    label: humanizeStatus(status),
+                  })),
+                ]}
+              />
+            </div>
+          </FilterBar>
+        </div>
+
+        {loading ? (
+          <div className="p-4 sm:p-6">
+            <SkeletonTable rows={6} />
+          </div>
+        ) : error ? (
+          <div className="p-4 sm:p-6">
+            <ErrorState
+              title="Invoices could not be loaded"
+              description={error}
+              action={
+                <Button variant="outline" size="sm" onClick={load}>
+                  Try again
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <>
+            <TableContainer className="rounded-none border-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Invoice</TableHead>
+                    <TableHead>Student</TableHead>
+                    <TableHead>Issued</TableHead>
+                    <TableHead>Due</TableHead>
+                    <TableHead align="right">Total</TableHead>
+                    <TableHead align="right">Paid</TableHead>
+                    <TableHead align="right">Balance</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead align="right">Open</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {paged.length === 0 ? (
+                    <TableEmptyRow colSpan={9}>
+                      <EmptyState
+                        icon={<FileText className="h-6 w-6" />}
+                        title={invoices.length === 0 ? 'No invoices yet' : 'No invoices match these filters'}
+                        description={
+                          invoices.length === 0
+                            ? 'Invoices appear here once students have been billed.'
+                            : 'Adjust the search or status filter to see more invoices.'
+                        }
+                      />
+                    </TableEmptyRow>
+                  ) : (
+                    paged.map((invoice) => (
+                      <TableRow key={invoice.id}>
+                        <TableCell className="font-medium text-foreground">
+                          {invoice.invoiceNumber}
+                          {invoice.items?.length ? (
+                            <p className="mt-0.5 line-clamp-1 text-xs font-normal text-muted-foreground">
+                              {invoice.items.map((item) => item.description).join(', ')}
+                            </p>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          {studentName(invoice.student)}
+                          {invoice.student?.studentNumber && (
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              {invoice.student.studentNumber}
+                            </p>
+                          )}
+                        </TableCell>
+                        <TableCell>{formatDate(invoice.issueDate)}</TableCell>
+                        <TableCell>{formatDate(invoice.dueDate)}</TableCell>
+                        <TableCell align="right">
+                          {money(invoice.totalAmount, invoice.currency)}
+                        </TableCell>
+                        <TableCell align="right">
+                          {money(invoice.amountPaid, invoice.currency)}
+                        </TableCell>
+                        <TableCell align="right" className="font-medium text-foreground">
+                          {money(invoice.balance, invoice.currency)}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={invoice.status} />
+                        </TableCell>
+                        <TableCell align="right">
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            onClick={() => openDetail(invoice.id)}
+                            leftIcon={<Eye className="h-3.5 w-3.5" />}
+                          >
+                            View
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+
+            {invoices.length > 0 && (
+              <div className="border-t border-border px-4 py-3 sm:px-5">
+                <Pagination
+                  page={page}
+                  pageSize={pageSize}
+                  total={invoices.length}
+                  onPageChange={setPage}
+                  onPageSizeChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                  }}
+                />
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+
+      <Modal
+        isOpen={Boolean(detailId)}
+        onClose={closeDetail}
+        title={detail ? `Invoice ${detail.invoiceNumber}` : 'Invoice'}
+        size="xl"
+        footerActions={
+          <Button variant="outline" onClick={closeDetail}>
+            Close
+          </Button>
+        }
+      >
+        {detailLoading ? (
+          <LoadingSpinner label="Loading invoice…" />
+        ) : detailError ? (
+          <ErrorState
+            title="This invoice could not be loaded"
+            description={detailError}
+            action={
+              detailId ? (
+                <Button variant="outline" size="sm" onClick={() => openDetail(detailId)}>
+                  Try again
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : detail ? (
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <p className="text-overline">Student</p>
+                <p className="text-sm font-medium text-foreground">{studentName(detail.student)}</p>
+                {detail.student?.studentNumber && (
+                  <p className="text-xs text-muted-foreground">{detail.student.studentNumber}</p>
+                )}
+              </div>
+              <div>
+                <p className="text-overline">Period</p>
+                <p className="text-sm text-foreground">
+                  {detail.academicYear?.name ?? '—'}
+                  {detail.term?.name ? ` · ${detail.term.name}` : ''}
+                  {detail.class?.name ? ` · ${detail.class.name}` : ''}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Issued {formatDate(detail.issueDate)} · Due {formatDate(detail.dueDate)}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-overline mb-2">Line items</p>
+              <TableContainer>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Description</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead align="right">Amount</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(detail.items ?? []).length === 0 ? (
+                      <TableEmptyRow colSpan={3}>
+                        <EmptyState
+                          title="No line items"
+                          description="This invoice was created without itemised fee lines."
+                        />
+                      </TableEmptyRow>
+                    ) : (
+                      detail.items!.map((item) => (
+                        <TableRow key={item.id}>
+                          <TableCell className="font-medium text-foreground">
+                            {item.description}
+                          </TableCell>
+                          <TableCell>{item.feeCategory?.name ?? '—'}</TableCell>
+                          <TableCell align="right">
+                            {money(item.totalAmount, detail.currency)}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </div>
+
+            <div className="ml-auto w-full max-w-xs space-y-1.5 text-sm">
+              <div className="flex justify-between text-muted-foreground">
+                <span>Subtotal</span>
+                <span>{money(detail.subtotal, detail.currency)}</span>
+              </div>
+              {Number(detail.discountTotal ?? 0) > 0 && (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Discount</span>
+                  <span>-{money(detail.discountTotal, detail.currency)}</span>
+                </div>
+              )}
+              <div className="flex justify-between border-t border-border pt-2 font-semibold text-foreground">
+                <span>Total</span>
+                <span>{money(detail.totalAmount, detail.currency)}</span>
+              </div>
+              <div className="flex justify-between text-muted-foreground">
+                <span>Paid</span>
+                <span>{money(detail.amountPaid, detail.currency)}</span>
+              </div>
+              <div className="flex justify-between font-semibold text-foreground">
+                <span>Balance</span>
+                <span>{money(detail.balance, detail.currency)}</span>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-overline mb-2">Payments applied</p>
+              <TableContainer>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Reference</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Method</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead align="right">Allocated</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(detail.allocations ?? []).length === 0 ? (
+                      <TableEmptyRow colSpan={5}>
+                        <EmptyState
+                          title="No payments applied"
+                          description="No payment has been allocated to this invoice yet."
+                        />
+                      </TableEmptyRow>
+                    ) : (
+                      detail.allocations!.map((allocation) => (
+                        <TableRow key={allocation.id}>
+                          <TableCell className="font-medium text-foreground">
+                            {allocation.payment?.paymentReference ?? '—'}
+                          </TableCell>
+                          <TableCell>{formatDate(allocation.payment?.paymentDate)}</TableCell>
+                          <TableCell>
+                            {humanizeStatus(allocation.payment?.paymentMethod)}
+                          </TableCell>
+                          <TableCell>
+                            <StatusBadge status={allocation.payment?.status} />
+                          </TableCell>
+                          <TableCell align="right">
+                            {money(allocation.amount, detail.currency)}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <StatusBadge status={detail.status} />
+              <Link href="/dashboard/finance/payments">
+                <Button size="sm" leftIcon={<CreditCard className="h-4 w-4" />}>
+                  Record a payment
+                </Button>
+              </Link>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+    </div>
   );
 }

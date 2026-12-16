@@ -1,107 +1,242 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { apiFetch } from '@/lib/api/client';
-import {
-  Users,
-  Plus,
-  Search,
-  Mail,
-  Phone,
-  ArrowRight,
-  MoreVertical,
-  Building2,
-  CheckCircle,
-  AlertCircle
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { PageHeader } from '@/components/layout/page-header';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { StatusBadge } from '@/components/ui/badge';
+import { Select } from '@/components/ui/input';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { SearchField } from '@/components/ui/search-field';
+import { Pagination } from '@/components/ui/pagination';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Building2, Plus, RefreshCw, Search } from 'lucide-react';
+
+interface Supplier {
+  id: string;
+  code: string;
+  name: string;
+  contactName: string | null;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  categories: string[];
+  status: string;
+}
+
+const STATUS_OPTIONS = [
+  { value: 'ALL', label: 'All statuses' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'INACTIVE', label: 'Inactive' },
+  { value: 'SUSPENDED', label: 'Suspended' },
+  { value: 'ARCHIVED', label: 'Archived' },
+];
+
+const PAGE_SIZE = 10;
 
 export default function SuppliersPage() {
-  const [suppliers, setSuppliers] = useState<any[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('ALL');
+  const [page, setPage] = useState(1);
 
-  useEffect(() => {
-    apiFetch('/procurement/suppliers')
-      .then(setSuppliers)
-      .finally(() => setLoading(false));
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await apiFetch('/procurement/suppliers');
+      setSuppliers(Array.isArray(data) ? (data as Supplier[]) : []);
+    } catch (err) {
+      setSuppliers([]);
+      setError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const filteredSuppliers = suppliers.filter(s =>
-    s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    s.code.toLowerCase().includes(searchQuery.toLowerCase())
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const visible = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return suppliers.filter((supplier) => {
+      if (status !== 'ALL' && supplier.status !== status) return false;
+      if (!needle) return true;
+      return (
+        supplier.name.toLowerCase().includes(needle) ||
+        supplier.code.toLowerCase().includes(needle) ||
+        (supplier.email ?? '').toLowerCase().includes(needle) ||
+        (supplier.contactName ?? '').toLowerCase().includes(needle)
+      );
+    });
+  }, [suppliers, search, status]);
+
+  const paged = useMemo(
+    () => visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [visible, page],
   );
 
+  useEffect(() => {
+    setPage(1);
+  }, [search, status]);
+
+  const filtersActive = Boolean(search) || status !== 'ALL';
+
   return (
-    <div className="space-y-8">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-charcoal-900">Supplier Registry</h1>
-          <p className="text-warm-500 text-sm">Authorized vendors and service providers.</p>
+    <div className="space-y-6">
+      <PageHeader
+        badge="Procurement"
+        title="Suppliers"
+        description="Vendors and service providers the school buys from."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={load}
+              disabled={loading}
+              leftIcon={<RefreshCw size={14} className={loading ? 'animate-spin' : undefined} />}
+            >
+              Refresh
+            </Button>
+            <Link href="/procurement/suppliers/new">
+              <Button size="sm" leftIcon={<Plus size={14} />}>
+                Add supplier
+              </Button>
+            </Link>
+          </>
+        }
+      />
+
+      <FilterBar
+        activeCount={filtersActive ? 1 : 0}
+        onReset={() => {
+          setSearch('');
+          setStatus('ALL');
+        }}
+      >
+        <div className="min-w-[240px] flex-1">
+          <SearchField
+            value={search}
+            onValueChange={setSearch}
+            placeholder="Search by name, code, contact or email…"
+            aria-label="Search suppliers"
+          />
         </div>
-        <Link href="/procurement/suppliers/new" className="bg-forest-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-forest-800 transition-colors">
-          <Plus size={18} /> Add Supplier
-        </Link>
-      </div>
-
-      <div className="bg-card rounded-3xl border border-warm-100 shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-warm-100 bg-ivory-50/50">
-           <div className="relative max-w-md">
-             <input
-               type="text"
-               placeholder="Search by name or vendor code..."
-               className="w-full pl-10 pr-4 py-2 bg-card border border-warm-200 rounded-xl text-sm font-medium focus:outline-none focus:border-forest-500 transition-all"
-               value={searchQuery}
-               onChange={(e) => setSearchQuery(e.target.value)}
-             />
-             <Search className="absolute left-3 top-2.5 text-warm-400" size={16} />
-           </div>
+        <div className="w-full sm:w-48">
+          <Select
+            aria-label="Filter by status"
+            value={status}
+            options={STATUS_OPTIONS}
+            onChange={(event) => setStatus(event.target.value)}
+          />
         </div>
+      </FilterBar>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 p-6">
-           {loading ? (
-             <div className="col-span-full p-20 text-center text-warm-400 font-bold animate-pulse">Retrieving supplier data...</div>
-           ) : filteredSuppliers.length === 0 ? (
-             <div className="col-span-full p-20 text-center text-warm-400 font-bold">No suppliers registered yet.</div>
-           ) : filteredSuppliers.map((supplier) => (
-             <div key={supplier.id} className="bg-card border border-warm-100 rounded-2xl p-6 hover:shadow-md transition-all group">
-                <div className="flex justify-between items-start mb-4">
-                   <div className="w-12 h-12 bg-sage-50 text-forest-700 rounded-xl flex items-center justify-center border border-sage-100 group-hover:bg-forest-700 group-hover:text-white transition-colors">
-                      <Building2 size={24} />
-                   </div>
-                   <span className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider ${
-                      supplier.status === 'ACTIVE' ? 'bg-sage-50 text-forest-600' : 'bg-warm-100 text-warm-500'
-                   }`}>{supplier.status}</span>
-                </div>
-                <h3 className="text-base font-semibold text-charcoal-900 mb-1">{supplier.name}</h3>
-                <p className="text-[11px] text-warm-400 font-bold uppercase tracking-wide mb-4">Code: {supplier.code}</p>
+      {loading && suppliers.length === 0 ? (
+        <SkeletonTable rows={5} />
+      ) : error ? (
+        <ErrorState
+          title="Suppliers unavailable"
+          description={error}
+          action={
+            <Button onClick={load} leftIcon={<RefreshCw size={14} />}>
+              Retry
+            </Button>
+          }
+        />
+      ) : suppliers.length === 0 ? (
+        <EmptyState
+          icon={<Building2 className="h-6 w-6" />}
+          title="No suppliers registered"
+          description="Add the vendors the school buys from so purchase orders can be raised."
+          actionButton={
+            <Link href="/procurement/suppliers/new">
+              <Button>Add the first supplier</Button>
+            </Link>
+          }
+        />
+      ) : visible.length === 0 ? (
+        <EmptyState
+          icon={<Search className="h-6 w-6" />}
+          title="No suppliers match these filters"
+          description="Change the search text or status filter."
+          actionButton={
+            <Button
+              variant="outline"
+              onClick={() => {
+                setSearch('');
+                setStatus('ALL');
+              }}
+            >
+              Clear filters
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          <Card variant="plain">
+            <CardContent className="p-0">
+              <TableContainer className="rounded-none border-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Supplier</TableHead>
+                      <TableHead>Contact</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Phone</TableHead>
+                      <TableHead>Categories</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paged.length === 0 ? (
+                      <TableEmptyRow colSpan={6}>No suppliers on this page.</TableEmptyRow>
+                    ) : (
+                      paged.map((supplier) => (
+                        <TableRow key={supplier.id}>
+                          <TableCell>
+                            <p className="font-medium text-foreground">{supplier.name}</p>
+                            <p className="text-xs text-muted-foreground">{supplier.code}</p>
+                          </TableCell>
+                          <TableCell>{supplier.contactName || '—'}</TableCell>
+                          <TableCell>{supplier.email || '—'}</TableCell>
+                          <TableCell>{supplier.phone || '—'}</TableCell>
+                          <TableCell>
+                            {supplier.categories?.length ? supplier.categories.join(', ') : '—'}
+                          </TableCell>
+                          <TableCell>
+                            <StatusBadge status={supplier.status} />
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </CardContent>
+          </Card>
 
-                <div className="space-y-3 mb-6">
-                   <div className="flex items-center gap-3 text-xs text-warm-600 font-medium">
-                      <Mail size={14} className="text-warm-400" />
-                      <span>{supplier.email || 'N/A'}</span>
-                   </div>
-                   <div className="flex items-center gap-3 text-xs text-warm-600 font-medium">
-                      <Phone size={14} className="text-warm-400" />
-                      <span>{supplier.phone || 'N/A'}</span>
-                   </div>
-                </div>
-
-                <div className="pt-4 border-t border-ivory-50 flex items-center justify-between">
-                   <div className="flex gap-1">
-                      {supplier.categories.slice(0, 2).map((cat: string) => (
-                        <span key={cat} className="px-2 py-0.5 bg-ivory-50 border border-warm-100 rounded text-[11px] font-bold text-warm-400 uppercase">{cat}</span>
-                      ))}
-                   </div>
-                   <Link href={`/procurement/suppliers/${supplier.id}`} className="text-forest-700 hover:underline text-xs font-bold flex items-center gap-1">
-                      Profile <ArrowRight size={14} />
-                   </Link>
-                </div>
-             </div>
-           ))}
-        </div>
-      </div>
+          <Pagination page={page} pageSize={PAGE_SIZE} total={visible.length} onPageChange={setPage} />
+        </>
+      )}
     </div>
   );
 }
-

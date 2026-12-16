@@ -1,329 +1,482 @@
 'use client';
-import { showFeedback } from '@/components/layout/global-feedback';
 
-import { Select } from '@/components/ui/input';
-import React, { useState, useEffect } from 'react';
-import { Search, Filter, SlidersHorizontal, ArrowUpDown, ChevronRight, FileText, User, Briefcase, Book, DollarSign, Calendar, Info, Save, RotateCcw } from 'lucide-react';
-import { apiFetch } from '@/lib/api/client';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { PageHeader } from '@/components/layout/page-header';
+import { showFeedback } from '@/components/layout/global-feedback';
+import { Badge, StatusBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { Input, Select } from '@/components/ui/input';
+import { LoadingSpinner } from '@/components/ui/loading-state';
+import { Modal } from '@/components/ui/modal';
+import { SearchField } from '@/components/ui/search-field';
+import {
+  ArrowUpDown,
+  BookOpen,
+  Briefcase,
+  Bus,
+  ChevronRight,
+  FileText,
+  Filter,
+  GraduationCap,
+  RotateCcw,
+  Save,
+  Search,
+  UserCheck,
+  Users,
+  Wallet,
+} from 'lucide-react';
+
+interface SearchResultItem {
+  id: string;
+  entityType?: string | null;
+  title?: string | null;
+  subtitle?: string | null;
+  status?: string | null;
+  module?: string | null;
+  route?: string | null;
+}
+
+interface SavedSearch {
+  id: string;
+  name?: string | null;
+  query?: string | null;
+  filters?: Record<string, unknown> | null;
+  entityScope?: string[] | null;
+}
+
+interface SearchState {
+  query: string;
+  entity: string;
+  status: string;
+  sortBy: string;
+  sortOrder: 'asc' | 'desc';
+}
 
 const SEARCHABLE_ENTITIES = [
-  { value: 'STUDENT', label: 'Students', icon: <User size={16}/> },
-  { value: 'TEACHER', label: 'Teachers', icon: <Briefcase size={16}/> },
-  { value: 'STAFF', label: 'Staff', icon: <Briefcase size={16}/> },
-  { value: 'ADMISSION_APPLICATION', label: 'Admissions', icon: <User size={16}/> },
-  { value: 'INVOICE', label: 'Invoices', icon: <FileText size={16}/> },
-  { value: 'PAYMENT', label: 'Payments', icon: <DollarSign size={16}/> },
-  { value: 'LIBRARY_BOOK', label: 'Library Books', icon: <Book size={16}/> },
-  { value: 'TRANSPORT_ROUTE', label: 'Transport Routes', icon: <Calendar size={16}/> },
+  { value: 'STUDENT', label: 'Students', icon: Users },
+  { value: 'TEACHER', label: 'Teachers', icon: GraduationCap },
+  { value: 'STAFF', label: 'Staff', icon: Briefcase },
+  { value: 'ADMISSION_APPLICATION', label: 'Admissions', icon: UserCheck },
+  { value: 'INVOICE', label: 'Invoices', icon: FileText },
+  { value: 'PAYMENT', label: 'Payments', icon: Wallet },
+  { value: 'LIBRARY_BOOK', label: 'Library books', icon: BookOpen },
+  { value: 'TRANSPORT_ROUTE', label: 'Transport routes', icon: Bus },
 ];
 
+const STATUS_OPTIONS = [
+  { value: '', label: 'All statuses' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'INACTIVE', label: 'Inactive' },
+  { value: 'PENDING', label: 'Pending' },
+];
+
+const SORT_OPTIONS = [
+  { value: 'updatedAt', label: 'Last updated' },
+  { value: 'title', label: 'Alphabetical' },
+  { value: 'createdAt', label: 'Date created' },
+];
+
+const RESULT_LIMIT = 100;
+
+const INITIAL_STATE: SearchState = {
+  query: '',
+  entity: 'STUDENT',
+  status: '',
+  sortBy: 'updatedAt',
+  sortOrder: 'desc',
+};
+
+function entityIcon(entityType?: string | null) {
+  const match = SEARCHABLE_ENTITIES.find((entity) => entity.value === entityType);
+  const Icon = match?.icon ?? FileText;
+  return <Icon className="h-5 w-5" aria-hidden="true" />;
+}
+
 export default function AdvancedSearchPage() {
-  const [query, setQuery] = useState('');
-  const [entity, setEntity] = useState('STUDENT');
-  const [filters, setFilters] = useState<any>({});
-  const [sortBy, setSortBy] = useState('updatedAt');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
-  const [results, setResults] = useState<any[]>([]);
-  const [savedSearches, setSavedSearches] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [search, setSearch] = useState<SearchState>(INITIAL_STATE);
+  const [results, setResults] = useState<SearchResultItem[]>([]);
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [saveName, setSaveName] = useState('');
+  const [saveError, setSaveError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
-  const fetchSavedSearches = async () => {
+  const loadSavedSearches = useCallback(async () => {
     try {
       const data = await apiFetch('/search/saved');
-      setSavedSearches(data);
-    } catch (err) {
-      console.error('Failed to fetch saved searches', err);
+      setSavedSearches(Array.isArray(data) ? data : []);
+    } catch {
+      setSavedSearches([]);
     }
-  };
-
-  useEffect(() => {
-    fetchSavedSearches();
   }, []);
 
-  const performSearch = async (overrides?: {
-    query?: string;
-    filters?: any;
-    entity?: string;
-    sortBy?: string;
-    sortOrder?: 'asc' | 'desc';
-  }) => {
-    const activeQuery = overrides?.query ?? query;
-    const activeFilters = overrides?.filters ?? filters;
-    const activeEntity = overrides?.entity ?? entity;
-    const activeSortBy = overrides?.sortBy ?? sortBy;
-    const activeSortOrder = overrides?.sortOrder ?? sortOrder;
+  useEffect(() => {
+    void loadSavedSearches();
+  }, [loadSavedSearches]);
+
+  const performSearch = useCallback(async (overrides?: Partial<SearchState>) => {
+    const active = { ...search, ...overrides };
 
     setLoading(true);
     setError('');
     try {
-      const queryString = new URLSearchParams({
-        q: activeQuery,
-        entity: activeEntity,
-        filters: JSON.stringify(activeFilters),
-        sortBy: activeSortBy,
-        sortOrder: activeSortOrder,
-      }).toString();
-      const data = await apiFetch(`/search/advanced?${queryString}`);
+      const params = new URLSearchParams({
+        entity: active.entity,
+        filters: JSON.stringify(active.status ? { status: active.status } : {}),
+        sortBy: active.sortBy,
+        sortOrder: active.sortOrder,
+      });
+      if (active.query.trim()) params.set('q', active.query.trim());
+
+      const data = await apiFetch(`/search/advanced?${params.toString()}`);
       setResults(Array.isArray(data) ? data : []);
-    } catch (err: any) {
+    } catch (err) {
       setResults([]);
-      setError(err?.message || 'Advanced search could not be completed.');
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setLoading(false);
     }
+  }, [search]);
+
+  useEffect(() => {
+    void performSearch({ entity: search.entity, status: search.status, sortBy: search.sortBy, sortOrder: search.sortOrder });
+    // Control changes re-run the search; the query text only runs on submit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.entity, search.status, search.sortBy, search.sortOrder]);
+
+  const applySavedSearch = (saved: SavedSearch) => {
+    const next: SearchState = {
+      query: saved.query ?? '',
+      entity: saved.entityScope?.[0] ?? search.entity,
+      status: typeof saved.filters?.status === 'string' ? saved.filters.status : '',
+      sortBy: search.sortBy,
+      sortOrder: search.sortOrder,
+    };
+    setSearch(next);
+    void performSearch(next);
   };
 
   const resetSearch = () => {
-    setQuery('');
-    setFilters({});
-    performSearch({ query: '', filters: {} });
+    setSearch(INITIAL_STATE);
+    void performSearch(INITIAL_STATE);
   };
 
-  useEffect(() => {
-    performSearch();
-  }, [entity, sortBy, sortOrder]);
+  const openSaveDialog = () => {
+    setSaveName('');
+    setSaveError('');
+    setSaveOpen(true);
+  };
 
   const handleSaveSearch = async () => {
+    const name = saveName.trim();
+    if (!name) {
+      setSaveError('Enter a name for this search.');
+      return;
+    }
+
     setIsSaving(true);
+    setSaveError('');
     try {
-      const name = prompt('Enter a name for this saved search:');
-      if (!name) return;
       await apiFetch('/search/saved', {
         method: 'POST',
         body: JSON.stringify({
           name,
-          query,
-          filters,
-          entityScope: [entity as any]
-        })
+          query: search.query.trim(),
+          filters: search.status ? { status: search.status } : {},
+          entityScope: [search.entity],
+        }),
       });
-      showFeedback('SUCCESS', 'Search saved successfully!');
-      await fetchSavedSearches();
-    } catch (err: any) {
-      showFeedback('ERROR', err?.message || 'Could not save this search.');
+      showFeedback('SUCCESS', 'Search saved.');
+      setSaveOpen(false);
+      await loadSavedSearches();
+    } catch (err) {
+      setSaveError(ApiError.getStandardErrorMessage(err));
     } finally {
       setIsSaving(false);
     }
   };
 
+  const activeEntity = SEARCHABLE_ENTITIES.find((entity) => entity.value === search.entity);
+  const activeFilterCount = search.status ? 1 : 0;
+
   return (
-    <div className="p-6 lg:p-10 max-w-7xl mx-auto">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-10">
-        <div>
-          <h1 className="text-3xl font-semibold text-charcoal-900 tracking-tight">Advanced Discovery</h1>
-          <p className="text-warm-500 font-medium mt-1">Refine your search across all school modules.</p>
-        </div>
-        <div className="flex items-center gap-3">
-           <button
-             onClick={handleSaveSearch}
-             disabled={isSaving}
-             className="flex items-center gap-2 px-5 py-2.5 bg-card border border-warm-200 text-warm-700 rounded-2xl font-semibold text-xs uppercase tracking-wide hover:bg-ivory-50 transition-all shadow-sm"
-           >
-             <Save size={16} /> Save Search
-           </button>
-           <button
-             onClick={resetSearch}
-             className="flex items-center gap-2 px-5 py-2.5 bg-warm-100 text-warm-600 rounded-2xl font-semibold text-xs uppercase tracking-wide hover:bg-warm-200 transition-all"
-           >
-             <RotateCcw size={16} /> Reset
-           </button>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        badge="Discovery"
+        title="Advanced search"
+        description="Search a single school module at a time, with status and sorting controls."
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={openSaveDialog} leftIcon={<Save className="h-4 w-4" aria-hidden="true" />}>
+              Save search
+            </Button>
+            <Button variant="ghost" size="sm" onClick={resetSearch} leftIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}>
+              Reset
+            </Button>
+          </>
+        }
+      />
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        {/* Filters Sidebar */}
-        <div className="lg:col-span-1 space-y-6">
-          <div className="bg-card rounded-3xl p-6 shadow-sm border border-warm-100">
-            <h3 className="text-xs font-semibold text-charcoal-900 uppercase tracking-wide mb-4 flex items-center gap-2">
-              <Filter size={14} className="text-forest-700"/> Resource Type
-            </h3>
-            <div className="space-y-1">
-              {SEARCHABLE_ENTITIES.map((item) => (
-                <button
-                  key={item.value}
-                  onClick={() => setEntity(item.value)}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm transition-all ${
-                    entity === item.value
-                      ? 'bg-forest-700 text-white font-semibold shadow-lg shadow-sage-100'
-                      : 'text-warm-600 font-bold hover:bg-ivory-50'
-                  }`}
-                >
-                  <span className={entity === item.value ? 'text-white' : 'text-warm-400'}>{item.icon}</span>
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="bg-card rounded-3xl p-6 shadow-sm border border-warm-100">
-            <h3 className="text-xs font-semibold text-charcoal-900 uppercase tracking-wide mb-4 flex items-center gap-2">
-              <SlidersHorizontal size={14} className="text-terracotta-600"/> Filters
-            </h3>
-            <div className="space-y-4">
-               <div>
-                 <label className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide mb-1.5 block">Status</label>
-                 <Select
-                   className="w-full bg-ivory-50 border-none rounded-xl text-sm font-bold focus:ring-2 focus:ring-terracotta-600"
-                   value={filters.status ?? ''}
-                   onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-                 >
-                   <option value="">All Statuses</option>
-                   <option value="ACTIVE">Active</option>
-                   <option value="INACTIVE">Inactive</option>
-                   <option value="PENDING">Pending</option>
-                 </Select>
-               </div>
-               {/* Entity specific filters could go here */}
-            </div>
-          </div>
-
-          <div className="bg-card rounded-3xl p-6 shadow-sm border border-warm-100">
-            <h3 className="text-xs font-semibold text-charcoal-900 uppercase tracking-wide mb-4 flex items-center gap-2">
-              <ArrowUpDown size={14} className="text-warning-600"/> Sorting
-            </h3>
-            <div className="space-y-4">
-               <Select
-                 className="w-full bg-ivory-50 border-none rounded-xl text-sm font-bold focus:ring-2 focus:ring-warning-600"
-                 value={sortBy}
-                 onChange={(e) => setSortBy(e.target.value)}
-               >
-                 <option value="updatedAt">Last Updated</option>
-                 <option value="title">Alphabetical</option>
-                 <option value="createdAt">Date Created</option>
-               </Select>
-               <div className="flex bg-ivory-50 p-1 rounded-xl">
-                 <button
-                   onClick={() => setSortOrder('asc')}
-                   className={`flex-1 py-2 text-[11px] font-semibold rounded-lg transition-all ${sortOrder === 'asc' ? 'bg-card shadow-sm text-warning-600' : 'text-warm-400'}`}
-                 >ASC</button>
-                 <button
-                   onClick={() => setSortOrder('desc')}
-                   className={`flex-1 py-2 text-[11px] font-semibold rounded-lg transition-all ${sortOrder === 'desc' ? 'bg-card shadow-sm text-warning-600' : 'text-warm-400'}`}
-                 >DESC</button>
-               </div>
-            </div>
-          </div>
-
-          {savedSearches.length > 0 && (
-            <div className="bg-card rounded-3xl p-6 shadow-sm border border-warm-100">
-              <h3 className="text-xs font-semibold text-charcoal-900 uppercase tracking-wide mb-4 flex items-center gap-2">
-                <Save size={14} className="text-success-600"/> Saved Searches
-              </h3>
-              <div className="space-y-2">
-                {savedSearches.map((s) => (
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
+        <div className="space-y-4 lg:col-span-1">
+          <Card className="p-4 sm:p-6">
+            <h2 className="flex items-center gap-2 text-overline">
+              <Filter className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              Record type
+            </h2>
+            <div className="mt-3 space-y-1">
+              {SEARCHABLE_ENTITIES.map((entity) => {
+                const Icon = entity.icon;
+                const active = search.entity === entity.value;
+                return (
                   <button
-                    key={s.id}
-                    onClick={() => {
-                      setQuery(s.query || '');
-                      setFilters(s.filters || {});
-                      if (s.entityScope?.[0]) setEntity(s.entityScope[0]);
-                    }}
-                    className="w-full text-left p-3 rounded-xl hover:bg-ivory-50 group border border-transparent hover:border-warm-100 transition-all"
+                    key={entity.value}
+                    type="button"
+                    onClick={() => setSearch((previous) => ({ ...previous, entity: entity.value }))}
+                    aria-pressed={active}
+                    className={`flex w-full items-center gap-3 rounded-control px-3 py-2 text-left text-sm transition-colors ${
+                      active
+                        ? 'bg-accent font-semibold text-accent-foreground'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    }`}
                   >
-                    <p className="text-xs font-semibold text-charcoal-800 group-hover:text-success-600 truncate">{s.name}</p>
-                    <p className="text-[11px] text-warm-400 font-bold mt-0.5 uppercase">{s.entityScope?.[0] || 'Global'}</p>
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {entity.label}
                   </button>
-                ))}
+                );
+              })}
+            </div>
+          </Card>
+
+          <Card className="p-4 sm:p-6">
+            <h2 className="flex items-center gap-2 text-overline">
+              <Filter className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              Filters
+            </h2>
+            <div className="mt-3 space-y-4">
+              <Select
+                label="Status"
+                value={search.status}
+                onChange={(event) => setSearch((previous) => ({ ...previous, status: event.target.value }))}
+                options={STATUS_OPTIONS}
+              />
+              {activeFilterCount > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setSearch((previous) => ({ ...previous, status: '' }))}
+                >
+                  Clear status filter
+                </Button>
+              )}
+            </div>
+          </Card>
+
+          <Card className="p-4 sm:p-6">
+            <h2 className="flex items-center gap-2 text-overline">
+              <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              Sorting
+            </h2>
+            <div className="mt-3 space-y-4">
+              <Select
+                label="Sort by"
+                value={search.sortBy}
+                onChange={(event) => setSearch((previous) => ({ ...previous, sortBy: event.target.value }))}
+                options={SORT_OPTIONS}
+              />
+              <div className="flex gap-2" role="group" aria-label="Sort direction">
+                <Button
+                  variant={search.sortOrder === 'asc' ? 'secondary' : 'outline'}
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => setSearch((previous) => ({ ...previous, sortOrder: 'asc' }))}
+                >
+                  Ascending
+                </Button>
+                <Button
+                  variant={search.sortOrder === 'desc' ? 'secondary' : 'outline'}
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => setSearch((previous) => ({ ...previous, sortOrder: 'desc' }))}
+                >
+                  Descending
+                </Button>
               </div>
             </div>
-          )}
+          </Card>
+
+          <Card className="p-4 sm:p-6">
+            <h2 className="flex items-center gap-2 text-overline">
+              <Save className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              Saved searches
+            </h2>
+            {savedSearches.length === 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">
+                Save a search to reuse its record type, query and status filter.
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-1">
+                {savedSearches.map((saved) => (
+                  <li key={saved.id}>
+                    <button
+                      type="button"
+                      onClick={() => applySavedSearch(saved)}
+                      className="w-full rounded-control px-3 py-2 text-left transition-colors hover:bg-muted"
+                    >
+                      <span className="block truncate text-sm font-medium text-foreground">{saved.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {SEARCHABLE_ENTITIES.find((entity) => entity.value === saved.entityScope?.[0])?.label ?? 'All records'}
+                        {saved.query ? ` · “${saved.query}”` : ''}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
         </div>
 
-        {/* Search Results Area */}
-        <div className="lg:col-span-3 space-y-6">
-          <div className="relative group">
-            <Search className="absolute left-6 top-1/2 -translate-y-1/2 text-warm-400 group-focus-within:text-forest-700 transition-colors" size={24} />
-            <input
-              type="text"
-              placeholder={`Search ${SEARCHABLE_ENTITIES.find(e => e.value === entity)?.label.toLowerCase()}...`}
-              className="w-full bg-card border border-warm-100 rounded-xl py-6 pl-16 pr-32 text-lg font-bold shadow-sm focus:ring-4 focus:ring-sage-50 focus:border-sage-200 transition-all"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && performSearch()}
-            />
-            <button
-              type="button"
-              onClick={() => performSearch()}
-              className="absolute right-3 top-1/2 -translate-y-1/2 bg-forest-700 text-white px-8 py-3.5 rounded-xl font-semibold text-xs uppercase tracking-wide hover:bg-forest-800 transition-all shadow-lg shadow-sage-200 active:scale-95"
+        <div className="space-y-4 lg:col-span-3">
+          <Card className="p-4 sm:p-6">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void performSearch();
+              }}
+              className="flex flex-col gap-3 sm:flex-row sm:items-end"
             >
-              Search
-            </button>
-          </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="flex flex-col gap-3 rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-semibold text-danger-700 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <span className="flex items-center gap-2">
-                <Info size={16} /> {error}
-              </span>
-              <button
-                type="button"
-                onClick={() => performSearch()}
-                className="rounded-xl border border-danger-200 bg-card px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-danger-700 transition-colors hover:bg-danger-50"
-              >
-                Try again
-              </button>
-            </div>
-          )}
-
-          <div className="space-y-4">
-            {loading ? (
-              <div className="flex flex-col items-center justify-center py-20 bg-card rounded-xl border border-warm-100 shadow-sm">
-                <div className="relative">
-                  <div className="w-16 h-16 border-4 border-sage-100 border-t-forest-700 rounded-full animate-spin"></div>
-                  <Search className="absolute inset-0 m-auto text-forest-700" size={24} />
-                </div>
-                <p className="mt-6 text-sm font-semibold text-warm-400 uppercase tracking-wide animate-pulse">Scanning database...</p>
+              <div className="flex-1">
+                <label htmlFor="advanced-search-query" className="mb-1.5 block text-sm font-medium text-foreground">
+                  Search {activeEntity?.label.toLowerCase() ?? 'records'}
+                </label>
+                <SearchField
+                  id="advanced-search-query"
+                  value={search.query}
+                  onValueChange={(value) => setSearch((previous) => ({ ...previous, query: value }))}
+                  placeholder={`Search ${activeEntity?.label.toLowerCase() ?? 'records'}…`}
+                />
               </div>
-            ) : results.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {results.map((item) => (
-                  <Link
-                    key={item.id}
-                    href={item.route}
-                    className="group bg-card p-6 rounded-xl border border-warm-100 hover:border-sage-200 hover:shadow-xs hover:shadow-sage-50/50 transition-all flex items-start gap-5 relative overflow-hidden"
-                  >
-                    <div className="absolute top-0 right-0 p-3 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <ChevronRight size={20} className="text-forest-700"/>
-                    </div>
-                    <div className="w-14 h-14 rounded-2xl bg-ivory-50 flex items-center justify-center text-warm-400 group-hover:bg-sage-50 group-hover:text-forest-700 transition-colors shrink-0">
-                      {item.entityType === 'STUDENT' && <User size={28}/>}
-                      {item.entityType === 'TEACHER' && <Briefcase size={28}/>}
-                      {item.entityType === 'INVOICE' && <FileText size={28}/>}
-                      {item.entityType === 'LIBRARY_BOOK' && <Book size={28}/>}
-                    </div>
-                    <div className="flex-1 min-w-0 pt-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="px-2 py-0.5 bg-warm-100 text-[11px] font-semibold text-warm-500 rounded uppercase tracking-wider">{item.module}</span>
-                        {item.status && (
-                          <span className={`px-2 py-0.5 text-[11px] font-semibold rounded uppercase tracking-wider ${
-                            item.status === 'ACTIVE' ? 'bg-success-50 text-success-600' : 'bg-warning-50 text-warning-600'
-                          }`}>{item.status}</span>
+              <Button type="submit" isLoading={loading} leftIcon={<Search className="h-4 w-4" aria-hidden="true" />}>
+                Search
+              </Button>
+            </form>
+          </Card>
+
+          {loading ? (
+            <Card className="p-4 sm:p-6">
+              <LoadingSpinner label="Searching school records…" />
+            </Card>
+          ) : error ? (
+            <Card className="p-4 sm:p-6">
+              <ErrorState
+                title="Search could not be completed"
+                description={error}
+                action={
+                  <Button variant="outline" size="sm" onClick={() => void performSearch()}>
+                    Try again
+                  </Button>
+                }
+              />
+            </Card>
+          ) : results.length === 0 ? (
+            <Card className="p-4 sm:p-6">
+              <EmptyState
+                icon={<Search className="h-6 w-6" />}
+                title="No matching records"
+                description="No records of this type match the current query and filters. Try a different record type, a shorter query or a cleared status filter."
+              />
+            </Card>
+          ) : (
+            <>
+              <p className="text-sm text-muted-foreground">
+                {results.length} {results.length === 1 ? 'result' : 'results'}
+                {results.length >= RESULT_LIMIT
+                  ? ` · showing the first ${RESULT_LIMIT} matches, narrow the query to see the rest`
+                  : ''}
+              </p>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {results.map((item) => {
+                  const route = item.route && item.route !== '#' ? item.route : null;
+                  const body = (
+                    <>
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-surface bg-muted text-muted-foreground">
+                        {entityIcon(item.entityType)}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="mb-1 flex flex-wrap items-center gap-2">
+                          {item.module && <Badge variant="outline">{item.module}</Badge>}
+                          {item.status && <StatusBadge status={item.status} />}
+                        </span>
+                        <span className="block truncate text-sm font-semibold text-foreground">
+                          {item.title || 'Untitled record'}
+                        </span>
+                        {item.subtitle && (
+                          <span className="mt-0.5 block truncate text-sm text-muted-foreground">{item.subtitle}</span>
                         )}
-                      </div>
-                      <h4 className="text-lg font-semibold text-charcoal-900 group-hover:text-forest-800 transition-colors truncate">{item.title}</h4>
-                      <p className="text-sm font-bold text-warm-400 mt-1 truncate">{item.subtitle}</p>
+                      </span>
+                      {route && (
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      )}
+                    </>
+                  );
+
+                  return route ? (
+                    <Link
+                      key={`${item.entityType ?? 'record'}-${item.id}`}
+                      href={route}
+                      className="flex items-start gap-3 rounded-surface border border-border bg-card p-4 transition-colors hover:bg-muted"
+                    >
+                      {body}
+                    </Link>
+                  ) : (
+                    <div
+                      key={`${item.entityType ?? 'record'}-${item.id}`}
+                      className="flex items-start gap-3 rounded-surface border border-border bg-card p-4"
+                    >
+                      {body}
                     </div>
-                  </Link>
-                ))}
+                  );
+                })}
               </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-20 bg-card rounded-xl border border-warm-100 shadow-sm text-center px-10">
-                <div className="w-20 h-20 bg-ivory-50 rounded-full flex items-center justify-center mb-6">
-                  <Info size={40} className="text-warm-300"/>
-                </div>
-                <h3 className="text-xl font-semibold text-charcoal-900 mb-2">Discovery yielded no results</h3>
-                <p className="text-warm-500 font-medium max-w-sm">Try broadening your search query or adjusting your filters for better results.</p>
-              </div>
-            )}
-          </div>
+            </>
+          )}
         </div>
       </div>
+
+      <Modal
+        isOpen={saveOpen}
+        onClose={() => setSaveOpen(false)}
+        title="Save this search"
+        description="Saved searches keep the record type, query and status filter."
+        size="sm"
+        footerActions={
+          <>
+            <Button variant="ghost" size="sm" onClick={() => setSaveOpen(false)}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={() => void handleSaveSearch()} isLoading={isSaving}>
+              Save search
+            </Button>
+          </>
+        }
+      >
+        <Input
+          label="Search name"
+          value={saveName}
+          onChange={(event) => setSaveName(event.target.value)}
+          placeholder="e.g. Active JHS students"
+          error={saveError || undefined}
+          autoFocus
+        />
+      </Modal>
     </div>
   );
 }

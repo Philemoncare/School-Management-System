@@ -69,10 +69,14 @@ export class LibraryController {
     return this.libraryService.returnBook(schoolId, id, dto, user.id);
   }
 
+  @Roles('LIBRARIAN', 'SCHOOL_ADMIN')
   @Post('loans/:id/renew')
   renewBook(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any) {
-    // Both librarian and student can renew if eligible
-    return this.libraryService.renewLoan(schoolId, id, user.id);
+    // Both librarian and student can renew if eligible, but a borrower may only
+    // renew their own loan.
+    const roles: string[] = Array.isArray(user?.roles) ? user.roles : [];
+    const isStaff = roles.some((r: string) => ['LIBRARIAN', 'SCHOOL_ADMIN'].includes(r));
+    return this.libraryService.renewLoan(schoolId, id, user.id, isStaff ? undefined : user.id);
   }
 
   @Post('reservations')
@@ -82,20 +86,26 @@ export class LibraryController {
 
   @Get('reservations')
   getReservations(@ActiveSchool() schoolId: string, @Query() filters: any, @CurrentUser() user: any) {
-    const userId = user.roles.some((r: string) => ['LIBRARIAN', 'SCHOOL_ADMIN'].includes(r))
+    const roles: string[] = Array.isArray(user?.roles) ? user.roles : [];
+    const userId = roles.some((r: string) => ['LIBRARIAN', 'SCHOOL_ADMIN'].includes(r))
       ? undefined
       : user.id;
     return this.libraryService.findAllReservations(schoolId, filters, userId);
   }
 
+  @Roles('LIBRARIAN', 'SCHOOL_ADMIN')
   @Post('reservations/:id/cancel')
-  cancelReservation(@ActiveSchool() schoolId: string, @Param('id') id: string) {
-    return this.libraryService.cancelReservation(schoolId, id);
+  cancelReservation(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any) {
+    const roles: string[] = Array.isArray(user?.roles) ? user.roles : [];
+    const isStaff = roles.some((r: string) => ['LIBRARIAN', 'SCHOOL_ADMIN'].includes(r));
+    return this.libraryService.cancelReservation(schoolId, id, isStaff ? undefined : user.id);
   }
 
+  @Roles('LIBRARIAN', 'SCHOOL_ADMIN')
   @Get('fines')
   getFines(@ActiveSchool() schoolId: string, @Query() filters: any, @CurrentUser() user: any) {
-    const userId = user.roles.some((r: string) => ['LIBRARIAN', 'SCHOOL_ADMIN'].includes(r))
+    const roles: string[] = Array.isArray(user?.roles) ? user.roles : [];
+    const userId = roles.some((r: string) => ['LIBRARIAN', 'SCHOOL_ADMIN'].includes(r))
       ? undefined
       : user.id;
     return this.libraryService.findAllFines(schoolId, filters, userId);
@@ -107,10 +117,12 @@ export class LibraryController {
     return this.libraryService.registerMember(schoolId, userId, user.id);
   }
 
+  @Roles('LIBRARIAN', 'SCHOOL_ADMIN')
   @Get('loans')
   getLoans(@ActiveSchool() schoolId: string, @Query() filters: any, @CurrentUser() user: any) {
     // If not a librarian/admin, only show own loans
-    const userId = user.roles.some((r: string) => ['LIBRARIAN', 'SCHOOL_ADMIN'].includes(r))
+    const roles: string[] = Array.isArray(user?.roles) ? user.roles : [];
+    const userId = roles.some((r: string) => ['LIBRARIAN', 'SCHOOL_ADMIN'].includes(r))
       ? undefined
       : user.id;
     return this.libraryService.findAllLoans(schoolId, filters, userId);

@@ -259,8 +259,10 @@ export class GuardiansService {
         where,
         include: {
           _count: {
-            select: { students: true }
-          }
+            // Count only this school's students: `Guardian` is a global record
+            // and an unscoped count would leak links from other tenants.
+            select: { students: { where: { student: { schoolId } } } },
+          },
         },
         skip,
         take: limit,
@@ -289,7 +291,10 @@ export class GuardiansService {
           : {}),
       },
       include: {
+        // Only this school's students are returned, so the guardian screen can
+        // never list a child belonging to another tenant.
         students: {
+          ...(schoolId ? { where: { student: { schoolId } } } : {}),
           include: {
             student: true
           }

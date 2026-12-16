@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, UseGuards, Query } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, UseGuards, Query, Res } from '@nestjs/common';
 import { AdmissionsService } from './admissions.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -142,5 +142,20 @@ export class AdmissionsController {
     @CurrentUser() user: any
   ) {
     return this.admissionsService.confirmAdmission(schoolId, id, user.id);
+  }
+
+  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL')
+  @Get('applications/:id/admission-letter')
+  async downloadAdmissionLetter(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @CurrentUser() user: any,
+    @Res() res: any,
+  ) {
+    const { buffer, filename } = await this.admissionsService.generateAdmissionLetter(schoolId, id, user.id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.end(buffer);
   }
 }

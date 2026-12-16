@@ -1,31 +1,48 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import {
-  ArrowLeft,
-  FileSpreadsheet,
-  Save,
-  Search,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-  Loader2,
-  RefreshCw,
-} from 'lucide-react';
-import { apiFetch } from '@/lib/api/client';
-import { Input, Select } from '@/components/ui/input';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { useAuth } from '@/context/auth-context';
+import { PageHeader } from '@/components/layout/page-header';
+import { showFeedback } from '@/components/layout/global-feedback';
+import { Alert } from '@/components/ui/alert';
+import { StatusBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { Input, Select } from '@/components/ui/input';
 import { SkeletonTable } from '@/components/ui/loading-state';
+import { Modal } from '@/components/ui/modal';
+import { Pagination } from '@/components/ui/pagination';
+import { SearchField } from '@/components/ui/search-field';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { CheckCircle2, FileSpreadsheet, RefreshCw, Save, XCircle } from 'lucide-react';
 
-interface SubjectResult {
+const PAGE_SIZE = 10;
+const RESULT_LIMIT = 100;
+
+interface SubjectResultOption {
   id: string;
   percentage: number;
   grade: string;
-  student: { id: string; firstName: string; lastName: string; studentNumber: string };
-  subject: { id: string; name: string };
-  class: { id: string; name: string } | null;
+  status: string;
+  student?: { id: string; firstName?: string | null; lastName?: string | null; studentNumber?: string | null };
+  subject?: { id: string; name?: string | null };
+  class?: { id: string; name?: string | null } | null;
+  term?: { id: string; name?: string | null } | null;
 }
 
 interface CorrectionRequest {
@@ -33,89 +50,139 @@ interface CorrectionRequest {
   reason: string;
   previousScore: number;
   newScore: number;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'IMPLEMENTED';
+  status: string;
   createdAt: string;
-  student: { firstName: string; lastName: string; studentNumber: string };
-  requestedBy: { firstName: string; lastName: string } | null;
-  reviewedBy: { firstName: string; lastName: string } | null;
-  subjectResult: {
-    subject: { name: string };
-    class: { name: string } | null;
-    term: { name: string } | null;
-    academicYear: { name: string } | null;
+  reviewedAt: string | null;
+  student?: { firstName?: string | null; lastName?: string | null; studentNumber?: string | null };
+  requestedBy?: { firstName?: string | null; lastName?: string | null } | null;
+  reviewedBy?: { firstName?: string | null; lastName?: string | null } | null;
+  subjectResult?: {
+    subject?: { name?: string | null };
+    class?: { name?: string | null } | null;
+    term?: { name?: string | null } | null;
+    academicYear?: { name?: string | null } | null;
   } | null;
 }
 
-const STATUS_STYLES: Record<string, string> = {
-  PENDING: 'bg-warning-100 text-warning-800',
-  APPROVED: 'bg-sage-100 text-forest-800',
-  IMPLEMENTED: 'bg-success-100 text-success-800',
-  REJECTED: 'bg-danger-100 text-danger-800',
-};
+function personName(person?: { firstName?: string | null; lastName?: string | null } | null) {
+  if (!person) return 'Unknown';
+  return [person.firstName, person.lastName].filter(Boolean).join(' ') || 'Unknown';
+}
+
+function formatDateTime(value?: string | null) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+}
 
 export default function ResultCorrectionsPage() {
-  const [subjectResults, setSubjectResults] = useState<SubjectResult[]>([]);
-  const [requests, setRequests] = useState<CorrectionRequest[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadingError, setLoadingError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [processingId, setProcessingId] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [search, setSearch] = useState('');
-  const [form, setForm] = useState({ subjectResultId: '', newScore: '', reason: '' });
+  const { activeSchoolId } = useAuth();
+  const router = useRouter();
 
-  async function load() {
+  const [requests, setRequests] = useState<CorrectionRequest[]>([]);
+  const [results, setResults] = useState<SubjectResultOption[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [resultsError, setResultsError] = useState('');
+
+  const [statusFilter, setStatusFilter] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+
+  const [resultSearch, setResultSearch] = useState('');
+  const [form, setForm] = useState({ subjectResultId: '', newScore: '', reason: '' });
+  const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const [decision, setDecision] = useState<{ request: CorrectionRequest; action: 'approve' | 'reject' } | null>(null);
+  const [comments, setComments] = useState('');
+  const [decisionError, setDecisionError] = useState('');
+  const [processingId, setProcessingId] = useState<string | null>(null);
+
+  const loadRequests = useCallback(async () => {
     setLoading(true);
-    setLoadingError(null);
+    setError('');
     try {
-      const [results, existing] = await Promise.all([
-        apiFetch('/results/subject-results'),
-        apiFetch('/results/corrections'),
-      ]);
-      setSubjectResults(Array.isArray(results) ? results : []);
-      setRequests(Array.isArray(existing) ? existing : []);
+      const params = new URLSearchParams();
+      if (statusFilter) params.set('status', statusFilter);
+      const data = await apiFetch(`/results/corrections${params.toString() ? `?${params.toString()}` : ''}`);
+      setRequests(Array.isArray(data) ? data : []);
     } catch (err) {
-      setLoadingError(err instanceof Error ? err.message : 'Could not load results or correction requests.');
+      setRequests([]);
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }
+  }, [statusFilter]);
+
+  const loadResults = useCallback(async () => {
+    setResultsError('');
+    try {
+      const params = new URLSearchParams();
+      if (resultSearch.trim()) params.set('search', resultSearch.trim());
+      const data = await apiFetch(`/results/subject-results${params.toString() ? `?${params.toString()}` : ''}`);
+      setResults(Array.isArray(data) ? data.slice(0, RESULT_LIMIT) : []);
+    } catch (err) {
+      setResults([]);
+      setResultsError(ApiError.getStandardErrorMessage(err));
+    }
+  }, [resultSearch]);
 
   useEffect(() => {
-    load();
-  }, []);
+    if (!activeSchoolId) return;
+    void loadRequests();
+  }, [activeSchoolId, loadRequests]);
 
-  const filteredResults = useMemo(() => {
+  useEffect(() => {
+    if (!activeSchoolId) return;
+    void loadResults();
+  }, [activeSchoolId, loadResults]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [statusFilter, search]);
+
+  const visibleRequests = useMemo(() => {
     const term = search.trim().toLowerCase();
-    const list = term
-      ? subjectResults.filter((result) => {
-          const name = `${result.student.firstName} ${result.student.lastName}`.toLowerCase();
-          return (
-            name.includes(term) ||
-            result.student.studentNumber?.toLowerCase().includes(term) ||
-            result.subject.name.toLowerCase().includes(term)
-          );
-        })
-      : subjectResults;
-    return list.slice(0, 100);
-  }, [subjectResults, search]);
+    if (!term) return requests;
+    return requests.filter((request) =>
+      [
+        personName(request.student),
+        request.student?.studentNumber,
+        request.subjectResult?.subject?.name,
+        request.subjectResult?.class?.name,
+        request.reason,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(term)),
+    );
+  }, [requests, search]);
 
-  const selectedResult = subjectResults.find((result) => result.id === form.subjectResultId);
+  const pagedRequests = useMemo(
+    () => visibleRequests.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [visibleRequests, page],
+  );
 
-  const options = [
-    { value: '', label: loading ? 'Loading results…' : 'Select a student and subject' },
-    ...filteredResults.map((result) => ({
-      value: result.id,
-      label: `${result.student.lastName}, ${result.student.firstName} (${result.student.studentNumber}) — ${result.subject.name} — ${result.percentage.toFixed(1)}%`,
-    })),
-  ];
+  const selectedResult = useMemo(
+    () => results.find((result) => result.id === form.subjectResultId) || null,
+    [results, form.subjectResultId],
+  );
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setFormError(null);
-    setFeedback(null);
+  const resultOptions = useMemo(
+    () =>
+      results.map((result) => ({
+        value: result.id,
+        label: `${personName(result.student)} (${result.student?.studentNumber || 'no number'}) — ${
+          result.subject?.name || 'Subject'
+        } — ${Number(result.percentage ?? 0).toFixed(1)}%`,
+        description: [result.class?.name, result.term?.name].filter(Boolean).join(' · ') || undefined,
+      })),
+    [results],
+  );
 
+  async function submitRequest(event: React.FormEvent) {
+    event.preventDefault();
+    setFormError('');
     if (!form.subjectResultId) {
       setFormError('Select the result you want to correct.');
       return;
@@ -126,10 +193,9 @@ export default function ResultCorrectionsPage() {
       return;
     }
     if (form.reason.trim().length < 5) {
-      setFormError('Please provide a reason of at least 5 characters.');
+      setFormError('Provide a reason of at least 5 characters.');
       return;
     }
-
     setSubmitting(true);
     try {
       await apiFetch('/results/corrections', {
@@ -140,272 +206,378 @@ export default function ResultCorrectionsPage() {
           reason: form.reason.trim(),
         }),
       });
-      setFeedback({ type: 'success', text: 'Correction request submitted and awaiting review.' });
+      showFeedback('SUCCESS', 'Correction request submitted and awaiting review.');
       setForm({ subjectResultId: '', newScore: '', reason: '' });
-      setSearch('');
-      await load();
+      await loadRequests();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not submit the correction request.');
+      const message = ApiError.getStandardErrorMessage(err);
+      setFormError(message);
+      showFeedback('ERROR', message);
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function handleDecision(id: string, decision: 'approve' | 'reject') {
-    setProcessingId(id);
-    setFeedback(null);
+  async function submitDecision() {
+    if (!decision) return;
+    if (decision.action === 'reject' && comments.trim().length < 5) {
+      setDecisionError('Give the requester a reason of at least 5 characters.');
+      return;
+    }
+    setDecisionError('');
+    setProcessingId(decision.request.id);
     try {
-      await apiFetch(`/results/corrections/${id}/${decision}`, { method: 'PATCH' });
-      setFeedback({
-        type: 'success',
-        text: decision === 'approve' ? 'Correction applied to the result.' : 'Correction request rejected.',
+      await apiFetch(`/results/corrections/${decision.request.id}/${decision.action}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ comments: comments.trim() || undefined }),
       });
-      await load();
+      showFeedback(
+        'SUCCESS',
+        decision.action === 'approve'
+          ? 'Correction approved and applied to the result.'
+          : 'Correction request rejected.',
+      );
+      setDecision(null);
+      setComments('');
+      await loadRequests();
+      await loadResults();
     } catch (err) {
-      setFeedback({ type: 'error', text: err instanceof Error ? err.message : 'Could not process the request.' });
+      const message = ApiError.getStandardErrorMessage(err);
+      setDecisionError(message);
+      showFeedback('ERROR', message);
     } finally {
       setProcessingId(null);
     }
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/dashboard/results"
-            aria-label="Back to results"
-            className="rounded-xl border border-warm-200 bg-card p-2.5 text-warm-600 transition-colors hover:text-charcoal-900"
-          >
-            <ArrowLeft size={18} />
-          </Link>
-          <div>
-            <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
-              <FileSpreadsheet className="text-forest-700" /> Result Corrections
-            </h1>
-            <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
-              Submit a score adjustment for review, and track its approval trail.
-            </p>
-          </div>
-        </div>
-        <Button variant="outline" size="sm" onClick={load} isLoading={loading} leftIcon={<RefreshCw size={15} />}>
-          Refresh
-        </Button>
-      </div>
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Academic"
+        title="Result corrections"
+        description="Request a change to a stored subject result. Every request, decision and reason is written to the audit trail."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void loadRequests()}
+              isLoading={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
+            </Button>
+            <Button variant="primary" size="sm" onClick={() => router.push('/dashboard/results')}>
+              Back to results
+            </Button>
+          </>
+        }
+      />
 
-      {loadingError && (
-        <div role="alert" className="flex items-start gap-3 rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-medium text-danger-800">
-          <AlertCircle size={18} className="mt-0.5 shrink-0" />
-          <span>{loadingError}</span>
-        </div>
-      )}
+      <Card>
+        <CardHeader>
+          <CardTitle>New correction request</CardTitle>
+          <CardDescription>
+            Only a result that already exists can be corrected. The current score is stored with the request so the
+            change stays auditable.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={submitRequest} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <SearchField
+                value={resultSearch}
+                onValueChange={setResultSearch}
+                placeholder="Search student, number or subject"
+              />
+              <Select
+                label="Result to correct"
+                required
+                searchable
+                value={form.subjectResultId}
+                onChange={(event) => setForm({ ...form, subjectResultId: event.target.value })}
+                options={resultOptions}
+                placeholder={results.length ? 'Select a result' : 'No results match this search'}
+                emptyMessage="No results match this search"
+              />
+            </div>
 
-      {feedback && (
-        <div
-          role="status"
-          className={`rounded-xl border px-4 py-3 text-sm font-semibold ${
-            feedback.type === 'success'
-              ? 'border-success-200 bg-success-50 text-success-800'
-              : 'border-danger-200 bg-danger-50 text-danger-800'
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
+            {resultsError ? (
+              <Alert type="error" compact>
+                {resultsError}
+              </Alert>
+            ) : null}
 
-      <form onSubmit={handleSubmit} className="space-y-5 rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
-        <div>
-          <h2 className="text-base font-bold text-charcoal-900">New correction request</h2>
-          <p className="mt-0.5 text-xs text-warm-500">
-            Only a result that already exists can be corrected. The current score is recorded for the audit trail.
+            {selectedResult ? (
+              <div className="grid grid-cols-1 gap-3 rounded-md border border-border p-4 sm:grid-cols-3">
+                <div>
+                  <p className="text-overline">Student</p>
+                  <p className="text-sm font-medium text-foreground">{personName(selectedResult.student)}</p>
+                  <p className="text-xs text-muted-foreground">{selectedResult.student?.studentNumber || '—'}</p>
+                </div>
+                <div>
+                  <p className="text-overline">Subject</p>
+                  <p className="text-sm font-medium text-foreground">{selectedResult.subject?.name || '—'}</p>
+                  <p className="text-xs text-muted-foreground">{selectedResult.class?.name || 'No class'}</p>
+                </div>
+                <div>
+                  <p className="text-overline">Current score</p>
+                  <p className="text-sm font-medium text-foreground">
+                    {Number(selectedResult.percentage ?? 0).toFixed(1)}% · grade {selectedResult.grade}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Status: {selectedResult.status}
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              <Input
+                label="Corrected score (%)"
+                type="number"
+                min={0}
+                max={100}
+                step="0.1"
+                required
+                value={form.newScore}
+                onChange={(event) => setForm({ ...form, newScore: event.target.value })}
+                placeholder="e.g. 78"
+              />
+              <div className="lg:col-span-2">
+                <Textarea
+                  label="Reason for the correction"
+                  required
+                  value={form.reason}
+                  onChange={(event) => setForm({ ...form, reason: event.target.value })}
+                  placeholder="Explain what was mis-recorded and how the new score was verified."
+                />
+              </div>
+            </div>
+
+            {formError ? (
+              <Alert type="error" compact>
+                {formError}
+              </Alert>
+            ) : null}
+
+            <div className="flex justify-end">
+              <Button type="submit" isLoading={submitting} leftIcon={<Save className="h-4 w-4" />}>
+                Submit request
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card className="overflow-hidden">
+        <div className="border-b border-border px-4 py-3 sm:px-5">
+          <h2 className="text-base font-semibold text-foreground">Correction requests</h2>
+          <p className="text-xs text-muted-foreground">
+            Approving a request rewrites the stored score, recalculates the overall result and re-ranks the class.
           </p>
         </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Input
-            label="Find student or subject"
-            placeholder="Search by name, student number or subject"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            leftIcon={<Search size={15} />}
-          />
-          <Select
-            label="Result to correct *"
-            value={form.subjectResultId}
-            onChange={(e) => setForm({ ...form, subjectResultId: e.target.value })}
-            options={options}
-            required
-          />
-        </div>
-
-        {selectedResult && (
-          <div className="grid grid-cols-1 gap-3 rounded-xl border border-warm-200 bg-ivory-50 p-4 sm:grid-cols-3">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-500">Student</p>
-              <p className="text-sm font-semibold text-charcoal-900">
-                {selectedResult.student.firstName} {selectedResult.student.lastName}
-              </p>
-              <p className="text-[11px] text-warm-500">{selectedResult.student.studentNumber}</p>
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-500">Subject</p>
-              <p className="text-sm font-semibold text-charcoal-900">{selectedResult.subject.name}</p>
-              <p className="text-[11px] text-warm-500">{selectedResult.class?.name || 'No class'}</p>
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-500">Current score</p>
-              <p className="text-sm font-semibold text-charcoal-900">
-                {selectedResult.percentage.toFixed(1)}% · Grade {selectedResult.grade}
-              </p>
-            </div>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Input
-            label="Corrected score (%) *"
-            type="number"
-            min={0}
-            max={100}
-            step="0.1"
-            required
-            placeholder="e.g. 78"
-            value={form.newScore}
-            onChange={(e) => setForm({ ...form, newScore: e.target.value })}
-          />
-          <Input
-            label="Reason for correction *"
-            required
-            placeholder="e.g. Mark tallying omission in paper 2"
-            value={form.reason}
-            onChange={(e) => setForm({ ...form, reason: e.target.value })}
-            className="sm:col-span-2"
-          />
-        </div>
-
-        {formError && (
-          <p role="alert" className="rounded-lg border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-semibold text-danger-800">
-            {formError}
-          </p>
-        )}
-
-        <div className="flex flex-col justify-end gap-3 border-t border-warm-100 pt-4 sm:flex-row">
-          <Link
-            href="/dashboard/results"
-            className="rounded-xl border border-warm-200 px-5 py-2.5 text-center text-xs font-bold text-warm-600 transition-colors hover:bg-warm-50"
+        <div className="border-b border-border px-4 py-3 sm:px-5">
+          <FilterBar
+            activeCount={[statusFilter, search.trim()].filter(Boolean).length}
+            onReset={() => {
+              setStatusFilter('');
+              setSearch('');
+            }}
           >
-            Cancel
-          </Link>
-          <Button type="submit" isLoading={submitting} leftIcon={<Save size={16} />}>
-            Submit Request
-          </Button>
-        </div>
-      </form>
-
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-charcoal-900">Correction requests</h2>
-          <span className="text-xs font-semibold text-warm-500">{requests.length} total</span>
+            <div className="w-full sm:w-56">
+              <Select
+                label="Status"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                options={[
+                  { value: '', label: 'All statuses' },
+                  { value: 'PENDING', label: 'Pending' },
+                  { value: 'IMPLEMENTED', label: 'Implemented' },
+                  { value: 'REJECTED', label: 'Rejected' },
+                  { value: 'APPROVED', label: 'Approved' },
+                ]}
+              />
+            </div>
+            <div className="w-full sm:w-72">
+              <SearchField value={search} onValueChange={setSearch} placeholder="Search requests" />
+            </div>
+          </FilterBar>
         </div>
 
         {loading ? (
-          <SkeletonTable />
-        ) : requests.length === 0 ? (
-          <EmptyState
-            title="No correction requests"
-            description="Requests submitted by teachers and administrators will appear here with their review status."
-            icon={<FileSpreadsheet className="h-8 w-8" />}
-          />
-        ) : (
-          <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-warm-200">
-                <thead className="bg-ivory-50">
-                  <tr>
-                    <th className="px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-5">Student / Subject</th>
-                    <th className="px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-5">Change</th>
-                    <th className="px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-5">Reason</th>
-                    <th className="px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-5">Status</th>
-                    <th className="px-4 py-3.5 text-right text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-5">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-warm-100 bg-card">
-                  {requests.map((request) => (
-                    <tr key={request.id} className="align-top transition-colors hover:bg-sage-50/30">
-                      <td className="px-4 py-4 sm:px-5">
-                        <p className="text-xs font-bold text-charcoal-900 sm:text-sm">
-                          {request.student?.lastName}, {request.student?.firstName}
-                        </p>
-                        <p className="text-[11px] font-medium text-warm-500">
-                          {request.subjectResult?.subject?.name || 'Unknown subject'}
-                          {request.subjectResult?.class?.name ? ` · ${request.subjectResult.class.name}` : ''}
-                        </p>
-                        <p className="text-[11px] text-warm-400">
-                          {request.subjectResult?.academicYear?.name}
-                          {request.subjectResult?.term?.name ? ` · ${request.subjectResult.term.name}` : ''}
-                        </p>
-                      </td>
-                      <td className="px-4 py-4 text-xs font-semibold text-charcoal-800 sm:px-5">
-                        {request.previousScore.toFixed(1)}% → {request.newScore.toFixed(1)}%
-                      </td>
-                      <td className="max-w-[220px] px-4 py-4 text-xs text-warm-600 sm:px-5">
-                        <p className="line-clamp-2">{request.reason}</p>
-                        <p className="mt-1 text-[11px] text-warm-400">
-                          by {request.requestedBy ? `${request.requestedBy.firstName} ${request.requestedBy.lastName}` : 'Unknown'}
-                        </p>
-                      </td>
-                      <td className="px-4 py-4 sm:px-5">
-                        <span className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-tight ${STATUS_STYLES[request.status] || 'bg-warm-100 text-warm-700'}`}>
-                          {request.status}
-                        </span>
-                        {request.reviewedBy && (
-                          <p className="mt-1 text-[11px] text-warm-400">
-                            by {request.reviewedBy.firstName} {request.reviewedBy.lastName}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-4 py-4 text-right sm:px-5">
-                        {request.status === 'PENDING' ? (
-                          <div className="flex flex-col items-end gap-2 sm:flex-row sm:justify-end">
-                            <Button
-                              size="xs"
-                              variant="success"
-                              isLoading={processingId === request.id}
-                              leftIcon={<CheckCircle size={14} />}
-                              onClick={() => handleDecision(request.id, 'approve')}
-                            >
-                              Approve
-                            </Button>
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              disabled={processingId === request.id}
-                              leftIcon={<XCircle size={14} />}
-                              onClick={() => handleDecision(request.id, 'reject')}
-                            >
-                              Reject
-                            </Button>
-                          </div>
-                        ) : (
-                          <span className="text-[11px] font-semibold text-warm-400">
-                            {request.status === 'IMPLEMENTED' ? 'Applied to result' : 'Closed'}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          <div className="p-4 sm:p-6">
+            <SkeletonTable rows={6} />
           </div>
+        ) : error ? (
+          <div className="p-4 sm:p-6">
+            <ErrorState
+              title="Correction requests could not be loaded"
+              description={error}
+              action={
+                <Button variant="outline" size="sm" onClick={() => void loadRequests()}>
+                  Try again
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <>
+            <TableContainer>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Student</TableHead>
+                    <TableHead>Subject</TableHead>
+                    <TableHead align="right">Change</TableHead>
+                    <TableHead>Reason</TableHead>
+                    <TableHead>Requested by</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead align="right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {pagedRequests.length === 0 ? (
+                    <TableEmptyRow colSpan={7}>
+                      <EmptyState
+                        icon={<FileSpreadsheet className="h-6 w-6" />}
+                        title="No correction requests"
+                        description="Requests submitted by teachers and administrators appear here with their review state."
+                      />
+                    </TableEmptyRow>
+                  ) : (
+                    pagedRequests.map((request) => (
+                      <TableRow key={request.id}>
+                        <TableCell className="font-medium text-foreground">
+                          {personName(request.student)}
+                          {request.student?.studentNumber ? (
+                            <span className="block text-xs text-muted-foreground">{request.student.studentNumber}</span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          {request.subjectResult?.subject?.name || 'Unknown subject'}
+                          <span className="block text-xs text-muted-foreground">
+                            {[request.subjectResult?.class?.name, request.subjectResult?.term?.name, request.subjectResult?.academicYear?.name]
+                              .filter(Boolean)
+                              .join(' · ') || '—'}
+                          </span>
+                        </TableCell>
+                        <TableCell align="right">
+                          {Number(request.previousScore).toFixed(1)}% → {Number(request.newScore).toFixed(1)}%
+                        </TableCell>
+                        <TableCell className="max-w-xs">
+                          <p className="text-sm text-foreground">{request.reason}</p>
+                          <p className="text-xs text-muted-foreground">{formatDateTime(request.createdAt)}</p>
+                        </TableCell>
+                        <TableCell>{personName(request.requestedBy)}</TableCell>
+                        <TableCell>
+                          <StatusBadge status={request.status} />
+                          {request.reviewedBy ? (
+                            <span className="mt-1 block text-xs text-muted-foreground">
+                              {personName(request.reviewedBy)} · {formatDateTime(request.reviewedAt)}
+                            </span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell align="right">
+                          {request.status === 'PENDING' ? (
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                size="xs"
+                                variant="success"
+                                isLoading={processingId === request.id && decision?.action === 'approve'}
+                                leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
+                                onClick={() => {
+                                  setComments('');
+                                  setDecisionError('');
+                                  setDecision({ request, action: 'approve' });
+                                }}
+                              >
+                                Approve
+                              </Button>
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                leftIcon={<XCircle className="h-3.5 w-3.5" />}
+                                onClick={() => {
+                                  setComments('');
+                                  setDecisionError('');
+                                  setDecision({ request, action: 'reject' });
+                                }}
+                              >
+                                Reject
+                              </Button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Closed</span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+            {visibleRequests.length > 0 ? (
+              <div className="border-t border-border px-4 py-3">
+                <Pagination
+                  page={page}
+                  pageSize={PAGE_SIZE}
+                  total={visibleRequests.length}
+                  onPageChange={setPage}
+                />
+              </div>
+            ) : null}
+          </>
         )}
-      </section>
+      </Card>
 
-      {submitting && (
-        <p className="flex items-center justify-center gap-2 text-xs font-semibold text-warm-500">
-          <Loader2 size={14} className="animate-spin" /> Submitting request…
-        </p>
-      )}
+      <Modal
+        isOpen={decision !== null}
+        onClose={() => (processingId ? undefined : setDecision(null))}
+        title={decision?.action === 'approve' ? 'Approve correction' : 'Reject correction'}
+        description={
+          decision
+            ? `${personName(decision.request.student)} · ${decision.request.subjectResult?.subject?.name || 'Subject'} · ${Number(
+                decision.request.previousScore,
+              ).toFixed(1)}% → ${Number(decision.request.newScore).toFixed(1)}%`
+            : undefined
+        }
+        footerActions={
+          <>
+            <Button variant="outline" size="sm" disabled={Boolean(processingId)} onClick={() => setDecision(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant={decision?.action === 'approve' ? 'success' : 'danger'}
+              size="sm"
+              isLoading={Boolean(processingId)}
+              onClick={() => void submitDecision()}
+            >
+              {decision?.action === 'approve' ? 'Approve and apply' : 'Reject request'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Textarea
+            label={decision?.action === 'approve' ? 'Review note (optional)' : 'Reason for rejection'}
+            required={decision?.action === 'reject'}
+            value={comments}
+            onChange={(event) => setComments(event.target.value)}
+            helperText="The note is written to the school audit trail with your name and the time of the decision."
+            placeholder={
+              decision?.action === 'approve'
+                ? 'e.g. Verified against the marked script.'
+                : 'Explain why the requested score cannot be applied.'
+            }
+          />
+          {decisionError ? (
+            <Alert type="error" compact>
+              {decisionError}
+            </Alert>
+          ) : null}
+        </div>
+      </Modal>
     </div>
   );
 }

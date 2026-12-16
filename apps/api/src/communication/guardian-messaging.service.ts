@@ -535,6 +535,7 @@ export class GuardianMessagingService {
             status: true,
             errorCode: true,
             errorMessage: true,
+            attemptCount: true,
             sentAt: true,
             deliveredAt: true,
             failedAt: true,
@@ -546,6 +547,108 @@ export class GuardianMessagingService {
 
     const [counts] = await this.countsFor([id]);
     return { ...message, status: this.deriveStatus(message.totalJobs, counts) };
+  }
+
+  /**
+   * Re-queues one failed recipient row of a guardian message.
+   *
+   * The recipient row is the unit of work, and `GuardianDeliveryService.deliver`
+   * refuses to send twice to the same row, so this is safe to call repeatedly.
+   * The SMS credit check still happens inside `deliver`, so a school can never
+   * retry its way into an unpaid message.
+   */
+  async retryRecipient(
+    schoolId: string,
+    messageId: string,
+    recipientId: string,
+    user?: { id: string; roles?: string[] },
+  ) {
+    const roles = new Set((user?.roles ?? []).map((role) => String(role).toUpperCase()));
+    const privileged = [
+      'SCHOOL_ADMIN',
+      'ADMIN',
+      'PRINCIPAL',
+      'SUPER_ADMIN',
+      'PLATFORM_SUPER_ADMIN',
+      'HR',
+      'HR_OFFICER',
+    ].some((role) => roles.has(role));
+
+    const message = await this.prisma.guardianMessage.findFirst({
+      where: {
+        id: messageId,
+        schoolId,
+        ...(privileged ? {} : { authorId: user?.id }),
+      },
+      select: { id: true },
+    });
+    if (!message) throw new NotFoundException('Guardian message not found');
+
+    const recipient = await this.prisma.guardianMessageRecipient.findFirst({
+      where: { id: recipientId, messageId },
+      select: { id: true, status: true, sentAt: true, channel: true },
+    });
+    if (!recipient) throw new NotFoundException('Recipient not found');
+
+    if (recipient.sentAt) {
+      throw new BadRequestException(
+        'This recipient already received the message, so it cannot be retried.',
+      );
+    }
+    if (recipient.status !== DeliveryStatus.FAILED) {
+      throw new BadRequestException('Only failed recipients can be retried.');
+    }
+
+    await this.prisma.guardianMessageRecipient.update({
+      where: { id: recipientId },
+      data: {
+        status: DeliveryStatus.PENDING,
+        errorCode: null,
+        errorMessage: null,
+        failedAt: null,
+      },
+    });
+
+    try {
+      if (!(await isQueueReady(this.notificationQueue))) {
+        throw queueUnavailableError();
+      }
+      await this.notificationQueue.add(
+        'guardian-message-recipient',
+        { recipientId },
+        { attempts: 3, backoff: { type: 'exponential', delay: 5000 } },
+      );
+    } catch (error) {
+      if (!isRedisUnavailableError(error)) {
+        await this.prisma.guardianMessageRecipient.update({
+          where: { id: recipientId },
+          data: {
+            status: DeliveryStatus.FAILED,
+            errorMessage: 'The messaging queue is unavailable; the retry was not queued.',
+            failedAt: new Date(),
+          },
+        });
+        throw new ServiceUnavailableException(
+          'The messaging queue is unavailable. Nothing was charged; try again when the queue is back.',
+        );
+      }
+
+      this.logger.warn(
+        `Queue unavailable; retrying guardian recipient ${recipientId} inline.`,
+      );
+      await this.delivery.deliver(recipientId);
+    }
+
+    const updated = await this.prisma.guardianMessageRecipient.findUnique({
+      where: { id: recipientId },
+      select: { id: true, status: true, errorMessage: true },
+    });
+
+    return {
+      id: recipientId,
+      status: updated?.status ?? DeliveryStatus.PENDING,
+      errorMessage: updated?.errorMessage ?? null,
+    };
   }
 
   private async attachCounts(schoolId: string, items: any[]) {

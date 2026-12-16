@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  AlertCircle,
   Award,
   BookOpen,
   Calendar,
@@ -10,27 +9,32 @@ import {
   CheckCircle2,
   ClipboardList,
   ExternalLink,
-  FileText,
-  Filter,
   Flag,
-  Loader2,
   Megaphone,
   MessageSquare,
   Pencil,
   Plus,
   RefreshCw,
-  RotateCcw,
   Target,
   Trash2,
-  XCircle,
 } from 'lucide-react';
+import { showFeedback } from '@/components/layout/global-feedback';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DateField } from '@/components/ui/date-field';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { Input, Select } from '@/components/ui/input';
+import { LoadingSpinner, Spinner } from '@/components/ui/loading-state';
 import { Modal } from '@/components/ui/modal';
-import {
-  AchievementTimeline,
-  EmptyBlock,
-  formatPercent,
-  formatShortDate,
-} from './charts';
+import { Textarea } from '@/components/ui/textarea';
+import { PageHeader } from '@/components/layout/page-header';
+import { ApiError } from '@/lib/api/client';
+import { AchievementTimeline, formatPercent, formatShortDate } from './charts';
 import type { ProgressFilterState } from './progress-dashboard';
 
 const GOAL_CATEGORIES = [
@@ -97,19 +101,19 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-warm-100 p-5">
+    <Card>
+      <CardHeader className="flex-row items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-2.5">
-          <span className="mt-0.5 shrink-0 text-forest-700">{icon}</span>
-          <div>
-            <h2 className="text-sm font-bold text-charcoal-900 sm:text-base">{title}</h2>
-            {description && <p className="mt-0.5 text-[11px] font-medium leading-relaxed text-warm-500">{description}</p>}
+          <span className="mt-0.5 shrink-0 text-primary">{icon}</span>
+          <div className="min-w-0">
+            <CardTitle>{title}</CardTitle>
+            {description && <CardDescription className="mt-0.5">{description}</CardDescription>}
           </div>
         </div>
         {action}
-      </div>
-      <div className="p-5">{children}</div>
-    </section>
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
   );
 }
 
@@ -141,8 +145,10 @@ export default function DevelopmentView({
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [goalForm, setGoalForm] = useState({ ...emptyGoalForm });
   const [goalError, setGoalError] = useState('');
+  const [goalActionError, setGoalActionError] = useState('');
   const [savingGoal, setSavingGoal] = useState(false);
   const [busyGoalId, setBusyGoalId] = useState<string | null>(null);
+  const [goalPendingDelete, setGoalPendingDelete] = useState<Goal | null>(null);
 
   useEffect(() => {
     if (!goalModalOpen) {
@@ -154,29 +160,32 @@ export default function DevelopmentView({
 
   if (loading && !data) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-warm-200 bg-card py-20 text-center">
-        <Loader2 className="animate-spin text-forest-700" size={28} />
-        <p className="text-xs font-semibold text-warm-500">Loading development records…</p>
-      </div>
+      <Card className="p-4 sm:p-6">
+        <LoadingSpinner label="Loading development records…" />
+      </Card>
     );
   }
 
   if (error && !data) {
     return (
-      <div className="rounded-2xl border border-danger-200 bg-danger-50 p-6 text-center">
-        <AlertCircle className="mx-auto mb-2 text-danger-600" size={28} />
-        <p className="text-sm font-bold text-danger-800">Could not load development records</p>
-        <p className="mx-auto mt-1 max-w-md text-xs font-medium text-danger-700">{error}</p>
-        {onRetry && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-forest-700 px-4 py-2 text-xs font-bold text-white hover:bg-forest-800"
-          >
-            <RefreshCw size={14} /> Try again
-          </button>
-        )}
-      </div>
+      <Card className="p-4 sm:p-6">
+        <ErrorState
+          title="Could not load development records"
+          description={error}
+          action={
+            onRetry ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onRetry}
+                leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
+              >
+                Try again
+              </Button>
+            ) : undefined
+          }
+        />
+      </Card>
     );
   }
 
@@ -196,6 +205,13 @@ export default function DevelopmentView({
   const announcements: any[] = data.announcements || [];
   const timeline: any[] = data.activityTimeline || [];
   const attention: any[] = data.subjectsNeedingAttention || [];
+  const activeFilterCount = [
+    filters.academicYearId,
+    filters.termId,
+    filters.subjectId,
+    filters.from,
+    filters.to,
+  ].filter(Boolean).length;
 
   function changeFilter(patch: Partial<ProgressFilterState>) {
     if (!onFilterChange) return;
@@ -267,8 +283,8 @@ export default function DevelopmentView({
         await onCreateGoal(payload);
       }
       setGoalModalOpen(false);
-    } catch (err: any) {
-      setGoalError(err?.message || 'Could not save the goal.');
+    } catch (err) {
+      setGoalError(ApiError.getStandardErrorMessage(err));
     } finally {
       setSavingGoal(false);
     }
@@ -277,19 +293,30 @@ export default function DevelopmentView({
   async function updateGoalStatus(goal: Goal, status: string) {
     if (!onUpdateGoal) return;
     setBusyGoalId(goal.id);
+    setGoalActionError('');
     try {
       await onUpdateGoal(goal.id, { status });
+    } catch (err) {
+      const message = ApiError.getStandardErrorMessage(err);
+      setGoalActionError(message);
+      showFeedback('ERROR', message, { title: 'Goal not updated' });
     } finally {
       setBusyGoalId(null);
     }
   }
 
-  async function removeGoal(goalId: string) {
-    if (!onDeleteGoal) return;
-    if (!window.confirm('Delete this goal? This cannot be undone.')) return;
-    setBusyGoalId(goalId);
+  async function confirmDeleteGoal() {
+    const goal = goalPendingDelete;
+    if (!goal || !onDeleteGoal) return;
+    setBusyGoalId(goal.id);
+    setGoalActionError('');
     try {
-      await onDeleteGoal(goalId);
+      await onDeleteGoal(goal.id);
+      setGoalPendingDelete(null);
+    } catch (err) {
+      const message = ApiError.getStandardErrorMessage(err);
+      setGoalActionError(message);
+      showFeedback('ERROR', message, { title: 'Goal not deleted' });
     } finally {
       setBusyGoalId(null);
     }
@@ -297,91 +324,80 @@ export default function DevelopmentView({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-black tracking-tight text-charcoal-900 sm:text-2xl">{title}</h1>
-              {loading && <Loader2 size={16} className="animate-spin text-forest-700" aria-label="Refreshing" />}
-            </div>
-            <p className="mt-1 max-w-2xl text-xs font-medium leading-relaxed text-warm-500">{subtitle}</p>
-            {data.student && (
-              <p className="mt-2 text-[11px] font-bold uppercase tracking-wide text-forest-700">
-                {data.student.fullName} · {data.student.className || 'No active class'}
-                {data.student.sectionName ? ` / ${data.student.sectionName}` : ''}
-                {data.student.academicYearName ? ` · ${data.student.academicYearName}` : ''}
-              </p>
-            )}
-          </div>
-        </div>
+      <PageHeader
+        title={title}
+        description={subtitle}
+        actions={
+          loading ? (
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Spinner />
+              Refreshing…
+            </span>
+          ) : undefined
+        }
+      >
+        {data.student && (
+          <p className="text-overline text-primary">
+            {data.student.fullName} · {data.student.className || 'No active class'}
+            {data.student.sectionName ? ` / ${data.student.sectionName}` : ''}
+            {data.student.academicYearName ? ` · ${data.student.academicYearName}` : ''}
+          </p>
+        )}
 
         {onFilterChange && (
-          <div className="mt-5 grid grid-cols-1 gap-3 border-t border-warm-100 pt-4 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="block">
-              <span className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-warm-500">
-                <Filter size={11} /> Academic year
-              </span>
-              <select
+          <FilterBar className="mt-3" onReset={() => onFilterChange({})} activeCount={activeFilterCount}>
+            <div className="min-w-[180px] flex-1">
+              <Select
+                label="Academic year"
                 value={selectedYear}
                 onChange={(event) => changeFilter({ academicYearId: event.target.value })}
-                className="mt-1.5 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
-              >
-                {(filterOptions.academicYears || []).length === 0 && <option value="">No academic years</option>}
-                {(filterOptions.academicYears || []).map((year: any) => (
-                  <option key={year.id} value={year.id}>
-                    {year.name}
-                    {year.isCurrent ? ' (current)' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Term</span>
-              <select
+                options={
+                  (filterOptions.academicYears || []).length === 0
+                    ? [{ value: '', label: 'No academic years' }]
+                    : (filterOptions.academicYears || []).map((year: any) => ({
+                        value: year.id,
+                        label: `${year.name}${year.isCurrent ? ' (current)' : ''}`,
+                      }))
+                }
+              />
+            </div>
+            <div className="min-w-[180px] flex-1">
+              <Select
+                label="Term"
                 value={filters.termId || ''}
                 onChange={(event) => changeFilter({ termId: event.target.value })}
-                className="mt-1.5 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
-              >
-                <option value="">All terms in year</option>
-                {availableTerms.map((term: any) => (
-                  <option key={term.id} value={term.id}>
-                    {term.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Subject</span>
-              <select
+                options={[
+                  { value: '', label: 'All terms in year' },
+                  ...availableTerms.map((term: any) => ({ value: term.id, label: term.name })),
+                ]}
+              />
+            </div>
+            <div className="min-w-[180px] flex-1">
+              <Select
+                label="Subject"
                 value={filters.subjectId || ''}
                 onChange={(event) => changeFilter({ subjectId: event.target.value })}
-                className="mt-1.5 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
-              >
-                <option value="">All subjects</option>
-                {(filterOptions.subjects || []).map((subject: any) => (
-                  <option key={subject.id} value={subject.id}>
-                    {subject.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="flex items-end">
-              <button
-                type="button"
-                onClick={() => onFilterChange({})}
-                className="inline-flex h-10 w-full items-center justify-center gap-1 rounded-xl border border-warm-200 bg-ivory-50 px-3 text-[11px] font-bold text-warm-600 transition hover:bg-warm-100"
-              >
-                <RotateCcw size={13} /> Reset filters
-              </button>
+                options={[
+                  { value: '', label: 'All subjects' },
+                  ...(filterOptions.subjects || []).map((subject: any) => ({
+                    value: subject.id,
+                    label: subject.name,
+                  })),
+                ]}
+              />
             </div>
-          </div>
+          </FilterBar>
         )}
+
         {error && (
-          <div role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-[11px] font-semibold text-danger-800">
-            <AlertCircle size={14} className="mt-0.5 shrink-0" /> {error}
-          </div>
+          <p
+            role="alert"
+            className="mt-3 rounded-control border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-medium text-danger-800"
+          >
+            {error}
+          </p>
         )}
-      </div>
+      </PageHeader>
 
       {children}
 
@@ -394,91 +410,100 @@ export default function DevelopmentView({
               icon={<Target size={18} />}
               action={
                 onCreateGoal ? (
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="sm"
                     onClick={openCreateGoal}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-forest-700 px-3 py-2 text-[11px] font-bold text-white transition hover:bg-forest-800"
+                    leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
                   >
-                    <Plus size={14} /> New goal
-                  </button>
+                    New goal
+                  </Button>
                 ) : undefined
               }
             >
+              {goalActionError && (
+                <Alert type="error" className="mb-3">
+                  {goalActionError}
+                </Alert>
+              )}
               {goals.length === 0 ? (
-                <EmptyBlock
+                <EmptyState
                   title="No personal goals yet"
                   description="Create a target such as raising your Mathematics score or improving attendance. You can track it against your real records and mark it complete whenever you achieve it."
                 />
               ) : (
                 <div className="space-y-3">
                   {goals.map((goal) => (
-                    <div key={goal.id} className="rounded-xl border border-warm-200 bg-ivory-50/40 p-4">
+                    <div key={goal.id} className="rounded-surface border border-border bg-muted/40 p-4">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-sm font-bold text-charcoal-900">{goal.title}</p>
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${
+                            <p className="text-sm font-semibold text-foreground">{goal.title}</p>
+                            <Badge
+                              variant={
                                 goal.status === 'COMPLETED'
-                                  ? 'border-sage-200 bg-sage-50 text-forest-700'
+                                  ? 'success'
                                   : goal.status === 'CANCELLED'
-                                    ? 'border-warm-200 bg-warm-100 text-warm-600'
+                                    ? 'neutral'
                                     : goal.status === 'PAUSED'
-                                      ? 'border-warning-200 bg-warning-50 text-warning-800'
-                                      : 'border-forest-200 bg-forest-50 text-forest-800'
-                              }`}
+                                      ? 'warning'
+                                      : 'secondary'
+                              }
                             >
                               {GOAL_STATUS_LABELS[goal.status] || goal.status}
-                            </span>
+                            </Badge>
                           </div>
-                          <p className="mt-1 text-[11px] font-semibold text-warm-500">
+                          <p className="mt-1 text-xs text-muted-foreground">
                             {GOAL_CATEGORIES.find((item) => item.value === goal.category)?.label || goal.category}
                             {goal.subjectName ? ` · ${goal.subjectName}` : ''}
                             {goal.targetDate ? ` · Target date ${formatShortDate(goal.targetDate)}` : ''}
                           </p>
                           {goal.description && (
-                            <p className="mt-1.5 text-xs font-medium leading-relaxed text-warm-600">{goal.description}</p>
+                            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{goal.description}</p>
                           )}
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {goal.status !== 'COMPLETED' && onUpdateGoal && (
-                            <button
-                              type="button"
-                              disabled={busyGoalId === goal.id}
+                            <Button
+                              variant="success"
+                              size="xs"
+                              isLoading={busyGoalId === goal.id}
                               onClick={() => void updateGoalStatus(goal, 'COMPLETED')}
-                              className="inline-flex items-center gap-1 rounded-lg border border-sage-200 bg-sage-50 px-2 py-1.5 text-[10px] font-bold text-forest-800 hover:bg-sage-100 disabled:opacity-50"
+                              leftIcon={<CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />}
                             >
-                              <CheckCircle2 size={12} /> Complete
-                            </button>
+                              Complete
+                            </Button>
                           )}
                           {goal.status === 'COMPLETED' && onUpdateGoal && (
-                            <button
-                              type="button"
-                              disabled={busyGoalId === goal.id}
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              isLoading={busyGoalId === goal.id}
                               onClick={() => void updateGoalStatus(goal, 'ACTIVE')}
-                              className="inline-flex items-center gap-1 rounded-lg border border-warm-200 bg-card px-2 py-1.5 text-[10px] font-bold text-warm-600 hover:bg-warm-100 disabled:opacity-50"
                             >
                               Reopen
-                            </button>
+                            </Button>
                           )}
                           {onUpdateGoal && (
-                            <button
-                              type="button"
+                            <Button
+                              variant="outline"
+                              size="xs"
                               onClick={() => openEditGoal(goal)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-warm-200 bg-card px-2 py-1.5 text-[10px] font-bold text-warm-600 hover:bg-warm-100"
+                              leftIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
                             >
-                              <Pencil size={12} /> Edit
-                            </button>
+                              Edit
+                            </Button>
                           )}
                           {onDeleteGoal && (
-                            <button
-                              type="button"
-                              disabled={busyGoalId === goal.id}
-                              onClick={() => void removeGoal(goal.id)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-danger-200 bg-danger-50 px-2 py-1.5 text-[10px] font-bold text-danger-700 hover:bg-danger-100 disabled:opacity-50"
+                            <Button
+                              variant="danger"
+                              size="xs"
+                              isLoading={busyGoalId === goal.id}
+                              onClick={() => setGoalPendingDelete(goal)}
+                              leftIcon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                             >
-                              <Trash2 size={12} /> Delete
-                            </button>
+                              Delete
+                            </Button>
                           )}
                         </div>
                       </div>
@@ -486,21 +511,21 @@ export default function DevelopmentView({
                       <div className="mt-3">
                         {goal.progressSupported && goal.progressPercent !== null && goal.progressPercent !== undefined ? (
                           <>
-                            <div className="flex items-center justify-between text-[10px] font-bold text-warm-600">
+                            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                               <span>{goal.supportingLabel || 'Current progress'}</span>
                               <span className="tabular-nums">
                                 {formatPercent(goal.currentValue, 1)} / {goal.targetValue}{goal.targetUnit || ''} · {goal.progressPercent}%
                               </span>
                             </div>
-                            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-warm-100">
+                            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
                               <div
-                                className="h-full rounded-full bg-forest-600 transition-all"
+                                className="h-full rounded-full bg-primary transition-all"
                                 style={{ width: `${Math.max(0, Math.min(100, goal.progressPercent))}%` }}
                               />
                             </div>
                           </>
                         ) : (
-                          <p className="rounded-lg border border-dashed border-warm-200 bg-card px-3 py-2 text-[11px] font-medium leading-relaxed text-warm-500">
+                          <p className="rounded-control border border-dashed border-border bg-card px-3 py-2 text-xs leading-relaxed text-muted-foreground">
                             {goal.progressPercent === 100
                               ? 'Marked completed by you.'
                               : goal.progressNote || 'Progress tracking activates when linked school records are published.'}
@@ -520,29 +545,32 @@ export default function DevelopmentView({
             icon={<CalendarClock size={18} />}
           >
             {upcomingExams.length === 0 ? (
-              <EmptyBlock
+              <EmptyState
                 title="No upcoming examinations published"
                 description="When your school publishes an examination timetable for your class, each paper will appear here with its date, time, venue and instructions."
               />
             ) : (
               <div className="space-y-3">
                 {upcomingExams.map((exam) => (
-                  <div key={exam.id} className="flex flex-col gap-2 rounded-xl border border-warm-200 bg-ivory-50/40 p-4 sm:flex-row sm:items-start sm:justify-between">
-                    <div>
-                      <p className="text-sm font-bold text-charcoal-900">{exam.subjectName}</p>
-                      <p className="mt-0.5 text-[11px] font-semibold text-warm-500">
+                  <div
+                    key={exam.id}
+                    className="flex flex-col gap-2 rounded-surface border border-border bg-muted/40 p-4 sm:flex-row sm:items-start sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground">{exam.subjectName}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
                         {exam.examPeriodName ? `${exam.examPeriodName} · ` : ''}
                         {formatShortDate(exam.date)}
                         {exam.startTime ? ` · ${exam.startTime}` : ''}
                         {exam.endTime ? `–${exam.endTime}` : ''}
                       </p>
                       {exam.instructions && (
-                        <p className="mt-1.5 text-[11px] font-medium leading-relaxed text-warm-600">{exam.instructions}</p>
+                        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{exam.instructions}</p>
                       )}
                     </div>
-                    <span className="inline-flex w-fit items-center gap-1 rounded-lg border border-warm-200 bg-card px-2.5 py-1 text-[10px] font-bold text-warm-600">
+                    <Badge variant="outline" className="w-fit shrink-0">
                       {exam.roomName ? `Room: ${exam.roomName}` : 'Venue to be confirmed'}
-                    </span>
+                    </Badge>
                   </div>
                 ))}
               </div>
@@ -555,30 +583,30 @@ export default function DevelopmentView({
             icon={<MessageSquare size={18} />}
           >
             {feedback.length === 0 ? (
-              <EmptyBlock
+              <EmptyState
                 title="No teacher feedback published yet"
                 description="When a teacher shares feedback or your report card remarks are published, they will appear here."
               />
             ) : (
               <div className="space-y-3">
                 {feedback.map((item) => (
-                  <div key={item.id} className="rounded-xl border border-warm-200 bg-ivory-50/40 p-4">
+                  <div key={item.id} className="rounded-surface border border-border bg-muted/40 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-bold text-charcoal-900">{item.title}</p>
-                        <p className="mt-0.5 text-[11px] font-semibold text-warm-500">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-foreground">{item.title}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
                           {item.teacherName || 'Teacher'}
                           {item.subjectName ? ` · ${item.subjectName}` : ''}
                           {item.termName ? ` · ${item.termName}` : ''}
                         </p>
                       </div>
-                      <span className="rounded-full border border-warm-200 bg-card px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warm-500">
-                        {(item.category || 'FEEDBACK').replace(/_/g, ' ')}
-                      </span>
+                      <Badge variant="neutral">
+                        {String(item.category || 'FEEDBACK').replace(/_/g, ' ')}
+                      </Badge>
                     </div>
-                    <p className="mt-2 whitespace-pre-line text-xs font-medium leading-relaxed text-charcoal-800">{item.content}</p>
+                    <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-foreground">{item.content}</p>
                     {item.publishedAt && (
-                      <p className="mt-2 text-[10px] font-semibold text-warm-400">{formatShortDate(item.publishedAt)}</p>
+                      <p className="mt-2 text-xs text-muted-foreground">{formatShortDate(item.publishedAt)}</p>
                     )}
                   </div>
                 ))}
@@ -592,7 +620,7 @@ export default function DevelopmentView({
             icon={<BookOpen size={18} />}
           >
             {resources.length === 0 ? (
-              <EmptyBlock
+              <EmptyState
                 title="No learning resources shared yet"
                 description="When teachers publish notes, videos, practice papers or useful links for your class, they will be listed here."
               />
@@ -604,16 +632,20 @@ export default function DevelopmentView({
                     href={resource.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group rounded-xl border border-warm-200 bg-ivory-50/40 p-4 transition hover:border-forest-300 hover:bg-sage-50/50"
+                    className="group rounded-surface border border-border bg-muted/40 p-4 transition-colors hover:border-primary/40 hover:bg-accent"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-bold text-charcoal-900 group-hover:text-forest-800">{resource.title}</p>
-                      <ExternalLink size={14} className="mt-0.5 shrink-0 text-warm-400 group-hover:text-forest-700" />
+                      <p className="text-sm font-semibold text-foreground group-hover:text-primary">{resource.title}</p>
+                      <ExternalLink
+                        size={14}
+                        className="mt-0.5 shrink-0 text-muted-foreground group-hover:text-primary"
+                        aria-hidden="true"
+                      />
                     </div>
                     {resource.description && (
-                      <p className="mt-1 text-[11px] font-medium leading-relaxed text-warm-600">{resource.description}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{resource.description}</p>
                     )}
-                    <p className="mt-2 text-[10px] font-bold uppercase tracking-wide text-warm-400">
+                    <p className="mt-2 text-overline">
                       {String(resource.type || 'RESOURCE').replace(/_/g, ' ')}
                       {resource.subjectName ? ` · ${resource.subjectName}` : ''}
                       {resource.teacherName ? ` · ${resource.teacherName}` : ''}
@@ -640,19 +672,23 @@ export default function DevelopmentView({
             icon={<Flag size={18} />}
           >
             {attention.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-warm-200 bg-ivory-50/40 p-4 text-xs font-medium leading-relaxed text-warm-500">
-                No subjects are currently flagged. Subjects with missing data are not treated as weak.
-              </p>
+              <EmptyState
+                className="py-6"
+                title="No subjects flagged"
+                description="No subjects are currently flagged. Subjects with missing data are not treated as weak."
+              />
             ) : (
               <ul className="space-y-2">
                 {attention.map((subject: any) => (
-                  <li key={subject.subjectId} className="rounded-xl border border-terracotta-200 bg-terracotta-50/50 p-3">
+                  <li key={subject.subjectId} className="rounded-surface border border-danger-200 bg-danger-50/50 p-3">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-charcoal-900">{subject.subjectName}</p>
-                      <span className="text-xs font-black tabular-nums text-terracotta-800">{formatPercent(subject.currentPercentage, 1)}</span>
+                      <p className="text-sm font-semibold text-foreground">{subject.subjectName}</p>
+                      <span className="text-sm font-semibold tabular-nums text-danger-800">
+                        {formatPercent(subject.currentPercentage, 1)}
+                      </span>
                     </div>
                     {subject.change !== null && subject.change < 0 && (
-                      <p className="mt-1 text-[10px] font-semibold text-warm-600">
+                      <p className="mt-1 text-xs text-muted-foreground">
                         Down {Math.abs(subject.change)} points compared with the previous score.
                       </p>
                     )}
@@ -668,28 +704,29 @@ export default function DevelopmentView({
             icon={<Calendar size={18} />}
           >
             {upcomingEvents.length === 0 ? (
-              <EmptyBlock
+              <EmptyState
+                className="py-6"
                 title="No upcoming events"
                 description="School calendar events and examination sessions will appear here once published."
               />
             ) : (
               <ul className="space-y-2">
                 {upcomingEvents.map((event) => (
-                  <li key={event.id} className="rounded-xl border border-warm-200 bg-ivory-50/40 p-3">
+                  <li key={event.id} className="rounded-surface border border-border bg-muted/40 p-3">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-xs font-bold text-charcoal-900">{event.title}</p>
-                      <span className="shrink-0 rounded-full border border-warm-200 bg-card px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-warm-500">
+                      <p className="text-sm font-semibold text-foreground">{event.title}</p>
+                      <Badge variant="neutral" className="shrink-0">
                         {String(event.type || 'EVENT').replace(/_/g, ' ')}
-                      </span>
+                      </Badge>
                     </div>
-                    <p className="mt-1 text-[10px] font-semibold text-warm-500">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {formatShortDate(event.date)}
                       {event.endDate && new Date(event.endDate).getTime() !== new Date(event.date).getTime()
                         ? ` – ${formatShortDate(event.endDate)}`
                         : ''}
                       {event.startTime ? ` · ${event.startTime}` : ''}
                     </p>
-                    {event.subtitle && <p className="mt-1 text-[11px] font-medium leading-relaxed text-warm-600">{event.subtitle}</p>}
+                    {event.subtitle && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{event.subtitle}</p>}
                   </li>
                 ))}
               </ul>
@@ -702,24 +739,25 @@ export default function DevelopmentView({
             icon={<Megaphone size={18} />}
           >
             {announcements.length === 0 ? (
-              <EmptyBlock
+              <EmptyState
+                className="py-6"
                 title="No announcements yet"
                 description="Important school notices will appear here when published."
               />
             ) : (
               <ul className="space-y-3">
                 {announcements.map((item) => (
-                  <li key={item.id} className="rounded-xl border border-warm-200 bg-ivory-50/40 p-3.5">
+                  <li key={item.id} className="rounded-surface border border-border bg-muted/40 p-3.5">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-xs font-bold text-charcoal-900">{item.title}</p>
+                      <p className="text-sm font-semibold text-foreground">{item.title}</p>
                       {item.priority && item.priority !== 'NORMAL' && (
-                        <span className="shrink-0 rounded-full border border-warning-200 bg-warning-50 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-warning-800">
+                        <Badge variant="warning" className="shrink-0">
                           {item.priority}
-                        </span>
+                        </Badge>
                       )}
                     </div>
-                    <p className="mt-1.5 whitespace-pre-line text-[11px] font-medium leading-relaxed text-warm-600">{item.content}</p>
-                    <p className="mt-2 text-[10px] font-semibold text-warm-400">
+                    <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-muted-foreground">{item.content}</p>
+                    <p className="mt-2 text-xs text-muted-foreground">
                       {formatShortDate(item.publishAt || item.createdAt)}
                     </p>
                   </li>
@@ -734,21 +772,22 @@ export default function DevelopmentView({
             icon={<ClipboardList size={18} />}
           >
             {timeline.length === 0 ? (
-              <EmptyBlock
+              <EmptyState
+                className="py-6"
                 title="No activity recorded yet"
                 description="Results, feedback, achievements and completed goals will appear here as they are added."
               />
             ) : (
-              <ol className="relative space-y-4 border-l border-warm-200 pl-4">
+              <ol className="relative space-y-4 border-l border-border pl-4">
                 {timeline.map((entry) => (
                   <li key={entry.id} className="relative">
-                    <span className="absolute -left-[22px] top-1 h-2.5 w-2.5 rounded-full border-2 border-card bg-forest-600" />
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-warm-400">
+                    <span className="absolute -left-[22px] top-1 h-2.5 w-2.5 rounded-full border-2 border-card bg-primary" aria-hidden="true" />
+                    <p className="text-overline">
                       {formatShortDate(entry.date)} · {String(entry.type || 'UPDATE').replace(/_/g, ' ')}
                     </p>
-                    <p className="mt-0.5 text-xs font-bold text-charcoal-900">{entry.title}</p>
+                    <p className="mt-0.5 text-sm font-semibold text-foreground">{entry.title}</p>
                     {entry.description && (
-                      <p className="mt-0.5 line-clamp-2 text-[11px] font-medium leading-relaxed text-warm-500">{entry.description}</p>
+                      <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{entry.description}</p>
                     )}
                   </li>
                 ))}
@@ -766,117 +805,98 @@ export default function DevelopmentView({
           size="md"
           footerActions={
             <>
-              <button
-                type="button"
-                disabled={savingGoal}
-                onClick={() => setGoalModalOpen(false)}
-                className="rounded-xl border border-warm-200 bg-card px-4 py-2 text-xs font-bold text-warm-600 hover:bg-warm-100 disabled:opacity-50"
-              >
+              <Button variant="outline" onClick={() => setGoalModalOpen(false)} disabled={savingGoal}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                disabled={savingGoal}
-                onClick={() => void submitGoal()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-forest-700 px-4 py-2 text-xs font-bold text-white hover:bg-forest-800 disabled:opacity-60"
-              >
-                {savingGoal && <Loader2 size={13} className="animate-spin" />}
+              </Button>
+              <Button variant="primary" onClick={() => void submitGoal()} isLoading={savingGoal}>
                 {editingGoal ? 'Save changes' : 'Create goal'}
-              </button>
+              </Button>
             </>
           }
         >
-          <div className="space-y-3">
-            {goalError && (
-              <div role="alert" className="flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-[11px] font-semibold text-danger-800">
-                <AlertCircle size={14} className="mt-0.5 shrink-0" /> {goalError}
-              </div>
-            )}
-            <label className="block">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Goal title *</span>
-              <input
-                value={goalForm.title}
-                onChange={(event) => setGoalForm((prev) => ({ ...prev, title: event.target.value }))}
-                maxLength={120}
-                placeholder="e.g. Raise Mathematics average to 80%"
-                className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
-              />
-            </label>
+          <div className="space-y-4">
+            {goalError && <Alert type="error">{goalError}</Alert>}
+            <Input
+              label="Goal title"
+              required
+              value={goalForm.title}
+              onChange={(event) => setGoalForm((prev) => ({ ...prev, title: event.target.value }))}
+              maxLength={120}
+              placeholder="e.g. Raise Mathematics average to 80%"
+            />
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="block">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Category</span>
-                <select
-                  value={goalForm.category}
-                  onChange={(event) => setGoalForm((prev) => ({ ...prev, category: event.target.value, subjectId: event.target.value === 'ACADEMIC' ? prev.subjectId : '' }))}
-                  className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
-                >
-                  {GOAL_CATEGORIES.map((category) => (
-                    <option key={category.value} value={category.value}>
-                      {category.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Select
+                label="Category"
+                value={goalForm.category}
+                onChange={(event) =>
+                  setGoalForm((prev) => ({
+                    ...prev,
+                    category: event.target.value,
+                    subjectId: event.target.value === 'ACADEMIC' ? prev.subjectId : '',
+                  }))
+                }
+                options={GOAL_CATEGORIES}
+              />
               {goalForm.category === 'ACADEMIC' && (
-                <label className="block">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Subject *</span>
-                  <select
-                    value={goalForm.subjectId}
-                    onChange={(event) => setGoalForm((prev) => ({ ...prev, subjectId: event.target.value }))}
-                    className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
-                  >
-                    <option value="">Select subject</option>
-                    {(filterOptions.subjects || []).map((subject: any) => (
-                      <option key={subject.id} value={subject.id}>
-                        {subject.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <Select
+                  label="Subject"
+                  required
+                  value={goalForm.subjectId}
+                  onChange={(event) => setGoalForm((prev) => ({ ...prev, subjectId: event.target.value }))}
+                  options={[
+                    { value: '', label: 'Select subject' },
+                    ...(filterOptions.subjects || []).map((subject: any) => ({
+                      value: subject.id,
+                      label: subject.name,
+                    })),
+                  ]}
+                />
               )}
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="block">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">
-                  Target value {['ACADEMIC', 'ATTENDANCE', 'ASSIGNMENT'].includes(goalForm.category) ? '(%)' : '(optional)'}
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  max={goalForm.category === 'ACADEMIC' || goalForm.category === 'ATTENDANCE' || goalForm.category === 'ASSIGNMENT' ? 100 : 1000}
-                  step="0.1"
-                  value={goalForm.targetValue}
-                  onChange={(event) => setGoalForm((prev) => ({ ...prev, targetValue: event.target.value }))}
-                  placeholder="80"
-                  className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
-                />
-              </label>
-              <label className="block">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Target date (optional)</span>
-                <input
-                  type="date"
-                  value={goalForm.targetDate}
-                  onChange={(event) => setGoalForm((prev) => ({ ...prev, targetDate: event.target.value }))}
-                  className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
-                />
-              </label>
-            </div>
-            <label className="block">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Notes (optional)</span>
-              <textarea
-                value={goalForm.description}
-                onChange={(event) => setGoalForm((prev) => ({ ...prev, description: event.target.value }))}
-                rows={3}
-                maxLength={500}
-                placeholder="What steps will you take to reach this goal?"
-                className="mt-1 w-full rounded-xl border border-warm-200 bg-card px-3 py-2 text-xs font-medium text-charcoal-900 outline-none focus:border-forest-500"
+              <Input
+                label={`Target value ${['ACADEMIC', 'ATTENDANCE', 'ASSIGNMENT'].includes(goalForm.category) ? '(%)' : '(optional)'}`}
+                type="number"
+                min={0}
+                max={['ACADEMIC', 'ATTENDANCE', 'ASSIGNMENT'].includes(goalForm.category) ? 100 : 1000}
+                step="0.1"
+                value={goalForm.targetValue}
+                onChange={(event) => setGoalForm((prev) => ({ ...prev, targetValue: event.target.value }))}
+                placeholder="80"
               />
-            </label>
-            <p className="rounded-xl border border-warm-100 bg-ivory-50/60 px-3 py-2 text-[11px] font-medium leading-relaxed text-warm-500">
+              <DateField
+                label="Target date (optional)"
+                value={goalForm.targetDate}
+                onChange={(value) => setGoalForm((prev) => ({ ...prev, targetDate: value }))}
+              />
+            </div>
+            <Textarea
+              label="Notes (optional)"
+              value={goalForm.description}
+              onChange={(event) => setGoalForm((prev) => ({ ...prev, description: event.target.value }))}
+              rows={3}
+              maxLength={500}
+              placeholder="What steps will you take to reach this goal?"
+            />
+            <p className="rounded-control border border-border bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">
               Progress for academic subject goals comes from your latest verified score in that subject; attendance goals use your real attendance rate; assignment goals use your real submission rate.
             </p>
           </div>
         </Modal>
+      )}
+
+      {showGoals && (
+        <ConfirmDialog
+          isOpen={Boolean(goalPendingDelete)}
+          onClose={() => setGoalPendingDelete(null)}
+          onConfirm={() => void confirmDeleteGoal()}
+          title="Delete goal"
+          description="Delete this goal? This cannot be undone."
+          confirmLabel="Delete goal"
+          cancelLabel="Cancel"
+          variant="danger"
+          isLoading={Boolean(goalPendingDelete && busyGoalId === goalPendingDelete.id)}
+        />
       )}
     </div>
   );

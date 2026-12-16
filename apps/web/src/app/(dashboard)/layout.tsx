@@ -9,6 +9,7 @@ import {
 } from '@/lib/auth/roles';
 import { ChildProvider } from '@/context/child-context';
 import { FeatureErrorBoundary } from '@/components/common/feature-error-boundary';
+import { LoadingSpinner } from '@/components/ui/loading-state';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
@@ -34,11 +35,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   if (loading) {
     return (
-      <div className="h-screen flex items-center justify-center bg-ivory-50">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-12 w-12 animate-spin rounded-full border-4 border-forest-700 border-t-terracotta-500"></div>
-          <p className="text-warm-500 font-bold text-xs uppercase tracking-wider">Loading your workspace...</p>
-        </div>
+      <div className="flex h-screen items-center justify-center bg-background">
+        <LoadingSpinner label="Loading your workspace…" />
       </div>
     );
   }

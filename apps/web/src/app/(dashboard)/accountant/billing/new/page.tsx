@@ -4,7 +4,7 @@ import { Select } from '@/components/ui/input';
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api/client';
-import { toast } from 'sonner';
+import { showFeedback } from '@/components/layout/global-feedback';
 import {
   ChevronLeft,
   FileText,
@@ -89,7 +89,7 @@ export default function BulkBillingPage() {
           dueDate: new Date(formData.dueDate),
         })
       });
-      toast.success('Billing run started.');
+      showFeedback('SUCCESS', 'Billing run started.');
       router.push('/accountant/billing');
     } catch (err: any) {
       setError(err.message || 'Unable to start the billing run.');

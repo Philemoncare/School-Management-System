@@ -1,36 +1,55 @@
 ﻿'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { apiFetch } from '@/lib/api/client';
+import { useRouter } from 'next/navigation';
+import { apiFetch, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
-import { Button } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/input';
-import { Modal } from '@/components/ui/modal';
-import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/layout/page-header';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { Alert } from '@/components/ui/alert';
+import { Badge, StatusBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DateField } from '@/components/ui/date-field';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { Input, Select } from '@/components/ui/input';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import { Modal } from '@/components/ui/modal';
+import { Pagination } from '@/components/ui/pagination';
+import { SearchField } from '@/components/ui/search-field';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  ArrowLeftRight,
+  Bell,
   Calendar,
   Clock,
   LayoutGrid,
-  Plus,
-  Loader2,
-  AlertCircle,
+  List,
   MapPin,
-  BookOpen,
-  ArrowLeftRight,
+  Plus,
+  RefreshCw,
   Trash2,
-  Bell,
   User,
-  CheckCircle,
-  ExternalLink,
 } from 'lucide-react';
 
-type TabId = 'weekly' | 'bells' | 'substitutions';
+type TabId = 'timetable' | 'bells' | 'substitutions';
 
 const TABS: Array<{ id: TabId; label: string }> = [
-  { id: 'weekly', label: 'Weekly timetable' },
+  { id: 'timetable', label: 'Weekly timetable' },
   { id: 'bells', label: 'Bell schedules' },
   { id: 'substitutions', label: 'Substitutions' },
 ];
@@ -50,13 +69,133 @@ const DAY_OPTIONS = [1, 2, 3, 4, 5, 6, 7].map((day) => ({
   label: DAY_NAMES[day],
 }));
 
-function teacherName(teacher: any) {
-  if (!teacher) return 'Unassigned';
-  return `${teacher.firstName ?? ''} ${teacher.lastName ?? ''}`.trim() || 'Unassigned';
+const ENTRY_STATUS_OPTIONS = [
+  { value: '', label: 'All statuses' },
+  { value: 'PUBLISHED', label: 'Published' },
+  { value: 'SCHEDULED', label: 'Scheduled' },
+  { value: 'DRAFT', label: 'Draft' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+  { value: 'REPLACED', label: 'Replaced' },
+];
+
+const PAGE_SIZE = 15;
+
+interface NamedRef {
+  id: string;
+  name?: string | null;
+  code?: string | null;
+  isActive?: boolean;
 }
 
-function teacherInitials(teacher: any) {
-  return `${teacher?.firstName?.[0] ?? ''}${teacher?.lastName?.[0] ?? ''}`.toUpperCase() || '?';
+interface YearRef {
+  id: string;
+  name?: string | null;
+  isCurrent?: boolean;
+  status?: string;
+}
+
+interface TeacherRef {
+  id: string;
+  firstName?: string | null;
+  lastName?: string | null;
+  employeeId?: string | null;
+  status?: string | null;
+}
+
+interface RoomRef {
+  id: string;
+  name?: string | null;
+  code?: string | null;
+  status?: boolean;
+}
+
+interface PeriodRef {
+  id: string;
+  periodNumber?: number;
+  name?: string | null;
+  startTime: string;
+  endTime: string;
+  isBreak?: boolean;
+  dayOfWeek?: number | null;
+}
+
+interface BellScheduleRef {
+  id: string;
+  academicYearId: string;
+  termId?: string | null;
+  name?: string | null;
+  isActive?: boolean;
+  periods?: PeriodRef[];
+}
+
+interface TimetableEntry {
+  id: string;
+  academicYearId: string;
+  termId?: string | null;
+  classId: string;
+  sectionId?: string | null;
+  subjectId: string;
+  teacherId: string;
+  roomId?: string | null;
+  periodId?: string | null;
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  status: string;
+  class?: NamedRef | null;
+  section?: NamedRef | null;
+  subject?: NamedRef | null;
+  teacher?: TeacherRef | null;
+  room?: RoomRef | null;
+  period?: PeriodRef | null;
+}
+
+interface Substitution {
+  id: string;
+  date: string;
+  reason?: string | null;
+  status: string;
+  originalTeacher?: TeacherRef | null;
+  substituteTeacher?: TeacherRef | null;
+  timetableEntry?: TimetableEntry | null;
+}
+
+interface DashboardMetrics {
+  totalRooms?: number;
+  totalEntries?: number;
+  activeSubstitutions?: number;
+  currentCalendarEvents?: number;
+}
+
+interface Slot {
+  key: string;
+  label: string;
+  startTime: string;
+  endTime: string;
+  periodId?: string;
+  isBreak?: boolean;
+}
+
+interface ClashCandidate {
+  dayOfWeek: number;
+  periodId?: string;
+  startTime: string;
+  endTime: string;
+  teacherId?: string;
+  classId?: string;
+  sectionId?: string;
+  roomId?: string;
+}
+
+interface Clash {
+  type: 'TEACHER' | 'CLASS' | 'ROOM';
+  message: string;
+  entry: TimetableEntry;
+}
+
+function teacherName(teacher?: TeacherRef | null) {
+  if (!teacher) return 'Unassigned';
+  return `${teacher.firstName ?? ''} ${teacher.lastName ?? ''}`.trim() || 'Unassigned';
 }
 
 function formatTimeRange(start?: string | null, end?: string | null) {
@@ -64,223 +203,309 @@ function formatTimeRange(start?: string | null, end?: string | null) {
   return `${start ?? '—'}–${end ?? '—'}`;
 }
 
-function formatDate(value: unknown) {
+function formatDate(value?: string | null) {
   if (!value) return '—';
-  const date = new Date(value as string);
+  const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
 }
 
-function statusTone(status: string) {
-  switch (status) {
-    case 'APPROVED':
-    case 'PUBLISHED':
-      return 'bg-success-50 text-success-700';
-    case 'PENDING':
-    case 'SCHEDULED':
-      return 'bg-warning-50 text-warning-700';
-    case 'CANCELLED':
-    case 'REJECTED':
-      return 'bg-danger-50 text-danger-700';
-    case 'COMPLETED':
-      return 'bg-sage-100 text-forest-800';
-    default:
-      return 'bg-ivory-50 text-warm-500';
+function asArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
+function collectPeriods(schedules: BellScheduleRef[], academicYearId: string) {
+  if (!academicYearId) return [] as PeriodRef[];
+  return schedules
+    .filter((schedule) => schedule.academicYearId === academicYearId && schedule.isActive !== false)
+    .flatMap((schedule) => schedule.periods ?? [])
+    .filter((period) => !period.isBreak)
+    .sort((a, b) => a.startTime.localeCompare(b.startTime));
+}
+
+function timesOverlap(aStart: string, aEnd: string, bStart: string, bEnd: string) {
+  return (
+    (bStart <= aStart && bEnd > aStart) ||
+    (bStart < aEnd && bEnd >= aEnd) ||
+    (bStart >= aStart && bEnd <= aEnd)
+  );
+}
+
+/**
+ * Mirrors the server's conflict rules (teacher, class/section and room) so a
+ * clash is visible before the request is sent. The API remains authoritative.
+ */
+function findClashes(candidate: ClashCandidate, entries: TimetableEntry[]): Clash[] {
+  if (!candidate.startTime || !candidate.endTime) return [];
+  const clashes: Clash[] = [];
+
+  for (const entry of entries) {
+    if (entry.status === 'CANCELLED' || entry.status === 'REPLACED') continue;
+    if (Number(entry.dayOfWeek) !== Number(candidate.dayOfWeek)) continue;
+
+    const samePeriod = Boolean(candidate.periodId && entry.periodId && candidate.periodId === entry.periodId);
+    if (!samePeriod && !timesOverlap(candidate.startTime, candidate.endTime, entry.startTime, entry.endTime)) {
+      continue;
+    }
+
+    if (candidate.teacherId && entry.teacherId === candidate.teacherId) {
+      clashes.push({
+        type: 'TEACHER',
+        message: `${teacherName(entry.teacher)} already teaches ${entry.subject?.name ?? 'a lesson'} to ${
+          entry.class?.name ?? 'a class'
+        } at ${formatTimeRange(entry.startTime, entry.endTime)}.`,
+        entry,
+      });
+      continue;
+    }
+
+    if (
+      candidate.classId &&
+      entry.classId === candidate.classId &&
+      (entry.sectionId ?? null) === (candidate.sectionId || null)
+    ) {
+      clashes.push({
+        type: 'CLASS',
+        message: `${entry.class?.name ?? 'This class'}${
+          entry.section?.name ? ` ${entry.section.name}` : ''
+        } already has ${entry.subject?.name ?? 'a lesson'} at ${formatTimeRange(entry.startTime, entry.endTime)}.`,
+        entry,
+      });
+      continue;
+    }
+
+    if (candidate.roomId && entry.roomId === candidate.roomId) {
+      clashes.push({
+        type: 'ROOM',
+        message: `${entry.room?.name ?? 'This room'} is already used by ${entry.class?.name ?? 'a class'} for ${
+          entry.subject?.name ?? 'a lesson'
+        } at ${formatTimeRange(entry.startTime, entry.endTime)}.`,
+        entry,
+      });
+    }
   }
+
+  return clashes;
 }
 
-interface PeriodDraft {
-  periodNumber: string;
-  name: string;
-  startTime: string;
-  endTime: string;
-  isBreak: boolean;
+async function fetchAllTeachers() {
+  const items: TeacherRef[] = [];
+  let page = 1;
+  let totalPages = 1;
+  do {
+    const data: any = await apiFetch(`/teachers?limit=100&page=${page}`);
+    items.push(...asArray<TeacherRef>(data?.items));
+    totalPages = Number(data?.meta?.totalPages ?? 1) || 1;
+    page += 1;
+  } while (page <= totalPages && page <= 25);
+  return items;
 }
 
-export default function TimetableDashboardPage() {
+export default function TimetablePage() {
+  const router = useRouter();
   const { user, activeSchoolId } = useAuth();
   const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
-  const canManage = roles.some((role) => ['SCHOOL_ADMIN', 'TIMETABLE_OFFICER'].includes(role));
+  const canManage = roles.includes('SCHOOL_ADMIN') || roles.includes('TIMETABLE_OFFICER');
   const canSubstitute = canManage || roles.includes('ACADEMIC_COORDINATOR');
 
-  const [activeTab, setActiveTab] = useState<TabId>('weekly');
+  const [activeTab, setActiveTab] = useState<TabId>('timetable');
+  const [view, setView] = useState<'grid' | 'list'>('grid');
 
-  const [metrics, setMetrics] = useState<any>(null);
-  const [years, setYears] = useState<any[]>([]);
-  const [classes, setClasses] = useState<any[]>([]);
-  const [sections, setSections] = useState<any[]>([]);
-  const [subjects, setSubjects] = useState<any[]>([]);
-  const [teachers, setTeachers] = useState<any[]>([]);
-  const [rooms, setRooms] = useState<any[]>([]);
-  const [bellSchedules, setBellSchedules] = useState<any[]>([]);
-  const [entries, setEntries] = useState<any[]>([]);
-  const [substitutions, setSubstitutions] = useState<any[]>([]);
+  const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
+  const [years, setYears] = useState<YearRef[]>([]);
+  const [classes, setClasses] = useState<NamedRef[]>([]);
+  const [subjects, setSubjects] = useState<NamedRef[]>([]);
+  const [teachers, setTeachers] = useState<TeacherRef[]>([]);
+  const [rooms, setRooms] = useState<RoomRef[]>([]);
+  const [bellSchedules, setBellSchedules] = useState<BellScheduleRef[]>([]);
+  const [referenceLoading, setReferenceLoading] = useState(true);
+  const [referenceError, setReferenceError] = useState('');
 
   const [yearId, setYearId] = useState('');
   const [classId, setClassId] = useState('');
   const [sectionId, setSectionId] = useState('');
+  const [sections, setSections] = useState<NamedRef[]>([]);
+  const [sectionsLoading, setSectionsLoading] = useState(false);
   const [teacherFilter, setTeacherFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [search, setSearch] = useState('');
 
-  const [loading, setLoading] = useState(true);
+  const [entries, setEntries] = useState<TimetableEntry[]>([]);
   const [entriesLoading, setEntriesLoading] = useState(false);
-  const [error, setError] = useState('');
   const [entriesError, setEntriesError] = useState('');
-  const [reloadKey, setReloadKey] = useState(0);
+  const [page, setPage] = useState(1);
 
-  const [lessonOpen, setLessonOpen] = useState(false);
+  const [substitutions, setSubstitutions] = useState<Substitution[]>([]);
+  const [subsLoading, setSubsLoading] = useState(false);
+  const [subsError, setSubsError] = useState('');
+  const [subsLoaded, setSubsLoaded] = useState(false);
+  const [subSearch, setSubSearch] = useState('');
+
+  const [reloadKey, setReloadKey] = useState(0);
+  const [lessonModal, setLessonModal] = useState<{
+    open: boolean;
+    dayOfWeek?: number;
+    periodId?: string;
+    startTime?: string;
+    endTime?: string;
+  }>({
+    open: false,
+  });
   const [bellOpen, setBellOpen] = useState(false);
   const [substitutionOpen, setSubstitutionOpen] = useState(false);
 
-  const reload = useCallback(() => setReloadKey((key) => key + 1), []);
+  const reload = useCallback(() => {
+    setSubsLoaded(false);
+    setReloadKey((key) => key + 1);
+  }, []);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadReference = useCallback(async () => {
+    setReferenceLoading(true);
+    setReferenceError('');
 
-    async function loadAllTeachers() {
-      const first = await apiFetch('/teachers?limit=100&page=1');
-      const items = Array.isArray(first?.items) ? [...first.items] : [];
-      const totalPages = Number(first?.meta?.totalPages ?? 1);
-      for (let page = 2; page <= totalPages; page += 1) {
-        const next = await apiFetch(`/teachers?limit=100&page=${page}`);
-        if (Array.isArray(next?.items)) items.push(...next.items);
-      }
-      return { items };
+    const results = await Promise.allSettled([
+      apiFetch('/timetable/dashboard'),
+      apiFetch('/academic-years'),
+      apiFetch('/classes'),
+      apiFetch('/subjects'),
+      fetchAllTeachers(),
+      apiFetch('/timetable/rooms'),
+      apiFetch('/timetable/bell-schedules'),
+    ]);
+
+    const dashboard = results[0].status === 'fulfilled' ? (results[0].value as any) : null;
+    const yearList = results[1].status === 'fulfilled' ? asArray<YearRef>(results[1].value) : [];
+    const classList = results[2].status === 'fulfilled' ? asArray<NamedRef>(results[2].value) : [];
+    const subjectList = results[3].status === 'fulfilled' ? asArray<NamedRef>(results[3].value) : [];
+    const teacherList = results[4].status === 'fulfilled' ? (results[4].value as TeacherRef[]) : [];
+    const roomList = results[5].status === 'fulfilled' ? asArray<RoomRef>(results[5].value) : [];
+    const bellList = results[6].status === 'fulfilled' ? asArray<BellScheduleRef>(results[6].value) : [];
+
+    setMetrics(dashboard?.metrics ?? null);
+    setYears(yearList);
+    setClasses(classList);
+    setSubjects(subjectList);
+    setTeachers(teacherList);
+    setRooms(roomList);
+    setBellSchedules(bellList);
+
+    const failure = results.find((result) => result.status === 'rejected') as
+      | PromiseRejectedResult
+      | undefined;
+    if (failure) {
+      setReferenceError(ApiError.getStandardErrorMessage(failure.reason));
     }
 
-    async function loadReference() {
-      setLoading(true);
-      setError('');
-      const results = await Promise.allSettled([
-        apiFetch('/timetable/dashboard'),
-        apiFetch('/academic-years'),
-        apiFetch('/classes'),
-        apiFetch('/subjects'),
-        loadAllTeachers(),
-        apiFetch('/timetable/rooms'),
-        apiFetch('/timetable/bell-schedules'),
-        apiFetch('/timetable/substitutions'),
-      ]);
-      if (cancelled) return;
+    setYearId((current) => {
+      if (current && yearList.some((year) => year.id === current)) return current;
+      const preferred =
+        yearList.find((year) => year.isCurrent) ??
+        yearList.find((year) => year.status === 'ACTIVE') ??
+        yearList[0];
+      return preferred?.id ?? '';
+    });
 
-      const extract = (result: PromiseSettledResult<any>, fallback: any) =>
-        result.status === 'fulfilled' ? result.value : fallback;
-
-      const dashboard = extract(results[0], null);
-      const yearList = extract(results[1], []);
-      const classList = extract(results[2], []);
-      const subjectList = extract(results[3], []);
-      const teacherPayload = extract(results[4], { items: [] });
-      const roomList = extract(results[5], []);
-      const bellList = extract(results[6], []);
-      const substitutionList = extract(results[7], []);
-
-      setMetrics(dashboard?.metrics ?? null);
-      setYears(Array.isArray(yearList) ? yearList : []);
-      setClasses(Array.isArray(classList) ? classList : []);
-      setSubjects(Array.isArray(subjectList) ? subjectList : []);
-      setTeachers(Array.isArray(teacherPayload?.items) ? teacherPayload.items : []);
-      setRooms(Array.isArray(roomList) ? roomList : []);
-      setBellSchedules(Array.isArray(bellList) ? bellList : []);
-      setSubstitutions(Array.isArray(substitutionList) ? substitutionList : []);
-
-      const failed = results.find((result) => result.status === 'rejected') as
-        | PromiseRejectedResult
-        | undefined;
-      if (failed) {
-        setError(failed.reason?.message || 'Some timetable data could not be loaded.');
-      }
-
-      setYearId((current) => {
-        if (current) return current;
-        const list = Array.isArray(yearList) ? yearList : [];
-        const preferred =
-          list.find((year: any) => year.isCurrent) ??
-          list.find((year: any) => year.status === 'ACTIVE') ??
-          list[0];
-        return preferred?.id ?? '';
-      });
-
-      setLoading(false);
-    }
-
-    loadReference();
-    return () => {
-      cancelled = true;
-    };
+    setReferenceLoading(false);
   }, [reloadKey]);
 
   useEffect(() => {
-    let cancelled = false;
-    setSectionId('');
-    if (!classId) {
+    if (!activeSchoolId) return;
+    void loadReference();
+  }, [activeSchoolId, loadReference]);
+
+  useEffect(() => {
+    if (!activeSchoolId || !classId) {
       setSections([]);
-      return () => {
-        cancelled = true;
-      };
+      setSectionsLoading(false);
+      return;
     }
+    let cancelled = false;
+    setSectionsLoading(true);
     apiFetch(`/sections/by-class/${classId}`)
-      .then((data) => {
-        if (!cancelled) setSections(Array.isArray(data) ? data : []);
+      .then((data: any) => {
+        if (cancelled) return;
+        setSections(asArray<NamedRef>(data).filter((section) => section.isActive !== false));
       })
       .catch(() => {
         if (!cancelled) setSections([]);
+      })
+      .finally(() => {
+        if (!cancelled) setSectionsLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [classId]);
+  }, [activeSchoolId, classId]);
+
+  const loadEntries = useCallback(async () => {
+    if (!activeSchoolId || !yearId) {
+      setEntries([]);
+      setEntriesLoading(false);
+      return;
+    }
+    setEntriesLoading(true);
+    setEntriesError('');
+    try {
+      const params = new URLSearchParams({ academicYearId: yearId });
+      if (classId) params.set('classId', classId);
+      if (sectionId) params.set('sectionId', sectionId);
+      const data: any = await apiFetch(`/timetable/entries?${params.toString()}`);
+      setEntries(asArray<TimetableEntry>(data));
+    } catch (err) {
+      setEntries([]);
+      setEntriesError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setEntriesLoading(false);
+    }
+  }, [activeSchoolId, yearId, classId, sectionId, reloadKey]);
 
   useEffect(() => {
-    let cancelled = false;
+    void loadEntries();
+  }, [loadEntries]);
 
-    async function loadEntries() {
-      if (!yearId) {
-        setEntries([]);
-        return;
-      }
-      setEntriesLoading(true);
-      setEntriesError('');
-      try {
-        const params = new URLSearchParams({ academicYearId: yearId });
-        if (classId) params.set('classId', classId);
-        if (sectionId) params.set('sectionId', sectionId);
-        const data = await apiFetch(`/timetable/entries?${params.toString()}`);
-        if (!cancelled) setEntries(Array.isArray(data) ? data : []);
-      } catch (err: any) {
-        if (!cancelled) {
-          setEntries([]);
-          setEntriesError(err?.message || 'Could not load timetable entries.');
-        }
-      } finally {
-        if (!cancelled) setEntriesLoading(false);
-      }
+  const loadSubstitutions = useCallback(async () => {
+    if (!activeSchoolId) return;
+    setSubsLoading(true);
+    setSubsError('');
+    try {
+      const data: any = await apiFetch('/timetable/substitutions');
+      setSubstitutions(asArray<Substitution>(data));
+      setSubsLoaded(true);
+    } catch (err) {
+      setSubstitutions([]);
+      setSubsError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setSubsLoading(false);
     }
+  }, [activeSchoolId, reloadKey]);
 
-    loadEntries();
-    return () => {
-      cancelled = true;
-    };
-  }, [yearId, classId, sectionId, reloadKey]);
+  useEffect(() => {
+    if (activeTab !== 'substitutions' || subsLoaded) return;
+    void loadSubstitutions();
+  }, [activeTab, subsLoaded, loadSubstitutions]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [yearId, classId, sectionId, teacherFilter, statusFilter, search]);
 
   const activeYear = years.find((year) => year.id === yearId);
   const activeBellSchedule = useMemo(
     () =>
-      bellSchedules.find(
-        (schedule) => schedule.academicYearId === yearId && schedule.isActive !== false,
-      ) ?? bellSchedules.find((schedule) => schedule.academicYearId === yearId),
+      bellSchedules.find((schedule) => schedule.academicYearId === yearId && schedule.isActive !== false) ??
+      bellSchedules.find((schedule) => schedule.academicYearId === yearId) ??
+      null,
     [bellSchedules, yearId],
   );
 
   const slots = useMemo(() => {
-    const list: Array<{ key: string; label: string; startTime: string; endTime: string; periodId?: string; isBreak?: boolean }> = [];
-    const seen = new Set<string>();
+    const list: Slot[] = [];
+    const seenTimes = new Set<string>();
 
     if (activeBellSchedule?.periods?.length) {
       for (const period of activeBellSchedule.periods) {
-        const key = period.id;
-        seen.add(`${period.startTime}-${period.endTime}`);
+        seenTimes.add(`${period.startTime}-${period.endTime}`);
         list.push({
-          key,
-          label: period.name,
+          key: period.id,
+          label: period.name ?? '',
           startTime: period.startTime,
           endTime: period.endTime,
           periodId: period.id,
@@ -291,8 +516,8 @@ export default function TimetableDashboardPage() {
 
     for (const entry of entries) {
       const timeKey = `${entry.startTime}-${entry.endTime}`;
-      if (seen.has(timeKey)) continue;
-      seen.add(timeKey);
+      if (seenTimes.has(timeKey)) continue;
+      seenTimes.add(timeKey);
       list.push({
         key: timeKey,
         label: '',
@@ -304,6 +529,11 @@ export default function TimetableDashboardPage() {
     return list.sort((a, b) => a.startTime.localeCompare(b.startTime));
   }, [activeBellSchedule, entries]);
 
+  const slotPeriodIds = useMemo(
+    () => new Set(slots.map((slot) => slot.periodId).filter(Boolean) as string[]),
+    [slots],
+  );
+
   const visibleDays = useMemo(() => {
     const present = new Set(entries.map((entry) => Number(entry.dayOfWeek)));
     const base = [1, 2, 3, 4, 5];
@@ -314,479 +544,821 @@ export default function TimetableDashboardPage() {
   }, [entries]);
 
   const filteredEntries = useMemo(() => {
-    if (!teacherFilter) return entries;
-    return entries.filter((entry) => entry.teacherId === teacherFilter);
-  }, [entries, teacherFilter]);
+    const needle = search.trim().toLowerCase();
+    return entries.filter((entry) => {
+      if (teacherFilter && entry.teacherId !== teacherFilter) return false;
+      if (statusFilter && entry.status !== statusFilter) return false;
+      if (!needle) return true;
+      const haystack = [
+        entry.subject?.name,
+        entry.subject?.code,
+        entry.class?.name,
+        entry.section?.name,
+        teacherName(entry.teacher),
+        entry.room?.name,
+        entry.room?.code,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(needle);
+    });
+  }, [entries, teacherFilter, statusFilter, search]);
 
-  function entriesFor(day: number, slot: { startTime: string; endTime: string; periodId?: string }) {
+  const pagedEntries = useMemo(
+    () => filteredEntries.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [filteredEntries, page],
+  );
+
+  function entriesFor(day: number, slot: Slot) {
     return filteredEntries.filter((entry) => {
       if (Number(entry.dayOfWeek) !== day) return false;
-      if (slot.periodId && entry.periodId) return entry.periodId === slot.periodId;
+      if (slot.periodId && entry.periodId === slot.periodId) return true;
+      if (entry.periodId && slotPeriodIds.has(entry.periodId)) return false;
       return entry.startTime === slot.startTime && entry.endTime === slot.endTime;
     });
   }
 
-  const canAddLesson = canManage && Boolean(yearId);
+  const visibleSubstitutions = useMemo(() => {
+    const needle = subSearch.trim().toLowerCase();
+    if (!needle) return substitutions;
+    return substitutions.filter((substitution) => {
+      const haystack = [
+        substitution.timetableEntry?.subject?.name,
+        substitution.timetableEntry?.class?.name,
+        substitution.timetableEntry?.section?.name,
+        teacherName(substitution.originalTeacher),
+        teacherName(substitution.substituteTeacher),
+        substitution.reason,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(needle);
+    });
+  }, [substitutions, subSearch]);
+
+  const activeFilterCount = [classId, sectionId, teacherFilter, statusFilter, search.trim()].filter(
+    Boolean,
+  ).length;
+
+  const teachersForModal = useMemo(
+    () => teachers.filter((teacher) => teacher.status === 'ACTIVE'),
+    [teachers],
+  );
+  const roomsForModal = useMemo(() => rooms.filter((room) => room.status !== false), [rooms]);
+  const activeClasses = useMemo(() => classes.filter((item) => item.isActive !== false), [classes]);
+
+  const substitutionEntries = useMemo(
+    () => entries.filter((entry) => entry.status !== 'CANCELLED' && entry.status !== 'REPLACED'),
+    [entries],
+  );
+
+  function openLessonModal(defaults?: {
+    dayOfWeek?: number;
+    periodId?: string;
+    startTime?: string;
+    endTime?: string;
+  }) {
+    setLessonModal({
+      open: true,
+      dayOfWeek: defaults?.dayOfWeek,
+      periodId: defaults?.periodId,
+      startTime: defaults?.startTime,
+      endTime: defaults?.endTime,
+    });
+  }
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
-      <div className="flex flex-col gap-4 border-b border-warm-200 pb-6 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
-            <LayoutGrid size={30} className="text-forest-700" />
-            Academic Scheduling
-          </h1>
-          <p className="mt-1 text-sm font-medium text-warm-500">
-            Build the weekly master timetable, publish periods and arrange teacher cover.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href="/dashboard/academics/calendar"
-            className="inline-flex items-center gap-2 rounded-xl border border-warm-200 bg-card px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-warm-600 transition-all hover:bg-ivory-50"
-          >
-            <Calendar size={14} /> Academic calendar
-          </Link>
-          <Link
-            href="/dashboard/academics/rooms"
-            className="inline-flex items-center gap-2 rounded-xl border border-warm-200 bg-card px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-warm-600 transition-all hover:bg-ivory-50"
-          >
-            <MapPin size={14} /> Room registry
-          </Link>
-          {canAddLesson && activeTab === 'weekly' && (
-            <Button onClick={() => setLessonOpen(true)} leftIcon={<Plus size={16} />}>
-              Add lesson
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Academics"
+        title="Timetable"
+        description="Build the weekly master timetable, define the bell schedule every lesson runs on and record teacher cover. Students only ever see published lessons."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={reload}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
             </Button>
-          )}
-          {canManage && activeTab === 'bells' && (
-            <Button onClick={() => setBellOpen(true)} leftIcon={<Bell size={16} />}>
-              New bell schedule
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => router.push('/dashboard/academics/calendar')}
+              leftIcon={<Calendar className="h-4 w-4" />}
+            >
+              Academic calendar
             </Button>
-          )}
-          {canSubstitute && activeTab === 'substitutions' && (
-            <Button onClick={() => setSubstitutionOpen(true)} leftIcon={<ArrowLeftRight size={16} />}>
-              Record substitution
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => router.push('/dashboard/academics/rooms')}
+              leftIcon={<MapPin className="h-4 w-4" />}
+            >
+              Room registry
             </Button>
-          )}
-        </div>
+            {canManage ? (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!yearId}
+                onClick={() => openLessonModal()}
+                leftIcon={<Plus className="h-4 w-4" />}
+              >
+                Add lesson
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+
+      {referenceError ? (
+        <Alert type="error" title="Some timetable data could not be loaded">
+          <div className="space-y-3">
+            <p>{referenceError}</p>
+            <Button variant="outline" size="sm" onClick={reload}>
+              Try again
+            </Button>
+          </div>
+        </Alert>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Published lessons"
+          value={metrics?.totalEntries}
+          hint="Visible to students"
+          loading={referenceLoading}
+        />
+        <MetricCard
+          label="Classrooms"
+          value={metrics?.totalRooms}
+          hint="Rooms in the registry"
+          loading={referenceLoading}
+        />
+        <MetricCard
+          label="Pending cover"
+          value={metrics?.activeSubstitutions}
+          hint="Substitutions awaiting a decision"
+          loading={referenceLoading}
+        />
+        <MetricCard
+          label="Events today"
+          value={metrics?.currentCalendarEvents}
+          hint="Academic calendar events"
+          loading={referenceLoading}
+        />
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-semibold text-danger-700 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <span className="flex items-center gap-2">
-            <AlertCircle size={16} /> {error}
-          </span>
-          <Button variant="outline" size="sm" onClick={reload}>
-            Try again
-          </Button>
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <KpiCard title="Published lessons" value={metrics?.totalEntries ?? 0} icon={<BookOpen size={18} />} tone="bg-sage-50 text-forest-700" />
-        <KpiCard title="Classrooms" value={metrics?.totalRooms ?? 0} icon={<MapPin size={18} />} tone="bg-ivory-100 text-warm-600" />
-        <KpiCard title="Pending cover" value={metrics?.activeSubstitutions ?? 0} icon={<ArrowLeftRight size={18} />} tone="bg-warning-50 text-warning-700" />
-        <KpiCard title="Events today" value={metrics?.currentCalendarEvents ?? 0} icon={<Calendar size={18} />} tone="bg-terracotta-50 text-terracotta-600" />
-      </div>
-
-      <div role="tablist" aria-label="Timetable sections" className="flex flex-wrap gap-2">
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`whitespace-nowrap rounded-xl px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide transition-all ${
-              activeTab === tab.id
-                ? 'bg-charcoal-900 text-white shadow-md'
-                : 'border border-warm-200 bg-card text-warm-600 hover:bg-ivory-50'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {loading ? (
-        <div className="flex items-center justify-center gap-3 py-24 text-sm font-medium text-warm-500">
-          <Loader2 className="h-5 w-5 animate-spin text-forest-700" /> Loading timetable…
-        </div>
-      ) : (
-        <>
-          {activeTab === 'weekly' && (
-            <section className="space-y-5">
-              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-warm-200 bg-card p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
-                <Select
-                  label="Academic year"
-                  value={yearId}
-                  options={[
-                    { value: '', label: years.length ? 'Select year' : 'No academic years' },
-                    ...years.map((year) => ({ value: year.id, label: year.name })),
-                  ]}
-                  onChange={(event) => setYearId(event.target.value)}
-                />
-                <Select
-                  label="Class"
-                  value={classId}
-                  options={[
-                    { value: '', label: 'All classes' },
-                    ...classes.map((clazz) => ({ value: clazz.id, label: clazz.name })),
-                  ]}
-                  onChange={(event) => setClassId(event.target.value)}
-                />
-                <Select
-                  label="Section"
-                  value={sectionId}
-                  disabled={!classId || sections.length === 0}
-                  options={[
-                    { value: '', label: classId ? 'All sections' : 'Select a class first' },
-                    ...sections.map((section) => ({ value: section.id, label: section.name })),
-                  ]}
-                  onChange={(event) => setSectionId(event.target.value)}
-                />
-                <Select
-                  label="Teacher"
-                  value={teacherFilter}
-                  options={[
-                    { value: '', label: 'All teachers' },
-                    ...teachers.map((teacher) => ({
-                      value: teacher.id,
-                      label: teacherName(teacher),
-                    })),
-                  ]}
-                  onChange={(event) => setTeacherFilter(event.target.value)}
-                />
-              </div>
-
-              {entriesError && (
-                <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-danger-50 p-4 text-xs font-semibold text-danger-700">
-                  <span className="flex items-center gap-2">
-                    <AlertCircle size={16} /> {entriesError}
-                  </span>
-                  <Button variant="outline" size="sm" onClick={reload}>
-                    Retry
+      <Tabs
+        tabs={TABS}
+        activeTab={activeTab}
+        onChange={(id) => setActiveTab(id as TabId)}
+      >
+        <TabsContent value="timetable">
+          <Card>
+            <CardHeader>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="space-y-1">
+                  <CardTitle>Weekly timetable</CardTitle>
+                  <CardDescription>
+                    {activeBellSchedule
+                      ? `Periods come from the "${activeBellSchedule.name}" bell schedule${
+                          activeYear?.name ? ` for ${activeYear.name}` : ''
+                        }.`
+                      : 'No bell schedule is active for this academic year, so lessons are grouped by their own start and end times.'}
+                  </CardDescription>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    variant={view === 'grid' ? 'secondary' : 'ghost'}
+                    size="sm"
+                    onClick={() => setView('grid')}
+                    leftIcon={<LayoutGrid className="h-4 w-4" />}
+                  >
+                    Grid
+                  </Button>
+                  <Button
+                    variant={view === 'list' ? 'secondary' : 'ghost'}
+                    size="sm"
+                    onClick={() => setView('list')}
+                    leftIcon={<List className="h-4 w-4" />}
+                  >
+                    List
                   </Button>
                 </div>
-              )}
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <FilterBar
+                activeCount={activeFilterCount}
+                onReset={() => {
+                  setClassId('');
+                  setSectionId('');
+                  setTeacherFilter('');
+                  setStatusFilter('');
+                  setSearch('');
+                }}
+              >
+                <div className="w-full sm:w-52">
+                  <Select
+                    label="Academic year"
+                    value={yearId}
+                    loading={referenceLoading}
+                    placeholder="Select a year"
+                    options={years.map((year) => ({
+                      value: year.id,
+                      label: `${year.name ?? 'Year'}${year.isCurrent ? ' (current)' : ''}`,
+                    }))}
+                    onChange={(event) => {
+                      setYearId(event.target.value);
+                      setSectionId('');
+                    }}
+                  />
+                </div>
+                <div className="w-full sm:w-52">
+                  <Select
+                    label="Class"
+                    value={classId}
+                    placeholder="All classes"
+                    options={classes.map((item) => ({ value: item.id, label: item.name ?? 'Class' }))}
+                    onChange={(event) => {
+                      setClassId(event.target.value);
+                      setSectionId('');
+                    }}
+                  />
+                </div>
+                <div className="w-full sm:w-52">
+                  <Select
+                    label="Section"
+                    value={sectionId}
+                    loading={sectionsLoading}
+                    disabled={!classId || sections.length === 0}
+                    placeholder={classId ? 'All sections' : 'Select a class first'}
+                    options={sections.map((section) => ({
+                      value: section.id,
+                      label: section.name ?? 'Section',
+                    }))}
+                    onChange={(event) => setSectionId(event.target.value)}
+                  />
+                </div>
+                <div className="w-full sm:w-52">
+                  <Select
+                    label="Teacher"
+                    value={teacherFilter}
+                    searchable={teachers.length > 10}
+                    placeholder="All teachers"
+                    options={teachers.map((teacher) => ({
+                      value: teacher.id,
+                      label: teacherName(teacher),
+                    }))}
+                    onChange={(event) => setTeacherFilter(event.target.value)}
+                  />
+                </div>
+                <div className="w-full sm:w-44">
+                  <Select
+                    label="Status"
+                    value={statusFilter}
+                    options={ENTRY_STATUS_OPTIONS}
+                    onChange={(event) => setStatusFilter(event.target.value)}
+                  />
+                </div>
+                <div className="w-full sm:w-64">
+                  <SearchField
+                    value={search}
+                    onValueChange={setSearch}
+                    placeholder="Search subject, teacher or room"
+                    aria-label="Search lessons"
+                  />
+                </div>
+              </FilterBar>
 
-              {!yearId ? (
+              {referenceLoading && years.length === 0 ? (
+                <SkeletonTable rows={6} />
+              ) : !yearId ? (
                 <EmptyState
-                  icon={<Calendar className="h-8 w-8" />}
+                  icon={<Calendar className="h-6 w-6" />}
                   title="No academic year selected"
                   description="Create or activate an academic year before building a timetable."
                   actionButton={
-                    <Link
-                      href="/dashboard/academics/years"
-                      className="inline-flex items-center gap-2 rounded-xl bg-forest-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-forest-800"
+                    <Button
+                      variant="outline"
+                      onClick={() => router.push('/dashboard/academics/years')}
                     >
-                      Manage academic years <ExternalLink size={14} />
-                    </Link>
+                      Manage academic years
+                    </Button>
                   }
                 />
               ) : entriesLoading ? (
-                <div className="flex items-center justify-center gap-3 py-20 text-sm font-medium text-warm-500">
-                  <Loader2 className="h-5 w-5 animate-spin text-forest-700" /> Loading lessons…
-                </div>
+                <SkeletonTable rows={6} />
+              ) : entriesError ? (
+                <ErrorState
+                  title="Lessons could not be loaded"
+                  description={entriesError}
+                  action={
+                    <Button variant="outline" size="sm" onClick={() => void loadEntries()}>
+                      Try again
+                    </Button>
+                  }
+                />
               ) : entries.length === 0 ? (
                 <EmptyState
-                  icon={<LayoutGrid className="h-8 w-8" />}
+                  icon={<LayoutGrid className="h-6 w-6" />}
                   title="No lessons scheduled"
                   description={
                     activeBellSchedule
-                      ? 'Add the first lesson to this academic year using the bell schedule periods.'
-                      : 'Create a bell schedule first, then add lessons for each class.'
+                      ? 'Add the first lesson for this academic year using the periods from the bell schedule.'
+                      : 'Create a bell schedule first, then add the lessons that run on its periods.'
                   }
                   actionButton={
                     canManage ? (
                       <div className="flex flex-wrap justify-center gap-2">
-                        {!activeBellSchedule && (
-                          <Button variant="outline" onClick={() => { setActiveTab('bells'); setBellOpen(true); }}>
+                        {!activeBellSchedule ? (
+                          <Button
+                            variant="outline"
+                            onClick={() => {
+                              setActiveTab('bells');
+                              setBellOpen(true);
+                            }}
+                          >
                             Create bell schedule
                           </Button>
-                        )}
-                        <Button onClick={() => setLessonOpen(true)} leftIcon={<Plus size={16} />}>
+                        ) : null}
+                        <Button onClick={() => openLessonModal()} leftIcon={<Plus className="h-4 w-4" />}>
                           Add lesson
                         </Button>
                       </div>
                     ) : undefined
                   }
                 />
-              ) : (
-                <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-warm-100 bg-ivory-50/60 px-4 py-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-500">
-                      {activeYear?.name ?? 'Academic year'}
-                      {activeBellSchedule ? ` • ${activeBellSchedule.name}` : ''}
-                    </p>
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">
-                      {filteredEntries.length} lesson{filteredEntries.length === 1 ? '' : 's'}
-                    </p>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <div
-                      className="grid min-w-[860px]"
-                      style={{ gridTemplateColumns: `140px repeat(${visibleDays.length}, minmax(150px, 1fr))` }}
+              ) : filteredEntries.length === 0 ? (
+                <EmptyState
+                  icon={<LayoutGrid className="h-6 w-6" />}
+                  title="No lessons match these filters"
+                  description="Widen or reset the filters above to see the lessons stored for this academic year."
+                  actionButton={
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setTeacherFilter('');
+                        setStatusFilter('');
+                        setSearch('');
+                      }}
                     >
-                      <div className="border-b border-r border-warm-100 bg-ivory-50/60 p-3 text-[10px] font-semibold uppercase tracking-wide text-warm-400">
-                        Period
-                      </div>
-                      {visibleDays.map((day) => (
-                        <div
-                          key={day}
-                          className="border-b border-warm-100 bg-ivory-50/60 p-3 text-[10px] font-semibold uppercase tracking-wide text-warm-500"
-                        >
-                          {DAY_NAMES[day]}
-                        </div>
-                      ))}
-
+                      Reset filters
+                    </Button>
+                  }
+                />
+              ) : view === 'grid' ? (
+                <TableContainer>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-40">Period</TableHead>
+                        {visibleDays.map((day) => (
+                          <TableHead key={day}>{DAY_NAMES[day]}</TableHead>
+                        ))}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {slots.map((slot) => (
-                        <React.Fragment key={slot.key}>
-                          <div className="border-b border-r border-warm-100 p-3">
-                            <p className="text-xs font-semibold text-charcoal-900">
+                        <TableRow key={slot.key}>
+                          <TableCell className="align-top">
+                            <p className="font-medium text-foreground">
                               {slot.label || formatTimeRange(slot.startTime, slot.endTime)}
                             </p>
-                            <p className="mt-0.5 flex items-center gap-1 text-[10px] font-medium text-warm-400">
-                              <Clock size={10} /> {formatTimeRange(slot.startTime, slot.endTime)}
+                            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                              <Clock className="h-3 w-3" aria-hidden="true" />
+                              {formatTimeRange(slot.startTime, slot.endTime)}
                             </p>
-                            {slot.isBreak && (
-                              <span className="mt-1 inline-block rounded bg-warm-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-warm-500">
+                            {slot.isBreak ? (
+                              <Badge variant="neutral" className="mt-1">
                                 Break
-                              </span>
-                            )}
-                          </div>
+                              </Badge>
+                            ) : null}
+                          </TableCell>
                           {visibleDays.map((day) => {
                             const cellEntries = slot.isBreak ? [] : entriesFor(day, slot);
                             return (
-                              <div
-                                key={`${slot.key}-${day}`}
-                                className="min-h-[70px] border-b border-r border-warm-100 p-2 last:border-r-0"
-                              >
+                              <TableCell key={`${slot.key}-${day}`} className="align-top">
                                 {cellEntries.length === 0 ? (
-                                  <span className="text-[10px] font-medium text-warm-300">—</span>
+                                  slot.isBreak || !canManage ? (
+                                    <span className="text-xs text-muted-foreground">—</span>
+                                  ) : (
+                                    <Button
+                                      variant="ghost"
+                                      size="xs"
+                                      onClick={() =>
+                                        openLessonModal({
+                                          dayOfWeek: day,
+                                          periodId: slot.periodId,
+                                          startTime: slot.startTime,
+                                          endTime: slot.endTime,
+                                        })
+                                      }
+                                      leftIcon={<Plus className="h-3 w-3" />}
+                                    >
+                                      Add
+                                    </Button>
+                                  )
                                 ) : (
-                                  <div className="space-y-1.5">
+                                  <div className="space-y-2">
                                     {cellEntries.map((entry) => (
                                       <div
                                         key={entry.id}
-                                        className="rounded-lg border border-warm-100 bg-sage-50/60 p-2"
+                                        className="rounded-control border border-border bg-muted/40 p-2"
                                       >
-                                        <p className="truncate text-[11px] font-semibold text-charcoal-900">
+                                        <p className="text-sm font-medium text-foreground">
                                           {entry.subject?.name ?? 'Lesson'}
                                         </p>
-                                        <p className="truncate text-[10px] font-medium text-warm-500">
-                                          {entry.class?.name}
-                                          {entry.section?.name ? ` • ${entry.section.name}` : ''}
+                                        <p className="text-xs text-muted-foreground">
+                                          {entry.class?.name ?? 'Class'}
+                                          {entry.section?.name ? ` · ${entry.section.name}` : ''}
                                         </p>
-                                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                                          <span className="inline-flex items-center gap-1 rounded bg-card px-1.5 py-0.5 text-[9px] font-semibold text-forest-700">
-                                            <User size={9} /> {teacherInitials(entry.teacher)}
-                                          </span>
-                                          {entry.room?.code && (
-                                            <span className="inline-flex items-center gap-1 rounded bg-card px-1.5 py-0.5 text-[9px] font-semibold text-warm-500">
-                                              <MapPin size={9} /> {entry.room.code}
-                                            </span>
-                                          )}
-                                        </div>
+                                        <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                                          <User className="h-3 w-3" aria-hidden="true" />
+                                          {teacherName(entry.teacher)}
+                                        </p>
+                                        {entry.room?.code || entry.room?.name ? (
+                                          <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                                            <MapPin className="h-3 w-3" aria-hidden="true" />
+                                            {entry.room?.code ?? entry.room?.name}
+                                          </p>
+                                        ) : null}
+                                        <StatusBadge status={entry.status} className="mt-1" />
                                       </div>
                                     ))}
                                   </div>
                                 )}
-                              </div>
+                              </TableCell>
                             );
                           })}
-                        </React.Fragment>
+                        </TableRow>
                       ))}
-                    </div>
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              ) : (
+                <>
+                  <TableContainer>
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Day</TableHead>
+                          <TableHead>Time</TableHead>
+                          <TableHead>Class</TableHead>
+                          <TableHead>Subject</TableHead>
+                          <TableHead>Teacher</TableHead>
+                          <TableHead>Room</TableHead>
+                          <TableHead>Status</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {pagedEntries.length === 0 ? (
+                          <TableEmptyRow colSpan={7}>
+                            <EmptyState
+                              title="No lessons on this page"
+                              description="Go back to the first page of results."
+                            />
+                          </TableEmptyRow>
+                        ) : (
+                          pagedEntries.map((entry) => (
+                            <TableRow key={entry.id}>
+                              <TableCell className="font-medium text-foreground">
+                                {DAY_NAMES[Number(entry.dayOfWeek)] ?? '—'}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap">
+                                {formatTimeRange(entry.startTime, entry.endTime)}
+                                {entry.period?.name ? (
+                                  <span className="block text-xs text-muted-foreground">
+                                    {entry.period.name}
+                                  </span>
+                                ) : null}
+                              </TableCell>
+                              <TableCell>
+                                {entry.class?.name ?? '—'}
+                                {entry.section?.name ? (
+                                  <span className="block text-xs text-muted-foreground">
+                                    {entry.section.name}
+                                  </span>
+                                ) : null}
+                              </TableCell>
+                              <TableCell>
+                                {entry.subject?.name ?? '—'}
+                                {entry.subject?.code ? (
+                                  <span className="ml-1 text-xs text-muted-foreground">
+                                    ({entry.subject.code})
+                                  </span>
+                                ) : null}
+                              </TableCell>
+                              <TableCell>{teacherName(entry.teacher)}</TableCell>
+                              <TableCell className="text-muted-foreground">
+                                {entry.room?.name ?? '—'}
+                              </TableCell>
+                              <TableCell>
+                                <StatusBadge status={entry.status} />
+                              </TableCell>
+                            </TableRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-muted-foreground">
+                      {filteredEntries.length} lesson{filteredEntries.length === 1 ? '' : 's'} in this scope
+                    </p>
+                    <Pagination
+                      page={page}
+                      pageSize={PAGE_SIZE}
+                      total={filteredEntries.length}
+                      onPageChange={setPage}
+                    />
                   </div>
-                </div>
+                </>
               )}
-            </section>
-          )}
 
-          {activeTab === 'bells' && (
-            <section className="space-y-4">
-              {bellSchedules.length === 0 ? (
+              {canManage && yearId ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                  <p className="text-xs text-muted-foreground">
+                    Lessons are created as published entries, so students see them immediately. The API rejects
+                    teacher, class and room double-booking.
+                  </p>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    onClick={() => router.push('/dashboard/academics/timetable/new')}
+                  >
+                    Open the full entry form
+                  </Button>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="bells">
+          <div className="space-y-4">
+            {referenceLoading ? (
+              <Card className="p-4 sm:p-6">
+                <SkeletonTable rows={5} />
+              </Card>
+            ) : bellSchedules.length === 0 ? (
+              <Card className="p-4 sm:p-6">
                 <EmptyState
-                  icon={<Bell className="h-8 w-8" />}
+                  icon={<Bell className="h-6 w-6" />}
                   title="No bell schedules yet"
-                  description="A bell schedule defines the periods used by every lesson in the timetable."
+                  description="A bell schedule defines the periods every lesson in the timetable runs on."
                   actionButton={
                     canManage ? (
-                      <Button onClick={() => setBellOpen(true)} leftIcon={<Plus size={16} />}>
+                      <Button onClick={() => setBellOpen(true)} leftIcon={<Plus className="h-4 w-4" />}>
                         Create the first bell schedule
                       </Button>
                     ) : undefined
                   }
                 />
-              ) : (
-                bellSchedules.map((schedule) => {
-                  const year = years.find((item) => item.id === schedule.academicYearId);
-                  return (
-                    <div key={schedule.id} className="rounded-2xl border border-warm-200 bg-card shadow-sm">
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-warm-100 bg-ivory-50/60 px-5 py-4">
-                        <div>
-                          <h3 className="text-sm font-semibold text-charcoal-900">{schedule.name}</h3>
-                          <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide text-warm-400">
-                            {year?.name ?? 'Academic year'} • {schedule.periods?.length ?? 0} periods
-                          </p>
-                        </div>
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${
-                            schedule.isActive ? 'bg-success-50 text-success-700' : 'bg-warm-100 text-warm-500'
-                          }`}
-                        >
-                          {schedule.isActive ? 'Active' : 'Inactive'}
-                        </span>
+              </Card>
+            ) : (
+              bellSchedules.map((schedule) => {
+                const year = years.find((item) => item.id === schedule.academicYearId);
+                const periods = schedule.periods ?? [];
+                return (
+                  <Card key={schedule.id} className="overflow-hidden">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
+                      <div>
+                        <h2 className="text-base font-semibold text-foreground">{schedule.name}</h2>
+                        <p className="text-xs text-muted-foreground">
+                          {year?.name ?? 'Academic year'} · {periods.length} period
+                          {periods.length === 1 ? '' : 's'}
+                        </p>
                       </div>
-                      <div className="overflow-x-auto">
-                        <table className="min-w-full text-left text-xs">
-                          <thead>
-                            <tr className="border-b border-warm-100 text-[10px] font-semibold uppercase tracking-wide text-warm-400">
-                              <th className="px-5 py-3">#</th>
-                              <th className="px-5 py-3">Period</th>
-                              <th className="px-5 py-3">Start</th>
-                              <th className="px-5 py-3">End</th>
-                              <th className="px-5 py-3">Type</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-warm-100 font-medium text-warm-700">
-                            {(schedule.periods ?? []).map((period: any) => (
-                              <tr key={period.id}>
-                                <td className="px-5 py-3 font-semibold text-charcoal-900">{period.periodNumber}</td>
-                                <td className="px-5 py-3">{period.name}</td>
-                                <td className="px-5 py-3">{period.startTime}</td>
-                                <td className="px-5 py-3">{period.endTime}</td>
-                                <td className="px-5 py-3">
-                                  {period.isBreak ? (
-                                    <span className="rounded bg-warm-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-warm-500">
-                                      Break
-                                    </span>
-                                  ) : (
-                                    <span className="rounded bg-sage-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-forest-700">
-                                      Lesson
-                                    </span>
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                      <StatusBadge
+                        status={schedule.isActive ? 'ACTIVE' : 'INACTIVE'}
+                        label={schedule.isActive ? 'Active' : 'Inactive'}
+                      />
                     </div>
-                  );
-                })
-              )}
-            </section>
-          )}
+                    <TableContainer className="rounded-none border-0">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead className="w-20">#</TableHead>
+                            <TableHead>Period</TableHead>
+                            <TableHead>Start</TableHead>
+                            <TableHead>End</TableHead>
+                            <TableHead>Type</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {periods.length === 0 ? (
+                            <TableEmptyRow colSpan={5}>
+                              <EmptyState
+                                title="No periods defined"
+                                description="This bell schedule has no periods yet."
+                              />
+                            </TableEmptyRow>
+                          ) : (
+                            periods.map((period) => (
+                              <TableRow key={period.id}>
+                                <TableCell className="font-medium text-foreground">
+                                  {period.periodNumber ?? '—'}
+                                </TableCell>
+                                <TableCell>{period.name ?? '—'}</TableCell>
+                                <TableCell className="whitespace-nowrap">{period.startTime}</TableCell>
+                                <TableCell className="whitespace-nowrap">{period.endTime}</TableCell>
+                                <TableCell>
+                                  <Badge variant={period.isBreak ? 'neutral' : 'success'}>
+                                    {period.isBreak ? 'Break' : 'Lesson'}
+                                  </Badge>
+                                </TableCell>
+                              </TableRow>
+                            ))
+                          )}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                  </Card>
+                );
+              })
+            )}
 
-          {activeTab === 'substitutions' && (
-            <section className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
-              {substitutions.length === 0 ? (
-                <div className="p-6 sm:p-8">
-                  <EmptyState
-                    icon={<ArrowLeftRight className="h-8 w-8" />}
-                    title="No substitutions recorded"
-                    description="When a teacher is absent, record cover so the class still has a named teacher."
-                    actionButton={
-                      canSubstitute ? (
-                        <Button onClick={() => setSubstitutionOpen(true)} leftIcon={<Plus size={16} />}>
-                          Record a substitution
-                        </Button>
-                      ) : undefined
-                    }
+            {canManage && bellSchedules.length > 0 ? (
+              <div>
+                <Button onClick={() => setBellOpen(true)} leftIcon={<Plus className="h-4 w-4" />}>
+                  New bell schedule
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="substitutions">
+          <Card className="overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+              <div>
+                <h2 className="text-base font-semibold text-foreground">Teacher substitutions</h2>
+                <p className="text-xs text-muted-foreground">
+                  Cover recorded against a timetable lesson. The substitute is checked for clashes before it is saved.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="w-full sm:w-64">
+                  <SearchField
+                    value={subSearch}
+                    onValueChange={setSubSearch}
+                    placeholder="Search teacher, class or subject"
+                    aria-label="Search substitutions"
                   />
                 </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-warm-100 bg-ivory-50/60 text-[10px] font-semibold uppercase tracking-wide text-warm-400">
-                        <th className="px-5 py-4">Date</th>
-                        <th className="px-5 py-4">Lesson</th>
-                        <th className="px-5 py-4">Time</th>
-                        <th className="px-5 py-4">Original teacher</th>
-                        <th className="px-5 py-4">Substitute</th>
-                        <th className="px-5 py-4">Reason</th>
-                        <th className="px-5 py-4">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-warm-100 font-medium text-warm-700">
-                      {substitutions.map((substitution) => (
-                        <tr key={substitution.id} className="hover:bg-ivory-50/40">
-                          <td className="whitespace-nowrap px-5 py-4 font-semibold text-charcoal-900">
-                            {formatDate(substitution.date)}
-                          </td>
-                          <td className="px-5 py-4">
-                            <p className="font-semibold text-charcoal-900">
-                              {substitution.timetableEntry?.subject?.name ?? 'Lesson'}
-                            </p>
-                            <p className="text-[11px] font-bold uppercase tracking-tight text-warm-400">
-                              {substitution.timetableEntry?.class?.name ?? 'Class'}
-                              {substitution.timetableEntry?.section?.name
-                                ? ` • ${substitution.timetableEntry.section.name}`
-                                : ''}
-                              {' • '}
-                              {DAY_NAMES[substitution.timetableEntry?.dayOfWeek] ?? ''}
-                            </p>
-                          </td>
-                          <td className="whitespace-nowrap px-5 py-4">
-                            {formatTimeRange(
-                              substitution.timetableEntry?.startTime,
-                              substitution.timetableEntry?.endTime,
-                            )}
-                          </td>
-                          <td className="px-5 py-4">{teacherName(substitution.originalTeacher)}</td>
-                          <td className="px-5 py-4 font-semibold text-forest-700">
-                            {teacherName(substitution.substituteTeacher)}
-                          </td>
-                          <td className="max-w-[180px] px-5 py-4 text-warm-500">
-                            {substitution.reason || '—'}
-                          </td>
-                          <td className="px-5 py-4">
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${statusTone(
-                                substitution.status,
-                              )}`}
-                            >
-                              {String(substitution.status).replace(/_/g, ' ')}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          )}
-        </>
-      )}
+                {canSubstitute ? (
+                  <Button
+                    size="sm"
+                    onClick={() => setSubstitutionOpen(true)}
+                    leftIcon={<ArrowLeftRight className="h-4 w-4" />}
+                  >
+                    Record substitution
+                  </Button>
+                ) : null}
+              </div>
+            </div>
 
-      {lessonOpen && (
+            {subsLoading ? (
+              <div className="p-4 sm:p-6">
+                <SkeletonTable rows={5} />
+              </div>
+            ) : subsError ? (
+              <div className="p-4 sm:p-6">
+                <ErrorState
+                  title="Substitutions could not be loaded"
+                  description={subsError}
+                  action={
+                    <Button variant="outline" size="sm" onClick={() => void loadSubstitutions()}>
+                      Try again
+                    </Button>
+                  }
+                />
+              </div>
+            ) : substitutions.length === 0 ? (
+              <div className="p-4 sm:p-6">
+                <EmptyState
+                  icon={<ArrowLeftRight className="h-6 w-6" />}
+                  title="No substitutions recorded"
+                  description="When a teacher is absent, record cover so the class still has a named teacher."
+                  actionButton={
+                    canSubstitute ? (
+                      <Button
+                        onClick={() => setSubstitutionOpen(true)}
+                        leftIcon={<Plus className="h-4 w-4" />}
+                      >
+                        Record a substitution
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              </div>
+            ) : visibleSubstitutions.length === 0 ? (
+              <div className="p-4 sm:p-6">
+                <EmptyState
+                  icon={<ArrowLeftRight className="h-6 w-6" />}
+                  title="No substitutions match this search"
+                  description="Clear the search to see every recorded substitution."
+                  actionButton={
+                    <Button variant="outline" onClick={() => setSubSearch('')}>
+                      Clear search
+                    </Button>
+                  }
+                />
+              </div>
+            ) : (
+              <TableContainer className="rounded-none border-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Lesson</TableHead>
+                      <TableHead>Time</TableHead>
+                      <TableHead>Original teacher</TableHead>
+                      <TableHead>Substitute</TableHead>
+                      <TableHead>Reason</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {visibleSubstitutions.map((substitution) => (
+                      <TableRow key={substitution.id}>
+                        <TableCell className="whitespace-nowrap font-medium text-foreground">
+                          {formatDate(substitution.date)}
+                        </TableCell>
+                        <TableCell>
+                          <span className="font-medium text-foreground">
+                            {substitution.timetableEntry?.subject?.name ?? 'Lesson'}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {substitution.timetableEntry?.class?.name ?? 'Class'}
+                            {substitution.timetableEntry?.section?.name
+                              ? ` · ${substitution.timetableEntry.section.name}`
+                              : ''}
+                            {substitution.timetableEntry?.dayOfWeek
+                              ? ` · ${DAY_NAMES[Number(substitution.timetableEntry.dayOfWeek)] ?? ''}`
+                              : ''}
+                          </span>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {formatTimeRange(
+                            substitution.timetableEntry?.startTime,
+                            substitution.timetableEntry?.endTime,
+                          )}
+                        </TableCell>
+                        <TableCell>{teacherName(substitution.originalTeacher)}</TableCell>
+                        <TableCell className="font-medium text-foreground">
+                          {teacherName(substitution.substituteTeacher)}
+                        </TableCell>
+                        <TableCell className="max-w-[220px] text-muted-foreground">
+                          {substitution.reason || '—'}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={substitution.status} />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {lessonModal.open ? (
         <LessonModal
+          key={`${lessonModal.dayOfWeek ?? 'any'}-${lessonModal.periodId ?? 'any'}-${lessonModal.startTime ?? ''}`}
           years={years}
+          classes={activeClasses}
           subjects={subjects}
-          classes={classes}
-          teachers={teachers}
-          rooms={rooms}
+          teachers={teachersForModal}
+          rooms={roomsForModal}
           bellSchedules={bellSchedules}
+          entries={entries}
           defaultYearId={yearId}
           defaultClassId={classId}
           defaultSectionId={sectionId}
-          onClose={() => setLessonOpen(false)}
+          defaultDayOfWeek={lessonModal.dayOfWeek}
+          defaultPeriodId={lessonModal.periodId}
+          defaultStartTime={lessonModal.startTime}
+          defaultEndTime={lessonModal.endTime}
+          onClose={() => setLessonModal({ open: false })}
           onSaved={() => {
-            setLessonOpen(false);
+            setLessonModal({ open: false });
             showFeedback('SUCCESS', 'Lesson added to the timetable.');
             reload();
           }}
         />
-      )}
+      ) : null}
 
-      {bellOpen && (
+      {bellOpen ? (
         <BellScheduleModal
           years={years}
           defaultYearId={yearId}
@@ -797,78 +1369,88 @@ export default function TimetableDashboardPage() {
             reload();
           }}
         />
-      )}
+      ) : null}
 
-      {substitutionOpen && (
+      {substitutionOpen ? (
         <SubstitutionModal
-          entries={entries}
-          teachers={teachers}
+          entries={substitutionEntries}
+          teachers={teachersForModal}
           onClose={() => setSubstitutionOpen(false)}
           onSaved={() => {
             setSubstitutionOpen(false);
             showFeedback('SUCCESS', 'Substitution recorded.');
+            setSubsLoaded(false);
             reload();
           }}
         />
-      )}
+      ) : null}
     </div>
   );
 }
 
-function KpiCard({
-  title,
+function MetricCard({
+  label,
   value,
-  icon,
-  tone,
+  hint,
+  loading,
 }: {
-  title: string;
-  value: number;
-  icon: React.ReactNode;
-  tone: string;
+  label: string;
+  value?: number;
+  hint: string;
+  loading: boolean;
 }) {
   return (
-    <div className="rounded-xl border border-warm-200 bg-card p-4 shadow-sm sm:p-5">
-      <div className={`mb-3 flex h-9 w-9 items-center justify-center rounded-xl ${tone}`}>{icon}</div>
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-warm-400">{title}</p>
-      <p className="mt-1 text-2xl font-semibold text-charcoal-900">{value}</p>
-    </div>
-  );
-}
-
-function ModalError({ message }: { message: string }) {
-  if (!message) return null;
-  return (
-    <p role="alert" className="rounded-lg bg-danger-50 p-3 text-xs font-semibold text-danger-700">
-      {message}
-    </p>
+    <Card className="p-4">
+      <p className="text-overline">{label}</p>
+      <p className="mt-1 text-2xl font-semibold text-foreground">
+        {loading && value === undefined ? '…' : value === undefined ? '—' : value}
+      </p>
+      <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+    </Card>
   );
 }
 
 function LessonModal({
   years,
-  subjects,
   classes,
+  subjects,
   teachers,
   rooms,
   bellSchedules,
+  entries,
   defaultYearId,
   defaultClassId,
   defaultSectionId,
+  defaultDayOfWeek,
+  defaultPeriodId,
+  defaultStartTime,
+  defaultEndTime,
   onClose,
   onSaved,
 }: {
-  years: any[];
-  subjects: any[];
-  classes: any[];
-  teachers: any[];
-  rooms: any[];
-  bellSchedules: any[];
+  years: YearRef[];
+  classes: NamedRef[];
+  subjects: NamedRef[];
+  teachers: TeacherRef[];
+  rooms: RoomRef[];
+  bellSchedules: BellScheduleRef[];
+  entries: TimetableEntry[];
   defaultYearId: string;
   defaultClassId: string;
   defaultSectionId: string;
+  defaultDayOfWeek?: number;
+  defaultPeriodId?: string;
+  defaultStartTime?: string;
+  defaultEndTime?: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const initialPeriods = useMemo(
+    () => collectPeriods(bellSchedules, defaultYearId),
+    [bellSchedules, defaultYearId],
+  );
+  const initialPeriod = initialPeriods.find((period) => period.id === defaultPeriodId);
+
   const [form, setForm] = useState({
     academicYearId: defaultYearId,
     termId: '',
@@ -877,41 +1459,32 @@ function LessonModal({
     subjectId: '',
     teacherId: '',
     roomId: '',
-    dayOfWeek: '1',
-    periodId: '',
-    startTime: '08:00',
-    endTime: '08:45',
+    dayOfWeek: defaultDayOfWeek ? String(defaultDayOfWeek) : '1',
+    periodId: defaultPeriodId ?? '',
+    startTime: initialPeriod?.startTime ?? defaultStartTime ?? '08:00',
+    endTime: initialPeriod?.endTime ?? defaultEndTime ?? '08:45',
   });
-  const [terms, setTerms] = useState<any[]>([]);
-  const [sections, setSections] = useState<any[]>([]);
+  const [terms, setTerms] = useState<NamedRef[]>([]);
+  const [sections, setSections] = useState<NamedRef[]>([]);
   const [classSubjectIds, setClassSubjectIds] = useState<string[] | null>(null);
-  const [loadingSections, setLoadingSections] = useState(false);
+  const [sectionsLoading, setSectionsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const yearBells = bellSchedules.filter(
-    (schedule) => schedule.academicYearId === form.academicYearId && schedule.isActive !== false,
-  );
   const periods = useMemo(
-    () =>
-      yearBells
-        .flatMap((schedule) => schedule.periods ?? [])
-        .filter((period: any) => !period.isBreak)
-        .sort((a: any, b: any) => a.startTime.localeCompare(b.startTime)),
-    [yearBells],
+    () => collectPeriods(bellSchedules, form.academicYearId),
+    [bellSchedules, form.academicYearId],
   );
 
   useEffect(() => {
-    let cancelled = false;
     if (!form.academicYearId) {
       setTerms([]);
-      return () => {
-        cancelled = true;
-      };
+      return;
     }
+    let cancelled = false;
     apiFetch(`/academic-terms/by-year/${form.academicYearId}`)
-      .then((data) => {
-        if (!cancelled) setTerms(Array.isArray(data) ? data : []);
+      .then((data: any) => {
+        if (!cancelled) setTerms(asArray<NamedRef>(data));
       })
       .catch(() => {
         if (!cancelled) setTerms([]);
@@ -922,52 +1495,89 @@ function LessonModal({
   }, [form.academicYearId]);
 
   useEffect(() => {
-    let cancelled = false;
-    setSections([]);
-    setClassSubjectIds(null);
     if (!form.classId) {
-      setLoadingSections(false);
-      return () => {
-        cancelled = true;
-      };
+      setSections([]);
+      setSectionsLoading(false);
+      return;
     }
-    setLoadingSections(true);
-    Promise.all([
-      apiFetch(`/sections/by-class/${form.classId}`),
-      apiFetch(`/class-subjects/by-class/${form.classId}`),
-    ])
-      .then(([sectionData, assignmentData]) => {
+    let cancelled = false;
+    setSectionsLoading(true);
+    apiFetch(`/sections/by-class/${form.classId}`)
+      .then((data: any) => {
         if (cancelled) return;
-        setSections(
-          (Array.isArray(sectionData) ? sectionData : []).filter(
-            (section: any) => section.isActive !== false,
-          ),
-        );
-        const assignments: any[] = Array.isArray(assignmentData) ? assignmentData : [];
-        setClassSubjectIds(assignments.map((assignment) => assignment.subjectId));
+        setSections(asArray<NamedRef>(data).filter((section) => section.isActive !== false));
       })
       .catch(() => {
-        if (cancelled) return;
-        setSections([]);
-        setClassSubjectIds(null);
+        if (!cancelled) setSections([]);
       })
       .finally(() => {
-        if (!cancelled) setLoadingSections(false);
+        if (!cancelled) setSectionsLoading(false);
       });
     return () => {
       cancelled = true;
     };
   }, [form.classId]);
 
-  const availableSubjects = useMemo(() => {
-    if (classSubjectIds && classSubjectIds.length) {
-      return subjects.filter((subject) => classSubjectIds.includes(subject.id));
+  // Subjects a class actually runs: class-wide allocations plus the ones that
+  // belong to the selected section.
+  useEffect(() => {
+    if (!form.classId) {
+      setClassSubjectIds(null);
+      return;
     }
-    return subjects;
+    let cancelled = false;
+    const requests: Promise<any>[] = [apiFetch(`/class-subjects/by-class/${form.classId}`)];
+    if (form.sectionId) {
+      requests.push(
+        apiFetch(`/class-subjects/by-class/${form.classId}?sectionId=${form.sectionId}`),
+      );
+    }
+    Promise.allSettled(requests).then((results) => {
+      if (cancelled) return;
+      const ids = new Set<string>();
+      let anyLoaded = false;
+      for (const result of results) {
+        if (result.status !== 'fulfilled') continue;
+        anyLoaded = true;
+        for (const assignment of asArray<any>(result.value)) {
+          if (assignment?.subjectId) ids.add(assignment.subjectId);
+        }
+      }
+      setClassSubjectIds(anyLoaded ? Array.from(ids) : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [form.classId, form.sectionId]);
+
+  const availableSubjects = useMemo(() => {
+    const active = subjects.filter((subject) => subject.isActive !== false);
+    if (classSubjectIds && classSubjectIds.length) {
+      return active.filter((subject) => classSubjectIds.includes(subject.id));
+    }
+    return active;
   }, [subjects, classSubjectIds]);
 
+  const clashes = useMemo(
+    () =>
+      findClashes(
+        {
+          dayOfWeek: Number(form.dayOfWeek),
+          periodId: form.periodId || undefined,
+          startTime: form.startTime,
+          endTime: form.endTime,
+          teacherId: form.teacherId || undefined,
+          classId: form.classId || undefined,
+          sectionId: form.sectionId || undefined,
+          roomId: form.roomId || undefined,
+        },
+        entries,
+      ),
+    [form, entries],
+  );
+
   function pickPeriod(periodId: string) {
-    const period = periods.find((item: any) => item.id === periodId);
+    const period = periods.find((item) => item.id === periodId);
     setForm((current) => ({
       ...current,
       periodId,
@@ -1006,8 +1616,10 @@ function LessonModal({
         }),
       });
       onSaved();
-    } catch (err: any) {
-      setError(err?.message || 'Could not add the lesson.');
+    } catch (err) {
+      const message = ApiError.getStandardErrorMessage(err);
+      setError(message);
+      showFeedback('ERROR', message);
     } finally {
       setSaving(false);
     }
@@ -1018,6 +1630,7 @@ function LessonModal({
       isOpen
       onClose={onClose}
       title="Add lesson"
+      description="Schedule one class period with its subject, teacher and room."
       size="lg"
       footerActions={
         <>
@@ -1031,7 +1644,12 @@ function LessonModal({
       }
     >
       <form id="lesson-form" onSubmit={submit} className="space-y-4">
-        <ModalError message={error} />
+        {error ? (
+          <Alert type="error" compact>
+            {error}
+          </Alert>
+        ) : null}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Select
             label="Academic year *"
@@ -1039,9 +1657,11 @@ function LessonModal({
             placeholder="Select academic year"
             options={years.map((year) => ({
               value: year.id,
-              label: `${year.name}${year.isCurrent ? ' (current)' : ''}`,
+              label: `${year.name ?? 'Year'}${year.isCurrent ? ' (current)' : ''}`,
             }))}
-            onChange={(event) => setForm({ ...form, academicYearId: event.target.value, termId: '', periodId: '' })}
+            onChange={(event) =>
+              setForm({ ...form, academicYearId: event.target.value, termId: '', periodId: '' })
+            }
           />
           <Select
             label="Term"
@@ -1049,7 +1669,7 @@ function LessonModal({
             placeholder={terms.length ? 'Whole year' : 'No terms for this year'}
             options={[
               { value: '', label: 'Whole year' },
-              ...terms.map((term) => ({ value: term.id, label: term.name })),
+              ...terms.map((term) => ({ value: term.id, label: term.name ?? 'Term' })),
             ]}
             onChange={(event) => setForm({ ...form, termId: event.target.value })}
           />
@@ -1057,11 +1677,10 @@ function LessonModal({
             label="Class *"
             value={form.classId}
             placeholder="Select class"
-            options={classes.map((clazz) => ({
-              value: clazz.id,
-              label: clazz.name,
-              description: clazz.code ?? undefined,
-              disabled: clazz.isActive === false,
+            options={classes.map((item) => ({
+              value: item.id,
+              label: item.name ?? 'Class',
+              description: item.code ?? undefined,
             }))}
             onChange={(event) =>
               setForm({ ...form, classId: event.target.value, sectionId: '', subjectId: '' })
@@ -1070,7 +1689,7 @@ function LessonModal({
           <Select
             label="Section"
             value={form.sectionId}
-            loading={loadingSections}
+            loading={sectionsLoading}
             placeholder={
               !form.classId
                 ? 'Select a class first'
@@ -1078,12 +1697,12 @@ function LessonModal({
                   ? 'Whole class'
                   : 'No sections'
             }
-            disabled={!form.classId || loadingSections || sections.length === 0}
+            disabled={!form.classId || sections.length === 0}
             options={[
               { value: '', label: 'Whole class' },
               ...sections.map((section) => ({
                 value: section.id,
-                label: section.name,
+                label: section.name ?? 'Section',
                 description: section.code ?? undefined,
               })),
             ]}
@@ -1103,12 +1722,12 @@ function LessonModal({
             disabled={!form.classId || availableSubjects.length === 0}
             options={availableSubjects.map((subject) => ({
               value: subject.id,
-              label: subject.name,
+              label: subject.name ?? 'Subject',
               description: subject.code ?? undefined,
             }))}
             helperText={
               form.classId && classSubjectIds && classSubjectIds.length === 0
-                ? 'This class has no assigned subjects yet — showing all active subjects.'
+                ? 'This class has no subject allocations yet — showing every active subject.'
                 : undefined
             }
             onChange={(event) => setForm({ ...form, subjectId: event.target.value })}
@@ -1116,14 +1735,14 @@ function LessonModal({
           <Select
             label="Teacher *"
             value={form.teacherId}
-            searchable
+            searchable={teachers.length > 10}
             placeholder="Select teacher"
             options={teachers.map((teacher) => ({
               value: teacher.id,
               label: teacherName(teacher),
               description: teacher.employeeId ?? undefined,
             }))}
-            emptyMessage="No teachers registered yet."
+            emptyMessage="No active teachers registered yet."
             onChange={(event) => setForm({ ...form, teacherId: event.target.value })}
           />
           <Select
@@ -1135,10 +1754,11 @@ function LessonModal({
               { value: '', label: 'No room' },
               ...rooms.map((room) => ({
                 value: room.id,
-                label: room.name,
+                label: room.name ?? 'Room',
                 description: room.code ?? undefined,
               })),
             ]}
+            helperText="Optional. Manage rooms under Timetable → Room registry."
             onChange={(event) => setForm({ ...form, roomId: event.target.value })}
           />
           <Select
@@ -1152,9 +1772,9 @@ function LessonModal({
             value={form.periodId}
             options={[
               { value: '', label: periods.length ? 'Custom time' : 'No bell schedule' },
-              ...periods.map((period: any) => ({
+              ...periods.map((period) => ({
                 value: period.id,
-                label: `${period.name} (${period.startTime}–${period.endTime})`,
+                label: `${period.name ?? 'Period'} (${period.startTime}–${period.endTime})`,
               })),
             ]}
             onChange={(event) => pickPeriod(event.target.value)}
@@ -1174,12 +1794,31 @@ function LessonModal({
             onChange={(event) => setForm({ ...form, endTime: event.target.value })}
           />
         </div>
-        <p className="rounded-lg bg-ivory-50 p-3 text-[11px] font-medium text-warm-500">
-          The server rejects teacher, class and room double-booking automatically.
-        </p>
+
+        {clashes.length > 0 ? (
+          <Alert type="warning" title="Possible clash">
+            <ul className="list-disc space-y-1 pl-4">
+              {clashes.map((clash) => (
+                <li key={`${clash.type}-${clash.entry.id}`}>{clash.message}</li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs">
+              Checked against the {entries.length} lesson{entries.length === 1 ? '' : 's'} loaded for this
+              academic year. The server performs the authoritative check.
+            </p>
+          </Alert>
+        ) : null}
       </form>
     </Modal>
   );
+}
+
+interface PeriodDraft {
+  periodNumber: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  isBreak: boolean;
 }
 
 function BellScheduleModal({
@@ -1188,7 +1827,7 @@ function BellScheduleModal({
   onClose,
   onSaved,
 }: {
-  years: any[];
+  years: YearRef[];
   defaultYearId: string;
   onClose: () => void;
   onSaved: () => void;
@@ -1196,7 +1835,7 @@ function BellScheduleModal({
   const [academicYearId, setAcademicYearId] = useState(defaultYearId);
   const [termId, setTermId] = useState('');
   const [name, setName] = useState('Standard school day');
-  const [terms, setTerms] = useState<any[]>([]);
+  const [terms, setTerms] = useState<NamedRef[]>([]);
   const [periods, setPeriods] = useState<PeriodDraft[]>([
     { periodNumber: '1', name: 'Period 1', startTime: '08:00', endTime: '08:45', isBreak: false },
     { periodNumber: '2', name: 'Period 2', startTime: '08:45', endTime: '09:30', isBreak: false },
@@ -1206,16 +1845,14 @@ function BellScheduleModal({
   const [error, setError] = useState('');
 
   useEffect(() => {
-    let cancelled = false;
     if (!academicYearId) {
       setTerms([]);
-      return () => {
-        cancelled = true;
-      };
+      return;
     }
+    let cancelled = false;
     apiFetch(`/academic-terms/by-year/${academicYearId}`)
-      .then((data) => {
-        if (!cancelled) setTerms(Array.isArray(data) ? data : []);
+      .then((data: any) => {
+        if (!cancelled) setTerms(asArray<NamedRef>(data));
       })
       .catch(() => {
         if (!cancelled) setTerms([]);
@@ -1234,10 +1871,8 @@ function BellScheduleModal({
   function addPeriod() {
     setPeriods((current) => {
       const last = current[current.length - 1];
-      const nextNumber = current.reduce(
-        (max, period) => Math.max(max, Number(period.periodNumber) || 0),
-        0,
-      ) + 1;
+      const nextNumber =
+        current.reduce((max, period) => Math.max(max, Number(period.periodNumber) || 0), 0) + 1;
       return [
         ...current,
         {
@@ -1278,11 +1913,19 @@ function BellScheduleModal({
       isBreak: period.isBreak,
       duration: 1,
     }));
-    if (cleaned.some((period) => !period.name || !Number.isInteger(period.periodNumber) || period.periodNumber < 1)) {
+    if (
+      cleaned.some(
+        (period) => !period.name || !Number.isInteger(period.periodNumber) || period.periodNumber < 1,
+      )
+    ) {
       setError('Every period needs a name and a positive number.');
       return;
     }
-    if (cleaned.some((period) => !period.startTime || !period.endTime || period.startTime >= period.endTime)) {
+    if (
+      cleaned.some(
+        (period) => !period.startTime || !period.endTime || period.startTime >= period.endTime,
+      )
+    ) {
       setError('Every period must end after it starts.');
       return;
     }
@@ -1291,6 +1934,7 @@ function BellScheduleModal({
       setError('Period numbers must be unique.');
       return;
     }
+
     setSaving(true);
     setError('');
     try {
@@ -1304,8 +1948,10 @@ function BellScheduleModal({
         }),
       });
       onSaved();
-    } catch (err: any) {
-      setError(err?.message || 'Could not create the bell schedule.');
+    } catch (err) {
+      const message = ApiError.getStandardErrorMessage(err);
+      setError(message);
+      showFeedback('ERROR', message);
     } finally {
       setSaving(false);
     }
@@ -1316,7 +1962,8 @@ function BellScheduleModal({
       isOpen
       onClose={onClose}
       title="New bell schedule"
-      size="lg"
+      description="Periods define the slots lessons are scheduled into."
+      size="xl"
       footerActions={
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>
@@ -1329,23 +1976,29 @@ function BellScheduleModal({
       }
     >
       <form id="bell-form" onSubmit={submit} className="space-y-4">
-        <ModalError message={error} />
+        {error ? (
+          <Alert type="error" compact>
+            {error}
+          </Alert>
+        ) : null}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Select
             label="Academic year *"
             value={academicYearId}
-            options={[
-              { value: '', label: 'Select year' },
-              ...years.map((year) => ({ value: year.id, label: year.name })),
-            ]}
-            onChange={(event) => setAcademicYearId(event.target.value)}
+            placeholder="Select year"
+            options={years.map((year) => ({ value: year.id, label: year.name ?? 'Year' }))}
+            onChange={(event) => {
+              setAcademicYearId(event.target.value);
+              setTermId('');
+            }}
           />
           <Select
             label="Term"
             value={termId}
             options={[
               { value: '', label: 'Whole year' },
-              ...terms.map((term) => ({ value: term.id, label: term.name })),
+              ...terms.map((term) => ({ value: term.id, label: term.name ?? 'Term' })),
             ]}
             onChange={(event) => setTermId(event.target.value)}
           />
@@ -1357,15 +2010,25 @@ function BellScheduleModal({
           />
         </div>
 
-        <div className="space-y-2 rounded-xl border border-warm-200 p-3">
+        <div className="space-y-3 rounded-surface border border-border p-3">
           <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-500">Periods</p>
-            <Button type="button" variant="outline" size="sm" onClick={addPeriod} leftIcon={<Plus size={13} />}>
+            <p className="text-overline">Periods</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={addPeriod}
+              leftIcon={<Plus className="h-3.5 w-3.5" />}
+            >
               Add period
             </Button>
           </div>
+
           {periods.map((period, index) => (
-            <div key={index} className="grid grid-cols-1 gap-2 rounded-lg bg-ivory-50 p-3 sm:grid-cols-12">
+            <div
+              key={index}
+              className="grid grid-cols-1 gap-3 rounded-control bg-muted/40 p-3 sm:grid-cols-12 sm:items-end"
+            >
               <div className="sm:col-span-1">
                 <Input
                   label="#"
@@ -1375,7 +2038,7 @@ function BellScheduleModal({
                   onChange={(event) => updatePeriod(index, { periodNumber: event.target.value })}
                 />
               </div>
-              <div className="sm:col-span-3">
+              <div className="sm:col-span-4">
                 <Input
                   label="Name"
                   value={period.name}
@@ -1398,13 +2061,13 @@ function BellScheduleModal({
                   onChange={(event) => updatePeriod(index, { endTime: event.target.value })}
                 />
               </div>
-              <div className="flex items-end gap-2 sm:col-span-4">
-                <label className="flex items-center gap-2 pb-2 text-[11px] font-semibold text-warm-600">
+              <div className="flex items-center justify-between gap-2 sm:col-span-3">
+                <label className="flex items-center gap-2 pb-2 text-sm text-foreground">
                   <input
                     type="checkbox"
                     checked={period.isBreak}
                     onChange={(event) => updatePeriod(index, { isBreak: event.target.checked })}
-                    className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600"
+                    className="h-4 w-4 rounded border-border"
                   />
                   Break
                 </label>
@@ -1416,7 +2079,7 @@ function BellScheduleModal({
                   onClick={() => removePeriod(index)}
                   disabled={periods.length === 1}
                 >
-                  <Trash2 size={16} />
+                  <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
             </div>
@@ -1433,8 +2096,8 @@ function SubstitutionModal({
   onClose,
   onSaved,
 }: {
-  entries: any[];
-  teachers: any[];
+  entries: TimetableEntry[];
+  teachers: TeacherRef[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -1478,8 +2141,10 @@ function SubstitutionModal({
         }),
       });
       onSaved();
-    } catch (err: any) {
-      setError(err?.message || 'Could not record the substitution.');
+    } catch (err) {
+      const message = ApiError.getStandardErrorMessage(err);
+      setError(message);
+      showFeedback('ERROR', message);
     } finally {
       setSaving(false);
     }
@@ -1490,97 +2155,94 @@ function SubstitutionModal({
       isOpen
       onClose={onClose}
       title="Record teacher substitution"
+      description="Cover is recorded against a lesson already in the timetable."
       size="lg"
       footerActions={
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" form="substitution-form" isLoading={saving}>
+          <Button
+            type="submit"
+            form="substitution-form"
+            isLoading={saving}
+            disabled={entries.length === 0}
+          >
             Record substitution
           </Button>
         </>
       }
     >
       <form id="substitution-form" onSubmit={submit} className="space-y-4">
-        <ModalError message={error} />
+        {error ? (
+          <Alert type="error" compact>
+            {error}
+          </Alert>
+        ) : null}
+
         {entries.length === 0 ? (
-          <p className="rounded-lg bg-warning-50 p-3 text-xs font-semibold text-warning-800">
-            Add timetable lessons for the selected filters before recording a substitution.
-          </p>
+          <Alert type="warning" compact>
+            Add timetable lessons for the selected academic year before recording a substitution.
+          </Alert>
         ) : (
           <>
             <Select
               label="Lesson *"
               value={timetableEntryId}
-              options={[
-                { value: '', label: 'Select lesson' },
-                ...entries.map((entry) => ({
-                  value: entry.id,
-                  label: `${entry.class?.name ?? 'Class'}${
-                    entry.section?.name ? ` ${entry.section.name}` : ''
-                  } • ${entry.subject?.name ?? 'Subject'} • ${DAY_NAMES[entry.dayOfWeek] ?? ''} ${
-                    entry.startTime
-                  }–${entry.endTime}`,
-                })),
-              ]}
+              searchable={entries.length > 10}
+              placeholder="Select lesson"
+              options={entries.map((entry) => ({
+                value: entry.id,
+                label: `${entry.class?.name ?? 'Class'}${
+                  entry.section?.name ? ` ${entry.section.name}` : ''
+                } · ${entry.subject?.name ?? 'Subject'} · ${DAY_NAMES[Number(entry.dayOfWeek)] ?? ''} ${
+                  entry.startTime
+                }–${entry.endTime}`,
+                description: teacherName(entry.teacher),
+              }))}
               onChange={(event) => {
                 setTimetableEntryId(event.target.value);
                 setSubstituteTeacherId('');
               }}
             />
 
-            {selectedEntry && (
-              <div className="rounded-xl bg-ivory-50 p-3 text-xs font-semibold text-warm-600">
-                <span className="flex items-center gap-2">
-                  <User size={14} /> Original teacher: {teacherName(selectedEntry.teacher)}
-                </span>
-                <span className="mt-1 flex items-center gap-2 text-[11px] font-medium text-warm-400">
-                  <Clock size={12} /> {DAY_NAMES[selectedEntry.dayOfWeek]} •{' '}
-                  {formatTimeRange(selectedEntry.startTime, selectedEntry.endTime)}
-                  {selectedEntry.room?.name ? ` • ${selectedEntry.room.name}` : ''}
-                </span>
-              </div>
-            )}
+            {selectedEntry ? (
+              <Alert type="info" compact>
+                Original teacher: {teacherName(selectedEntry.teacher)} ·{' '}
+                {DAY_NAMES[Number(selectedEntry.dayOfWeek)]} ·{' '}
+                {formatTimeRange(selectedEntry.startTime, selectedEntry.endTime)}
+                {selectedEntry.room?.name ? ` · ${selectedEntry.room.name}` : ''}
+              </Alert>
+            ) : null}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Select
                 label="Substitute teacher *"
                 value={substituteTeacherId}
-                options={[
-                  { value: '', label: 'Select substitute' },
-                  ...availableTeachers.map((teacher) => ({
-                    value: teacher.id,
-                    label: teacherName(teacher),
-                  })),
-                ]}
+                searchable={availableTeachers.length > 10}
+                placeholder="Select substitute"
+                options={availableTeachers.map((teacher) => ({
+                  value: teacher.id,
+                  label: teacherName(teacher),
+                  description: teacher.employeeId ?? undefined,
+                }))}
                 onChange={(event) => setSubstituteTeacherId(event.target.value)}
               />
-              <Input
+              <DateField
                 label="Date *"
-                type="date"
                 required
                 value={date}
-                onChange={(event) => setDate(event.target.value)}
+                onChange={setDate}
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="substitution-reason" className="block text-xs font-semibold text-charcoal-800">
-                Reason
-              </label>
-              <textarea
-                id="substitution-reason"
-                rows={3}
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                placeholder="e.g. Sick leave"
-                className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
-              />
-            </div>
-            <p className="flex items-center gap-2 text-[11px] font-medium text-warm-400">
-              <CheckCircle size={13} /> The substitute is checked for clashes before the cover is saved.
-            </p>
+            <Textarea
+              label="Reason"
+              rows={3}
+              value={reason}
+              placeholder="e.g. Sick leave"
+              onChange={(event) => setReason(event.target.value)}
+            />
           </>
         )}
       </form>

@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
-import { toast } from 'sonner';
+import { showFeedback } from '@/components/layout/global-feedback';
 
 function ResetPasswordContent() {
   const searchParams = useSearchParams();
@@ -60,7 +60,7 @@ function ResetPasswordContent() {
         body: JSON.stringify({ token, password })
       });
       setSuccess(true);
-      toast.success('Password updated successfully');
+      showFeedback('SUCCESS', 'Password updated successfully');
     } catch (err: any) {
       setError(err.message || 'Failed to update credentials. Reset link may be expired.');
     } finally {

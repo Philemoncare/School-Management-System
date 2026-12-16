@@ -10,6 +10,7 @@ import { PrivacyService } from './services/privacy.service';
 import { ImpersonationService } from './services/impersonation.service';
 import { FileSecurityService } from './services/file-security.service';
 import { EncryptionService } from './services/encryption.service';
+import { RolePermissionService } from './services/role-permission.service';
 import { SecurityController } from './controllers/security.controller';
 
 @Global()
@@ -26,6 +27,7 @@ import { SecurityController } from './controllers/security.controller';
     ImpersonationService,
     FileSecurityService,
     EncryptionService,
+    RolePermissionService,
   ],
   controllers: [SecurityController],
   exports: [
@@ -40,6 +42,7 @@ import { SecurityController } from './controllers/security.controller';
     ImpersonationService,
     FileSecurityService,
     EncryptionService,
+    RolePermissionService,
   ],
 })
 export class SecurityModule {}

@@ -16,6 +16,8 @@ import {
 } from '@prisma/client';
 import { EmailProvider } from '../communication/providers/email.provider';
 import { SmsProvider } from '../communication/providers/sms.provider';
+import { SmsService } from '../sms/sms.service';
+import { smsSegmentCount } from '../common/utils/sms-segments';
 
 interface AnnouncementInput {
   title?: string;
@@ -41,6 +43,7 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
     private prisma: PrismaService,
     private emailProvider: EmailProvider,
     private smsProvider: SmsProvider,
+    private smsService: SmsService,
   ) {}
 
   onModuleInit() {
@@ -137,13 +140,75 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
     return announcement;
   }
 
-  async findAll(schoolId: string, audienceType?: AudienceType, status?: AnnouncementStatus) {
+  async findAll(
+    schoolId: string,
+    audienceType?: AudienceType,
+    status?: AnnouncementStatus,
+    viewer?: { userId: string; roles: string[] },
+  ) {
+    const where: any = {
+      schoolId,
+      ...(status ? { status } : {}),
+      ...(audienceType ? { audiences: { some: { audienceType } } } : {}),
+    };
+
+    if (viewer) {
+      // Non-managers must only receive announcements addressed to them. Without
+      // this, any authenticated school member (a student included) could read
+      // staff-, parent- and other-class-targeted announcements.
+      const roles = viewer.roles;
+      const audienceTypes: AudienceType[] = [AudienceType.ALL];
+      if (roles.some((r) => ['TEACHER', 'ACADEMIC_COORDINATOR', 'INSTRUCTOR'].includes(r))) {
+        audienceTypes.push(AudienceType.TEACHERS, AudienceType.STAFF);
+      }
+      if (roles.some((r) => ['STAFF', 'HR', 'HR_OFFICER', 'ACCOUNTANT', 'RECEPTIONIST', 'LIBRARIAN', 'FINANCE'].includes(r))) {
+        audienceTypes.push(AudienceType.STAFF);
+      }
+      if (roles.some((r) => ['PARENT', 'GUARDIAN'].includes(r))) {
+        audienceTypes.push(AudienceType.PARENTS);
+      }
+      if (roles.includes('STUDENT')) {
+        audienceTypes.push(AudienceType.STUDENTS);
+      }
+
+      const student = roles.includes('STUDENT')
+        ? await this.prisma.student.findFirst({
+            where: { userId: viewer.userId, schoolId },
+            select: {
+              id: true,
+              enrollments: {
+                where: { status: 'ACTIVE' },
+                select: { classId: true, sectionId: true },
+                take: 1,
+                orderBy: { createdAt: 'desc' },
+              },
+            },
+          })
+        : null;
+      const enrollment = student?.enrollments?.[0];
+
+      const now = new Date();
+      where.AND = [
+        { OR: [{ publishAt: null }, { publishAt: { lte: now } }] },
+        { OR: [{ expiresAt: null }, { expiresAt: { gte: now } }] },
+        ...(audienceType ? [{ audiences: { some: { audienceType } } }] : []),
+      ];
+      where.audiences = {
+        some: {
+          OR: [
+            { audienceType: { in: audienceTypes } },
+            { userId: viewer.userId },
+            { role: { name: { in: roles } } },
+            ...(student ? [{ studentId: student.id }] : []),
+            ...(enrollment ? [{ classId: enrollment.classId }] : []),
+            ...(enrollment?.sectionId ? [{ sectionId: enrollment.sectionId }] : []),
+          ],
+        },
+      };
+    }
+
     return this.prisma.announcement.findMany({
-      where: {
-        schoolId,
-        ...(status ? { status } : {}),
-        ...(audienceType ? { audiences: { some: { audienceType } } } : {}),
-      },
+      where,
       include: {
         author: { select: { id: true, firstName: true, lastName: true, email: true } },
         audiences: true,
@@ -501,24 +566,72 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
 
         if (userPhone) {
           try {
-            const smsResult = await this.smsProvider.send({
-              to: userPhone,
-              message: `[Announcement] ${announcement.title}\n${announcement.content}`,
-              schoolId: announcement.schoolId,
+            const smsBody = `[Announcement] ${announcement.title}\n${announcement.content}`;
+            const smsSegments = smsSegmentCount(smsBody).segments;
+            const school = await this.prisma.school.findUnique({
+              where: { id: announcement.schoolId },
+              select: { smsCreditBalance: true },
             });
-            await this.prisma.notificationDelivery.create({
-              data: {
-                notificationId: notification.id,
-                channel: CommunicationChannel.SMS,
-                status: smsResult.success ? 'SENT' : 'FAILED',
-                providerRef: smsResult.reference,
-                errorCode: smsResult.code ?? null,
-                errorMessage: smsResult.error,
-                smsSenderId: smsResult.senderId ?? null,
-                sentAt: smsResult.success ? new Date() : null,
-                failedAt: !smsResult.success ? new Date() : null,
-              },
-            });
+            const availableCredits = Number(school?.smsCreditBalance ?? 0);
+
+            if (availableCredits < smsSegments) {
+              // Announcements keep publishing; only the SMS leg is refused, and
+              // the reason is recorded on the delivery row like every other
+              // channel failure.
+              await this.prisma.notificationDelivery.create({
+                data: {
+                  notificationId: notification.id,
+                  channel: CommunicationChannel.SMS,
+                  status: 'FAILED',
+                  errorCode: 'INSUFFICIENT_SMS_CREDITS',
+                  errorMessage: `This message needs ${smsSegments} SMS credit${smsSegments === 1 ? '' : 's'}, but the school balance is ${availableCredits}. Purchase SMS credits before sending.`,
+                  smsSegments,
+                  smsCreditsCost: smsSegments,
+                  failedAt: new Date(),
+                  attemptCount: 1,
+                  lastAttemptAt: new Date(),
+                },
+              });
+            } else {
+              const smsResult = await this.smsProvider.send({
+                to: userPhone,
+                message: smsBody,
+                schoolId: announcement.schoolId,
+              });
+              const delivery = await this.prisma.notificationDelivery.create({
+                data: {
+                  notificationId: notification.id,
+                  channel: CommunicationChannel.SMS,
+                  status: smsResult.success ? 'SENT' : 'FAILED',
+                  providerRef: smsResult.reference,
+                  errorCode: smsResult.code ?? null,
+                  errorMessage: smsResult.error,
+                  smsSenderId: smsResult.senderId ?? null,
+                  smsSegments,
+                  smsCreditsCost: smsSegments,
+                  sentAt: smsResult.success ? new Date() : null,
+                  failedAt: !smsResult.success ? new Date() : null,
+                  attemptCount: 1,
+                  lastAttemptAt: new Date(),
+                },
+              });
+
+              // Announcements must not be a way around the SMS credit ledger:
+              // a provider-accepted SMS is charged exactly like every other send.
+              if (smsResult.success) {
+                const charge = await this.smsService.chargeSmsDelivery({
+                  schoolId: announcement.schoolId,
+                  credits: smsSegments,
+                  deliveryId: delivery.id,
+                  segments: smsSegments,
+                });
+                if (!charge.charged) {
+                  this.logger.warn(
+                    `Announcement SMS ${delivery.id} was accepted by the provider but could not be charged: ${charge.reason}`,
+                  );
+                }
+              }
+            }
           } catch (e: any) {
             this.logger.error(`Failed SMS announcement to user ${user.id}: ${e?.message}`);
           }

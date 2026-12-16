@@ -1,148 +1,161 @@
 'use client';
 
 import React, { useState } from 'react';
-import { apiFetch } from '@/lib/api/client';
-import { useRouter } from 'next/navigation';
-import {
-  Building2,
-  ArrowLeft,
-  Save,
-  Loader2,
-  Mail,
-  Phone,
-  MapPin,
-  Tag
-} from 'lucide-react';
 import Link from 'next/link';
-import { toast } from 'sonner';
+import { useRouter } from 'next/navigation';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { showFeedback } from '@/components/layout/global-feedback';
+import { PageHeader } from '@/components/layout/page-header';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Alert } from '@/components/ui/alert';
+import { ArrowLeft, Save } from 'lucide-react';
 
 export default function NewSupplierPage() {
   const router = useRouter();
-  const [loading, setLoading] = useState(false);
-  const [formData, setFormData] = useState({
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState({
     name: '',
     code: '',
+    contactName: '',
     email: '',
     phone: '',
     address: '',
-    categories: [] as string[],
-    contactName: '',
+    categories: '',
   });
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    setError('');
+
+    if (!form.name.trim() || !form.code.trim()) {
+      setError('Supplier name and code are required.');
+      return;
+    }
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      setError('Enter a valid email address or leave the field empty.');
+      return;
+    }
+
+    setSaving(true);
     try {
       await apiFetch('/procurement/suppliers', {
         method: 'POST',
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          name: form.name.trim(),
+          code: form.code.trim().toUpperCase(),
+          contactName: form.contactName.trim() || undefined,
+          email: form.email.trim() || undefined,
+          phone: form.phone.trim() || undefined,
+          address: form.address.trim() || undefined,
+          categories: form.categories
+            .split(',')
+            .map((entry) => entry.trim())
+            .filter(Boolean),
+        }),
       });
-      toast.success('Supplier registered successfully');
+      showFeedback('SUCCESS', 'Supplier registered.');
       router.push('/procurement/suppliers');
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to register supplier');
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
-  };
+  }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8">
-      <div className="flex items-center gap-4">
-        <Link href="/procurement/suppliers" className="p-2 hover:bg-warm-100 rounded-full transition-colors">
-          <ArrowLeft size={20} className="text-warm-500" />
-        </Link>
-        <div>
-          <h1 className="text-2xl font-bold text-charcoal-900">Add New Supplier</h1>
-          <p className="text-warm-500 text-sm">Register a new vendor or service provider.</p>
-        </div>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader
+        badge="Procurement"
+        title="Add supplier"
+        description="Register a vendor or service provider the school can order from."
+        actions={
+          <Link href="/procurement/suppliers">
+            <Button variant="outline" size="sm" leftIcon={<ArrowLeft size={14} />}>
+              Back to suppliers
+            </Button>
+          </Link>
+        }
+      />
 
-      <form onSubmit={handleSubmit} className="bg-card rounded-3xl border border-warm-100 shadow-sm overflow-hidden">
-        <div className="p-8 space-y-8">
-           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <div className="space-y-6">
-                 <h3 className="font-bold text-charcoal-900 flex items-center gap-2 border-b border-ivory-50 pb-4">
-                    <Building2 size={18} className="text-forest-700" /> Company Identity
-                 </h3>
-                 <div className="space-y-4">
-                    <div className="space-y-2">
-                       <label className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide ml-1">Company Legal Name</label>
-                       <input
-                         required
-                         type="text"
-                         placeholder="e.g. Modern Office Supplies Ltd"
-                         className="w-full px-4 py-2.5 bg-ivory-50 border border-warm-100 rounded-xl text-sm font-medium outline-none focus:border-forest-500"
-                         value={formData.name}
-                         onChange={e => setFormData({...formData, name: e.target.value})}
-                       />
-                    </div>
-                    <div className="space-y-2">
-                       <label className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide ml-1">Supplier Code</label>
-                       <input
-                         required
-                         type="text"
-                         placeholder="e.g. SUP-001"
-                         className="w-full px-4 py-2.5 bg-ivory-50 border border-warm-100 rounded-xl text-sm font-medium outline-none focus:border-forest-500"
-                         value={formData.code}
-                         onChange={e => setFormData({...formData, code: e.target.value})}
-                       />
-                    </div>
-                 </div>
-              </div>
+      <form onSubmit={submit}>
+        <Card variant="plain">
+          <CardHeader>
+            <CardTitle>Supplier details</CardTitle>
+            <CardDescription>
+              The code must be unique within your school.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {error && <Alert type="error">{error}</Alert>}
 
-              <div className="space-y-6">
-                 <h3 className="font-bold text-charcoal-900 flex items-center gap-2 border-b border-ivory-50 pb-4">
-                    <Phone size={18} className="text-forest-700" /> Contact Details
-                 </h3>
-                 <div className="space-y-4">
-                    <div className="space-y-2">
-                       <label className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide ml-1">Primary Email</label>
-                       <input
-                         required
-                         type="email"
-                         placeholder="sales@company.com"
-                         className="w-full px-4 py-2.5 bg-ivory-50 border border-warm-100 rounded-xl text-sm font-medium outline-none focus:border-forest-500"
-                         value={formData.email}
-                         onChange={e => setFormData({...formData, email: e.target.value})}
-                       />
-                    </div>
-                    <div className="space-y-2">
-                       <label className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide ml-1">Phone Number</label>
-                       <input
-                         required
-                         type="tel"
-                         placeholder="+233..."
-                         className="w-full px-4 py-2.5 bg-ivory-50 border border-warm-100 rounded-xl text-sm font-medium outline-none focus:border-forest-500"
-                         value={formData.phone}
-                         onChange={e => setFormData({...formData, phone: e.target.value})}
-                       />
-                    </div>
-                 </div>
-              </div>
-           </div>
-
-           <div className="space-y-4">
-              <label className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide ml-1">Physical Office Address</label>
-              <textarea
-                rows={3}
-                placeholder="Full business address..."
-                className="w-full p-4 bg-ivory-50 border border-warm-100 rounded-2xl text-sm font-medium focus:outline-none focus:border-forest-500 resize-none"
-                value={formData.address}
-                onChange={e => setFormData({...formData, address: e.target.value})}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Input
+                label="Company name *"
+                required
+                placeholder="e.g. Modern Office Supplies Ltd"
+                value={form.name}
+                onChange={(event) => setForm({ ...form, name: event.target.value })}
               />
-           </div>
-        </div>
+              <Input
+                label="Supplier code *"
+                required
+                placeholder="e.g. SUP-001"
+                value={form.code}
+                onChange={(event) => setForm({ ...form, code: event.target.value })}
+              />
+              <Input
+                label="Contact person"
+                placeholder="e.g. Ama Mensah"
+                value={form.contactName}
+                onChange={(event) => setForm({ ...form, contactName: event.target.value })}
+              />
+              <Input
+                label="Email"
+                type="email"
+                placeholder="sales@company.com"
+                value={form.email}
+                onChange={(event) => setForm({ ...form, email: event.target.value })}
+              />
+              <Input
+                label="Phone"
+                type="tel"
+                placeholder="+233 …"
+                value={form.phone}
+                onChange={(event) => setForm({ ...form, phone: event.target.value })}
+              />
+              <Input
+                label="Categories"
+                placeholder="Stationery, ICT, Furniture"
+                helperText="Comma separated."
+                value={form.categories}
+                onChange={(event) => setForm({ ...form, categories: event.target.value })}
+              />
+            </div>
 
-        <div className="p-6 bg-ivory-50 border-t border-warm-100 flex justify-end">
-           <button
-             type="submit"
-             disabled={loading}
-             className="bg-forest-700 text-white px-8 py-3 rounded-xl font-bold text-sm flex items-center gap-2 hover:bg-forest-800 transition-all shadow-lg shadow-sage-100 disabled:opacity-50"
-           >
-             {loading ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
-             Record Supplier
-           </button>
+            <Input
+              as="textarea"
+              rows={3}
+              label="Address"
+              placeholder="Full business address"
+              value={form.address}
+              onChange={(event) => setForm({ ...form, address: event.target.value })}
+            />
+          </CardContent>
+        </Card>
+
+        <div className="mt-6 flex justify-end gap-2">
+          <Link href="/procurement/suppliers">
+            <Button variant="outline" disabled={saving}>
+              Cancel
+            </Button>
+          </Link>
+          <Button type="submit" isLoading={saving} leftIcon={<Save size={16} />}>
+            Save supplier
+          </Button>
         </div>
       </form>
     </div>

@@ -548,13 +548,28 @@ export class ReportCardService {
     };
   }
 
-  async publishReportCards(schoolId: string, filters: { classId?: string; academicYearId?: string; termId?: string; studentIds?: string[] } = {}, actorId?: string) {
+  /**
+   * Approves and publishes generated report cards. The batch must be scoped to a
+   * class or to an explicit list of students, so a request can never publish
+   * every generated card in the school by accident. `termId` is only applied
+   * when it is supplied — pass `null` to target annual (term-less) cards.
+   */
+  async publishReportCards(
+    schoolId: string,
+    filters: { classId?: string; academicYearId?: string; termId?: string | null; studentIds?: string[] } = {},
+    actorId?: string,
+  ) {
     const { classId, academicYearId, termId, studentIds } = filters || {};
+    const hasStudentScope = Array.isArray(studentIds) && studentIds.length > 0;
+    if (!classId && !hasStudentScope) {
+      throw new BadRequestException('Select a class or the students whose report cards should be published.');
+    }
+
     const where: any = { schoolId, status: 'GENERATED' };
     if (classId) where.classId = classId;
     if (academicYearId) where.academicYearId = academicYearId;
-    if (termId) where.termId = termId;
-    if (Array.isArray(studentIds) && studentIds.length > 0) where.studentId = { in: studentIds };
+    if (termId !== undefined) where.termId = termId ?? null;
+    if (hasStudentScope) where.studentId = { in: studentIds };
 
     const cards = await this.prisma.reportCard.findMany({ where });
     if (cards.length === 0) {
@@ -608,7 +623,11 @@ export class ReportCardService {
     if (card.status === 'PUBLISHED') throw new BadRequestException('Report card is already published');
     if (card.status === 'LOCKED') throw new BadRequestException('Report card is locked');
     if (card.status !== 'GENERATED') throw new BadRequestException('Only generated report cards can be approved and published');
-    const result = await this.publishReportCards(schoolId, { academicYearId: card.academicYearId, termId: card.termId || undefined, studentIds: [card.studentId] }, actorId);
+    const result = await this.publishReportCards(
+      schoolId,
+      { academicYearId: card.academicYearId, termId: card.termId, studentIds: [card.studentId] },
+      actorId,
+    );
     return result;
   }
 
@@ -701,7 +720,9 @@ export class ReportCardService {
   async findReportCards(schoolId: string, filters: any = {}) {
     const where: any = { schoolId };
     if (filters.academicYearId) where.academicYearId = filters.academicYearId;
-    if (filters.termId) where.termId = filters.termId;
+    // An explicit null targets annual (term-less) cards; '' or undefined means every term.
+    if (filters.termId === null) where.termId = null;
+    else if (filters.termId) where.termId = filters.termId;
     if (filters.classId) where.classId = filters.classId;
     if (filters.studentId) where.studentId = filters.studentId;
     if (filters.status) where.status = filters.status;
@@ -792,7 +813,8 @@ export class ReportCardService {
   private reportCardFilter(schoolId: string, filters: any = {}) {
     const where: any = { schoolId };
     if (filters.academicYearId) where.academicYearId = filters.academicYearId;
-    if (filters.termId) where.termId = filters.termId;
+    if (filters.termId === null) where.termId = null;
+    else if (filters.termId) where.termId = filters.termId;
     if (filters.classId) where.classId = filters.classId;
     if (filters.studentId) where.studentId = filters.studentId;
     if (filters.status) where.status = filters.status;

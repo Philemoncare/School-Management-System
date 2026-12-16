@@ -1,20 +1,42 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiFetch } from '@/lib/api/client';
-import { Button } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/input';
-import { Modal } from '@/components/ui/modal';
+import Link from 'next/link';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles } from '@/lib/auth/roles';
+import { PageHeader } from '@/components/layout/page-header';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input, Select } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { DateField } from '@/components/ui/date-field';
+import { Modal } from '@/components/ui/modal';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { SearchField } from '@/components/ui/search-field';
+import { Pagination } from '@/components/ui/pagination';
+import { StatusBadge } from '@/components/ui/badge';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Alert } from '@/components/ui/alert';
 import {
   Calendar as CalendarIcon,
-  Plus,
   ChevronLeft,
   ChevronRight,
-  Loader2,
-  Clock,
-  Tag,
-  AlertCircle,
+  Plus,
+  RefreshCw,
 } from 'lucide-react';
 
 interface CalendarEvent {
@@ -34,6 +56,7 @@ interface AcademicYear {
   isCurrent?: boolean;
 }
 
+/** Mirrors the `CalendarEventType` enum in the Prisma schema. */
 const EVENT_TYPES = [
   { value: 'TEACHING_DAY', label: 'Teaching day' },
   { value: 'HOLIDAY', label: 'Holiday' },
@@ -47,65 +70,115 @@ const EVENT_TYPES = [
   { value: 'OTHER', label: 'Other' },
 ];
 
+const EVENT_TYPE_FILTERS = [{ value: 'ALL', label: 'All event types' }, ...EVENT_TYPES];
+
 const MONTHS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function eventTypeLabel(type: string) {
+  return EVENT_TYPES.find((option) => option.value === type)?.label ?? type;
+}
+
 function dateKey(value: Date | string) {
-  const date = new Date(value);
+  const date = value instanceof Date ? value : new Date(value);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
     date.getDate(),
   ).padStart(2, '0')}`;
 }
 
-function eventTone(type: string) {
-  switch (type) {
-    case 'HOLIDAY':
-    case 'BREAK':
-      return 'bg-danger-50 text-danger-700 border-danger-100';
-    case 'EXAMINATION':
-      return 'bg-terracotta-50 text-terracotta-700 border-terracotta-100';
-    case 'TEACHING_DAY':
-      return 'bg-sage-50 text-forest-800 border-sage-200';
-    default:
-      return 'bg-forest-700 text-white border-forest-700';
-  }
+function formatDate(value: string) {
+  return new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' });
 }
 
 export default function AcademicCalendarPage() {
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const { user, activeSchoolId } = useAuth();
+  const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
+  const canManage = roles.some((role) => ['SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR'].includes(role));
+
   const [years, setYears] = useState<AcademicYear[]>([]);
-  const [currentDate, setCurrentDate] = useState(new Date());
+  const [academicYearId, setAcademicYearId] = useState('');
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [currentDate, setCurrentDate] = useState(() => new Date());
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [createOpen, setCreateOpen] = useState(false);
   const [draftDate, setDraftDate] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
 
-  const loadCalendar = useCallback(async () => {
+  const loadYears = useCallback(async () => {
     setLoading(true);
-    setError('');
+    setError(null);
     try {
-      const [yearData, eventData] = await Promise.all([
-        apiFetch('/academic-years'),
-        apiFetch('/timetable/calendar'),
-      ]);
-      setYears(Array.isArray(yearData) ? yearData : []);
-      setEvents(Array.isArray(eventData) ? eventData : []);
-    } catch (err: any) {
+      const yearData = await apiFetch('/academic-years');
+      const list: AcademicYear[] = Array.isArray(yearData) ? yearData : [];
+      setYears(list);
+      const preferred = list.find((year) => year.isCurrent) ?? list[0];
+      setAcademicYearId((previous) =>
+        previous && list.some((year) => year.id === previous) ? previous : preferred?.id ?? '',
+      );
+    } catch (err) {
+      setYears([]);
+      setAcademicYearId('');
       setEvents([]);
-      setError(err?.message || 'Could not load the academic calendar.');
+      setError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadEvents = useCallback(async (yearId: string) => {
+    if (!yearId) {
+      setEvents([]);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      // The endpoint is scoped by academic year; omitting the parameter would
+      // mix events from every session into one grid.
+      const data = await apiFetch(`/timetable/calendar?academicYearId=${yearId}`);
+      setEvents(Array.isArray(data) ? (data as CalendarEvent[]) : []);
+    } catch (err) {
+      setEvents([]);
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadCalendar();
-  }, [loadCalendar]);
+    void loadYears();
+  }, [loadYears]);
 
-  const monthStart = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
-  const monthEnd = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0);
+  useEffect(() => {
+    if (academicYearId) void loadEvents(academicYearId);
+  }, [academicYearId, loadEvents]);
+
+  const monthStart = useMemo(
+    () => new Date(currentDate.getFullYear(), currentDate.getMonth(), 1),
+    [currentDate],
+  );
+  const monthEnd = useMemo(
+    () => new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0, 23, 59, 59, 999),
+    [currentDate],
+  );
   const leadingBlanks = monthStart.getDay();
   const daysInMonth = monthEnd.getDate();
 
@@ -114,6 +187,7 @@ export default function AcademicCalendarPage() {
     for (const event of events) {
       const start = new Date(event.startDate);
       const end = new Date(event.endDate);
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) continue;
       const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
       const last = new Date(end.getFullYear(), end.getMonth(), end.getDate());
       // Guard against malformed ranges and cap multi-day expansion.
@@ -140,6 +214,402 @@ export default function AcademicCalendarPage() {
     [events, monthStart, monthEnd],
   );
 
+  const visible = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return events
+      .filter((event) => {
+        if (typeFilter !== 'ALL' && event.type !== typeFilter) return false;
+        if (!needle) return true;
+        return (
+          event.title.toLowerCase().includes(needle) ||
+          (event.description ?? '').toLowerCase().includes(needle)
+        );
+      })
+      .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
+  }, [events, search, typeFilter]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, typeFilter, academicYearId]);
+
+  const paged = useMemo(
+    () => visible.slice((page - 1) * pageSize, page * pageSize),
+    [visible, page, pageSize],
+  );
+
+  const activeFilters = (search.trim() ? 1 : 0) + (typeFilter !== 'ALL' ? 1 : 0);
+
+  function changeMonth(offset: number) {
+    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + offset, 1));
+  }
+
+  function openFor(date?: Date) {
+    if (!canManage) return;
+    setDraftDate(date ? dateKey(date) : null);
+    setCreateOpen(true);
+  }
+
+  const noYears = !loading && !error && years.length === 0;
+
+  return (
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Academics"
+        title="Academic calendar"
+        description="Schedule teaching days, holidays, examinations and school-wide events for an academic year."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void (academicYearId ? loadEvents(academicYearId) : loadYears())}
+              isLoading={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
+            </Button>
+            {canManage && (
+              <Button
+                size="sm"
+                onClick={() => openFor()}
+                disabled={years.length === 0}
+                leftIcon={<Plus className="h-4 w-4" />}
+              >
+                Schedule event
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      {noYears ? (
+        <Card>
+          <CardContent className="p-6">
+            <EmptyState
+              icon={<CalendarIcon className="h-6 w-6" />}
+              title="No academic year to schedule against"
+              description="Calendar events belong to an academic year. Create one first, then come back to schedule teaching days, holidays and examinations."
+              actionButton={
+                <Link href="/dashboard/academics/years">
+                  <Button size="sm">Go to academic years</Button>
+                </Link>
+              }
+            />
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <FilterBar
+            activeCount={activeFilters}
+            onReset={() => {
+              setSearch('');
+              setTypeFilter('ALL');
+            }}
+          >
+            <Select
+              label="Academic year"
+              value={academicYearId}
+              onChange={(event) => setAcademicYearId(event.target.value)}
+              options={years.map((year) => ({
+                value: year.id,
+                label: year.isCurrent ? `${year.name} (current)` : year.name,
+              }))}
+              className="sm:w-64"
+            />
+            <SearchField
+              value={search}
+              onValueChange={setSearch}
+              placeholder="Search events by title or description"
+              aria-label="Search calendar events"
+              containerClassName="sm:w-72"
+            />
+            <Select
+              label="Event type"
+              value={typeFilter}
+              onChange={(event) => setTypeFilter(event.target.value)}
+              options={EVENT_TYPE_FILTERS}
+              className="sm:w-56"
+            />
+          </FilterBar>
+
+          {error ? (
+            <Card>
+              <CardContent className="p-6">
+                <ErrorState
+                  title="Could not load the academic calendar"
+                  description={error}
+                  action={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        void (academicYearId ? loadEvents(academicYearId) : loadYears())
+                      }
+                    >
+                      Try again
+                    </Button>
+                  }
+                />
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+              <Card className="lg:col-span-2">
+                <CardHeader className="flex-row items-center justify-between gap-3 sm:flex">
+                  <div className="min-w-0">
+                    <CardTitle>
+                      {MONTHS[currentDate.getMonth()]} {currentDate.getFullYear()}
+                    </CardTitle>
+                    <CardDescription>
+                      {monthEvents.length} event{monthEvents.length === 1 ? '' : 's'} this month
+                    </CardDescription>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => changeMonth(-1)}
+                      aria-label="Previous month"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => setCurrentDate(new Date())}>
+                      Today
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => changeMonth(1)}
+                      aria-label="Next month"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  {loading ? (
+                    <SkeletonTable rows={6} />
+                  ) : (
+                    <div className="overflow-hidden rounded-surface border border-border">
+                      <div className="grid grid-cols-7 border-b border-border bg-muted/60">
+                        {WEEKDAYS.map((day) => (
+                          <div
+                            key={day}
+                            className="p-2 text-center text-xs font-semibold text-muted-foreground"
+                          >
+                            {day}
+                          </div>
+                        ))}
+                      </div>
+                      <div className="grid grid-cols-7 divide-x divide-y divide-border">
+                        {Array.from({ length: leadingBlanks }).map((_, index) => (
+                          <div key={`blank-${index}`} className="min-h-[92px] bg-muted/30" />
+                        ))}
+                        {Array.from({ length: daysInMonth }).map((_, index) => {
+                          const dayNumber = index + 1;
+                          const cellDate = new Date(
+                            currentDate.getFullYear(),
+                            currentDate.getMonth(),
+                            dayNumber,
+                          );
+                          const dayEvents = eventsByDay.get(dateKey(cellDate)) ?? [];
+                          const isToday = dateKey(cellDate) === dateKey(new Date());
+                          const content = (
+                            <>
+                              <span
+                                className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
+                                  isToday
+                                    ? 'bg-primary text-primary-foreground'
+                                    : 'text-muted-foreground'
+                                }`}
+                              >
+                                {dayNumber}
+                              </span>
+                              <span className="mt-1 block space-y-1">
+                                {dayEvents.slice(0, 2).map((event) => (
+                                  <span
+                                    key={`${event.id}-${dayNumber}`}
+                                    className="block truncate rounded-control border border-border bg-muted px-1.5 py-0.5 text-2xs font-medium leading-tight text-foreground"
+                                  >
+                                    {event.title}
+                                  </span>
+                                ))}
+                                {dayEvents.length > 2 && (
+                                  <span className="block px-1 text-2xs font-medium text-muted-foreground">
+                                    +{dayEvents.length - 2} more
+                                  </span>
+                                )}
+                              </span>
+                            </>
+                          );
+
+                          return canManage ? (
+                            <button
+                              key={dayNumber}
+                              type="button"
+                              onClick={() => openFor(cellDate)}
+                              title={`Schedule an event on ${dayNumber} ${MONTHS[currentDate.getMonth()]}`}
+                              className="min-h-[92px] bg-card p-1.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40 sm:p-2"
+                            >
+                              {content}
+                            </button>
+                          ) : (
+                            <div key={dayNumber} className="min-h-[92px] bg-card p-1.5 sm:p-2">
+                              {content}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card className="lg:col-span-1">
+                <CardHeader>
+                  <CardTitle>Upcoming</CardTitle>
+                  <CardDescription>Next events in this academic year.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {loading ? (
+                    <SkeletonTable rows={4} />
+                  ) : (
+                    <UpcomingList events={visible} />
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {!error && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Scheduled events</CardTitle>
+                <CardDescription>
+                  Every event in the selected academic year that matches the filters.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                {loading ? (
+                  <SkeletonTable rows={6} />
+                ) : (
+                  <TableContainer className="rounded-none border-0">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Event</TableHead>
+                          <TableHead>Type</TableHead>
+                          <TableHead>Starts</TableHead>
+                          <TableHead>Ends</TableHead>
+                          <TableHead>Status</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {paged.length === 0 ? (
+                          <TableEmptyRow colSpan={5}>
+                            {events.length === 0 ? (
+                              <EmptyState
+                                icon={<CalendarIcon className="h-6 w-6" />}
+                                title="No events scheduled"
+                                description="Schedule teaching days, holidays and examinations so staff and guardians can plan around them."
+                                actionButton={
+                                  canManage ? (
+                                    <Button
+                                      size="sm"
+                                      onClick={() => openFor()}
+                                      leftIcon={<Plus className="h-4 w-4" />}
+                                    >
+                                      Schedule event
+                                    </Button>
+                                  ) : undefined
+                                }
+                              />
+                            ) : (
+                              <EmptyState
+                                title="No events match these filters"
+                                description="Change the search text or event type to see other events."
+                                actionButton={
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => {
+                                      setSearch('');
+                                      setTypeFilter('ALL');
+                                    }}
+                                  >
+                                    Clear filters
+                                  </Button>
+                                }
+                              />
+                            )}
+                          </TableEmptyRow>
+                        ) : (
+                          paged.map((event) => (
+                            <TableRow key={event.id}>
+                              <TableCell className="max-w-sm">
+                                <p className="font-medium text-foreground">{event.title}</p>
+                                {event.description && (
+                                  <p className="line-clamp-1 text-xs text-muted-foreground">
+                                    {event.description}
+                                  </p>
+                                )}
+                              </TableCell>
+                              <TableCell className="text-muted-foreground">
+                                {eventTypeLabel(event.type)}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap text-muted-foreground">
+                                {formatDate(event.startDate)}
+                              </TableCell>
+                              <TableCell className="whitespace-nowrap text-muted-foreground">
+                                {formatDate(event.endDate)}
+                              </TableCell>
+                              <TableCell>
+                                <StatusBadge status={event.status} />
+                              </TableCell>
+                            </TableRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {!loading && !error && visible.length > 0 && (
+            <Pagination
+              page={page}
+              pageSize={pageSize}
+              total={visible.length}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          )}
+        </>
+      )}
+
+      {createOpen && (
+        <CreateEventModal
+          years={years}
+          defaultYearId={academicYearId}
+          initialDate={draftDate}
+          onClose={() => setCreateOpen(false)}
+          onSaved={() => {
+            setCreateOpen(false);
+            showFeedback('SUCCESS', 'Calendar event scheduled.');
+            if (academicYearId) void loadEvents(academicYearId);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function UpcomingList({ events }: { events: CalendarEvent[] }) {
   const upcoming = useMemo(() => {
     const now = new Date();
     now.setHours(0, 0, 0, 0);
@@ -149,238 +619,64 @@ export default function AcademicCalendarPage() {
       .slice(0, 8);
   }, [events]);
 
-  function changeMonth(offset: number) {
-    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + offset, 1));
-  }
-
-  function openFor(date?: Date) {
-    setDraftDate(date ? dateKey(date) : null);
-    setCreateOpen(true);
+  if (upcoming.length === 0) {
+    return (
+      <EmptyState
+        title="Nothing upcoming"
+        description="Events that have not ended yet will appear here."
+        className="py-6"
+      />
+    );
   }
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
-            Academic Calendar
-          </h1>
-          <p className="mt-1 text-sm font-medium text-warm-500">
-            Schedule teaching days, holidays, examinations and school-wide events.
-          </p>
-        </div>
-        <Button onClick={() => openFor()} leftIcon={<Plus size={18} />}>
-          Schedule Event
-        </Button>
-      </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-danger-200 bg-danger-50 p-4 text-sm font-semibold text-danger-700 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <span>{error}</span>
-          <Button variant="outline" size="sm" onClick={loadCalendar}>
-            Try again
-          </Button>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-8">
-        <div className="rounded-xl border border-warm-200 bg-card p-4 shadow-sm sm:p-6 lg:col-span-2 lg:p-8">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <h3 className="text-lg font-semibold tracking-tight text-charcoal-900 sm:text-xl">
-                {MONTHS[currentDate.getMonth()]} {currentDate.getFullYear()}
-              </h3>
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  onClick={() => changeMonth(-1)}
-                  aria-label="Previous month"
-                  className="rounded-xl p-2 text-warm-500 transition-colors hover:bg-ivory-50 hover:text-charcoal-900"
-                >
-                  <ChevronLeft size={18} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => changeMonth(1)}
-                  aria-label="Next month"
-                  className="rounded-xl p-2 text-warm-500 transition-colors hover:bg-ivory-50 hover:text-charcoal-900"
-                >
-                  <ChevronRight size={18} />
-                </button>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCurrentDate(new Date())}
-              className="rounded-xl bg-sage-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-forest-700 hover:bg-sage-100"
-            >
-              Today
-            </button>
-          </div>
-
-          {loading ? (
-            <div className="flex items-center justify-center gap-2 py-24 text-sm font-medium text-warm-500">
-              <Loader2 className="h-4 w-4 animate-spin" /> Loading calendar…
-            </div>
-          ) : (
-            <div className="grid grid-cols-7 gap-px overflow-hidden rounded-2xl border border-warm-100 bg-warm-100">
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-                <div key={day} className="bg-ivory-50 p-2 text-center sm:p-3">
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-warm-400 sm:text-[11px]">
-                    {day}
-                  </span>
-                </div>
-              ))}
-              {Array.from({ length: leadingBlanks }).map((_, index) => (
-                <div key={`blank-${index}`} className="min-h-[88px] bg-ivory-50/50 sm:min-h-[110px]" />
-              ))}
-              {Array.from({ length: daysInMonth }).map((_, index) => {
-                const dayNumber = index + 1;
-                const cellDate = new Date(
-                  currentDate.getFullYear(),
-                  currentDate.getMonth(),
-                  dayNumber,
-                );
-                const dayEvents = eventsByDay.get(dateKey(cellDate)) ?? [];
-                const isToday = dateKey(cellDate) === dateKey(new Date());
-                return (
-                  <button
-                    key={dayNumber}
-                    type="button"
-                    onClick={() => openFor(cellDate)}
-                    title={`Add event on ${dayNumber} ${MONTHS[currentDate.getMonth()]}`}
-                    className="min-h-[88px] bg-card p-1.5 text-left transition-colors hover:bg-sage-50/40 focus-visible:bg-sage-50/40 focus-visible:outline-none sm:min-h-[110px] sm:p-2"
-                  >
-                    <span
-                      className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${
-                        isToday ? 'bg-forest-700 text-white' : 'text-warm-400'
-                      }`}
-                    >
-                      {dayNumber}
-                    </span>
-                    <div className="mt-1 space-y-1">
-                      {dayEvents.slice(0, 2).map((event) => (
-                        <span
-                          key={`${event.id}-${dayNumber}`}
-                          className={`block truncate rounded-md border px-1.5 py-0.5 text-[9px] font-semibold leading-tight sm:text-[10px] ${eventTone(event.type)}`}
-                        >
-                          {event.title}
-                        </span>
-                      ))}
-                      {dayEvents.length > 2 && (
-                        <span className="block px-1 text-[9px] font-bold text-warm-400">
-                          +{dayEvents.length - 2} more
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-6">
-          <section className="rounded-xl bg-charcoal-900 p-5 text-white shadow-xs sm:p-6">
-            <h3 className="mb-5 text-lg font-semibold tracking-tight">Upcoming Dates</h3>
-            {upcoming.length === 0 ? (
-              <div className="rounded-xl border border-white/5 py-10 text-center">
-                <CalendarIcon className="mx-auto mb-3 text-white/10" size={40} />
-                <p className="text-[11px] font-bold uppercase tracking-wide text-warm-500">
-                  No scheduled events
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {upcoming.map((event) => (
-                  <div key={event.id} className="group flex gap-4">
-                    <div className="min-w-[40px] text-center">
-                      <p className="text-xl font-semibold leading-none text-sage-400">
-                        {new Date(event.startDate).getDate()}
-                      </p>
-                      <p className="mt-1 text-[11px] font-semibold uppercase text-warm-500">
-                        {new Date(event.startDate).toLocaleString('default', { month: 'short' })}
-                      </p>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold transition-colors group-hover:text-sage-400">
-                        {event.title}
-                      </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 opacity-60">
-                        <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-tight">
-                          <Tag size={10} /> {event.type.replace(/_/g, ' ')}
-                        </span>
-                        <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-tight">
-                          <Clock size={10} />{' '}
-                          {new Date(event.startDate).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                      </div>
-                      {event.description && (
-                        <p className="mt-1 line-clamp-2 text-[11px] text-warm-400">
-                          {event.description}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <div className="rounded-xl bg-forest-700 p-5 text-white shadow-xs sm:p-6">
-            <h3 className="mb-2 flex items-center gap-2 text-lg font-semibold">
-              <AlertCircle size={20} /> This Month
-            </h3>
-            <p className="text-xs font-medium uppercase leading-relaxed tracking-tight text-sage-100 opacity-90">
-              {monthEvents.length} scheduled event{monthEvents.length === 1 ? '' : 's'} in{' '}
-              {MONTHS[currentDate.getMonth()]} {currentDate.getFullYear()}.
-            </p>
-            {monthEvents.length > 0 && (
-              <p className="mt-2 text-xs text-sage-100/80">
-                Next: {monthEvents[0].title} on{' '}
-                {new Date(monthEvents[0].startDate).toLocaleDateString()}.
+    <ul className="divide-y divide-border">
+      {upcoming.map((event) => {
+        const start = new Date(event.startDate);
+        return (
+          <li key={event.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
+            <div className="min-w-[44px] text-center">
+              <p className="text-lg font-semibold leading-none text-foreground">
+                {start.getDate()}
               </p>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {createOpen && (
-        <CreateEventModal
-          years={years}
-          initialDate={draftDate}
-          onClose={() => setCreateOpen(false)}
-          onSaved={() => {
-            setCreateOpen(false);
-            showFeedback('SUCCESS', 'Calendar event scheduled.');
-            loadCalendar();
-          }}
-        />
-      )}
-    </div>
+              <p className="mt-1 text-xs uppercase text-muted-foreground">
+                {start.toLocaleString('default', { month: 'short' })}
+              </p>
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-foreground">{event.title}</p>
+              <p className="text-xs text-muted-foreground">
+                {eventTypeLabel(event.type)} · {formatDate(event.startDate)}
+              </p>
+              {event.description && (
+                <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                  {event.description}
+                </p>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
 function CreateEventModal({
   years,
+  defaultYearId,
   initialDate,
   onClose,
   onSaved,
 }: {
   years: AcademicYear[];
+  defaultYearId: string;
   initialDate: string | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const currentYear = years.find((year) => year.isCurrent) ?? years[0];
+  const currentYear = years.find((year) => year.id === defaultYearId);
   const [form, setForm] = useState({
-    academicYearId: currentYear?.id ?? '',
+    academicYearId: defaultYearId || currentYear?.id || '',
     title: '',
     type: 'SPECIAL_EVENT',
     startDate: initialDate ?? dateKey(new Date()),
@@ -388,7 +684,7 @@ function CreateEventModal({
     description: '',
   });
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -401,12 +697,17 @@ function CreateEventModal({
       setError('Enter an event title.');
       return;
     }
+    if (!form.startDate || !form.endDate) {
+      setError('Enter both a start and an end date.');
+      return;
+    }
     if (new Date(form.endDate) < new Date(form.startDate)) {
       setError('The end date cannot be before the start date.');
       return;
     }
+
     setSaving(true);
-    setError('');
+    setError(null);
     try {
       await apiFetch('/timetable/calendar', {
         method: 'POST',
@@ -416,12 +717,12 @@ function CreateEventModal({
           type: form.type,
           startDate: new Date(`${form.startDate}T08:00:00`).toISOString(),
           endDate: new Date(`${form.endDate}T17:00:00`).toISOString(),
-          description: form.description.trim() || undefined,
+          ...(form.description.trim() ? { description: form.description.trim() } : {}),
         }),
       });
       onSaved();
-    } catch (err: any) {
-      setError(err?.message || 'Could not schedule the event.');
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -430,8 +731,9 @@ function CreateEventModal({
   return (
     <Modal
       isOpen
-      onClose={onClose}
+      onClose={saving ? () => undefined : onClose}
       title="Schedule calendar event"
+      description="Events are published immediately and appear on the calendar for the selected year."
       size="lg"
       footerActions={
         <>
@@ -445,18 +747,13 @@ function CreateEventModal({
       }
     >
       <form id="calendar-event-form" onSubmit={submit} className="space-y-4">
-        {error && (
-          <p role="alert" className="rounded-lg bg-danger-50 p-3 text-xs font-semibold text-danger-700">
-            {error}
-          </p>
-        )}
+        {error && <Alert type="error">{error}</Alert>}
         {years.length === 0 && (
-          <p className="rounded-lg bg-warning-50 p-3 text-xs font-semibold text-warning-800">
-            Create an academic year before scheduling calendar events.
-          </p>
+          <Alert type="warning">Create an academic year before scheduling calendar events.</Alert>
         )}
         <Select
-          label="Academic year *"
+          label="Academic year"
+          required
           value={form.academicYearId}
           options={[
             { value: '', label: 'Select academic year' },
@@ -465,9 +762,9 @@ function CreateEventModal({
           onChange={(event) => setForm({ ...form, academicYearId: event.target.value })}
         />
         <Input
-          label="Title *"
+          label="Title"
           required
-          placeholder="e.g. Mid-term examinations"
+          placeholder="Mid-term examinations"
           value={form.title}
           onChange={(event) => setForm({ ...form, title: event.target.value })}
         />
@@ -478,33 +775,34 @@ function CreateEventModal({
           onChange={(event) => setForm({ ...form, type: event.target.value })}
         />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Input
-            label="Start date *"
-            type="date"
+          <DateField
+            label="Start date"
             required
             value={form.startDate}
-            onChange={(event) => setForm({ ...form, startDate: event.target.value })}
+            max={form.endDate || undefined}
+            onChange={(value) =>
+              setForm((previous) => ({
+                ...previous,
+                startDate: value,
+                endDate: previous.endDate && previous.endDate < value ? value : previous.endDate,
+              }))
+            }
           />
-          <Input
-            label="End date *"
-            type="date"
+          <DateField
+            label="End date"
             required
             value={form.endDate}
-            onChange={(event) => setForm({ ...form, endDate: event.target.value })}
+            min={form.startDate || undefined}
+            onChange={(value) => setForm({ ...form, endDate: value })}
           />
         </div>
-        <div className="space-y-1.5">
-          <label htmlFor="calendar-description" className="block text-xs font-semibold text-charcoal-800">
-            Description
-          </label>
-          <textarea
-            id="calendar-description"
-            rows={3}
-            value={form.description}
-            onChange={(event) => setForm({ ...form, description: event.target.value })}
-            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
-          />
-        </div>
+        <Textarea
+          label="Description"
+          rows={3}
+          placeholder="Optional details for staff, guardians and students."
+          value={form.description}
+          onChange={(event) => setForm({ ...form, description: event.target.value })}
+        />
       </form>
     </Modal>
   );

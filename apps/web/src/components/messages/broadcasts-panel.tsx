@@ -493,7 +493,7 @@ export function BroadcastsPanel({ options }: { options?: any }) {
 
       {/* Sleek Pop-up Composer Modal */}
       {composerOpen && mounted && createPortal(
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-4 md:p-6 bg-charcoal-950/60 backdrop-blur-md animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-overlay flex items-center justify-center p-3 sm:p-4 md:p-6 bg-charcoal-950/50 animate-in fade-in duration-200">
           <div
             className="fixed inset-0"
             onClick={() => setComposerOpen(false)}

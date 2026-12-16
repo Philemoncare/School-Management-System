@@ -29,12 +29,14 @@ export class TransportController {
   constructor(private readonly transportService: TransportService) {}
 
   @Get('dashboard')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TRANSPORT_OFFICER', 'DRIVER')
   getDashboard(@ActiveSchool() schoolId: string) {
     return this.transportService.getDashboardMetrics(schoolId);
   }
 
   // Vehicles
   @Get('vehicles')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TRANSPORT_OFFICER', 'DRIVER')
   getVehicles(@ActiveSchool() schoolId: string) {
     return this.transportService.findAllVehicles(schoolId);
   }
@@ -58,6 +60,7 @@ export class TransportController {
 
   // Drivers
   @Get('drivers')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TRANSPORT_OFFICER', 'DRIVER')
   getDrivers(@ActiveSchool() schoolId: string) {
     return this.transportService.findAllDrivers(schoolId);
   }
@@ -81,6 +84,7 @@ export class TransportController {
 
   // Routes
   @Get('routes')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TRANSPORT_OFFICER', 'DRIVER')
   getRoutes(@ActiveSchool() schoolId: string) {
     return this.transportService.findAllRoutes(schoolId);
   }
@@ -115,8 +119,17 @@ export class TransportController {
 
   // Assignments
   @Get('assignments')
-  getAssignments(@ActiveSchool() schoolId: string) {
-    return this.transportService.findAllAssignments(schoolId);
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TRANSPORT_OFFICER', 'DRIVER')
+  getAssignments(@ActiveSchool() schoolId: string, @CurrentUser() user: any) {
+    const roles: string[] = Array.isArray(user?.roles) ? user.roles : [];
+    const isStaff = roles.some((r: string) =>
+      ['TRANSPORT_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL', 'SUPER_ADMIN', 'PLATFORM_SUPER_ADMIN'].includes(r),
+    );
+    // The full roster contains every student's personal record, so non-staff
+    // callers only ever receive their own assignment.
+    return isStaff
+      ? this.transportService.findAllAssignments(schoolId)
+      : this.transportService.findOwnAssignments(schoolId, user.id);
   }
 
   @Roles('TRANSPORT_OFFICER', 'SCHOOL_ADMIN')
@@ -138,11 +151,13 @@ export class TransportController {
 
   // Trips
   @Get('trips')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TRANSPORT_OFFICER', 'DRIVER')
   getTrips(@ActiveSchool() schoolId: string) {
     return this.transportService.findAllTrips(schoolId);
   }
 
   @Get('trips/:id')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TRANSPORT_OFFICER', 'DRIVER')
   getTrip(@ActiveSchool() schoolId: string, @Param('id') id: string) {
     return this.transportService.getTripDetails(schoolId, id);
   }
@@ -178,6 +193,7 @@ export class TransportController {
 
   // Maintenance
   @Get('maintenance')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TRANSPORT_OFFICER', 'DRIVER')
   getMaintenance(@ActiveSchool() schoolId: string) {
     return this.transportService.findAllMaintenance(schoolId);
   }
@@ -205,6 +221,7 @@ export class TransportController {
 
   // Fuel
   @Get('fuel')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TRANSPORT_OFFICER', 'DRIVER')
   getFuel(@ActiveSchool() schoolId: string) {
     return this.transportService.findAllFuel(schoolId);
   }

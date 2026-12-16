@@ -1,14 +1,14 @@
-import { IsString, IsNotEmpty, IsOptional, IsUUID, IsDate, IsArray } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsUUID,
+  IsDate,
+  IsBoolean,
+  IsEnum,
+} from 'class-validator';
 import { Type } from 'class-transformer';
-
-// ExamPeriodStatus values
-export type ExamPeriodStatus = 'DRAFT' | 'SCHEDULED' | 'OPEN' | 'SUBMISSION_OPEN' | 'UNDER_REVIEW' | 'APPROVED' | 'PUBLISHED' | 'LOCKED' | 'CANCELLED';
-
-// ExamSessionStatus values
-export type ExamSessionStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
-
-// ExamAttendanceStatus values
-export type ExamAttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED' | 'DISQUALIFIED';
+import { ExamAttendanceStatus, ExamPeriodStatus, ExamSessionStatus } from '@prisma/client';
 
 export class CreateExamPeriodDto {
   @IsUUID()
@@ -33,18 +33,68 @@ export class CreateExamPeriodDto {
 
   @IsDate()
   @Type(() => Date)
-  startDate: Date = new Date();
+  startDate: Date;
 
   @IsDate()
   @Type(() => Date)
-  endDate: Date = new Date();
+  endDate: Date;
+
+  @IsEnum(ExamPeriodStatus)
+  @IsOptional()
+  status?: ExamPeriodStatus = undefined;
+
+  @IsBoolean()
+  @IsOptional()
+  isPublished?: boolean = undefined;
 }
 
-export class CreateExamSessionDto {
+export class UpdateExamPeriodDto {
   @IsUUID()
-  @IsNotEmpty()
-  examPeriodId: string = '';
+  @IsOptional()
+  academicYearId?: string = undefined;
 
+  /** `null` clears the term link. */
+  @IsUUID()
+  @IsOptional()
+  termId?: string | null = undefined;
+
+  @IsString()
+  @IsOptional()
+  name?: string = undefined;
+
+  @IsString()
+  @IsOptional()
+  code?: string = undefined;
+
+  /** `null` clears the description. */
+  @IsString()
+  @IsOptional()
+  description?: string | null = undefined;
+
+  @IsDate()
+  @Type(() => Date)
+  @IsOptional()
+  startDate?: Date = undefined;
+
+  @IsDate()
+  @Type(() => Date)
+  @IsOptional()
+  endDate?: Date = undefined;
+
+  @IsEnum(ExamPeriodStatus)
+  @IsOptional()
+  status?: ExamPeriodStatus = undefined;
+
+  @IsBoolean()
+  @IsOptional()
+  isPublished?: boolean = undefined;
+}
+
+/**
+ * Body for `POST /results/exam-periods/:id/sessions`. The period itself comes
+ * from the route, so the body never carries a tenant-controlled period id.
+ */
+export class CreateExamSessionDto {
   @IsUUID()
   @IsNotEmpty()
   subjectId: string = '';
@@ -59,12 +109,14 @@ export class CreateExamSessionDto {
 
   @IsDate()
   @Type(() => Date)
-  date: Date = new Date();
+  date: Date;
 
+  /** 24-hour `HH:MM`. */
   @IsString()
   @IsNotEmpty()
   startTime: string = '';
 
+  /** 24-hour `HH:MM`. */
   @IsString()
   @IsNotEmpty()
   endTime: string = '';
@@ -73,6 +125,7 @@ export class CreateExamSessionDto {
   @IsOptional()
   roomId?: string = undefined;
 
+  /** Id of the `User` who invigilates, i.e. a teacher's `userId`. */
   @IsUUID()
   @IsOptional()
   invigilatorId?: string = undefined;
@@ -80,6 +133,57 @@ export class CreateExamSessionDto {
   @IsString()
   @IsOptional()
   instructions?: string = undefined;
+
+  @IsEnum(ExamSessionStatus)
+  @IsOptional()
+  status?: ExamSessionStatus = undefined;
+}
+
+export class UpdateExamSessionDto {
+  @IsUUID()
+  @IsOptional()
+  subjectId?: string = undefined;
+
+  @IsUUID()
+  @IsOptional()
+  classId?: string = undefined;
+
+  /** `null` clears the section link. */
+  @IsUUID()
+  @IsOptional()
+  sectionId?: string | null = undefined;
+
+  @IsDate()
+  @Type(() => Date)
+  @IsOptional()
+  date?: Date = undefined;
+
+  @IsString()
+  @IsOptional()
+  startTime?: string = undefined;
+
+  @IsString()
+  @IsOptional()
+  endTime?: string = undefined;
+
+  /** `null` clears the room. */
+  @IsUUID()
+  @IsOptional()
+  roomId?: string | null = undefined;
+
+  /** `null` clears the invigilator. */
+  @IsUUID()
+  @IsOptional()
+  invigilatorId?: string | null = undefined;
+
+  /** `null` clears the instructions. */
+  @IsString()
+  @IsOptional()
+  instructions?: string | null = undefined;
+
+  @IsEnum(ExamSessionStatus)
+  @IsOptional()
+  status?: ExamSessionStatus = undefined;
 }
 
 export class MarkExamAttendanceDto {
@@ -87,9 +191,9 @@ export class MarkExamAttendanceDto {
   @IsNotEmpty()
   studentId: string = '';
 
-  @IsString()
+  @IsEnum(ExamAttendanceStatus)
   @IsNotEmpty()
-  status: string = 'PRESENT';
+  status: ExamAttendanceStatus = ExamAttendanceStatus.PRESENT;
 
   @IsString()
   @IsOptional()

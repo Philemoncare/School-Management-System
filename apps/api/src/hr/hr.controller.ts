@@ -32,12 +32,16 @@ export class HRController {
   }
 
   // Directory
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'HR')
   @Get('staff')
   getStaffDirectory(@ActiveSchool() schoolId: string, @Query() filters: any) {
     return this.hrService.getStaffDirectory(schoolId, filters);
   }
 
   // Departments
+  // ACADEMIC_COORDINATOR is included because the teacher-profile screen loads
+  // these lookups to offer duty/department assignment.
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'HR', 'ACADEMIC_COORDINATOR')
   @Get('departments')
   getDepartments(
     @ActiveSchool() schoolId: string,
@@ -56,6 +60,7 @@ export class HRController {
     return this.hrService.createDepartment(schoolId, dto, user?.id);
   }
 
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'HR')
   @Get('departments/:id')
   getDepartment(@ActiveSchool() schoolId: string, @Param('id') id: string) {
     return this.hrService.getDepartmentDetail(schoolId, id);
@@ -145,6 +150,7 @@ export class HRController {
   }
 
   // Positions
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'HR')
   @Get('positions')
   getPositions(@ActiveSchool() schoolId: string) {
     return this.hrService.findAllPositions(schoolId);
@@ -190,8 +196,12 @@ export class HRController {
 
   @Roles('HR_OFFICER', 'SCHOOL_ADMIN')
   @Post('leave/types')
-  createLeaveType(@ActiveSchool() schoolId: string, @Body() dto: CreateLeaveTypeDto) {
-    return this.hrService.createLeaveType(schoolId, dto);
+  createLeaveType(
+    @ActiveSchool() schoolId: string,
+    @Body() dto: CreateLeaveTypeDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.hrService.createLeaveType(schoolId, dto, user?.id);
   }
 
   @Roles('HR_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL')
@@ -229,22 +239,25 @@ export class HRController {
     return this.hrService.markAttendance(schoolId, dto, user.id);
   }
 
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'HR')
   @Get('attendance')
   getAttendance(@ActiveSchool() schoolId: string, @Query('date') date?: string) {
     const target = date ? new Date(date) : new Date();
     if (Number.isNaN(target.getTime())) {
       throw new BadRequestException('Invalid attendance date');
     }
-    target.setHours(0, 0, 0, 0);
+    // The service normalises to the UTC day so reads and writes agree.
     return this.hrService.getAttendance(schoolId, target);
   }
 
   // Documents
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'HR')
   @Post('documents')
   uploadDocument(@ActiveSchool() schoolId: string, @Body() dto: CreateStaffDocumentDto, @CurrentUser() user: any) {
     return this.hrService.uploadDocument(schoolId, dto, user.id);
   }
 
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'HR')
   @Get('staff/:id/documents')
   getDocuments(
     @ActiveSchool() schoolId: string,
@@ -255,6 +268,7 @@ export class HRController {
     return this.hrService.getStaffDocuments(schoolId, undefined, id);
   }
 
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'HR_OFFICER', 'HR')
   @Get('staff/:id/profile')
   getStaffProfile(@ActiveSchool() schoolId: string, @Param('id') id: string) {
     return this.hrService.getStaffProfile(schoolId, id);

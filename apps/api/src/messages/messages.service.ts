@@ -553,38 +553,44 @@ export class MessagesService {
       ? teacherContext.assignments.map((assignment) => assignment.sectionId)
       : null;
 
-    const [rawClasses, enrollmentCounts] = await Promise.all([
-      this.prisma.class.findMany({
-        where: {
-          schoolId,
-          ...(sections
-            ? { sections: { some: { id: { in: sections } } } }
-            : {}),
-        },
-        select: {
-          id: true,
-          name: true,
-          code: true,
-          sections: {
-            where: sections ? { id: { in: sections } } : undefined,
-            select: { id: true, name: true },
-            orderBy: { name: 'asc' },
-          },
-        },
-        orderBy: [{ level: 'asc' }, { name: 'asc' }],
-      }),
-      this.prisma.enrollment.groupBy({
-        // Teachers may only be assigned to one section of a class, so count
-        // their section(s) instead of every enrollment in the class.
-        by: sections ? ['classId', 'sectionId'] : ['classId'],
-        where: {
-          schoolId,
-          status: 'ACTIVE',
-          ...(sections ? { sectionId: { in: sections } } : {}),
-        },
-        _count: { _all: true },
-      }),
-    ]);
+    // Only callers who may actually target a class audience (admins, HR and
+    // teachers) receive the class/section directory. Students and guardians
+    // have no class audience kind, so returning the school-wide class list to
+    // them would leak the whole class structure and its enrolment counts.
+    const [rawClasses, enrollmentCounts] = capabilities.classBroadcast
+      ? await Promise.all([
+          this.prisma.class.findMany({
+            where: {
+              schoolId,
+              ...(sections
+                ? { sections: { some: { id: { in: sections } } } }
+                : {}),
+            },
+            select: {
+              id: true,
+              name: true,
+              code: true,
+              sections: {
+                where: sections ? { id: { in: sections } } : undefined,
+                select: { id: true, name: true },
+                orderBy: { name: 'asc' },
+              },
+            },
+            orderBy: [{ level: 'asc' }, { name: 'asc' }],
+          }),
+          this.prisma.enrollment.groupBy({
+            // Teachers may only be assigned to one section of a class, so count
+            // their section(s) instead of every enrollment in the class.
+            by: sections ? ['classId', 'sectionId'] : ['classId'],
+            where: {
+              schoolId,
+              status: 'ACTIVE',
+              ...(sections ? { sectionId: { in: sections } } : {}),
+            },
+            _count: { _all: true },
+          }),
+        ])
+      : [[], []];
 
     const countByClass = new Map<string, number>();
     for (const row of enrollmentCounts as Array<{

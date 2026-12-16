@@ -2,12 +2,17 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { apiFetch } from '@/lib/api/client';
+import { ArrowRight, RefreshCw } from 'lucide-react';
+import { apiFetch, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { LoadingSpinner } from '@/components/ui/loading-state';
 import DevelopmentView from '@/components/progress/development-view';
 import type { ProgressFilterState } from '@/components/progress/progress-dashboard';
-import { ArrowRight } from 'lucide-react';
 
 function buildQuery(filters: ProgressFilterState) {
   const params = new URLSearchParams();
@@ -21,7 +26,7 @@ function buildQuery(filters: ProgressFilterState) {
 }
 
 export default function StudentDevelopmentPage() {
-  const { activeSchoolId } = useAuth();
+  const { activeSchoolId, loading: authLoading } = useAuth();
   const [filters, setFilters] = useState<ProgressFilterState>({});
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -37,8 +42,8 @@ export default function StudentDevelopmentPage() {
     try {
       const result = await apiFetch(`/student/development${buildQuery(filters)}`);
       setData(result);
-    } catch (err: any) {
-      setError(err?.message || 'Could not load your development records.');
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       if (showSpinner) setLoading(false);
     }
@@ -66,6 +71,46 @@ export default function StudentDevelopmentPage() {
     await load(false);
   }
 
+  if (authLoading || (loading && !data)) {
+    return (
+      <Card className="p-4 sm:p-6">
+        <LoadingSpinner label="Loading your development records…" />
+      </Card>
+    );
+  }
+
+  if (!activeSchoolId) {
+    return (
+      <Card className="p-4 sm:p-6">
+        <EmptyState
+          title="No school selected"
+          description="Choose a school from the workspace switcher to see your development records."
+        />
+      </Card>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <Card className="p-4 sm:p-6">
+        <ErrorState
+          title="Could not load your development records"
+          description={error}
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void load()}
+              leftIcon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
+            >
+              Try again
+            </Button>
+          }
+        />
+      </Card>
+    );
+  }
+
   return (
     <DevelopmentView
       data={data}
@@ -84,9 +129,10 @@ export default function StudentDevelopmentPage() {
       <div className="flex justify-end">
         <Link
           href="/student/progress"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-forest-200 bg-forest-50 px-3.5 py-2 text-xs font-bold text-forest-800 transition hover:bg-forest-100"
+          className="inline-flex h-9 items-center gap-2 rounded-control border border-input bg-card px-3 text-sm font-medium text-foreground shadow-surface transition-colors hover:border-warm-400 hover:bg-muted"
         >
-          View Progress Analytics <ArrowRight size={14} />
+          View Progress Analytics
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
       </div>
     </DevelopmentView>

@@ -26,9 +26,10 @@ export class SearchController {
   @Get('suggestions')
   suggest(
     @ActiveSchool() schoolId: string,
+    @CurrentUser() user: any,
     @Query('q') q: string,
   ) {
-    return this.searchService.suggest(schoolId, q);
+    return this.searchService.suggest(schoolId, q, user.id, user.roles || []);
   }
 
   @Get('recent')

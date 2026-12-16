@@ -71,6 +71,7 @@ const ALL_SCHOOL_PERMISSIONS = [
   'school.assessments.read',
   'school.assessments.manage',
   'school.results.read',
+  'school.results.read.all',
   'school.results.manage',
   'school.finance.read',
   'school.finance.manage',
@@ -106,6 +107,32 @@ const ALL_SCHOOL_PERMISSIONS = [
   'health.referral.manage',
   'health.break_glass',
 ];
+
+/**
+ * Optional, additive permissions a school admin can grant on top of a role's
+ * baseline matrix (see SCHOOL_PERMISSION_MATRIX). These are deliberately few
+ * and high-impact: granting one changes what data a whole role can see across
+ * the school, so they are managed explicitly rather than exposed as a raw
+ * permission dump.
+ */
+export const GRANTABLE_SCHOOL_PERMISSIONS: Array<{
+  name: string;
+  label: string;
+  description: string;
+  roles: string[];
+}> = [
+  {
+    name: 'school.results.read.all',
+    label: 'Whole-school performance access',
+    description:
+      'Lets this role view every student\u2019s academic performance across the whole school, not just the classes they are assigned to teach.',
+    roles: [SCHOOL_ROLES.TEACHER],
+  },
+];
+
+export function isGrantableSchoolPermission(name: string): boolean {
+  return GRANTABLE_SCHOOL_PERMISSIONS.some((permission) => permission.name === name);
+}
 
 export const PLATFORM_PERMISSION_MATRIX: Record<PlatformRole, string[]> = {
   [PLATFORM_ROLES.SUPER_ADMIN]: ['*'],

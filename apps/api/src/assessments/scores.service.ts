@@ -148,6 +148,19 @@ export class ScoresService {
       );
     }
 
+    // A student may hold more than one active enrollment row for the same class
+    // and year, so a payload can legitimately repeat an id. Reject it rather
+    // than letting the last write silently win.
+    const seen = new Set<string>();
+    for (const scoreDto of dto.scores ?? []) {
+      if (seen.has(scoreDto.studentId)) {
+        throw new BadRequestException(
+          'The score sheet contains the same student more than once. Reload it and try again.',
+        );
+      }
+      seen.add(scoreDto.studentId);
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const results = [];
       for (const scoreDto of dto.scores) {

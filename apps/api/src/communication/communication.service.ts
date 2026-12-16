@@ -31,6 +31,7 @@ import {
   CommunicationStatus,
   AudienceType,
   AnnouncementStatus,
+  DeliveryStatus,
   Prisma,
 } from '@prisma/client';
 
@@ -844,42 +845,68 @@ export class CommunicationService {
     const page = Math.max(1, Number(options.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(options.limit) || 20));
     const skip = (page - 1) * limit;
-    const allowedStatuses = ['PENDING', 'SENT', 'DELIVERED', 'FAILED', 'BOUNCED'];
-    const status = allowedStatuses.includes(String(options.status))
-      ? String(options.status)
+    // Only real DeliveryStatus values are accepted. Anything else (including a
+    // status this deployment does not have) would make Prisma throw at runtime.
+    const allowedStatuses = Object.values(DeliveryStatus) as string[];
+    const requestedStatus = String(options.status ?? '').trim().toUpperCase();
+    const status = allowedStatuses.includes(requestedStatus)
+      ? (requestedStatus as DeliveryStatus)
       : undefined;
     const search = typeof options.search === 'string' ? options.search.trim() : '';
 
-    return this.prisma.notificationDelivery.findMany({
-      where: {
-        notification: {
-          schoolId,
-          ...(search
-            ? {
-                OR: [
-                  { title: { contains: search, mode: 'insensitive' } },
-                  { user: { firstName: { contains: search, mode: 'insensitive' } } },
-                  { user: { lastName: { contains: search, mode: 'insensitive' } } },
-                  { user: { email: { contains: search, mode: 'insensitive' } } },
-                ],
-              }
-            : {}),
-        },
-        status: status as any,
+    const where: Prisma.NotificationDeliveryWhereInput = {
+      notification: {
+        schoolId,
+        ...(search
+          ? {
+              OR: [
+                { title: { contains: search, mode: 'insensitive' } },
+                { user: { firstName: { contains: search, mode: 'insensitive' } } },
+                { user: { lastName: { contains: search, mode: 'insensitive' } } },
+                { user: { email: { contains: search, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
       },
-      include: {
-        notification: {
-          select: {
-            title: true,
-            userId: true,
-            user: { select: { firstName: true, lastName: true, email: true } },
+      ...(status ? { status } : {}),
+    };
+
+    const [items, total] = await Promise.all([
+      this.prisma.notificationDelivery.findMany({
+        where,
+        include: {
+          notification: {
+            select: {
+              id: true,
+              title: true,
+              content: true,
+              userId: true,
+              notificationType: true,
+              createdAt: true,
+              user: {
+                select: {
+                  firstName: true,
+                  lastName: true,
+                  email: true,
+                  phone: true,
+                },
+              },
+            },
           },
         },
-      },
-      orderBy: { lastAttemptAt: 'desc' },
-      skip,
-      take: limit,
-    });
+        // Rows that were never attempted have no lastAttemptAt; keep them at the
+        // bottom instead of letting Postgres sort NULLs first on DESC.
+        orderBy: [
+          { lastAttemptAt: { sort: 'desc', nulls: 'last' } },
+          { notification: { createdAt: 'desc' } },
+        ],
+        skip,
+        take: limit,
+      }),
+      this.prisma.notificationDelivery.count({ where }),
+    ]);
+
+    return { items, total, page, limit };
   }
 
   async retryDelivery(schoolId: string, deliveryId: string) {
@@ -892,10 +919,49 @@ export class CommunicationService {
       throw new NotFoundException();
     }
 
+    if (delivery.status !== DeliveryStatus.FAILED) {
+      throw new BadRequestException(
+        'Only failed deliveries can be retried. This one has already been handed to its provider.',
+      );
+    }
+
+    // A direct message is addressed to a phone number / email address typed by
+    // the sender and stored only on the queue job, never on the delivery row.
+    // Re-queuing it would deliver the message to the *sender* instead, so it is
+    // refused rather than silently mis-sent.
+    if (delivery.notification.notificationType === 'DIRECT_MESSAGE') {
+      throw new BadRequestException(
+        'This message was sent to an external address that is not stored, so it cannot be retried automatically. Send a new message to that recipient instead.',
+      );
+    }
+
+    const body = delivery.notification.content ?? '';
+    if (!body.trim()) {
+      throw new BadRequestException(
+        'The original message body is no longer available, so this delivery cannot be retried.',
+      );
+    }
+
+    // Never let a retry send SMS the school cannot pay for: the ledger refuses
+    // the charge after the fact, which would hand out a free message.
+    if (delivery.channel === CommunicationChannel.SMS) {
+      const required = smsSegmentCount(body).segments;
+      const school = await this.prisma.school.findUnique({
+        where: { id: schoolId },
+        select: { smsCreditBalance: true },
+      });
+      const balance = Number(school?.smsCreditBalance ?? 0);
+      if (balance < required) {
+        throw new BadRequestException(
+          `This message needs ${required} SMS credit${required === 1 ? '' : 's'}, but the school balance is ${balance}. Purchase SMS credits before retrying.`,
+        );
+      }
+    }
+
     // Reset status to PENDING and re-add to queue
     await this.prisma.notificationDelivery.update({
       where: { id: deliveryId },
-      data: { status: 'PENDING', errorMessage: null }
+      data: { status: 'PENDING', errorMessage: null, errorCode: null, failedAt: null }
     });
 
     try {
@@ -907,7 +973,14 @@ export class CommunicationService {
         channel: delivery.channel,
         recipientId: delivery.notification.userId,
         templateVersionId: delivery.notification.templateVersionId,
-        data: {} // In a real app we'd need to re-fetch the original data payload
+        data: {},
+        // The notification row already stores the rendered title/body, so the
+        // retry resends exactly what was originally addressed to this user
+        // instead of re-rendering a template against an empty variable set.
+        manualContent: {
+          subject: delivery.notification.title,
+          body,
+        },
       });
     } catch (error) {
       this.logger.warn(
@@ -1099,7 +1172,10 @@ export class CommunicationService {
         throw new BadRequestException('Enter a valid phone number.');
       }
 
-      // Check SMS credit balance before sending
+      // Check SMS credit balance before sending. The cost is per segment, so a
+      // long message must be able to pay for every segment it will use; the
+      // ledger would otherwise refuse the charge after the message went out.
+      const requiredCredits = smsSegmentCount(content.trim()).segments;
       const school = await this.prisma.school.findUnique({
         where: { id: schoolId },
         select: { smsCreditBalance: true },
@@ -1108,9 +1184,9 @@ export class CommunicationService {
         throw new NotFoundException('School not found');
       }
       const currentBalance = Number(school.smsCreditBalance);
-      if (currentBalance < 1) {
+      if (currentBalance < requiredCredits) {
         throw new BadRequestException(
-          'Insufficient SMS credits. Please contact your platform administrator to purchase SMS tokens.'
+          `This message needs ${requiredCredits} SMS credit${requiredCredits === 1 ? '' : 's'}, but the school balance is ${currentBalance}. Purchase SMS credits before sending.`,
         );
       }
     } else {

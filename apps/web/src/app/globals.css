@@ -6,6 +6,35 @@
 
 @layer base {
   :root {
+    /* ==========================================================
+       Semantic colour tokens.
+
+       Values are space-separated RGB channels so Tailwind's
+       opacity modifiers (bg-muted/60, border-border/60) keep
+       working. The hex equivalents are noted in comments; these
+       are unchanged from the previous literal palette.
+       ========================================================== */
+    --background: 248 246 240; /* #F8F6F0 */
+    --foreground: 37 42 39; /* #252A27 */
+    --card: 255 253 249; /* #FFFDF9 */
+    --card-foreground: 37 42 39; /* #252A27 */
+    --popover: 255 253 249; /* #FFFDF9 */
+    --popover-foreground: 37 42 39; /* #252A27 */
+    --primary: 23 77 60; /* #174D3C */
+    --primary-foreground: 248 246 240; /* #F8F6F0 */
+    --secondary: 220 232 221; /* #DCE8DD */
+    --secondary-foreground: 16 56 45; /* #10382D */
+    --muted: 243 241 234; /* #F3F1EA */
+    --muted-foreground: 119 122 115; /* #777A73 */
+    --accent: 234 241 234; /* #EAF1EA */
+    --accent-foreground: 16 56 45; /* #10382D */
+    --destructive: 179 68 61; /* #B3443D */
+    --destructive-foreground: 255 249 247; /* #FFF9F7 */
+    --border: 229 225 216; /* #E5E1D8 */
+    --input: 212 206 193; /* #D4CEC1 */
+    --ring: 53 102 76; /* #35664C */
+
+    /* Legacy brand variables, still referenced by inline styles. */
     --schoolma-forest: #174d3c;
     --schoolma-forest-deep: #10382d;
     --schoolma-ivory: #f8f6f0;
@@ -14,6 +43,17 @@
     --schoolma-charcoal: #252a27;
     --schoolma-warm-grey: #777a73;
     --schoolma-border: #e5e1d8;
+
+    /* ==========================================================
+       Layout tokens. Shared chrome reads these instead of
+       repeating pixel values, so shell geometry is changed in
+       one place.
+       ========================================================== */
+    --sidebar-width: 16rem;
+    --sidebar-width-lg: 17rem;
+    --sidebar-width-collapsed: 4.5rem;
+    --topbar-height: 4rem;
+    --content-max-width: 90rem; /* 1440px */
   }
 
   * {
@@ -47,8 +87,13 @@
     @apply bg-terracotta-200 text-forest-900;
   }
 
+  /*
+   * Fallback focus indicator for elements that do not define their own.
+   * Interactive components use the `.focus-ring` treatment instead, so a
+   * control never shows both a ring and an outline.
+   */
   :focus-visible {
-    outline: 2px solid #35664c;
+    outline: 2px solid rgb(var(--ring) / 1);
     outline-offset: 2px;
   }
 
@@ -96,16 +141,28 @@
     font-optical-sizing: auto;
   }
 
-  .surface-panel {
-    @apply rounded-xl border border-warm-200 bg-card shadow-xs;
+  /* Standard keyboard-focus treatment for interactive controls. */
+  .focus-ring {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background;
   }
 
+  /* Container for page content: a card, panel or table shell. */
+  .surface-panel {
+    @apply rounded-surface border border-border bg-card shadow-surface;
+  }
+
+  /* Recessed area inside a panel, e.g. a filter bar or detail block. */
   .surface-inset {
-    @apply rounded-lg border border-warm-200/80 bg-ivory-100;
+    @apply rounded-control border border-border/80 bg-muted;
+  }
+
+  /* Small uppercase meta label above a value or a field. */
+  .text-overline {
+    @apply text-2xs font-semibold uppercase tracking-wider text-muted-foreground;
   }
 
   .sidebar-link {
-    @apply relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-xs font-medium transition-colors duration-150 sm:text-[13px];
+    @apply relative flex items-center gap-3 rounded-control px-3 py-2 text-sm font-medium transition-colors duration-150;
   }
 }
 
@@ -122,7 +179,6 @@
     width: 5px;
     height: 5px;
   }
-
   .custom-scrollbar::-webkit-scrollbar {
     width: 6px;
   }

@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { OutboxService } from '../workflow/events/outbox.service';
@@ -36,7 +36,7 @@ export class PromotionService {
       }),
       this.prisma.academicYear.findFirst({
         where: { id: toAcademicYearId, schoolId },
-        select: { id: true },
+        select: { id: true, name: true, status: true },
       }),
       this.prisma.class.findFirst({
         where: { id: toClassId, schoolId },
@@ -48,6 +48,12 @@ export class PromotionService {
     if (!fromYear) throw new NotFoundException('Current academic year not found');
     if (!toYear) throw new NotFoundException('Destination academic year not found');
     if (!toClass) throw new NotFoundException('Destination class not found');
+
+    if (toYear.status === 'COMPLETED' || toYear.status === 'ARCHIVED') {
+      throw new BadRequestException(
+        `"${toYear.name}" is ${toYear.status.toLowerCase()} and its records are closed. Students cannot be promoted into it.`,
+      );
+    }
 
     if (toSectionId) {
       const section = await this.prisma.section.findFirst({
@@ -67,6 +73,21 @@ export class PromotionService {
     });
 
     if (!currentEnrollment) throw new NotFoundException('Active enrollment for current year not found');
+
+    const destinationEnrollment = await this.prisma.enrollment.findFirst({
+      where: {
+        studentId,
+        schoolId,
+        academicYearId: toAcademicYearId,
+      },
+      select: { id: true, status: true },
+    });
+
+    if (destinationEnrollment) {
+      throw new ConflictException(
+        `This student already has a ${destinationEnrollment.status.toLowerCase()} enrollment in "${toYear.name}".`,
+      );
+    }
 
     return this.prisma.$transaction(async (tx) => {
       // 1. Close current enrollment

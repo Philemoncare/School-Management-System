@@ -1,25 +1,44 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { apiFetch } from '@/lib/api/client';
-import { useAuth } from '@/context/auth-context';
-import { collectUserRoles } from '@/lib/auth/roles';
-import { Button } from '@/components/ui/button';
-import { showFeedback } from '@/components/layout/global-feedback';
 import {
-  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Download,
-  FileSpreadsheet,
-  Loader2,
   RefreshCw,
   Upload,
-  UploadCloud,
   Users,
-  X,
 } from 'lucide-react';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles } from '@/lib/auth/roles';
+import { PageHeader } from '@/components/layout/page-header';
+import { showFeedback } from '@/components/layout/global-feedback';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FileUpload } from '@/components/ui/file-upload';
+import { Input, Select } from '@/components/ui/input';
+import { LoadingSpinner } from '@/components/ui/loading-state';
+import { Pagination } from '@/components/ui/pagination';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+
+const MAX_ROWS = 1000;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const PREVIEW_PAGE_SIZE = 50;
 
 const TEMPLATE_HEADERS = [
   'First name',
@@ -37,19 +56,43 @@ const TEMPLATE_HEADERS = [
   'Relationship',
 ];
 
-const EDITABLE_COLUMNS: Array<{ key: string; label: string; placeholder?: string; type?: string }> = [
-  { key: 'firstName', label: 'First name' },
-  { key: 'lastName', label: 'Last name' },
-  { key: 'dateOfBirth', label: 'Date of birth', type: 'date' },
-  { key: 'gender', label: 'Gender' },
-  { key: 'photoUrl', label: 'Photo URL', placeholder: 'https://…' },
-  { key: 'studentNumber', label: 'Student no.' },
-  { key: 'admissionNumber', label: 'Admission no.' },
-  { key: 'className', label: 'Class' },
-  { key: 'sectionName', label: 'Section' },
-  { key: 'guardianName', label: 'Guardian' },
-  { key: 'guardianPhone', label: 'Phone' },
-  { key: 'guardianEmail', label: 'Email' },
+const TEMPLATE_EXAMPLE = [
+  'Ama',
+  'Akosua',
+  'Mensah',
+  '2015-04-12',
+  'Female',
+  '',
+  'ADM-2026-001',
+  'Basic 4',
+  'A',
+  'Grace Mensah',
+  '0244000000',
+  'grace@example.com',
+  'Mother',
+];
+
+const EDITABLE_COLUMNS: Array<{
+  key: string;
+  label: string;
+  type?: string;
+  width: string;
+  placeholder?: string;
+}> = [
+  { key: 'firstName', label: 'First name', width: 'w-28' },
+  { key: 'middleName', label: 'Middle name', width: 'w-28' },
+  { key: 'lastName', label: 'Last name', width: 'w-28' },
+  { key: 'dateOfBirth', label: 'Date of birth', type: 'date', width: 'w-36' },
+  { key: 'gender', label: 'Gender', width: 'w-24' },
+  { key: 'photoUrl', label: 'Photo URL', width: 'w-32', placeholder: 'https://…' },
+  { key: 'studentNumber', label: 'Student no.', width: 'w-28' },
+  { key: 'admissionNumber', label: 'Admission no.', width: 'w-28' },
+  { key: 'className', label: 'Class', width: 'w-32' },
+  { key: 'sectionName', label: 'Section', width: 'w-24' },
+  { key: 'guardianName', label: 'Guardian', width: 'w-32' },
+  { key: 'guardianPhone', label: 'Phone', width: 'w-32' },
+  { key: 'guardianEmail', label: 'Email', width: 'w-32' },
+  { key: 'guardianRelation', label: 'Relationship', width: 'w-28' },
 ];
 
 interface PreviewRow {
@@ -66,6 +109,14 @@ interface PreviewResult {
   columns: Array<{ source: string; field: string | null }>;
   rows: PreviewRow[];
   summary: { total: number; valid: number; invalid: number; duplicates: number };
+}
+
+interface ImportResult {
+  created: number;
+  failed: number;
+  skipped: number;
+  students: Array<{ id: string; name: string; studentNumber: string; index: number }>;
+  errors: Array<{ index: number; message: string }>;
 }
 
 function detectDelimiter(text: string): string {
@@ -137,6 +188,17 @@ function toObjects(matrix: string[][]): Array<Record<string, string>> {
   });
 }
 
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 export default function StudentImportPage() {
   const { user, activeSchoolId } = useAuth();
   const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
@@ -144,7 +206,6 @@ export default function StudentImportPage() {
     ['SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST'].includes(role),
   );
 
-  const fileInput = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState('');
   const [pasteValue, setPasteValue] = useState('');
   const [preview, setPreview] = useState<PreviewResult | null>(null);
@@ -152,41 +213,62 @@ export default function StudentImportPage() {
   const [importing, setImporting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<any>(null);
-  const [dragging, setDragging] = useState(false);
+  const [result, setResult] = useState<ImportResult | null>(null);
+  const [rowFilter, setRowFilter] = useState<'all' | 'invalid' | 'valid'>('all');
+  const [page, setPage] = useState(1);
+  const [uploadResetKey, setUploadResetKey] = useState(0);
+
+  function reportError(message: string) {
+    setError(message);
+    showFeedback('ERROR', message);
+  }
 
   function downloadTemplate() {
-    const example = [
-      'Ama',
-      'Akosua',
-      'Mensah',
-      '2015-04-12',
-      'Female',
-      '',
-      'ADM-2026-001',
-      'Basic 4',
-      'A',
-      'Grace Mensah',
-      '0244000000',
-      'grace@example.com',
-      'Mother',
-    ];
-    const csv = [TEMPLATE_HEADERS.join(','), example.join(',')].join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'schoolma-student-import-template.csv';
-    anchor.click();
-    URL.revokeObjectURL(url);
+    const csv = [TEMPLATE_HEADERS.join(','), TEMPLATE_EXAMPLE.join(',')].join('\r\n');
+    downloadBlob(
+      new Blob([csv], { type: 'text/csv;charset=utf-8;' }),
+      'schoolma-student-import-template.csv',
+    );
+  }
+
+  async function runValidation(rows: Array<Record<string, string>>) {
+    if (rows.length === 0) {
+      reportError('No rows were found to validate.');
+      return;
+    }
+    if (rows.length > MAX_ROWS) {
+      reportError(`Import at most ${MAX_ROWS} students at a time. This file has ${rows.length}.`);
+      return;
+    }
+    setValidating(true);
+    setError('');
+    try {
+      const data: PreviewResult = await apiFetch('/students/import/validate', {
+        method: 'POST',
+        body: JSON.stringify({ rows }),
+      });
+      setPreview(data);
+      setDirty(false);
+      setPage(1);
+      if (!data?.summary?.total) {
+        reportError('No rows were found to validate.');
+      }
+    } catch (err) {
+      setPreview(null);
+      reportError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setValidating(false);
+    }
   }
 
   function ingestText(text: string, name: string) {
-    setError('');
     setResult(null);
+    setError('');
     const objects = toObjects(parseDelimited(text.replace(/^\uFEFF/, '')));
     if (objects.length === 0) {
-      setError('That file did not contain any student rows. Check the first row contains column names.');
+      reportError(
+        'That file did not contain any student rows. Check the first row contains column names.',
+      );
       return;
     }
     setFileName(name);
@@ -195,36 +277,17 @@ export default function StudentImportPage() {
 
   async function handleFile(file: File | undefined | null) {
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      setError('Keep the file under 5 MB (about 1,000 students).');
+    if (file.size > MAX_FILE_BYTES) {
+      reportError('Keep the file under 5 MB (about 1,000 students).');
+      setUploadResetKey((key) => key + 1);
       return;
     }
-    const text = await file.text();
-    ingestText(text, file.name);
-  }
-
-  async function runValidation(rows: Array<Record<string, string>>) {
-    if (rows.length === 0) {
-      setError('No rows were found to validate.');
-      return;
-    }
-    setValidating(true);
-    setError('');
     try {
-      const data = await apiFetch('/students/import/validate', {
-        method: 'POST',
-        body: JSON.stringify({ rows }),
-      });
-      setPreview(data);
-      setDirty(false);
-      if (data?.summary?.total === 0) {
-        setError('No rows were found to validate.');
-      }
-    } catch (err: any) {
-      setError(err?.message || 'The file could not be validated.');
-      setPreview(null);
-    } finally {
-      setValidating(false);
+      const text = await file.text();
+      ingestText(text, file.name);
+    } catch {
+      reportError('That file could not be read.');
+      setUploadResetKey((key) => key + 1);
     }
   }
 
@@ -234,9 +297,14 @@ export default function StudentImportPage() {
       if (!current) return current;
       return {
         ...current,
-        rows: current.rows.map((row) =>
-          row.index === index ? { ...row, values: { ...row.values, [key]: value } } : row,
-        ),
+        rows: current.rows.map((row) => {
+          if (row.index !== index) return row;
+          const values = { ...row.values, [key]: value };
+          // A section belongs to a class, so a stale section would only produce
+          // a "section not found" warning on the next validation pass.
+          if (key === 'className') values.sectionName = '';
+          return { ...row, values };
+        }),
       };
     });
   }
@@ -250,7 +318,7 @@ export default function StudentImportPage() {
         ...current,
         rows: current.rows.map((row) => ({
           ...row,
-          values: { ...row.values, className },
+          values: { ...row.values, className, sectionName: '' },
         })),
       };
     });
@@ -266,7 +334,7 @@ export default function StudentImportPage() {
     setImporting(true);
     setError('');
     try {
-      const data = await apiFetch('/students/import', {
+      const data: ImportResult = await apiFetch('/students/import', {
         method: 'POST',
         body: JSON.stringify({ rows: preview.rows.map((row) => row.values) }),
       });
@@ -279,8 +347,8 @@ export default function StudentImportPage() {
           failed > 0 ? `, ${failed} row${failed === 1 ? '' : 's'} skipped` : ''
         }.`,
       );
-    } catch (err: any) {
-      setError(err?.message || 'The import could not be completed.');
+    } catch (err) {
+      reportError(ApiError.getStandardErrorMessage(err));
     } finally {
       setImporting(false);
     }
@@ -293,19 +361,41 @@ export default function StudentImportPage() {
     setResult(null);
     setError('');
     setDirty(false);
-    if (fileInput.current) fileInput.current.value = '';
+    setRowFilter('all');
+    setPage(1);
+    setUploadResetKey((key) => key + 1);
   }
+
+  const filteredRows = useMemo(() => {
+    if (!preview) return [];
+    if (rowFilter === 'invalid') return preview.rows.filter((row) => row.errors.length > 0);
+    if (rowFilter === 'valid') return preview.rows.filter((row) => row.errors.length === 0);
+    return preview.rows;
+  }, [preview, rowFilter]);
+
+  const pagedRows = useMemo(
+    () => filteredRows.slice((page - 1) * PREVIEW_PAGE_SIZE, page * PREVIEW_PAGE_SIZE),
+    [filteredRows, page],
+  );
 
   if (!canImport) {
     return (
-      <div className="mx-auto max-w-3xl space-y-4 py-12 text-center">
-        <h1 className="text-xl font-bold text-charcoal-900">Not available for your role</h1>
-        <p className="text-sm text-warm-500">
-          Only a school administrator, principal, or receptionist can import students.
-        </p>
-        <Link href="/dashboard/students" className="text-sm font-semibold text-forest-700 underline">
-          Back to students
-        </Link>
+      <div className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
+        <Card>
+          <CardContent className="p-6 text-center">
+            <h1 className="text-lg font-semibold text-foreground">Not available for your role</h1>
+            <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+              Only a school administrator, principal or receptionist can import students.
+            </p>
+            <div className="mt-5 flex justify-center">
+              <Link href="/dashboard/students">
+                <Button variant="outline" leftIcon={<ArrowLeft className="h-4 w-4" />}>
+                  Back to students
+                </Button>
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -314,323 +404,312 @@ export default function StudentImportPage() {
   const ignored = preview?.columns.filter((column) => !column.field) ?? [];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex items-center gap-3">
-        <Link
-          href="/dashboard/students"
-          className="flex h-11 w-11 items-center justify-center rounded-xl border border-warm-200 bg-card text-warm-600 transition-colors hover:text-charcoal-900"
-          aria-label="Back to students"
-        >
-          <ArrowLeft size={18} />
-        </Link>
-        <div className="flex-1">
-          <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
-            <UploadCloud className="h-6 w-6 text-forest-700" />
-            Import students
-          </h1>
-          <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
-            Upload a CSV or Excel export, fix anything that looks wrong, then save. Partial files
-            are fine — only the columns you have are required.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={downloadTemplate}
-          className="hidden items-center gap-2 rounded-xl border border-warm-200 bg-card px-3.5 py-2 text-xs font-bold text-warm-600 transition-colors hover:bg-warm-50 sm:inline-flex"
-        >
-          <Download size={14} /> Template
-        </button>
-      </div>
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Students"
+        title="Import students"
+        description="Upload a CSV or spreadsheet export, correct anything that looks wrong, then save. Partial files are fine — only the columns you have are required."
+        actions={
+          <>
+            <Link href="/dashboard/students">
+              <Button variant="outline" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />}>
+                Back to directory
+              </Button>
+            </Link>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={downloadTemplate}
+              leftIcon={<Download className="h-4 w-4" />}
+            >
+              Download template
+            </Button>
+          </>
+        }
+      />
 
-      {error && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 p-4 text-sm font-semibold text-danger-700"
-        >
-          <AlertTriangle size={16} className="mt-0.5 shrink-0" /> {error}
-        </div>
-      )}
+      {error ? (
+        <Alert type="error" title="Import problem">
+          {error}
+        </Alert>
+      ) : null}
 
       {!preview && !result && (
-        <section className="space-y-5 rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-8">
-          <div
-            onDragOver={(event) => {
-              event.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(event) => {
-              event.preventDefault();
-              setDragging(false);
-              void handleFile(event.dataTransfer.files?.[0]);
-            }}
-            className={`flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-10 text-center transition-colors ${
-              dragging ? 'border-forest-500 bg-sage-50' : 'border-warm-200 bg-ivory-50'
-            }`}
-          >
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-forest-700 text-white shadow-lg shadow-sage-200">
-              <FileSpreadsheet size={26} />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-charcoal-900">Drop a CSV or Excel export here</p>
-              <p className="mt-1 text-xs text-warm-500">
-                .csv, .tsv and .txt work directly. In Excel, use “Save as → CSV” first.
-              </p>
-            </div>
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button
-                type="button"
-                onClick={() => fileInput.current?.click()}
-                leftIcon={<Upload size={15} />}
-              >
-                Choose file
-              </Button>
-              <button
-                type="button"
-                onClick={downloadTemplate}
-                className="inline-flex items-center gap-2 rounded-xl border border-warm-200 bg-card px-4 py-2.5 text-xs font-bold text-warm-600 transition-colors hover:bg-warm-50 sm:hidden"
-              >
-                <Download size={14} /> Download template
-              </button>
-            </div>
-            <input
-              ref={fileInput}
-              type="file"
-              accept=".csv,.tsv,.txt,text/csv,text/plain"
-              className="hidden"
-              onChange={(event) => void handleFile(event.target.files?.[0])}
-            />
-          </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>Choose your source</CardTitle>
+            <CardDescription>
+              .csv, .tsv and .txt files are read directly. From Excel, use “Save as → CSV” first.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {validating ? (
+              <LoadingSpinner label="Reading your file…" />
+            ) : (
+              <>
+                <FileUpload
+                  key={uploadResetKey}
+                  label="Student file"
+                  accept=".csv,.tsv,.txt,text/csv,text/plain"
+                  maxSize={MAX_FILE_BYTES}
+                  helperText={`Up to ${MAX_ROWS} students per import.`}
+                  onFilesChange={(files) => void handleFile(files[0])}
+                />
 
-          <div className="space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">
-              Or paste rows from a spreadsheet
-            </p>
-            <textarea
-              rows={6}
-              value={pasteValue}
-              onChange={(event) => setPasteValue(event.target.value)}
-              placeholder={'First name\tLast name\tClass\tGuardian phone\nAma\tMensah\tBasic 4\t0244000000'}
-              className="w-full rounded-xl border border-warm-200 bg-ivory-50 px-4 py-3 font-mono text-xs text-charcoal-900 outline-none transition-all focus:border-forest-500 focus:ring-4 focus:ring-sage-50"
-            />
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!pasteValue.trim() || validating}
-                isLoading={validating}
-                onClick={() => ingestText(pasteValue, 'Pasted rows')}
-              >
-                Check pasted rows
-              </Button>
-            </div>
-          </div>
+                <div className="space-y-2">
+                  <Textarea
+                    label="Or paste rows from a spreadsheet"
+                    rows={6}
+                    value={pasteValue}
+                    onChange={(event) => setPasteValue(event.target.value)}
+                    placeholder={
+                      'First name\tLast name\tClass\tGuardian phone\nAma\tMensah\tBasic 4\t0244000000'
+                    }
+                    className="font-mono text-xs"
+                  />
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={!pasteValue.trim() || validating}
+                      onClick={() => ingestText(pasteValue, 'Pasted rows')}
+                    >
+                      Check pasted rows
+                    </Button>
+                  </div>
+                </div>
 
-          <div className="grid gap-3 rounded-xl bg-ivory-50 p-4 text-xs text-warm-600 sm:grid-cols-3">
-            <div>
-              <p className="font-bold text-charcoal-900">Required minimum</p>
-              <p>First name, last name and date of birth.</p>
-            </div>
-            <div>
-              <p className="font-bold text-charcoal-900">Nice to include</p>
-              <p>Class, guardian name, phone and email.</p>
-            </div>
-            <div>
-              <p className="font-bold text-charcoal-900">Editable</p>
-              <p>Every imported row can be corrected before saving.</p>
-            </div>
-          </div>
-        </section>
+                <div className="grid gap-4 rounded-surface border border-border bg-muted/40 p-4 text-sm sm:grid-cols-3">
+                  <div>
+                    <p className="font-semibold text-foreground">Required minimum</p>
+                    <p className="mt-1 text-muted-foreground">
+                      First name, last name and date of birth.
+                    </p>
+                  </div>
+                  <div>
+                    <p className="font-semibold text-foreground">Nice to include</p>
+                    <p className="mt-1 text-muted-foreground">
+                      Class, guardian name, phone and email.
+                    </p>
+                  </div>
+                  <div>
+                    <p className="font-semibold text-foreground">Editable</p>
+                    <p className="mt-1 text-muted-foreground">
+                      Every imported row can be corrected before saving.
+                    </p>
+                  </div>
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       {preview && !result && (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <SummaryCard label="Rows found" value={preview.summary.total} icon={<Users size={16} />} />
-            <SummaryCard
-              label="Ready"
-              value={preview.summary.valid}
-              tone="success"
-              icon={<CheckCircle2 size={16} />}
-            />
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <SummaryCard label="Rows found" value={preview.summary.total} />
+            <SummaryCard label="Ready" value={preview.summary.valid} tone="success" />
             <SummaryCard
               label="Needs fixing"
               value={preview.summary.invalid}
               tone={preview.summary.invalid > 0 ? 'warning' : undefined}
-              icon={<AlertTriangle size={16} />}
             />
-            <SummaryCard label="Duplicates" value={preview.summary.duplicates} icon={<X size={16} />} />
+            <SummaryCard label="Duplicates" value={preview.summary.duplicates} />
           </div>
 
-          <section className="space-y-3 rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-bold text-charcoal-900">{fileName || 'Uploaded rows'}</p>
-                <p className="text-xs text-warm-500">
-                  Academic year:{' '}
-                  <span className="font-semibold text-charcoal-900">
-                    {preview.academicYear?.name ?? 'none — students will be created without a class'}
-                  </span>
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <CardTitle>{fileName || 'Uploaded rows'}</CardTitle>
+                  <CardDescription>
+                    Academic year:{' '}
+                    <span className="font-medium text-foreground">
+                      {preview.academicYear?.name ??
+                        'none — students will be created without a class'}
+                    </span>
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={reset} disabled={importing}>
+                    Start over
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void handleValidateAgain()}
+                    isLoading={validating}
+                    leftIcon={<RefreshCw className="h-4 w-4" />}
+                  >
+                    Re-check
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {recognized.length || ignored.length ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {recognized.map((column) => (
+                    <Badge key={`ok-${column.source}`} variant="success">
+                      {column.source} → {column.field}
+                    </Badge>
+                  ))}
+                  {ignored.map((column) => (
+                    <Badge key={`skip-${column.source}`} variant="neutral">
+                      {column.source} (ignored)
+                    </Badge>
+                  ))}
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap items-end gap-3 border-t border-border pt-4">
+                <div className="w-full sm:w-64">
+                  <Select
+                    label="Set class for every row"
+                    value=""
+                    searchable={preview.classes.length > 10}
+                    placeholder="Choose a class…"
+                    options={preview.classes.map((clazz) => ({
+                      value: clazz.name,
+                      label: clazz.code ? `${clazz.name} (${clazz.code})` : clazz.name,
+                    }))}
+                    onChange={(event) => {
+                      setClassForAll(event.target.value);
+                      setPage(1);
+                    }}
+                  />
+                </div>
+                <div className="w-full sm:w-56">
+                  <Select
+                    label="Show rows"
+                    value={rowFilter}
+                    options={[
+                      { value: 'all', label: 'All rows' },
+                      { value: 'invalid', label: 'Needs fixing' },
+                      { value: 'valid', label: 'Ready' },
+                    ]}
+                    onChange={(event) => {
+                      setRowFilter(event.target.value as 'all' | 'invalid' | 'valid');
+                      setPage(1);
+                    }}
+                  />
+                </div>
+                <p className="pb-2 text-xs text-muted-foreground">
+                  Editing a cell marks the preview for re-checking; saving validates every row
+                  again.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" onClick={reset} disabled={importing}>
-                  Start over
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleValidateAgain}
-                  isLoading={validating}
-                  leftIcon={<RefreshCw size={14} />}
-                >
-                  Re-check
-                </Button>
-              </div>
-            </div>
+            </CardContent>
+          </Card>
 
-            <div className="flex flex-wrap items-center gap-2 text-[11px]">
-              {recognized.map((column) => (
-                <span
-                  key={column.source}
-                  className="rounded-full border border-sage-200 bg-sage-50 px-2.5 py-1 font-semibold text-forest-800"
-                >
-                  {column.source} → {column.field}
-                </span>
-              ))}
-              {ignored.map((column) => (
-                <span
-                  key={column.source}
-                  className="rounded-full border border-warm-200 bg-warm-50 px-2.5 py-1 font-semibold text-warm-500"
-                  title="This column will be ignored"
-                >
-                  {column.source} (ignored)
-                </span>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-end gap-3 border-t border-warm-100 pt-3">
-              <label className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">
-                Set class for every row
-                <select
-                  defaultValue=""
-                  onChange={(event) => {
-                    setClassForAll(event.target.value);
-                    event.target.value = '';
-                  }}
-                  className="mt-1 block rounded-lg border border-warm-200 bg-ivory-50 px-3 py-2 text-xs font-semibold text-charcoal-900"
-                >
-                  <option value="">Choose a class…</option>
-                  {preview.classes.map((clazz) => (
-                    <option key={clazz.id} value={clazz.name}>
-                      {clazz.name}
-                      {clazz.code ? ` (${clazz.code})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className="pb-2 text-[11px] text-warm-500">
-                Editing a cell marks it for re-checking; saving validates every row again.
-              </p>
-            </div>
-          </section>
-
-          <section className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
-            <div className="max-h-[60vh] overflow-auto">
-              <table className="w-full min-w-[1180px] border-collapse text-left text-xs">
-                <thead className="sticky top-0 z-10 bg-ivory-100">
-                  <tr>
-                    <th className="whitespace-nowrap px-3 py-2.5 font-bold text-warm-600">#</th>
-                    <th className="whitespace-nowrap px-3 py-2.5 font-bold text-warm-600">Status</th>
+          <Card className="overflow-hidden">
+            <TableContainer className="rounded-none border-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>#</TableHead>
+                    <TableHead>Status</TableHead>
                     {EDITABLE_COLUMNS.map((column) => (
-                      <th key={column.key} className="whitespace-nowrap px-2 py-2.5 font-bold text-warm-600">
-                        {column.label}
-                      </th>
+                      <TableHead key={column.key}>{column.label}</TableHead>
                     ))}
-                    <th className="px-3 py-2.5 font-bold text-warm-600">Notes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.rows.map((row) => {
-                    const ok = row.errors.length === 0;
-                    return (
-                      <tr key={row.index} className={ok ? 'border-t border-warm-100' : 'border-t border-warm-100 bg-danger-50/40'}>
-                        <td className="px-3 py-2 font-mono text-[11px] text-warm-400">{row.index + 1}</td>
-                        <td className="px-3 py-2">
-                          {ok ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-success-100 px-2 py-0.5 text-[10px] font-bold uppercase text-success-800">
-                              <CheckCircle2 size={11} /> Ready
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-danger-100 px-2 py-0.5 text-[10px] font-bold uppercase text-danger-700">
-                              <AlertTriangle size={11} /> Fix
-                            </span>
-                          )}
-                        </td>
-                        {EDITABLE_COLUMNS.map((column) => (
-                          <td key={column.key} className="px-1.5 py-1.5">
-                            {column.key === 'className' ? (
-                              <>
-                                <input
-                                  list={`class-options`}
-                                  value={row.values[column.key] ?? ''}
-                                  onChange={(event) => updateCell(row.index, column.key, event.target.value)}
-                                  className="w-32 rounded-lg border border-warm-200 bg-white px-2 py-1.5 text-xs text-charcoal-900 outline-none focus:border-forest-500"
-                                />
-                              </>
+                    <TableHead>Notes</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {pagedRows.length === 0 ? (
+                    <TableEmptyRow colSpan={EDITABLE_COLUMNS.length + 3}>
+                      <EmptyState
+                        title="No rows to show"
+                        description="Change the row filter above to see the rest of the file."
+                        actionButton={
+                          <Button variant="outline" onClick={() => setRowFilter('all')}>
+                            Show all rows
+                          </Button>
+                        }
+                      />
+                    </TableEmptyRow>
+                  ) : (
+                    pagedRows.map((row) => {
+                      const ok = row.errors.length === 0;
+                      return (
+                        <TableRow key={row.index}>
+                          <TableCell density="compact" className="font-mono text-xs text-muted-foreground">
+                            {row.index + 1}
+                          </TableCell>
+                          <TableCell density="compact">
+                            {ok ? (
+                              <Badge variant="success">Ready</Badge>
                             ) : (
-                              <input
-                                type={column.type ?? 'text'}
-                                value={row.values[column.key] ?? ''}
-                                onChange={(event) => updateCell(row.index, column.key, event.target.value)}
-                                className={`rounded-lg border bg-white px-2 py-1.5 text-xs text-charcoal-900 outline-none focus:border-forest-500 ${
-                                  column.key === 'firstName' || column.key === 'lastName' || column.key === 'dateOfBirth'
-                                    ? 'w-28'
-                                    : 'w-32'
-                                }`}
-                              />
+                              <Badge variant="error">Fix</Badge>
                             )}
-                          </td>
-                        ))}
-                        <td className="max-w-[240px] px-3 py-2">
-                          {row.errors.map((message) => (
-                            <p key={message} className="text-[11px] font-semibold text-danger-700">
-                              {message}
-                            </p>
+                          </TableCell>
+                          {EDITABLE_COLUMNS.map((column) => (
+                            <TableCell key={column.key} density="compact">
+                              <Input
+                                type={column.type ?? 'text'}
+                                aria-label={`${column.label} for row ${row.index + 1}`}
+                                placeholder={column.placeholder}
+                                list={column.key === 'className' ? 'class-options' : undefined}
+                                value={row.values[column.key] ?? ''}
+                                onChange={(event) =>
+                                  updateCell(row.index, column.key, event.target.value)
+                                }
+                                className={`h-8 text-xs ${column.width}`}
+                              />
+                            </TableCell>
                           ))}
-                          {row.warnings.map((message) => (
-                            <p key={message} className="text-[11px] font-semibold text-warning-700">
-                              {message}
-                            </p>
-                          ))}
-                          {ok && row.warnings.length === 0 && (
-                            <span className="text-[11px] text-warm-400">Looks good</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                          <TableCell density="compact" className="max-w-[260px] align-top">
+                            {row.errors.map((message) => (
+                              <p key={`e-${message}`} className="text-xs font-medium text-destructive">
+                                {message}
+                              </p>
+                            ))}
+                            {row.warnings.map((message) => (
+                              <p key={`w-${message}`} className="text-xs text-warning-800">
+                                {message}
+                              </p>
+                            ))}
+                            {ok && row.warnings.length === 0 ? (
+                              <span className="text-xs text-muted-foreground">Looks good</span>
+                            ) : null}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
             <datalist id="class-options">
               {preview.classes.map((clazz) => (
                 <option key={clazz.id} value={clazz.name} />
               ))}
             </datalist>
-          </section>
+            {filteredRows.length > PREVIEW_PAGE_SIZE ? (
+              <div className="border-t border-border px-4 py-3">
+                <Pagination
+                  page={page}
+                  pageSize={PREVIEW_PAGE_SIZE}
+                  total={filteredRows.length}
+                  onPageChange={setPage}
+                  pageSizeOptions={[25, 50, 100]}
+                />
+              </div>
+            ) : null}
+          </Card>
 
-          <div className="flex flex-col items-stretch justify-end gap-3 sm:flex-row">
-            <p className="flex-1 self-center text-xs text-warm-500">
+          <div className="flex flex-col items-stretch justify-end gap-3 sm:flex-row sm:items-center">
+            <p className="flex-1 text-xs text-muted-foreground">
               {dirty
                 ? 'You edited some cells. Re-check to refresh the counts, or import now — every row is validated again before saving.'
                 : `${preview.summary.valid} of ${preview.summary.total} rows are ready. Rows with errors are skipped and reported after saving.`}
             </p>
             <Button
               size="lg"
-              onClick={handleImport}
+              onClick={() => void handleImport()}
               isLoading={importing}
-              leftIcon={<Upload size={16} />}
+              leftIcon={<Upload className="h-4 w-4" />}
             >
               {dirty
                 ? 'Import valid rows'
@@ -641,58 +720,78 @@ export default function StudentImportPage() {
       )}
 
       {result && (
-        <section className="space-y-5 rounded-2xl border border-sage-200 bg-sage-50/60 p-6 shadow-xs sm:p-8">
-          <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-forest-700 text-white">
-              <CheckCircle2 size={24} />
+        <Card>
+          <CardHeader>
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-surface bg-success-50 text-success-600">
+                <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <CardTitle>Import complete</CardTitle>
+                <CardDescription>
+                  {result.created} student{result.created === 1 ? '' : 's'} created
+                  {result.failed > 0 ? `, ${result.failed} skipped` : ''}.
+                </CardDescription>
+              </div>
             </div>
-            <div>
-              <h2 className="text-lg font-bold text-forest-950">Import complete</h2>
-              <p className="mt-1 text-sm text-forest-800/70">
-                {result.created} student{result.created === 1 ? '' : 's'} created
-                {result.failed > 0 ? `, ${result.failed} skipped` : ''}.
-              </p>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {result.students?.length ? (
+              <div>
+                <h3 className="mb-2 text-sm font-semibold text-foreground">Students created</h3>
+                <ul className="flex flex-wrap gap-2">
+                  {result.students.slice(0, 25).map((student) => (
+                    <li key={student.id}>
+                      <Link href={`/dashboard/students/${student.id}`}>
+                        <Badge variant="outline">{student.name}</Badge>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                {result.students.length > 25 ? (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    and {result.students.length - 25} more in the student directory.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {result.errors?.length ? (
+              <div>
+                <h3 className="mb-2 text-sm font-semibold text-foreground">Rows that were skipped</h3>
+                <TableContainer>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Row</TableHead>
+                        <TableHead>Reason</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {result.errors.map((item) => (
+                        <TableRow key={`skip-${item.index}`}>
+                          <TableCell density="compact" className="font-mono text-xs">
+                            {item.index + 1}
+                          </TableCell>
+                          <TableCell density="compact">{item.message}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              </div>
+            ) : null}
+
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <Link href="/dashboard/students">
+                <Button leftIcon={<Users className="h-4 w-4" />}>View students</Button>
+              </Link>
+              <Button variant="outline" onClick={reset}>
+                Import another file
+              </Button>
             </div>
-          </div>
-
-          {result.errors?.length > 0 && (
-            <div className="rounded-xl border border-warning-200 bg-card p-4">
-              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-warning-700">
-                Rows that were skipped
-              </p>
-              <ul className="space-y-1 text-xs text-warm-700">
-                {result.errors.map((item: any) => (
-                  <li key={item.index}>
-                    <span className="font-mono text-warm-400">Row {item.index + 1}:</span>{' '}
-                    {item.message}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <Link
-              href="/dashboard/students"
-              className="inline-flex items-center justify-center rounded-xl bg-forest-800 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-forest-900"
-            >
-              View students
-            </Link>
-            <button
-              type="button"
-              onClick={reset}
-              className="inline-flex items-center justify-center rounded-xl border border-warm-200 bg-card px-5 py-2.5 text-xs font-bold text-warm-600 transition-colors hover:bg-warm-50"
-            >
-              Import another file
-            </button>
-          </div>
-        </section>
-      )}
-
-      {validating && !preview && (
-        <div className="flex items-center justify-center gap-2 py-16 text-sm font-medium text-warm-500">
-          <Loader2 className="h-4 w-4 animate-spin" /> Reading your file…
-        </div>
+          </CardContent>
+        </Card>
       )}
     </div>
   );
@@ -701,26 +800,22 @@ export default function StudentImportPage() {
 function SummaryCard({
   label,
   value,
-  icon,
   tone,
 }: {
   label: string;
   value: number;
-  icon: React.ReactNode;
   tone?: 'success' | 'warning';
 }) {
   const toneClass =
     tone === 'success'
-      ? 'border-success-200 bg-success-50 text-success-800'
+      ? 'text-success-700'
       : tone === 'warning'
-        ? 'border-warning-200 bg-warning-50 text-warning-800'
-        : 'border-warm-200 bg-card text-charcoal-900';
+        ? 'text-warning-800'
+        : 'text-foreground';
   return (
-    <div className={`rounded-2xl border p-4 ${toneClass}`}>
-      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide opacity-70">
-        {icon} {label}
-      </div>
-      <p className="mt-2 text-2xl font-bold leading-none">{value}</p>
-    </div>
+    <Card className="p-4">
+      <p className="text-overline">{label}</p>
+      <p className={`mt-1 text-2xl font-semibold ${toneClass}`}>{value}</p>
+    </Card>
   );
 }

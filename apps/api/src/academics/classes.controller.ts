@@ -1,6 +1,6 @@
 import { Controller, Get, Post, Body, Patch, Param, UseGuards } from '@nestjs/common';
 import { ClassesService } from './classes.service';
-import { CreateClassDto, UpdateClassDto } from './dto/class.dto';
+import { CreateClassDto, UpdateClassDto, PromoteStudentDto } from './dto/class.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
@@ -21,7 +21,7 @@ export class ClassesController {
   @Post(':id/promote')
   promote(
     @ActiveSchool() schoolId: string,
-    @Body() dto: any,
+    @Body() dto: PromoteStudentDto,
     @CurrentUser() user: any
   ) {
     return this.promotionService.promoteStudent(schoolId, dto, user.id);

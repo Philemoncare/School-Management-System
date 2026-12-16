@@ -1,25 +1,35 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { apiFetch } from '@/lib/api/client';
+import { ArrowLeft, Briefcase, PencilLine, Plus, RefreshCw, Users } from 'lucide-react';
+import { apiFetch, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
-import { Button } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/input';
-import { Modal } from '@/components/ui/modal';
-import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/layout/page-header';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input, Select } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Modal } from '@/components/ui/modal';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { SearchField } from '@/components/ui/search-field';
+import { Pagination } from '@/components/ui/pagination';
+import { Badge } from '@/components/ui/badge';
 import {
-  ArrowLeft,
-  Briefcase,
-  Loader2,
-  PencilLine,
-  Plus,
-  RefreshCw,
-  Search,
-  Users,
-} from 'lucide-react';
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
 
 interface Position {
   id: string;
@@ -43,25 +53,27 @@ export default function PositionsPage() {
   const [positions, setPositions] = useState<Position[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('ALL');
-  const [creating, setCreating] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Position | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
+    setError(null);
     try {
       const [positionData, departmentData] = await Promise.all([
         apiFetch('/hr/positions'),
         apiFetch('/hr/departments'),
       ]);
-      setPositions(Array.isArray(positionData) ? positionData : []);
-      setDepartments(Array.isArray(departmentData) ? departmentData : []);
-    } catch (err: any) {
+      setPositions(Array.isArray(positionData) ? (positionData as Position[]) : []);
+      setDepartments(Array.isArray(departmentData) ? (departmentData as Department[]) : []);
+    } catch (err) {
       setPositions([]);
-      setError(err?.message || 'Could not load positions.');
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -74,7 +86,14 @@ export default function PositionsPage() {
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return positions.filter((position) => {
-      if (departmentFilter !== 'ALL' && position.departmentId !== departmentFilter) return false;
+      if (departmentFilter === 'UNASSIGNED' && position.departmentId) return false;
+      if (
+        departmentFilter !== 'ALL' &&
+        departmentFilter !== 'UNASSIGNED' &&
+        position.departmentId !== departmentFilter
+      ) {
+        return false;
+      }
       if (!needle) return true;
       return (
         position.name.toLowerCase().includes(needle) ||
@@ -84,197 +103,224 @@ export default function PositionsPage() {
     });
   }, [positions, search, departmentFilter]);
 
-  const filtersActive = Boolean(search) || departmentFilter !== 'ALL';
+  useEffect(() => {
+    setPage(1);
+  }, [search, departmentFilter]);
+
+  const paged = useMemo(
+    () => visible.slice((page - 1) * pageSize, page * pageSize),
+    [visible, page, pageSize],
+  );
+
+  const activeFilters = (search.trim() ? 1 : 0) + (departmentFilter !== 'ALL' ? 1 : 0);
+
+  function openCreate() {
+    setEditing(null);
+    setModalOpen(true);
+  }
+
+  function openEdit(position: Position) {
+    setEditing(position);
+    setModalOpen(true);
+  }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <Link
-            href="/dashboard/hr"
-            className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-warm-600 hover:text-charcoal-900"
-          >
-            <ArrowLeft size={14} /> Human resources
-          </Link>
-          <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
-            <Briefcase className="text-forest-700" size={26} /> Positions
-          </h1>
-          <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
-            Job titles used when employing staff and teachers.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={load}
-            disabled={loading}
-            leftIcon={<RefreshCw size={14} className={loading ? 'animate-spin' : undefined} />}
-          >
-            Refresh
-          </Button>
-          {canManage && (
-            <Button size="sm" onClick={() => setCreating(true)} leftIcon={<Plus size={16} />}>
-              New position
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Human resources"
+        title="Positions"
+        description="Job titles used when employing teachers and support staff."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              onClick={load}
+              isLoading={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
             </Button>
-          )}
-        </div>
-      </div>
+            {canManage && (
+              <Button onClick={openCreate} leftIcon={<Plus className="h-4 w-4" />}>
+                New position
+              </Button>
+            )}
+          </>
+        }
+      >
+        <Link
+          href="/dashboard/hr"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" /> Back to human resources
+        </Link>
+      </PageHeader>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Input
-          type="search"
-          aria-label="Search positions"
-          placeholder="Search positions…"
+      <FilterBar
+        activeCount={activeFilters}
+        onReset={() => {
+          setSearch('');
+          setDepartmentFilter('ALL');
+        }}
+      >
+        <SearchField
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          leftIcon={<Search size={16} />}
+          onValueChange={setSearch}
+          placeholder="Search by title, department or description"
+          aria-label="Search positions"
+          containerClassName="sm:w-72"
         />
         <Select
-          aria-label="Filter by department"
+          label="Department"
           value={departmentFilter}
+          onChange={(event) => setDepartmentFilter(event.target.value)}
+          searchable={departments.length > 10}
           options={[
             { value: 'ALL', label: 'All departments' },
+            { value: 'UNASSIGNED', label: 'No department' },
             ...departments.map((department) => ({
               value: department.id,
               label: department.name,
             })),
           ]}
-          onChange={(event) => setDepartmentFilter(event.target.value)}
+          className="sm:w-56"
         />
-      </div>
+      </FilterBar>
 
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-danger-200 bg-danger-50 p-4 text-sm font-semibold text-danger-700 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <span>{error}</span>
-          <Button variant="outline" size="sm" onClick={load}>
-            Try again
-          </Button>
-        </div>
+      <Card className="overflow-hidden">
+        <CardContent className="p-0">
+          {loading ? (
+            <SkeletonTable rows={6} />
+          ) : error ? (
+            <ErrorState
+              title="Could not load positions"
+              description={error}
+              action={
+                <Button variant="outline" onClick={load}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : (
+            <TableContainer className="rounded-none border-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Position</TableHead>
+                    <TableHead>Department</TableHead>
+                    <TableHead>People</TableHead>
+                    <TableHead>Description</TableHead>
+                    <TableHead align="right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {paged.length === 0 ? (
+                    <TableEmptyRow colSpan={5}>
+                      {positions.length === 0 ? (
+                        <EmptyState
+                          icon={<Briefcase className="h-6 w-6" />}
+                          title="No positions defined"
+                          description="Create job titles such as Teacher, Bursar or Librarian before recording employment."
+                          actionButton={
+                            canManage ? (
+                              <Button onClick={openCreate} leftIcon={<Plus className="h-4 w-4" />}>
+                                Create position
+                              </Button>
+                            ) : undefined
+                          }
+                        />
+                      ) : (
+                        <EmptyState
+                          title="No positions match these filters"
+                          description="Change the search text or department to see other positions."
+                          actionButton={
+                            <Button
+                              variant="outline"
+                              onClick={() => {
+                                setSearch('');
+                                setDepartmentFilter('ALL');
+                              }}
+                            >
+                              Clear filters
+                            </Button>
+                          }
+                        />
+                      )}
+                    </TableEmptyRow>
+                  ) : (
+                    paged.map((position) => {
+                      const people = (position._count?.staff ?? 0) + (position._count?.teachers ?? 0);
+                      return (
+                        <TableRow key={position.id}>
+                          <TableCell className="font-medium text-foreground">
+                            {position.name}
+                          </TableCell>
+                          <TableCell>
+                            {position.department ? (
+                              <Badge variant="neutral">{position.department.name}</Badge>
+                            ) : (
+                              <span className="text-sm text-muted-foreground">Unassigned</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
+                              <Users className="h-4 w-4 text-muted-foreground" />
+                              {people}
+                            </span>
+                          </TableCell>
+                          <TableCell className="max-w-xs">
+                            <span className="line-clamp-2 text-sm text-muted-foreground">
+                              {position.description || '—'}
+                            </span>
+                          </TableCell>
+                          <TableCell align="right">
+                            {canManage ? (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => openEdit(position)}
+                                leftIcon={<PencilLine className="h-3.5 w-3.5" />}
+                              >
+                                Edit
+                              </Button>
+                            ) : (
+                              <span className="text-sm text-muted-foreground">—</span>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </CardContent>
+      </Card>
+
+      {!loading && !error && visible.length > 0 && (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={visible.length}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+        />
       )}
 
-      {loading && positions.length === 0 ? (
-        <div className="flex items-center justify-center gap-2 py-16 text-sm font-medium text-warm-500">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading positions…
-        </div>
-      ) : positions.length === 0 && !error ? (
-        <EmptyState
-          icon={<Briefcase className="h-8 w-8" />}
-          title="No positions defined"
-          description="Create job titles such as Teacher, Bursar or Librarian before recording employment."
-          actionButton={
-            canManage ? (
-              <Button onClick={() => setCreating(true)} leftIcon={<Plus size={16} />}>
-                Create position
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : visible.length === 0 && !error ? (
-        <EmptyState
-          icon={<Search className="h-8 w-8" />}
-          title="No positions match these filters"
-          description="Change the search text or department to see other positions."
-          actionButton={
-            filtersActive ? (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setSearch('');
-                  setDepartmentFilter('ALL');
-                }}
-              >
-                Clear filters
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <section className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-warm-200">
-              <caption className="sr-only">Job positions</caption>
-              <thead className="bg-ivory-50">
-                <tr>
-                  {['Position', 'Department', 'People', 'Description', 'Actions'].map((heading) => (
-                    <th
-                      key={heading}
-                      scope="col"
-                      className={`whitespace-nowrap px-4 py-3 text-[11px] font-bold uppercase tracking-wide text-warm-500 sm:px-6 ${
-                        heading === 'Actions' ? 'text-right' : 'text-left'
-                      }`}
-                    >
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-warm-100">
-                {visible.map((position) => {
-                  const people =
-                    (position._count?.staff ?? 0) + (position._count?.teachers ?? 0);
-                  return (
-                    <tr key={position.id} className="transition-colors hover:bg-sage-50/30">
-                      <td className="px-4 py-3.5 sm:px-6">
-                        <p className="text-sm font-semibold text-charcoal-900">{position.name}</p>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 sm:px-6">
-                        {position.department ? (
-                          <span className="rounded-lg bg-warm-100 px-2 py-1 text-[11px] font-bold text-warm-600">
-                            {position.department.name}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-warm-400">Unassigned</span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 sm:px-6">
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-warm-600">
-                          <Users size={13} className="text-warm-400" /> {people}
-                        </span>
-                      </td>
-                      <td className="max-w-xs px-4 py-3.5 text-xs text-warm-500 sm:px-6">
-                        <span className="line-clamp-2">{position.description || '—'}</span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-6">
-                        {canManage ? (
-                          <Button
-                            variant="outline"
-                            size="xs"
-                            onClick={() => setEditing(position)}
-                            leftIcon={<PencilLine size={12} />}
-                          >
-                            Edit
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-warm-400">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <div className="border-t border-warm-100 bg-ivory-50/40 px-5 py-3 text-[11px] font-medium text-warm-500 sm:px-6">
-            Showing {visible.length} of {positions.length} position
-            {positions.length === 1 ? '' : 's'}.
-          </div>
-        </section>
-      )}
-
-      {(creating || editing) && (
+      {modalOpen && (
         <PositionModal
           position={editing ?? undefined}
           departments={departments}
           onClose={() => {
-            setCreating(false);
+            setModalOpen(false);
             setEditing(null);
           }}
           onSaved={() => {
-            setCreating(false);
+            setModalOpen(false);
             setEditing(null);
             load();
           }}
@@ -295,36 +341,37 @@ function PositionModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [form, setForm] = useState({
-    name: position?.name ?? '',
-    departmentId: position?.departmentId ?? '',
-    description: position?.description ?? '',
-  });
+  const [name, setName] = useState(position?.name ?? '');
+  const [departmentId, setDepartmentId] = useState(position?.departmentId ?? '');
+  const [description, setDescription] = useState(position?.description ?? '');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    if (!form.name.trim()) {
+    if (!name.trim()) {
       setError('Enter a position name.');
       return;
     }
+
     setSaving(true);
-    setError('');
+    setError(null);
     try {
+      // An empty string clears the department / description on update; on create
+      // the field is simply omitted.
       await apiFetch(position ? `/hr/positions/${position.id}` : '/hr/positions', {
         method: position ? 'PATCH' : 'POST',
         body: JSON.stringify({
-          name: form.name.trim(),
-          departmentId: form.departmentId || undefined,
-          description: form.description.trim() || undefined,
+          name: name.trim(),
+          departmentId: position ? departmentId : departmentId || undefined,
+          description: position ? description.trim() : description.trim() || undefined,
         }),
       });
       showFeedback('SUCCESS', position ? 'Position updated.' : 'Position created.');
       onSaved();
-    } catch (err: any) {
-      setError(err?.message || 'Could not save the position.');
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -333,8 +380,9 @@ function PositionModal({
   return (
     <Modal
       isOpen
-      onClose={onClose}
+      onClose={saving ? () => undefined : onClose}
       title={position ? 'Edit position' : 'New position'}
+      size="md"
       footerActions={
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>
@@ -348,20 +396,22 @@ function PositionModal({
     >
       <form id="position-form" onSubmit={submit} className="space-y-4">
         {error && (
-          <p role="alert" className="rounded-lg bg-danger-50 p-3 text-xs font-semibold text-danger-700">
+          <p role="alert" className="rounded-surface border border-danger-200 bg-danger-50 p-3 text-sm text-danger-800">
             {error}
           </p>
         )}
         <Input
-          label="Position name *"
+          label="Position name"
           required
           placeholder="Senior Science Teacher"
-          value={form.name}
-          onChange={(event) => setForm({ ...form, name: event.target.value })}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
         />
         <Select
           label="Department"
-          value={form.departmentId}
+          value={departmentId}
+          onChange={(event) => setDepartmentId(event.target.value)}
+          searchable={departments.length > 10}
           options={[
             { value: '', label: 'No department' },
             ...departments.map((department) => ({
@@ -369,21 +419,14 @@ function PositionModal({
               label: department.name,
             })),
           ]}
-          onChange={(event) => setForm({ ...form, departmentId: event.target.value })}
         />
-        <div className="space-y-1.5">
-          <label htmlFor="position-description" className="block text-xs font-semibold text-charcoal-800">
-            Description
-          </label>
-          <textarea
-            id="position-description"
-            rows={3}
-            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
-            placeholder="Responsibilities or grade notes for this role."
-            value={form.description ?? ''}
-            onChange={(event) => setForm({ ...form, description: event.target.value })}
-          />
-        </div>
+        <Textarea
+          label="Description"
+          rows={3}
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="Responsibilities or grade notes for this role."
+        />
       </form>
     </Modal>
   );

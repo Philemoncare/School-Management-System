@@ -295,6 +295,15 @@ export class SettingsService {
 
   // --- Effective Configuration (Objective 2, 3, 24) ---
 
+  /**
+   * Effective value for one key inside a single tenant.
+   *
+   * Resolution stops at the school boundary on purpose: a school-scoped caller
+   * must never be able to read a PlatformSetting row (subscription plans,
+   * platform SMS provider credentials, global flags) by guessing a key, so the
+   * platform default is deliberately NOT part of this chain. Platform defaults
+   * are read through `getPlatformSetting` by the Super Admin endpoints only.
+   */
   async getEffectiveSetting(schoolId: string, key: string, userId?: string) {
     const cacheKey = `setting:${schoolId}:${userId || 'none'}:${key}`;
     const cached = await this.redis.get(cacheKey);
@@ -313,11 +322,6 @@ export class SettingsService {
     // 2. School Override
     if (value === null) {
       value = await this.getSchoolSetting(schoolId, key);
-    }
-
-    // 3. Platform Default
-    if (value === null) {
-      value = await this.getPlatformSetting(key);
     }
 
     await this.redis.set(cacheKey, JSON.stringify(value), 3600); // 1 hour cache
@@ -346,9 +350,14 @@ export class SettingsService {
     });
   }
 
+  /**
+   * Feature availability for one school.
+   *
+   * Read-only: a school request must never create or alter the platform's
+   * FeatureFlag catalogue, so this no longer seeds the default flags. Seeding
+   * belongs to the Super Admin read path (`getPlatformFeatureFlags`).
+   */
   async getFeatureFlags(schoolId: string) {
-    await this.ensureDefaultFeatures();
-
     const flags = await this.prisma.featureFlag.findMany({
       include: { overrides: { where: { schoolId } } },
       orderBy: { name: 'asc' },

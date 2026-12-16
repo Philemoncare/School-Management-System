@@ -3,7 +3,19 @@
 import React, { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-type BadgeVariant = "default" | "info" | "success" | "warning" | "error" | "neutral" | "brand" | "outline" | "secondary" | "destructive";
+export type BadgeVariant =
+  | "neutral"
+  | "brand"
+  | "secondary"
+  | "info"
+  | "success"
+  | "warning"
+  | "error"
+  | "outline"
+  /** @deprecated Use `brand`. */
+  | "default"
+  /** @deprecated Use `error`. */
+  | "destructive";
 
 interface BadgeProps {
   children: ReactNode;
@@ -11,29 +23,104 @@ interface BadgeProps {
   className?: string;
 }
 
-export function Badge({ children, variant = "neutral", className }: BadgeProps) {
-  const variants = {
-    default: "bg-forest-700 text-ivory-100 border-transparent",
-    info: "bg-sage-100 text-forest-800 border-sage-300",
-    success: "bg-success-50 text-success-700 border-success-200",
-    warning: "bg-warning-50 text-warning-800 border-warning-200",
-    error: "bg-danger-50 text-danger-700 border-danger-200",
-    neutral: "bg-warm-100 text-warm-700 border-warm-200",
-    brand: "bg-forest-800 text-ivory-100 border-transparent",
-    outline: "bg-transparent text-charcoal-800 border-warm-300",
-    secondary: "bg-sage-200 text-forest-900 border-transparent",
-    destructive: "bg-danger-600 text-white border-transparent",
-  };
+const variants: Record<BadgeVariant, string> = {
+  neutral: "border-border bg-muted text-muted-foreground",
+  brand: "border-transparent bg-primary text-primary-foreground",
+  default: "border-transparent bg-primary text-primary-foreground",
+  secondary: "border-transparent bg-secondary text-secondary-foreground",
+  info: "border-info-200 bg-info-50 text-info-700",
+  success: "border-success-200 bg-success-50 text-success-700",
+  warning: "border-warning-200 bg-warning-50 text-warning-800",
+  error: "border-danger-200 bg-danger-50 text-danger-700",
+  destructive: "border-danger-200 bg-danger-50 text-danger-700",
+  outline: "border-input bg-transparent text-foreground",
+};
 
+export function Badge({ children, variant = "neutral", className }: BadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 select-none",
+        "inline-flex select-none items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium leading-tight",
         variants[variant],
         className
       )}
     >
       {children}
     </span>
+  );
+}
+
+const STATUS_VARIANTS: Record<string, BadgeVariant> = {
+  ACTIVE: "success",
+  APPROVED: "success",
+  COMPLETED: "success",
+  CONFIRMED: "success",
+  DELIVERED: "success",
+  PAID: "success",
+  PRESENT: "success",
+  PUBLISHED: "success",
+  RESOLVED: "success",
+  SENT: "success",
+  SUCCESS: "success",
+  VERIFIED: "success",
+
+  DRAFT: "neutral",
+  INACTIVE: "neutral",
+  ARCHIVED: "neutral",
+  CLOSED: "neutral",
+  NOT_APPLICABLE: "neutral",
+
+  PENDING: "warning",
+  PENDING_APPROVAL: "warning",
+  IN_PROGRESS: "warning",
+  PROCESSING: "warning",
+  PARTIAL: "warning",
+  LATE: "warning",
+  TRIALING: "warning",
+  UNDER_REVIEW: "warning",
+
+  CANCELLED: "error",
+  EXPIRED: "error",
+  FAILED: "error",
+  OVERDUE: "error",
+  REJECTED: "error",
+  SUSPENDED: "error",
+  ABSENT: "error",
+  DEFAULTED: "error",
+  ERROR: "error",
+};
+
+/**
+ * Maps a domain status string to a badge colour, so the same status does not
+ * appear green on one screen and grey on another. Unknown values fall back to
+ * neutral and are humanised for display.
+ */
+export function statusVariant(status: string | null | undefined): BadgeVariant {
+  if (!status) return "neutral";
+  return STATUS_VARIANTS[status.trim().toUpperCase().replace(/[\s-]+/g, "_")] ?? "neutral";
+}
+
+export function humanizeStatus(status: string | null | undefined): string {
+  if (!status) return "—";
+  return status
+    .trim()
+    .replace(/[_-]+/g, " ")
+    .toLowerCase()
+    .replace(/^\w/, (char) => char.toUpperCase());
+}
+
+export function StatusBadge({
+  status,
+  label,
+  className,
+}: {
+  status: string | null | undefined;
+  label?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Badge variant={statusVariant(status)} className={className}>
+      {label ?? humanizeStatus(status)}
+    </Badge>
   );
 }

@@ -22,16 +22,16 @@ export function FormSection({
   return (
     <section
       className={cn(
-        "space-y-4 border-t border-warm-100 pt-6 first:border-t-0 first:pt-0",
+        "space-y-4 border-t border-border pt-6 first:border-t-0 first:pt-0",
         className,
       )}
     >
       <div>
-        <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-warm-600">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
           {icon}
           {title}
         </h2>
-        {description && <p className="mt-1 text-xs text-warm-500">{description}</p>}
+        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>
       {children}
     </section>
@@ -71,7 +71,7 @@ export function FormActions({
   return (
     <div
       className={cn(
-        "flex flex-col-reverse gap-3 border-t border-warm-100 pt-4 sm:flex-row sm:items-center sm:justify-end",
+        "flex flex-col-reverse gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-end",
         className,
       )}
     >
@@ -85,7 +85,7 @@ export function FormError({ message }: { message?: string }) {
   return (
     <div
       role="alert"
-      className="rounded-xl border border-danger-200 bg-danger-50 p-4 text-sm font-semibold text-danger-700"
+      className="rounded-surface border border-danger-200 bg-danger-50 p-4 text-sm font-medium text-danger-800"
     >
       {message}
     </div>
@@ -104,14 +104,14 @@ export function FormNotice({
   return (
     <div
       className={cn(
-        "rounded-xl border p-4 text-sm",
+        "rounded-surface border p-4 text-sm",
         tone === "warning"
-          ? "border-warning-200 bg-warning-50 text-warning-800"
-          : "border-forest-200 bg-forest-50 text-forest-900",
+          ? "border-warning-200 bg-warning-50 text-warning-900"
+          : "border-info-200 bg-info-50 text-info-900",
       )}
     >
       <p className="font-semibold">{title}</p>
-      {children && <div className="mt-1 text-xs">{children}</div>}
+      {children && <div className="mt-1">{children}</div>}
     </div>
   );
 }

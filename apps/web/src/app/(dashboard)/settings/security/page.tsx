@@ -129,6 +129,11 @@ export default function SecurityAccessPage() {
 
   const [activity, setActivity] = useState<any[]>([]);
 
+  const [roles, setRoles] = useState<any[]>([]);
+  const [rolesError, setRolesError] = useState('');
+  const [rolesNotice, setRolesNotice] = useState('');
+  const [savingRoleId, setSavingRoleId] = useState<string | null>(null);
+
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -146,6 +151,17 @@ export default function SecurityAccessPage() {
     }
   }, []);
 
+  const loadRoles = useCallback(async () => {
+    if (!canManage) return;
+    setRolesError('');
+    try {
+      const data = await apiFetch('/security/roles');
+      setRoles(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setRolesError(err?.message || 'Unable to load roles.');
+    }
+  }, [canManage]);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -160,11 +176,12 @@ export default function SecurityAccessPage() {
     }
     await Promise.all([
       loadSessions(),
+      loadRoles(),
       apiFetch('/users/me/security/activity')
         .then((rows) => setActivity(Array.isArray(rows) ? rows : []))
         .catch(() => setActivity([])),
     ]);
-  }, [loadSessions]);
+  }, [loadSessions, loadRoles]);
 
   useEffect(() => {
     load();
@@ -272,6 +289,29 @@ export default function SecurityAccessPage() {
       setSessionError(err?.message || 'Unable to sign out other devices.');
     } finally {
       setSessionBusyId(null);
+    }
+  }
+
+  async function toggleRolePermission(role: any, permissionName: string, nextGranted: boolean) {
+    setRolesError('');
+    setRolesNotice('');
+    setSavingRoleId(role.id);
+    try {
+      const permissionNames = (role.grantable || [])
+        .filter((permission: any) =>
+          permission.name === permissionName ? nextGranted : permission.granted,
+        )
+        .map((permission: any) => permission.name);
+      const updated = await apiFetch(`/security/roles/${role.id}/permissions`, {
+        method: 'PUT',
+        body: JSON.stringify({ permissionNames }),
+      });
+      setRoles(Array.isArray(updated) ? updated : []);
+      setRolesNotice('Role permissions updated for this school.');
+    } catch (err: any) {
+      setRolesError(err?.message || 'Unable to update role permissions.');
+    } finally {
+      setSavingRoleId(null);
     }
   }
 
@@ -551,6 +591,50 @@ export default function SecurityAccessPage() {
           </div>
         </div>
       </SettingsSection>
+
+      {canManage && (
+        <SettingsSection
+          title="Roles & Permissions"
+          description="Grant specific, high-impact access on top of a role's standard permissions. Changes apply to everyone in this school who holds the role."
+          icon={ShieldCheck}
+        >
+          {rolesError && <SettingsNotice kind="error" message={rolesError} />}
+          {rolesNotice && <SettingsNotice kind="success" message={rolesNotice} />}
+          {roles.filter((role) => (role.grantable || []).length > 0).length === 0 ? (
+            <p className="text-sm text-warm-600">No optional permissions are available to grant right now.</p>
+          ) : (
+            <div className="space-y-3">
+              {roles
+                .filter((role) => (role.grantable || []).length > 0)
+                .map((role) => (
+                  <div key={role.id} className="rounded-xl border border-warm-200 bg-card p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-bold text-charcoal-900">{role.name}</p>
+                        <p className="mt-0.5 text-[11px] text-warm-500">
+                          {role.defaultPermissionCount} standard permissions included by default.
+                        </p>
+                      </div>
+                      {role.isSystem && <Badge variant="default" className="text-[9px]">System role</Badge>}
+                    </div>
+                    <div className="mt-3 space-y-2">
+                      {role.grantable.map((permission: any) => (
+                        <Toggle
+                          key={permission.name}
+                          label={permission.label}
+                          description={permission.description}
+                          checked={permission.granted}
+                          disabled={savingRoleId === role.id}
+                          onChange={(next) => toggleRolePermission(role, permission.name, next)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </SettingsSection>
+      )}
     </div>
   );
 }

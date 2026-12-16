@@ -182,7 +182,6 @@ export const SCHOOL_NAV: NavigationSection[] = [
     title: 'School Management',
     items: [
       { label: 'Students', href: '/dashboard/students', icon: GraduationCap, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'TEACHER', 'ACCOUNTANT', 'HR', 'HR_OFFICER'] },
-      { label: 'Teachers', href: '/dashboard/teachers', icon: Users, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR', 'HR_OFFICER'] },
       { label: 'Parents & Guardians', href: '/dashboard/guardians', icon: UserCircle, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'RECEPTIONIST'] },
       { label: 'Classes', href: '/dashboard/academics/classes', icon: Layers, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
       { label: 'Departments', href: '/dashboard/hr/departments', icon: Building2, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR', 'HR_OFFICER'] },
@@ -240,6 +239,7 @@ export const SCHOOL_NAV: NavigationSection[] = [
       { label: 'Transport', href: '/dashboard/transport', icon: Bus, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
       { label: 'Health & Clinic', href: '/health', icon: Stethoscope, roles: ['SCHOOL_ADMIN', 'ADMIN', 'NURSE', 'MEDICAL_OFFICER'] },
       { label: 'Inventory & Assets', href: '/inventory', icon: Package, roles: ['SCHOOL_ADMIN', 'ADMIN', 'INVENTORY_OFFICER', 'STOREKEEPER'] },
+      { label: 'Procurement', href: '/procurement', icon: ShoppingCart, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PROCUREMENT_OFFICER'] },
     ],
   },
   {
@@ -302,7 +302,9 @@ export const STUDENT_NAV: NavigationSection[] = [
       { label: 'My Classes', href: '/student/classes', icon: BookMarked },
       { label: 'Subjects', href: '/student/subjects', icon: BookOpenCheck },
       { label: 'Timetable', href: '/student/timetable', icon: Clock },
-      { label: 'My Profile', href: '/student/profile', icon: UserCircle },
+      { label: 'Resources & Past Questions', href: '/student/resources', icon: FolderOpen },
+      { label: 'Teachers', href: '/student/teachers', icon: Users },
+      { label: 'School', href: '/student/school', icon: Building2 },
     ]
   },
   {
@@ -313,7 +315,7 @@ export const STUDENT_NAV: NavigationSection[] = [
       { label: 'Attendance', href: '/student/attendance', icon: CalendarCheck },
       { label: 'Assessments', href: '/student/assessments', icon: ClipboardList },
       { label: 'Assignments', href: '/student/assignments', icon: FileText },
-      { label: 'Examinations', href: '/student/examinations', icon: ClipboardList },
+      { label: 'Examinations', href: '/student/examinations', icon: ClipboardCheck },
       { label: 'Results', href: '/student/results', icon: FileSpreadsheet },
     ]
   },
@@ -322,13 +324,23 @@ export const STUDENT_NAV: NavigationSection[] = [
     items: [
       { label: 'Fees', href: '/student/fees', icon: Wallet },
       { label: 'Library', href: '/student/library', icon: Library },
+      { label: 'Library Catalogue', href: '/student/library/books', icon: BookCopy },
       { label: 'Transport', href: '/student/transport', icon: Bus },
     ]
   },
   {
     title: 'Communication',
     items: [
-      { label: 'Announcements', href: '/student/announcements', icon: Bell },
+      { label: 'Announcements', href: '/student/announcements', icon: Megaphone },
+      { label: 'Messages', href: '/student/messages', icon: MessageSquare },
+      { label: 'Notifications', href: '/dashboard/notifications', icon: Bell },
+    ]
+  },
+  {
+    title: 'Personal',
+    items: [
+      { label: 'My Profile', href: '/student/profile', icon: UserCircle },
+      { label: 'Account & Security', href: '/profile', icon: ShieldCheck },
     ]
   }
 ];

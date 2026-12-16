@@ -1,11 +1,14 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiFetch } from '@/lib/api/client';
+import Link from 'next/link';
+import { apiFetch, ApiError } from '@/lib/api/client';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
+import { Alert } from '@/components/ui/alert';
+import { StatusBadge } from '@/components/ui/badge';
 import {
+  SettingRow,
   SettingsError,
   SettingsLoading,
   SettingsNotice,
@@ -13,7 +16,18 @@ import {
   SettingsSection,
   useSettingsAccess,
 } from '@/components/settings/settings-ui';
-import { Building2, Mail, Globe, ShieldCheck, ImagePlus, Loader2, Trash2, PenTool, Palette } from 'lucide-react';
+import { showFeedback } from '@/components/layout/global-feedback';
+import {
+  Building2,
+  CalendarClock,
+  Globe,
+  Mail,
+  ShieldCheck,
+  ImagePlus,
+  Trash2,
+  PenTool,
+  Palette,
+} from 'lucide-react';
 import { backgroundToDataUrl, fileToDataUrl, initialsOf } from '@/lib/image';
 import { useAuth } from '@/context/auth-context';
 
@@ -33,13 +47,81 @@ const SCHOOL_THEME_PRESETS = [
 
 const TIMEZONES = [
   'UTC',
+  'Africa/Abidjan',
   'Africa/Accra',
+  'Africa/Cairo',
+  'Africa/Casablanca',
+  'Africa/Johannesburg',
+  'Africa/Kampala',
+  'Africa/Kigali',
   'Africa/Lagos',
   'Africa/Nairobi',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
   'America/New_York',
+  'America/Toronto',
+  'Asia/Dubai',
+  'Asia/Kolkata',
+  'Asia/Shanghai',
+  'Australia/Sydney',
+  'Europe/Amsterdam',
+  'Europe/Berlin',
+  'Europe/London',
+  'Europe/Paris',
 ];
 
-const CURRENCIES = ['USD', 'GHS', 'NGN', 'KES', 'EUR', 'GBP'];
+const CURRENCIES = [
+  'USD',
+  'GHS',
+  'NGN',
+  'KES',
+  'ZAR',
+  'UGX',
+  'RWF',
+  'TZS',
+  'XOF',
+  'XAF',
+  'EGP',
+  'MAD',
+  'AED',
+  'INR',
+  'CNY',
+  'AUD',
+  'CAD',
+  'EUR',
+  'GBP',
+];
+
+/**
+ * Background positions accepted by `PATCH /schools/me`
+ * (`UpdateSchoolDto.BACKGROUND_POSITIONS`). Anything outside this list is
+ * rejected with a 400, so the options below must match it exactly.
+ */
+const BACKGROUND_POSITIONS = [
+  { value: 'center', label: 'Center' },
+  { value: 'top', label: 'Top' },
+  { value: 'bottom', label: 'Bottom' },
+  { value: 'left', label: 'Left' },
+  { value: 'right', label: 'Right' },
+  { value: 'top left', label: 'Top left' },
+  { value: 'top right', label: 'Top right' },
+  { value: 'bottom left', label: 'Bottom left' },
+  { value: 'bottom right', label: 'Bottom right' },
+];
+
+/**
+ * Keep a stored value selectable even when it is not in the curated list, so a
+ * school never sees a blank control (and never silently saves a different
+ * value than the one already on record).
+ */
+function withStoredValue(list: string[], stored: string, fallback: string) {
+  const current = (stored || '').trim() || fallback;
+  return list.includes(current) ? list : [current, ...list];
+}
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Shape the form starts in, before the school has loaded.
@@ -88,7 +170,9 @@ export default function SchoolProfilePage() {
     setLoadError('');
     apiFetch('/schools/me')
       .then(setSchool)
-      .catch((err) => setLoadError(err.message || 'Unable to load school profile'))
+      .catch((err) =>
+        setLoadError(ApiError.getStandardErrorMessage(err) || 'Unable to load school profile'),
+      )
       .finally(() => setLoading(false));
   }, []);
 
@@ -165,6 +249,7 @@ export default function SchoolProfilePage() {
       if (signatureInputRef.current) signatureInputRef.current.value = '';
     }
   }
+
   async function handleStampFile(file: File | undefined) {
     if (!file) return;
     setStampError('');
@@ -179,6 +264,7 @@ export default function SchoolProfilePage() {
       if (stampInputRef.current) stampInputRef.current.value = '';
     }
   }
+
   useEffect(() => {
     if (!school) return;
     setForm({
@@ -205,18 +291,53 @@ export default function SchoolProfilePage() {
   const setField = (key: string) => (e: any) =>
     setForm((prev: any) => ({ ...prev, [key]: e?.target ? e.target.value : e }));
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const timezoneOptions = useMemo(
+    () => withStoredValue(TIMEZONES, form.timezone, 'UTC'),
+    [form.timezone],
+  );
+  const currencyOptions = useMemo(
+    () => withStoredValue(CURRENCIES, form.currency, 'USD'),
+    [form.currency],
+  );
+  const backgroundPositionOptions = useMemo(() => {
+    const current = (form.backgroundPosition || 'center').trim();
+    return BACKGROUND_POSITIONS.some((option) => option.value === current)
+      ? BACKGROUND_POSITIONS
+      : [{ value: current, label: `${current} (current)` }, ...BACKGROUND_POSITIONS];
+  }, [form.backgroundPosition]);
+
+  /** Client-side mirror of the server DTO so a bad value fails fast and in place. */
+  function validate(): string {
+    if (!form.name?.trim()) return 'School name is required.';
+    if (form.email && !EMAIL.test(form.email.trim())) {
+      return 'Please enter a valid email address.';
+    }
+    if (form.website?.trim() && !/^https?:\/\/\S+$/i.test(form.website.trim())) {
+      return 'Website must start with http:// or https://.';
+    }
+    if (form.primaryColor && !HEX_COLOR.test(form.primaryColor.trim())) {
+      return 'Primary brand colour must be a six-digit hex value, e.g. #174d3c.';
+    }
+    if (form.secondaryColor && !HEX_COLOR.test(form.secondaryColor.trim())) {
+      return 'Secondary brand colour must be a six-digit hex value, e.g. #c66a4a.';
+    }
+    if (form.timezone && form.timezone.length > 80) return 'Timezone value is too long.';
+    if (form.currency && form.currency.length > 10) return 'Currency code is too long.';
+    return '';
+  }
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault?.();
     setError('');
     setMessage('');
-    if (!form.name?.trim()) {
-      setError('School name is required.');
+
+    const validationError = validate();
+    if (validationError) {
+      setError(validationError);
+      showFeedback('ERROR', validationError);
       return;
     }
-    if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
-      setError('Please enter a valid email address.');
-      return;
-    }
+
     setSaving(true);
     try {
       // Core fields update the School record; the rest are upserted by the
@@ -237,6 +358,7 @@ export default function SchoolProfilePage() {
         })),
       }));
       setMessage('School profile saved successfully.');
+      showFeedback('SUCCESS', 'School profile saved.');
       window.dispatchEvent(
         new CustomEvent('schoolma:appearance-updated', {
           detail: { schoolId: school?.id },
@@ -246,7 +368,9 @@ export default function SchoolProfilePage() {
       // without a full reload.
       refreshUser().catch(() => undefined);
     } catch (err: any) {
-      setError(err.message || 'Unable to save school profile');
+      const text = ApiError.getStandardErrorMessage(err) || 'Unable to save school profile';
+      setError(text);
+      showFeedback('ERROR', text);
     } finally {
       setSaving(false);
     }
@@ -256,24 +380,18 @@ export default function SchoolProfilePage() {
   if (loadError)
     return <SettingsError title="Unable to load profile" message={loadError} onRetry={load} />;
 
-  const statusVariant =
-    school?.status === 'ACTIVE'
-      ? 'success'
-      : school?.status === 'SUSPENDED'
-        ? 'error'
-        : 'warning';
-
   return (
-    <div className="max-w-4xl mx-auto space-y-8">
+    <div className="mx-auto max-w-4xl space-y-8">
       <SettingsPageHeader
         title="School Profile"
-        description="Manage your school's identity, contact details and regional settings."
+        badge="Settings"
+        description="Manage your school's identity, branding, contact details and regional settings."
         actions={
           canManage && (
             <Button
-              onClick={handleSubmit}
+              onClick={() => handleSubmit()}
               isLoading={saving}
-              leftIcon={<ShieldCheck className="w-4 h-4" />}
+              leftIcon={<ShieldCheck className="h-4 w-4" />}
             >
               Save Changes
             </Button>
@@ -282,9 +400,9 @@ export default function SchoolProfilePage() {
       />
 
       {!canManage && (
-        <div className="rounded-xl border border-warm-200 bg-ivory-50 p-4 text-sm font-medium text-warm-600">
+        <Alert type="info" title="View only">
           You have view-only access. Ask a School Administrator to change these details.
-        </div>
+        </Alert>
       )}
       {error && <SettingsNotice kind="error" message={error} />}
       {message && <SettingsNotice kind="success" message={message} />}
@@ -295,18 +413,21 @@ export default function SchoolProfilePage() {
           description="How your school is identified across your school workspace."
           icon={Building2}
         >
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Input
               label="School Name *"
+              required
+              maxLength={160}
               value={form.name || ''}
               disabled={!canManage}
               onChange={setField('name')}
             />
             <Input label="Registration Code" value={school?.code || ''} disabled />
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Input
               label="School Type"
+              maxLength={80}
               value={form.schoolType || ''}
               disabled={!canManage}
               onChange={setField('schoolType')}
@@ -314,15 +435,17 @@ export default function SchoolProfilePage() {
             />
             <Input
               label="School Category"
+              maxLength={80}
               value={form.schoolCategory || ''}
               disabled={!canManage}
               onChange={setField('schoolCategory')}
               placeholder="e.g. K-12"
             />
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Input
               label="Headteacher / Principal"
+              maxLength={120}
               value={form.headteacherName || ''}
               disabled={!canManage}
               onChange={setField('headteacherName')}
@@ -330,46 +453,55 @@ export default function SchoolProfilePage() {
             <Input
               label="School Website"
               type="url"
+              maxLength={300}
               value={form.website || ''}
               disabled={!canManage}
               onChange={setField('website')}
               placeholder="https://www.example.edu"
+              helperText="Must start with http:// or https://"
             />
           </div>
-          <div className="flex flex-col gap-4 rounded-2xl border border-warm-200 bg-ivory-50 p-4 sm:flex-row sm:items-center">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-warm-200 bg-card text-lg font-bold text-forest-800">
+          <div className="flex flex-col gap-4 rounded-surface border border-border bg-muted/40 p-4 sm:flex-row sm:items-center">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-surface border border-border bg-card text-lg font-bold text-primary">
               {form.logo ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={form.logo} alt="School logo preview" className="h-full w-full object-contain p-1" />
+                <img
+                  src={form.logo}
+                  alt="School logo preview"
+                  className="h-full w-full object-contain p-1"
+                />
               ) : (
                 <span>{initialsOf(form.name)}</span>
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-charcoal-900">School logo</p>
-              <p className="text-[11px] leading-snug text-warm-500">
+              <p className="text-sm font-semibold text-foreground">School logo</p>
+              <p className="text-xs leading-snug text-muted-foreground">
                 Shown beside your school name in the workspace. A square PNG or JPG works best.
               </p>
-              {logoError && <p className="mt-1 text-[11px] font-semibold text-danger-600">{logoError}</p>}
+              {logoError && (
+                <p className="mt-1 text-xs font-semibold text-destructive">{logoError}</p>
+              )}
               {canManage && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    variant="outline"
+                    size="sm"
                     onClick={() => logoInputRef.current?.click()}
-                    disabled={logoBusy}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-warm-200 bg-card px-3 py-1.5 text-xs font-semibold text-charcoal-900 transition hover:bg-warm-50 disabled:opacity-60"
+                    isLoading={logoBusy}
+                    leftIcon={<ImagePlus className="h-3.5 w-3.5" />}
                   >
-                    {logoBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />}
                     {form.logo ? 'Change logo' : 'Upload logo'}
-                  </button>
+                  </Button>
                   {form.logo && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       onClick={() => setForm((previous: any) => ({ ...previous, logo: '' }))}
-                      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-warm-500 transition hover:text-danger-600"
+                      leftIcon={<Trash2 className="h-3.5 w-3.5" />}
                     >
-                      <Trash2 className="h-3.5 w-3.5" /> Remove
-                    </button>
+                      Remove
+                    </Button>
                   )}
                 </div>
               )}
@@ -390,11 +522,13 @@ export default function SchoolProfilePage() {
           description="Independent brand colours and a dashboard background photograph for this school only."
           icon={Palette}
         >
-          <div className="rounded-2xl border border-warm-200 bg-ivory-50 p-4">
+          <div className="rounded-surface border border-border bg-muted/40 p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-sm font-semibold text-charcoal-900">School Admin dashboard photograph</p>
-                <p className="text-[11px] leading-snug text-warm-500">
+                <p className="text-sm font-semibold text-foreground">
+                  School Admin dashboard photograph
+                </p>
+                <p className="text-xs leading-snug text-muted-foreground">
                   Upload a school building or campus photograph. It is downscaled, softly blurred and
                   covered by a readability overlay. It appears only on the School Admin main
                   dashboard — never on Students, Teachers, Guardians, Attendance, Reports, Settings
@@ -403,37 +537,34 @@ export default function SchoolProfilePage() {
               </div>
               {canManage && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    variant="outline"
+                    size="sm"
                     onClick={() => backgroundInputRef.current?.click()}
-                    disabled={backgroundBusy}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-warm-200 bg-card px-3 py-1.5 text-xs font-semibold text-charcoal-900 transition hover:bg-warm-50 disabled:opacity-60"
+                    isLoading={backgroundBusy}
+                    leftIcon={<ImagePlus className="h-3.5 w-3.5" />}
                   >
-                    {backgroundBusy ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <ImagePlus className="h-3.5 w-3.5" />
-                    )}
                     {form.backgroundImage ? 'Replace photograph' : 'Upload photograph'}
-                  </button>
+                  </Button>
                   {form.backgroundImage && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       onClick={() =>
                         setForm((previous: any) => ({ ...previous, backgroundImage: '' }))
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-warm-500 transition hover:text-danger-600"
+                      leftIcon={<Trash2 className="h-3.5 w-3.5" />}
                     >
-                      <Trash2 className="h-3.5 w-3.5" /> Remove
-                    </button>
+                      Remove
+                    </Button>
                   )}
                 </div>
               )}
             </div>
             {backgroundError && (
-              <p className="mb-2 text-[11px] font-semibold text-danger-600">{backgroundError}</p>
+              <p className="mb-2 text-xs font-semibold text-destructive">{backgroundError}</p>
             )}
-            <div className="relative h-44 overflow-hidden rounded-2xl border border-warm-200 bg-card">
+            <div className="relative h-44 overflow-hidden rounded-surface border border-border bg-card">
               {form.backgroundImage ? (
                 <>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -451,14 +582,14 @@ export default function SchoolProfilePage() {
                   />
                 </>
               ) : (
-                <div className="flex h-full items-center justify-center text-xs font-medium text-warm-400">
+                <div className="flex h-full items-center justify-center text-xs font-medium text-muted-foreground">
                   No background photograph uploaded for this school
                 </div>
               )}
               <div className="absolute inset-0 flex items-center justify-center p-4">
-                <div className="flex max-w-sm items-center gap-3 rounded-2xl border border-white/60 bg-card/95 px-4 py-3 shadow-sm">
+                <div className="flex max-w-sm items-center gap-3 rounded-surface border border-white/60 bg-card/95 px-4 py-3 shadow-sm">
                   <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl text-xs font-bold text-white"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-control text-xs font-bold text-white"
                     style={{ backgroundColor: form.primaryColor || '#174d3c' }}
                   >
                     {form.logo ? (
@@ -469,11 +600,11 @@ export default function SchoolProfilePage() {
                     )}
                   </span>
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-bold text-charcoal-900">
+                    <span className="block truncate text-sm font-bold text-foreground">
                       {form.name || 'Your school'}
                     </span>
                     <span
-                      className="block truncate text-[10px] font-semibold uppercase tracking-wider"
+                      className="block truncate text-overline"
                       style={{ color: form.secondaryColor || '#c66a4a' }}
                     >
                       Dashboard preview
@@ -495,22 +626,19 @@ export default function SchoolProfilePage() {
                 value={form.backgroundPosition || 'center'}
                 disabled={!canManage || !form.backgroundImage}
                 onChange={setField('backgroundPosition')}
-              >
-                <option value="center">Center</option>
-                <option value="top">Top</option>
-                <option value="bottom">Bottom</option>
-                <option value="left">Left</option>
-                <option value="right">Right</option>
-                <option value="left top">Top left</option>
-                <option value="right top">Top right</option>
-                <option value="left bottom">Bottom left</option>
-                <option value="right bottom">Bottom right</option>
-              </Select>
+                options={backgroundPositionOptions}
+                helperText="Choose where the photograph is anchored when it is cropped."
+              />
               <div>
-                <label className="mb-1 block text-xs font-semibold text-charcoal-800">
-                  Overlay opacity: {Math.min(100, Math.max(0, Number(form.backgroundOverlay) || 0))}%
+                <label
+                  htmlFor="background-overlay"
+                  className="mb-1 block text-xs font-semibold text-foreground"
+                >
+                  Overlay opacity:{' '}
+                  {Math.min(100, Math.max(0, Number(form.backgroundOverlay) || 0))}%
                 </label>
                 <input
+                  id="background-overlay"
                   type="range"
                   min={0}
                   max={100}
@@ -525,7 +653,7 @@ export default function SchoolProfilePage() {
                   }
                   className="h-2 w-full cursor-pointer accent-forest-700"
                 />
-                <p className="mt-1 text-[11px] text-warm-500">
+                <p className="mt-1 text-xs text-muted-foreground">
                   Higher values wash the photograph toward ivory for stronger text contrast.
                 </p>
               </div>
@@ -534,19 +662,19 @@ export default function SchoolProfilePage() {
 
           {/* Preset Theme Selection */}
           <div className="space-y-2">
-            <label className="block text-xs font-extrabold uppercase tracking-wider text-charcoal-800">
-              Preset Brand Themes
-            </label>
+            <p className="text-overline">Preset Brand Themes</p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {SCHOOL_THEME_PRESETS.map((preset) => {
                 const isSelected =
                   (form.primaryColor || '#174d3c').toLowerCase() === preset.primary.toLowerCase() &&
-                  (form.secondaryColor || '#c66a4a').toLowerCase() === preset.secondary.toLowerCase();
+                  (form.secondaryColor || '#c66a4a').toLowerCase() ===
+                    preset.secondary.toLowerCase();
                 return (
                   <button
                     key={preset.name}
                     type="button"
                     disabled={!canManage}
+                    aria-pressed={isSelected}
                     onClick={() =>
                       setForm((previous: any) => ({
                         ...previous,
@@ -554,17 +682,19 @@ export default function SchoolProfilePage() {
                         secondaryColor: preset.secondary,
                       }))
                     }
-                    className={`flex items-center gap-2 rounded-xl border p-2 text-left transition-all ${
+                    className={`flex items-center gap-2 rounded-surface border p-2 text-left transition-colors ${
                       isSelected
-                        ? 'border-forest-700 bg-forest-50/60 ring-2 ring-forest-600/30'
-                        : 'border-warm-200 bg-card hover:border-warm-300'
+                        ? 'border-primary bg-accent ring-2 ring-ring/30'
+                        : 'border-border bg-card hover:bg-muted'
                     }`}
                   >
-                    <div className="flex h-5 w-5 shrink-0 overflow-hidden rounded-full border border-warm-200">
+                    <span className="flex h-5 w-5 shrink-0 overflow-hidden rounded-full border border-border">
                       <span className="h-full w-1/2" style={{ backgroundColor: preset.primary }} />
                       <span className="h-full w-1/2" style={{ backgroundColor: preset.secondary }} />
-                    </div>
-                    <span className="truncate text-[11px] font-bold text-charcoal-800">{preset.name}</span>
+                    </span>
+                    <span className="truncate text-xs font-semibold text-foreground">
+                      {preset.name}
+                    </span>
                   </button>
                 );
               })}
@@ -572,18 +702,16 @@ export default function SchoolProfilePage() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="rounded-xl border border-warm-200 p-3">
-              <label className="mb-2 block text-xs font-semibold text-charcoal-800">
-                Primary brand colour
-              </label>
+            <div className="rounded-surface border border-border p-3">
+              <p className="mb-2 text-xs font-semibold text-foreground">Primary brand colour</p>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
                   aria-label="Primary brand colour"
                   disabled={!canManage}
-                  value={form.primaryColor || '#174d3c'}
+                  value={HEX_COLOR.test(form.primaryColor || '') ? form.primaryColor : '#174d3c'}
                   onChange={setField('primaryColor')}
-                  className="h-9 w-12 cursor-pointer rounded-lg border border-warm-200 bg-card p-1"
+                  className="h-9 w-12 cursor-pointer rounded-control border border-border bg-card p-1"
                 />
                 <Input
                   aria-label="Primary colour hex value"
@@ -591,21 +719,26 @@ export default function SchoolProfilePage() {
                   value={form.primaryColor || ''}
                   onChange={setField('primaryColor')}
                   placeholder="#174d3c"
+                  error={
+                    form.primaryColor && !HEX_COLOR.test(form.primaryColor)
+                      ? 'Use a six-digit hex value.'
+                      : undefined
+                  }
                 />
               </div>
             </div>
-            <div className="rounded-xl border border-warm-200 p-3">
-              <label className="mb-2 block text-xs font-semibold text-charcoal-800">
-                Secondary brand colour
-              </label>
+            <div className="rounded-surface border border-border p-3">
+              <p className="mb-2 text-xs font-semibold text-foreground">Secondary brand colour</p>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
                   aria-label="Secondary brand colour"
                   disabled={!canManage}
-                  value={form.secondaryColor || '#c66a4a'}
+                  value={
+                    HEX_COLOR.test(form.secondaryColor || '') ? form.secondaryColor : '#c66a4a'
+                  }
                   onChange={setField('secondaryColor')}
-                  className="h-9 w-12 cursor-pointer rounded-lg border border-warm-200 bg-card p-1"
+                  className="h-9 w-12 cursor-pointer rounded-control border border-border bg-card p-1"
                 />
                 <Input
                   aria-label="Secondary colour hex value"
@@ -613,11 +746,16 @@ export default function SchoolProfilePage() {
                   value={form.secondaryColor || ''}
                   onChange={setField('secondaryColor')}
                   placeholder="#c66a4a"
+                  error={
+                    form.secondaryColor && !HEX_COLOR.test(form.secondaryColor)
+                      ? 'Use a six-digit hex value.'
+                      : undefined
+                  }
                 />
               </div>
             </div>
           </div>
-          <p className="text-[11px] text-warm-500">
+          <p className="text-xs text-muted-foreground">
             Branding is stored per school. Report cards and student ID cards keep using the profile,
             logo, signature and stamp configured below.
           </p>
@@ -628,9 +766,10 @@ export default function SchoolProfilePage() {
           description="Used on official report cards and student ID cards."
           icon={PenTool}
         >
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Input
               label="Principal / Head of School"
+              maxLength={120}
               value={form.principalName || ''}
               disabled={!canManage}
               onChange={setField('principalName')}
@@ -638,14 +777,15 @@ export default function SchoolProfilePage() {
             />
             <Input
               label="School Motto"
+              maxLength={200}
               value={form.motto || ''}
               disabled={!canManage}
               onChange={setField('motto')}
               placeholder="Printed on report cards and ID cards"
             />
           </div>
-          <div className="flex flex-col gap-4 rounded-2xl border border-warm-200 bg-ivory-50 p-4 sm:flex-row sm:items-center">
-            <div className="flex h-16 w-36 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-warm-200 bg-card">
+          <div className="flex flex-col gap-4 rounded-surface border border-border bg-muted/40 p-4 sm:flex-row sm:items-center">
+            <div className="flex h-16 w-36 shrink-0 items-center justify-center overflow-hidden rounded-surface border border-border bg-card">
               {form.signatureUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -654,43 +794,40 @@ export default function SchoolProfilePage() {
                   className="h-full w-full object-contain p-2"
                 />
               ) : (
-                <span className="text-[11px] font-semibold text-warm-400">No signature</span>
+                <span className="text-xs font-semibold text-muted-foreground">No signature</span>
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-charcoal-900">Principal signature</p>
-              <p className="text-[11px] leading-snug text-warm-500">
+              <p className="text-sm font-semibold text-foreground">Principal signature</p>
+              <p className="text-xs leading-snug text-muted-foreground">
                 A transparent PNG works best. It is printed above the principal&apos;s name on
                 report cards.
               </p>
               {signatureError && (
-                <p className="mt-1 text-[11px] font-semibold text-danger-600">{signatureError}</p>
+                <p className="mt-1 text-xs font-semibold text-destructive">{signatureError}</p>
               )}
               {canManage && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    variant="outline"
+                    size="sm"
                     onClick={() => signatureInputRef.current?.click()}
-                    disabled={signatureBusy}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-warm-200 bg-card px-3 py-1.5 text-xs font-semibold text-charcoal-900 transition hover:bg-warm-50 disabled:opacity-60"
+                    isLoading={signatureBusy}
+                    leftIcon={<ImagePlus className="h-3.5 w-3.5" />}
                   >
-                    {signatureBusy ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <ImagePlus className="h-3.5 w-3.5" />
-                    )}
                     {form.signatureUrl ? 'Change signature' : 'Upload signature'}
-                  </button>
+                  </Button>
                   {form.signatureUrl && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       onClick={() =>
                         setForm((previous: any) => ({ ...previous, signatureUrl: '' }))
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-warm-500 transition hover:text-danger-600"
+                      leftIcon={<Trash2 className="h-3.5 w-3.5" />}
                     >
-                      <Trash2 className="h-3.5 w-3.5" /> Remove
-                    </button>
+                      Remove
+                    </Button>
                   )}
                 </div>
               )}
@@ -703,40 +840,47 @@ export default function SchoolProfilePage() {
               onChange={(event) => handleSignatureFile(event.target.files?.[0])}
             />
           </div>
-          <div className="flex flex-col gap-4 rounded-2xl border border-warm-200 bg-ivory-50 p-4 sm:flex-row sm:items-center">
-            <div className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-warm-200 bg-card">
+          <div className="flex flex-col gap-4 rounded-surface border border-border bg-muted/40 p-4 sm:flex-row sm:items-center">
+            <div className="flex h-16 w-24 shrink-0 items-center justify-center overflow-hidden rounded-surface border border-border bg-card">
               {form.stampUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={form.stampUrl} alt="School stamp preview" className="h-full w-full object-contain p-2" />
+                <img
+                  src={form.stampUrl}
+                  alt="School stamp preview"
+                  className="h-full w-full object-contain p-2"
+                />
               ) : (
-                <span className="text-[11px] font-semibold text-warm-400">No stamp</span>
+                <span className="text-xs font-semibold text-muted-foreground">No stamp</span>
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-charcoal-900">Official school stamp</p>
-              <p className="text-[11px] leading-snug text-warm-500">
+              <p className="text-sm font-semibold text-foreground">Official school stamp</p>
+              <p className="text-xs leading-snug text-muted-foreground">
                 Optional stamp image printed beside the signature on report cards and ID cards.
               </p>
-              {stampError && <p className="mt-1 text-[11px] font-semibold text-danger-600">{stampError}</p>}
+              {stampError && (
+                <p className="mt-1 text-xs font-semibold text-destructive">{stampError}</p>
+              )}
               {canManage && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    variant="outline"
+                    size="sm"
                     onClick={() => stampInputRef.current?.click()}
-                    disabled={stampBusy}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-warm-200 bg-card px-3 py-1.5 text-xs font-semibold text-charcoal-900 transition hover:bg-warm-50 disabled:opacity-60"
+                    isLoading={stampBusy}
+                    leftIcon={<ImagePlus className="h-3.5 w-3.5" />}
                   >
-                    {stampBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />}
                     {form.stampUrl ? 'Change stamp' : 'Upload stamp'}
-                  </button>
+                  </Button>
                   {form.stampUrl && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       onClick={() => setForm((previous: any) => ({ ...previous, stampUrl: '' }))}
-                      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-warm-500 transition hover:text-danger-600"
+                      leftIcon={<Trash2 className="h-3.5 w-3.5" />}
                     >
-                      <Trash2 className="h-3.5 w-3.5" /> Remove
-                    </button>
+                      Remove
+                    </Button>
                   )}
                 </div>
               )}
@@ -756,7 +900,7 @@ export default function SchoolProfilePage() {
           description="The public contact details shown on receipts, invitations and reports."
           icon={Mail}
         >
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Input
               label="Public Email"
               type="email"
@@ -766,6 +910,7 @@ export default function SchoolProfilePage() {
             />
             <Input
               label="Primary Phone"
+              maxLength={40}
               value={form.phone || ''}
               disabled={!canManage}
               onChange={setField('phone')}
@@ -776,6 +921,7 @@ export default function SchoolProfilePage() {
             label="Physical Address"
             as="textarea"
             rows={3}
+            maxLength={300}
             value={form.address || ''}
             disabled={!canManage}
             onChange={setField('address')}
@@ -788,33 +934,27 @@ export default function SchoolProfilePage() {
           description="Timezone and currency applied across the school workspace."
           icon={Globe}
         >
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Select
               label="Timezone"
               value={form.timezone || 'UTC'}
               disabled={!canManage}
               onChange={setField('timezone')}
-            >
-              {TIMEZONES.map((tz) => (
-                <option key={tz} value={tz}>
-                  {tz}
-                </option>
-              ))}
-            </Select>
+              options={timezoneOptions.map((tz) => ({ value: tz, label: tz }))}
+              searchable
+              placeholder="Choose a timezone"
+            />
             <Select
               label="Currency"
               value={form.currency || 'USD'}
               disabled={!canManage}
               onChange={setField('currency')}
-            >
-              {CURRENCIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </Select>
+              options={currencyOptions.map((code) => ({ value: code, label: code }))}
+              searchable
+              placeholder="Choose a currency"
+            />
           </div>
-          <p className="text-[11px] text-warm-500">
+          <p className="text-xs text-muted-foreground">
             Date and time formatting preferences are managed under Settings → Localization &amp;
             Region.
           </p>
@@ -823,19 +963,15 @@ export default function SchoolProfilePage() {
         <SettingsSection
           title="Attendance Schedule"
           description="School start, late arrival and closing times are managed in Attendance Settings."
-          icon={Globe}
+          icon={CalendarClock}
         >
-          <p className="text-xs font-medium text-warm-600">
-            Open{' '}
-            <a
-              href="/settings/attendance"
-              className="font-bold text-forest-700 underline underline-offset-2 hover:text-forest-900"
-            >
-              Attendance Settings
-            </a>{' '}
-            to change opening, attendance start, late grace, deadline and closing times, or guardian
-            notification rules.
-          </p>
+          <SettingRow
+            label="Attendance Settings"
+            description="Opening, attendance start, late grace, deadline and closing times, plus guardian notification rules."
+            icon={CalendarClock}
+            href="/settings/attendance"
+            canManage={canManage}
+          />
         </SettingsSection>
 
         <SettingsSection
@@ -843,26 +979,31 @@ export default function SchoolProfilePage() {
           description="Read-only facts about your school's workspace."
           icon={ShieldCheck}
         >
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
-            <div className="p-3 rounded-lg border border-warm-200">
-              <p className="text-[10px] uppercase font-bold text-warm-400">Status</p>
-              <Badge variant={statusVariant} className="mt-1">
-                {school?.status || 'UNKNOWN'}
-              </Badge>
+          <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-3">
+            <div className="rounded-surface border border-border p-3">
+              <p className="text-overline text-muted-foreground">Status</p>
+              <div className="mt-1">
+                <StatusBadge status={school?.status} />
+              </div>
             </div>
-            <div className="p-3 rounded-lg border border-warm-200">
-              <p className="text-[10px] uppercase font-bold text-warm-400">Workspace Slug</p>
-              <p className="mt-1 font-semibold text-charcoal-900 break-all">
-                {school?.slug || '—'}
-              </p>
+            <div className="rounded-surface border border-border p-3">
+              <p className="text-overline text-muted-foreground">Workspace Slug</p>
+              <p className="mt-1 break-all font-semibold text-foreground">{school?.slug || '—'}</p>
             </div>
-            <div className="p-3 rounded-lg border border-warm-200">
-              <p className="text-[10px] uppercase font-bold text-warm-400">Since</p>
-              <p className="mt-1 font-semibold text-charcoal-900">
+            <div className="rounded-surface border border-border p-3">
+              <p className="text-overline text-muted-foreground">Since</p>
+              <p className="mt-1 font-semibold text-foreground">
                 {school?.createdAt ? new Date(school.createdAt).toLocaleDateString() : '—'}
               </p>
             </div>
           </div>
+          <p className="text-xs text-muted-foreground">
+            Need to review who can change these settings?{' '}
+            <Link href="/dashboard/users" className="font-semibold text-primary hover:underline">
+              Open Users &amp; Permissions
+            </Link>
+            .
+          </p>
         </SettingsSection>
       </form>
     </div>

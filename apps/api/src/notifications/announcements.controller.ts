@@ -35,6 +35,7 @@ export class AnnouncementsController {
       schoolId,
       audienceType,
       canManage ? undefined : AnnouncementStatus.PUBLISHED,
+      canManage ? undefined : { userId: user.id, roles },
     );
   }
 

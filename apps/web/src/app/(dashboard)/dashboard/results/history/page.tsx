@@ -1,13 +1,35 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { ArrowLeft, FileSpreadsheet, RefreshCw, AlertCircle } from 'lucide-react';
-import { apiFetch } from '@/lib/api/client';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { apiFetch, apiFetchBlob, ApiError } from '@/lib/api/client';
+import { useAuth } from '@/context/auth-context';
+import { PageHeader } from '@/components/layout/page-header';
 import { showFeedback } from '@/components/layout/global-feedback';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { Select } from '@/components/ui/input';
 import { SkeletonTable } from '@/components/ui/loading-state';
+import { Pagination } from '@/components/ui/pagination';
+import { SearchField } from '@/components/ui/search-field';
+import { StatusBadge } from '@/components/ui/badge';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Download, FileSpreadsheet, RefreshCw, UploadCloud } from 'lucide-react';
+
+const PAGE_SIZE = 10;
 
 interface HistoryGroup {
   id: string;
@@ -18,168 +40,306 @@ interface HistoryGroup {
   published: number;
   generated: number;
   draft: number;
+  locked: number;
   lastPublishedAt: string | null;
 }
 
+function formatDateTime(value?: string | null) {
+  if (!value) return 'Not published';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+}
+
+function groupStatus(group: HistoryGroup) {
+  if (group.locked > 0 && group.published === 0 && group.generated === 0) return 'LOCKED';
+  if (group.published > 0 || group.locked > 0) return 'PUBLISHED';
+  if (group.generated > 0) return 'GENERATED';
+  return 'DRAFT';
+}
+
 export default function ResultHistoryPage() {
+  const { activeSchoolId } = useAuth();
+  const router = useRouter();
+
   const [groups, setGroups] = useState<HistoryGroup[]>([]);
+  const [years, setYears] = useState<{ id: string; name: string }[]>([]);
+  const [academicYearId, setAcademicYearId] = useState('');
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [page, setPage] = useState(1);
 
-  async function publishBatch(group: HistoryGroup) {
-    setBusyId(group.id);
-    setError(null);
-    try {
-      const result = await apiFetch('/results/report-cards/publish', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          classId: group.class?.id,
-          academicYearId: group.academicYear?.id,
-          termId: group.term?.id,
-        }),
-      });
-      showFeedback('SUCCESS', result?.message || 'Report cards published successfully.');
-      await load();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Could not publish these report cards.';
-      setError(message);
-      showFeedback('ERROR', message);
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const [publishTarget, setPublishTarget] = useState<HistoryGroup | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setError('');
     try {
-      const data = await apiFetch('/results/history');
-      setGroups(Array.isArray(data) ? data : []);
+      const params = new URLSearchParams();
+      if (academicYearId) params.set('academicYearId', academicYearId);
+      const [historyData, yearData] = await Promise.all([
+        apiFetch(`/results/history${params.toString() ? `?${params.toString()}` : ''}`),
+        apiFetch('/academic-years').catch(() => []),
+      ]);
+      setGroups(Array.isArray(historyData) ? historyData : []);
+      setYears(
+        (Array.isArray(yearData) ? yearData : []).map((year: any) => ({ id: year.id, name: year.name })),
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load the results archive.');
+      setGroups([]);
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }
+  }, [academicYearId]);
 
   useEffect(() => {
-    load();
-  }, []);
+    if (!activeSchoolId) return;
+    void load();
+  }, [activeSchoolId, load]);
 
-  const publicationLabel = (group: HistoryGroup) => {
-    if (group.published > 0) return { text: 'PUBLISHED', className: 'bg-sage-100 text-forest-800' };
-    if (group.generated > 0) return { text: 'GENERATED', className: 'bg-warning-100 text-warning-800' };
-    return { text: 'DRAFT', className: 'bg-warm-100 text-warm-700' };
-  };
+  useEffect(() => {
+    setPage(1);
+  }, [academicYearId, search]);
+
+  const visible = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return groups;
+    return groups.filter((group) =>
+      [group.class?.name, group.term?.name, group.academicYear?.name]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(term)),
+    );
+  }, [groups, search]);
+
+  const paged = useMemo(
+    () => visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [visible, page],
+  );
+
+  async function publishBatch(group: HistoryGroup) {
+    if (!group.class?.id || !group.academicYear?.id) {
+      showFeedback('ERROR', 'This batch has no class or academic year, so it cannot be published.');
+      return;
+    }
+    setPublishing(true);
+    try {
+      const result: any = await apiFetch('/results/report-cards/publish', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          classId: group.class.id,
+          academicYearId: group.academicYear.id,
+          termId: group.term?.id ?? null,
+        }),
+      });
+      showFeedback('SUCCESS', result?.message || 'Report cards published.');
+      setPublishTarget(null);
+      await load();
+    } catch (err) {
+      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  async function downloadBatch(group: HistoryGroup) {
+    if (!group.class?.id || !group.academicYear?.id) {
+      showFeedback('ERROR', 'This batch has no class or academic year, so it cannot be downloaded.');
+      return;
+    }
+    setDownloadingId(group.id);
+    try {
+      const params = new URLSearchParams({
+        classId: group.class.id,
+        academicYearId: group.academicYear.id,
+      });
+      if (group.term?.id) params.set('termId', group.term.id);
+      const { blob, filename } = await apiFetchBlob(`/results/report-cards/batch/pdf?${params.toString()}`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename || 'report-cards.pdf';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
+    } finally {
+      setDownloadingId(null);
+    }
+  }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/dashboard/results"
-            aria-label="Back to results"
-            className="rounded-xl border border-warm-200 bg-card p-2.5 text-warm-600 transition-colors hover:text-charcoal-900"
-          >
-            <ArrowLeft size={18} />
-          </Link>
-          <div>
-            <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
-              <FileSpreadsheet className="text-forest-700" /> Results Archive
-            </h1>
-            <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
-              Report card batches actually generated for each academic year, term and class.
-            </p>
-          </div>
-        </div>
-        <Button variant="outline" size="sm" onClick={load} isLoading={loading} leftIcon={<RefreshCw size={15} />}>
-          Refresh
-        </Button>
-      </div>
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Academic"
+        title="Results history"
+        description="Every report card batch stored for your school, grouped by academic year, term and class, with the publication state recorded for each batch."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void load()}
+              isLoading={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
+            </Button>
+            <Button variant="primary" size="sm" onClick={() => router.push('/dashboard/results')}>
+              Back to results
+            </Button>
+          </>
+        }
+      />
 
-      {error && (
-        <div role="alert" className="flex items-start gap-3 rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-medium text-danger-800">
-          <AlertCircle size={18} className="mt-0.5 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {loading ? (
-        <SkeletonTable />
-      ) : groups.length === 0 ? (
-        <EmptyState
-          title="No report cards generated yet"
-          description="Once results are calculated and report cards generated, each publication batch will appear here."
-          icon={<FileSpreadsheet className="h-8 w-8" />}
-          actionButton={
-            <Link href="/dashboard/results">
-              <Button variant="primary" size="sm">Go to Results</Button>
-            </Link>
-          }
-        />
-      ) : (
-        <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-warm-200">
-              <thead className="bg-ivory-50">
-                <tr>
-                  <th className="px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-6">Academic Year / Term</th>
-                  <th className="px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-6">Class</th>
-                  <th className="px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-6">Report Cards</th>
-                  <th className="px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-6">Status</th>
-                  <th className="px-4 py-3.5 text-right text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-6">Last Published</th>
-                  <th className="px-4 py-3.5 text-right text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-6">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-warm-100 bg-card">
-                {groups.map((group) => {
-                  const status = publicationLabel(group);
-                  return (
-                    <tr key={group.id} className="transition-colors hover:bg-sage-50/30">
-                      <td className="px-4 py-4 sm:px-6">
-                        <p className="text-xs font-bold text-charcoal-900 sm:text-sm">{group.academicYear?.name || '—'}</p>
-                        <p className="text-[11px] font-medium text-warm-500">{group.term?.name || 'Full year'}</p>
-                      </td>
-                      <td className="px-4 py-4 text-xs font-semibold text-warm-700 sm:px-6 sm:text-sm">{group.class?.name || '—'}</td>
-                      <td className="px-4 py-4 sm:px-6">
-                        <p className="text-xs font-semibold text-warm-700 sm:text-sm">{group.totalStudents} learners</p>
-                        <p className="text-[11px] text-warm-500">
-                          {group.published} published · {group.generated} generated · {group.draft} draft
-                        </p>
-                      </td>
-                      <td className="px-4 py-4 sm:px-6">
-                        <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-tight ${status.className}`}>
-                          {status.text}
-                        </span>
-                      </td>
-                      <td className="px-4 py-4 text-right text-xs font-semibold text-warm-500 sm:px-6">
-                        {group.lastPublishedAt ? new Date(group.lastPublishedAt).toLocaleDateString() : 'Not published'}
-                      </td>
-                      <td className="px-4 py-4 text-right sm:px-6">
-                        {group.generated > 0 ? (
-                          <Button
-                            size="xs"
-                            variant="primary"
-                            isLoading={busyId === group.id}
-                            onClick={() => publishBatch(group)}
-                          >
-                            Publish
-                          </Button>
-                        ) : (
-                          <span className="text-[11px] font-semibold text-warm-400">
-                            {group.published > 0 ? 'Published' : '—'}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+      <Card className="p-4 sm:p-5">
+        <FilterBar
+          activeCount={[academicYearId, search.trim()].filter(Boolean).length}
+          onReset={() => {
+            setAcademicYearId('');
+            setSearch('');
+          }}
+        >
+          <div className="w-full sm:w-64">
+            <Select
+              label="Academic year"
+              value={academicYearId}
+              onChange={(event) => setAcademicYearId(event.target.value)}
+              options={[{ value: '', label: 'All academic years' }, ...years.map((year) => ({ value: year.id, label: year.name }))]}
+            />
           </div>
-        </div>
-      )}
+          <div className="w-full sm:w-72">
+            <SearchField value={search} onValueChange={setSearch} placeholder="Search class, term or year" />
+          </div>
+        </FilterBar>
+      </Card>
+
+      <Card className="overflow-hidden">
+        {loading ? (
+          <div className="p-4 sm:p-6">
+            <SkeletonTable rows={6} />
+          </div>
+        ) : error ? (
+          <div className="p-4 sm:p-6">
+            <ErrorState
+              title="The results archive could not be loaded"
+              description={error}
+              action={
+                <Button variant="outline" size="sm" onClick={() => void load()}>
+                  Try again
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <>
+            <TableContainer>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Academic year</TableHead>
+                    <TableHead>Term</TableHead>
+                    <TableHead>Class</TableHead>
+                    <TableHead align="right">Cards</TableHead>
+                    <TableHead align="right">Published</TableHead>
+                    <TableHead align="right">Generated</TableHead>
+                    <TableHead align="right">Locked</TableHead>
+                    <TableHead align="right">Draft</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Last published</TableHead>
+                    <TableHead align="right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {paged.length === 0 ? (
+                    <TableEmptyRow colSpan={11}>
+                      <EmptyState
+                        icon={<FileSpreadsheet className="h-6 w-6" />}
+                        title="No report card batches"
+                        description="Generate report cards for a class and every batch will be listed here with its publication state."
+                      />
+                    </TableEmptyRow>
+                  ) : (
+                    paged.map((group) => {
+                      const scoped = Boolean(group.class?.id && group.academicYear?.id);
+                      return (
+                        <TableRow key={group.id}>
+                          <TableCell className="font-medium text-foreground">
+                            {group.academicYear?.name || '—'}
+                          </TableCell>
+                          <TableCell>{group.term?.name || 'Annual'}</TableCell>
+                          <TableCell>{group.class?.name || '—'}</TableCell>
+                          <TableCell align="right">{group.totalStudents}</TableCell>
+                          <TableCell align="right">{group.published}</TableCell>
+                          <TableCell align="right">{group.generated}</TableCell>
+                          <TableCell align="right">{group.locked}</TableCell>
+                          <TableCell align="right">{group.draft}</TableCell>
+                          <TableCell>
+                            <StatusBadge status={groupStatus(group)} />
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {formatDateTime(group.lastPublishedAt)}
+                          </TableCell>
+                          <TableCell align="right">
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                variant="outline"
+                                size="xs"
+                                disabled={!scoped}
+                                isLoading={downloadingId === group.id}
+                                leftIcon={<Download className="h-3.5 w-3.5" />}
+                                onClick={() => void downloadBatch(group)}
+                              >
+                                PDF
+                              </Button>
+                              <Button
+                                variant="primary"
+                                size="xs"
+                                disabled={!scoped || group.generated === 0}
+                                leftIcon={<UploadCloud className="h-3.5 w-3.5" />}
+                                onClick={() => setPublishTarget(group)}
+                              >
+                                Publish
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+            {visible.length > 0 ? (
+              <div className="border-t border-border px-4 py-3">
+                <Pagination page={page} pageSize={PAGE_SIZE} total={visible.length} onPageChange={setPage} />
+              </div>
+            ) : null}
+          </>
+        )}
+      </Card>
+
+      <ConfirmDialog
+        isOpen={publishTarget !== null}
+        onClose={() => (publishing ? undefined : setPublishTarget(null))}
+        onConfirm={() => publishTarget && void publishBatch(publishTarget)}
+        title="Publish report cards"
+        description={
+          publishTarget
+            ? `This approves and publishes the ${publishTarget.generated} generated report card${
+                publishTarget.generated === 1 ? '' : 's'
+              } for ${publishTarget.class?.name || 'this class'}${
+                publishTarget.term?.name ? ` · ${publishTarget.term.name}` : ' · annual'
+              }. Students and guardians will be able to download them.`
+            : undefined
+        }
+        confirmLabel="Publish report cards"
+        isLoading={publishing}
+      />
     </div>
   );
 }

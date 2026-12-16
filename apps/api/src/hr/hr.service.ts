@@ -787,6 +787,10 @@ export class HRService {
               { firstName: { contains: search, mode: 'insensitive' } },
               { lastName: { contains: search, mode: 'insensitive' } },
               { employeeId: { contains: search, mode: 'insensitive' } },
+              // Records that have no login account yet only carry their own
+              // email/phone, so the linked account must not be the only match.
+              { email: { contains: search, mode: 'insensitive' } },
+              { phone: { contains: search, mode: 'insensitive' } },
               { user: { email: { contains: search, mode: 'insensitive' } } },
             ],
           }
@@ -823,10 +827,44 @@ export class HRService {
   }
 
   // Leave Management
-  async createLeaveType(schoolId: string, dto: CreateLeaveTypeDto) {
-    return this.prisma.leaveType.create({
-      data: { ...dto, schoolId }
+  async createLeaveType(schoolId: string, dto: CreateLeaveTypeDto, actorId?: string) {
+    const name = dto.name?.trim();
+    const code = dto.code?.trim().toUpperCase();
+    if (!name || !code) {
+      throw new BadRequestException('Leave type name and code are required.');
+    }
+
+    const [sameName, sameCode] = await Promise.all([
+      this.prisma.leaveType.findFirst({
+        where: { schoolId, name: { equals: name, mode: 'insensitive' } },
+        select: { id: true },
+      }),
+      this.prisma.leaveType.findFirst({ where: { schoolId, code }, select: { id: true } }),
+    ]);
+    if (sameName) throw new ConflictException('A leave type with this name already exists.');
+    if (sameCode) throw new ConflictException('A leave type with this code already exists.');
+
+    const created = await this.prisma.leaveType.create({
+      data: {
+        schoolId,
+        name,
+        code,
+        allowanceDays: dto.allowanceDays,
+        accrualMethod: dto.accrualMethod?.trim() || 'FIXED',
+        requiresDocuments: dto.requiresDocuments ?? false,
+      },
     });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'LEAVE_TYPE_CREATED',
+      module: 'HR',
+      resourceId: created.id,
+      metadata: { name: created.name, code: created.code },
+    });
+
+    return created;
   }
 
   async getLeaveTypes(schoolId: string) {
@@ -1046,25 +1084,111 @@ export class HRService {
   }
 
   // Attendance
+  /**
+   * `staff_attendance.date` is a Postgres `date` column, so every write and
+   * read has to agree on the same day boundary. Normalising to UTC midnight
+   * keeps a record saved for "2026-01-05" visible when the directory is
+   * queried for the same calendar date, whatever the server timezone is.
+   */
+  private toUtcDay(value: Date | string) {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      throw new BadRequestException('Invalid attendance date');
+    }
+    return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  }
+
   async markAttendance(schoolId: string, dto: MarkStaffAttendanceDto, actorId: string) {
-    return this.prisma.staffAttendance.upsert({
+    const staffId = dto.staffId?.trim() || undefined;
+    const teacherId = dto.teacherId?.trim() || undefined;
+
+    if (!staffId && !teacherId) {
+      throw new BadRequestException('Select the employee this attendance record belongs to.');
+    }
+    if (staffId && teacherId) {
+      throw new BadRequestException('Provide either a staff id or a teacher id, not both.');
+    }
+
+    if (staffId) {
+      const staff = await this.prisma.staff.findFirst({
+        where: { id: staffId, schoolId },
+        select: { id: true },
+      });
+      if (!staff) throw new NotFoundException('Staff member not found in this school.');
+    } else {
+      const teacher = await this.prisma.teacher.findFirst({
+        where: { id: teacherId, schoolId },
+        select: { id: true },
+      });
+      if (!teacher) throw new NotFoundException('Teacher not found in this school.');
+    }
+
+    const date = this.toUtcDay(dto.date);
+    const values = {
+      status: dto.status,
+      checkIn: dto.checkIn ?? null,
+      checkOut: dto.checkOut ?? null,
+      notes: dto.notes?.trim() || null,
+    };
+
+    // `staffId` and `teacherId` are nullable, so the compound unique on
+    // (schoolId, staffId, teacherId, date) can never match a row where one side
+    // is null — Postgres does not treat nulls as equal. `upsert` therefore
+    // always inserted and duplicated every record. Look the row up explicitly.
+    const existing = await this.prisma.staffAttendance.findFirst({
       where: {
-        schoolId_staffId_teacherId_date: {
-          schoolId,
-          staffId: dto.staffId || null,
-          teacherId: dto.teacherId || null,
-          date: dto.date
-        }
+        schoolId,
+        date,
+        ...(staffId ? { staffId } : { teacherId }),
       },
-      update: { ...dto, recordedById: actorId },
-      create: { ...dto, schoolId, recordedById: actorId }
+      select: { id: true },
     });
+
+    const include = {
+      staff: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
+      teacher: { select: { id: true, firstName: true, lastName: true, employeeId: true } },
+    };
+
+    const record = existing
+      ? await this.prisma.staffAttendance.update({
+          where: { id: existing.id },
+          data: { ...values, recordedById: actorId },
+          include,
+        })
+      : await this.prisma.staffAttendance.create({
+          data: {
+            schoolId,
+            date,
+            staffId: staffId ?? null,
+            teacherId: teacherId ?? null,
+            ...values,
+            recordedById: actorId,
+          },
+          include,
+        });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: existing ? 'STAFF_ATTENDANCE_UPDATED' : 'STAFF_ATTENDANCE_RECORDED',
+      module: 'HR',
+      resourceId: record.id,
+      metadata: {
+        date: date.toISOString().slice(0, 10),
+        status: record.status,
+        staffId: staffId ?? null,
+        teacherId: teacherId ?? null,
+      },
+    });
+
+    return record;
   }
 
   async getAttendance(schoolId: string, date: Date) {
     return this.prisma.staffAttendance.findMany({
-      where: { schoolId, date },
-      include: { staff: true, teacher: true }
+      where: { schoolId, date: this.toUtcDay(date) },
+      include: { staff: true, teacher: true },
+      orderBy: { createdAt: 'asc' },
     });
   }
 

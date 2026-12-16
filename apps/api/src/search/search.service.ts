@@ -1,12 +1,16 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { SearchableEntityType, SearchIndex, SavedSearch, SearchHistory } from '@prisma/client';
+import { AudienceType, SearchableEntityType, SearchIndex, SavedSearch, SearchHistory } from '@prisma/client';
 import { GlobalSearchDto, AdvancedSearchDto, SaveSearchDto, SearchResult } from './dto/search.dto';
 import { IndexingService } from './indexing.service';
+import { TeacherAccessService } from '../common/access/teacher-access.service';
 
 @Injectable()
 export class SearchService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private access: TeacherAccessService,
+  ) {}
 
   async globalSearch(schoolId: string, userId: string, roles: string[], dto: GlobalSearchDto): Promise<SearchResult[]> {
     const { q, entities, module } = dto;
@@ -86,7 +90,11 @@ export class SearchService {
       const metadataFilters: any[] = [];
       for (const [key, value] of Object.entries(filters)) {
         if (!key || value === undefined || value === null || value === '') continue;
-        // In this implementation, we map filters to the metadata JSON field.
+        // `status` is indexed as a column; every other key lives in the metadata JSON.
+        if (key === 'status') {
+          where.status = value;
+          continue;
+        }
         metadataFilters.push({ metadata: { path: [key], equals: value } });
       }
       if (metadataFilters.length > 0) where.AND = metadataFilters;
@@ -136,18 +144,38 @@ export class SearchService {
     return results.map(item => this.mapToSearchResult(item, roles));
   }
 
-  async suggest(schoolId: string, q: string): Promise<string[]> {
+  /**
+   * Type-ahead titles. Suggestions are drawn from the same school-wide index
+   * as global search, so they must go through the identical role filter —
+   * otherwise a student could enumerate every student, invoice and staff title
+   * in the school one prefix at a time.
+   */
+  async suggest(
+    schoolId: string,
+    q: string,
+    userId?: string,
+    roles: string[] = [],
+  ): Promise<string[]> {
     const results = await this.prisma.searchIndex.findMany({
       where: {
         schoolId,
         title: { startsWith: q, mode: 'insensitive' },
       },
-      select: { title: true },
+      select: { id: true, entityId: true, entityType: true, title: true },
       distinct: ['title'],
-      take: 10,
+      take: 50,
     });
 
-    return results.map(r => r.title);
+    const visible = userId
+      ? await this.filterByPermissions(
+          schoolId,
+          userId,
+          roles,
+          results as unknown as SearchIndex[],
+        )
+      : results;
+
+    return visible.slice(0, 10).map((r) => r.title);
   }
 
   async saveSearch(schoolId: string, userId: string, dto: SaveSearchDto) {
@@ -211,27 +239,23 @@ export class SearchService {
     const actionsMap: Partial<Record<SearchableEntityType, any[]>> = {
       STUDENT: [
         { id: 'view-profile', title: 'View Profile', icon: 'User', route: `/dashboard/students/${entityId}`, roles: [] },
-        { id: 'view-results', title: 'View Results', icon: 'Award', route: `/dashboard/students/${entityId}/results`, roles: ['TEACHER', 'SCHOOL_ADMIN', 'PRINCIPAL'] },
-        { id: 'view-attendance', title: 'View Attendance', icon: 'Calendar', route: `/dashboard/students/${entityId}/attendance`, roles: ['TEACHER', 'SCHOOL_ADMIN'] },
-        { id: 'view-fees', title: 'View Fees', icon: 'DollarSign', route: `/dashboard/students/${entityId}/fees`, roles: ['ACCOUNTANT', 'SCHOOL_ADMIN'] },
+        { id: 'view-results', title: 'View Results', icon: 'Award', route: '/dashboard/results', roles: ['TEACHER', 'SCHOOL_ADMIN', 'PRINCIPAL'] },
+        { id: 'view-attendance', title: 'View Attendance', icon: 'Calendar', route: '/dashboard/attendance/history', roles: ['TEACHER', 'SCHOOL_ADMIN'] },
+        { id: 'view-fees', title: 'View Fees', icon: 'DollarSign', route: '/dashboard/finance/invoices', roles: ['ACCOUNTANT', 'SCHOOL_ADMIN'] },
       ],
       TEACHER: [
         { id: 'view-profile', title: 'View Profile', icon: 'User', route: `/dashboard/teachers/${entityId}`, roles: ['SCHOOL_ADMIN', 'PRINCIPAL'] },
-        { id: 'view-timetable', title: 'Timetable', icon: 'Clock', route: `/dashboard/teachers/${entityId}/timetable`, roles: [] },
-        { id: 'assign-classes', title: 'Assign Classes', icon: 'PlusSquare', route: `/dashboard/teachers/${entityId}/assignments`, roles: ['SCHOOL_ADMIN'] },
+        { id: 'view-timetable', title: 'Timetable', icon: 'Clock', route: '/dashboard/academics/timetable', roles: [] },
       ],
       INVOICE: [
-        { id: 'view-invoice', title: 'View Invoice', icon: 'FileText', route: `/dashboard/finance/invoices/${entityId}`, roles: [] },
-        { id: 'record-payment', title: 'Record Payment', icon: 'DollarSign', route: `/dashboard/finance/payments/create?invoiceId=${entityId}`, roles: ['ACCOUNTANT', 'SCHOOL_ADMIN'] },
-        { id: 'send-reminder', title: 'Send Reminder', icon: 'Mail', route: '#', roles: ['ACCOUNTANT', 'SCHOOL_ADMIN'] },
+        { id: 'view-invoice', title: 'View Invoices', icon: 'FileText', route: '/dashboard/finance/invoices', roles: [] },
+        { id: 'record-payment', title: 'Record Payment', icon: 'DollarSign', route: '/dashboard/finance/payments', roles: ['ACCOUNTANT', 'SCHOOL_ADMIN'] },
       ],
       LIBRARY_BOOK: [
-        { id: 'view-book', title: 'Book Details', icon: 'Book', route: `/dashboard/library/books/${entityId}`, roles: [] },
-        { id: 'issue-copy', title: 'Issue Copy', icon: 'ArrowUpRight', route: `/dashboard/library/loans/create?bookId=${entityId}`, roles: ['LIBRARIAN', 'SCHOOL_ADMIN'] },
+        { id: 'view-book', title: 'Book Details', icon: 'Book', route: '/dashboard/library', roles: [] },
       ],
       ADMISSION_APPLICATION: [
         { id: 'view-app', title: 'Review Application', icon: 'FileText', route: `/dashboard/admissions/applications/${entityId}`, roles: ['ADMISSIONS_OFFICER', 'SCHOOL_ADMIN'] },
-        { id: 'schedule-interview', title: 'Schedule Interview', icon: 'Calendar', route: `/dashboard/admissions/applications/${entityId}/interview`, roles: ['ADMISSIONS_OFFICER', 'SCHOOL_ADMIN'] },
       ]
     };
 
@@ -241,70 +265,202 @@ export class SearchService {
 
   private async filterByPermissions(schoolId: string, userId: string, roles: string[], results: SearchIndex[]): Promise<SearchIndex[]> {
     // Objective 2, 29, 31-35: Security & Role-based Scoping
-    if (roles.includes('SCHOOL_ADMIN') || roles.includes('PRINCIPAL')) return results;
+    const roleSet = new Set<string>(roles);
+    if (roleSet.has('ADMIN')) roleSet.add('SCHOOL_ADMIN');
+    if (roleSet.has('PARENT')) roleSet.add('GUARDIAN');
+    if (roleSet.has('SUPER_ADMIN')) roleSet.add('PLATFORM_SUPER_ADMIN');
+    const names = [...roleSet];
+
+    if (names.includes('SCHOOL_ADMIN') || names.includes('PRINCIPAL')) return results;
+    if (names.includes('SUPER_ADMIN') || names.includes('PLATFORM_SUPER_ADMIN')) {
+      return results.filter((r) => ['SCHOOL', 'SUBSCRIPTION', 'PLAN', 'USER'].includes(r.entityType));
+    }
 
     const allowedTypes: SearchableEntityType[] = ['ANNOUNCEMENT', 'SUBJECT', 'CLASS'];
 
-    if (roles.includes('TEACHER')) {
-        allowedTypes.push('STUDENT', 'ASSESSMENT', 'RESULT', 'SECTION', 'ACADEMIC_YEAR', 'TERM', 'CONVERSATION', 'DOCUMENT');
+    if (names.includes('TEACHER')) {
+      // Staff, vehicle and admission documents are indexed with their file
+      // URL, so they stay out of a teacher's search results.
+      allowedTypes.push('STUDENT', 'ASSESSMENT', 'RESULT', 'SECTION', 'ACADEMIC_YEAR', 'TERM', 'CONVERSATION');
     }
-    if (roles.includes('ACCOUNTANT')) {
-        allowedTypes.push('INVOICE', 'PAYMENT', 'RECEIPT', 'STUDENT');
+    if (names.includes('ACCOUNTANT')) {
+      allowedTypes.push('INVOICE', 'PAYMENT', 'RECEIPT', 'STUDENT');
     }
-    if (roles.includes('LIBRARIAN')) {
-        allowedTypes.push('LIBRARY_BOOK', 'LIBRARY_COPY', 'LIBRARY_LOAN', 'STUDENT');
+    if (names.includes('LIBRARIAN')) {
+      allowedTypes.push('LIBRARY_BOOK', 'LIBRARY_COPY', 'LIBRARY_LOAN', 'STUDENT');
     }
-    if (roles.includes('NURSE') || roles.includes('MEDICAL_OFFICER')) {
-        allowedTypes.push('STUDENT', 'CLINIC_VISIT', 'HEALTH_INCIDENT', 'HEALTH_PROFILE', 'CARE_PLAN', 'HEALTH_SCREENING', 'DOCUMENT');
+    if (names.includes('NURSE') || names.includes('MEDICAL_OFFICER')) {
+      allowedTypes.push('STUDENT', 'CLINIC_VISIT', 'HEALTH_INCIDENT', 'HEALTH_PROFILE', 'CARE_PLAN', 'HEALTH_SCREENING');
     }
-    if (roles.includes('STUDENT')) {
-        // Students can only see their own stuff and public school info
-        allowedTypes.push('LIBRARY_BOOK', 'ANNOUNCEMENT', 'CONVERSATION');
-        // We might need extra logic to filter to "OWN" records
-    }
-    if (roles.includes('SUPER_ADMIN')) {
-        return results.filter(r => ['SCHOOL', 'SUBSCRIPTION', 'PLAN', 'USER'].includes(r.entityType));
+    if (names.includes('STUDENT')) {
+      allowedTypes.push('LIBRARY_BOOK');
     }
 
-    return results.filter(item => allowedTypes.includes(item.entityType));
+    // Announcements and conversations are indexed with their full body and
+    // participant names, so every non-manager role is narrowed to the records
+    // it is actually entitled to read — not only students.
+    const [visibleAnnouncements, ownConversations, teacherScope] = await Promise.all([
+      this.visibleAnnouncementIds(schoolId, userId, names),
+      this.ownConversationIds(schoolId, userId),
+      names.includes('TEACHER') ? this.teacherVisibility(schoolId, userId, names) : Promise.resolve(null),
+    ]);
+
+    return results.filter((item) => {
+      if (item.entityType === 'ANNOUNCEMENT') return visibleAnnouncements.has(item.entityId);
+      if (item.entityType === 'CONVERSATION') return ownConversations.has(item.entityId);
+      if (teacherScope) {
+        if (item.entityType === 'STUDENT') return teacherScope.studentIds.has(item.entityId);
+        if (item.entityType === 'ASSESSMENT') return teacherScope.assessmentIds.has(item.entityId);
+        if (item.entityType === 'RESULT') {
+          const studentId = (item.metadata as any)?.studentId;
+          return typeof studentId === 'string' && teacherScope.studentIds.has(studentId);
+        }
+      }
+      return allowedTypes.includes(item.entityType);
+    });
+  }
+
+  /**
+   * Students, assessments and results a teacher may see, derived from their
+   * active teaching assignments. Returns null when the teacher is unrestricted
+   * (manager role or an explicit whole-school performance grant).
+   */
+  private async teacherVisibility(schoolId: string, userId: string, roles: string[]) {
+    const scope = await this.access.resolve(schoolId, { id: userId, roles });
+    if (scope.unrestricted) return null;
+    if (scope.sectionIds.length === 0) {
+      return { studentIds: new Set<string>(), assessmentIds: new Set<string>() };
+    }
+
+    const [enrollments, assessments] = await Promise.all([
+      this.prisma.enrollment.findMany({
+        where: { schoolId, sectionId: { in: scope.sectionIds } },
+        select: { studentId: true },
+      }),
+      this.prisma.assessment.findMany({
+        where: {
+          schoolId,
+          subjectId: { in: scope.subjectIds },
+          OR: [
+            { sectionId: { in: scope.sectionIds } },
+            { sectionId: null, classId: { in: scope.classIds } },
+          ],
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    return {
+      studentIds: new Set(enrollments.map((enrollment) => enrollment.studentId)),
+      assessmentIds: new Set(assessments.map((assessment) => assessment.id)),
+    };
+  }
+
+  private async visibleAnnouncementIds(schoolId: string, userId: string, roles: string[]): Promise<Set<string>> {
+    const audienceTypes: AudienceType[] = [AudienceType.ALL];
+    if (roles.some((role) => ['TEACHER', 'ACADEMIC_COORDINATOR', 'INSTRUCTOR'].includes(role))) {
+      audienceTypes.push(AudienceType.TEACHERS, AudienceType.STAFF);
+    }
+    if (roles.some((role) => ['STAFF', 'HR', 'HR_OFFICER', 'ACCOUNTANT', 'RECEPTIONIST', 'LIBRARIAN', 'FINANCE'].includes(role))) {
+      audienceTypes.push(AudienceType.STAFF);
+    }
+    if (roles.some((role) => ['PARENT', 'GUARDIAN'].includes(role))) {
+      audienceTypes.push(AudienceType.PARENTS);
+    }
+    if (roles.includes('STUDENT')) {
+      audienceTypes.push(AudienceType.STUDENTS);
+    }
+
+    const student = roles.includes('STUDENT')
+      ? await this.prisma.student.findFirst({
+          where: { userId, schoolId },
+          select: {
+            id: true,
+            enrollments: {
+              where: { status: 'ACTIVE' },
+              select: { classId: true, sectionId: true },
+              take: 1,
+              orderBy: { createdAt: 'desc' },
+            },
+          },
+        })
+      : null;
+    const enrollment = student?.enrollments?.[0];
+    const now = new Date();
+
+    const announcements = await this.prisma.announcement.findMany({
+      where: {
+        schoolId,
+        status: 'PUBLISHED',
+        AND: [
+          { OR: [{ publishAt: null }, { publishAt: { lte: now } }] },
+          { OR: [{ expiresAt: null }, { expiresAt: { gte: now } }] },
+        ],
+        audiences: {
+          some: {
+            OR: [
+              { audienceType: { in: audienceTypes } },
+              { userId },
+              { role: { name: { in: roles } } },
+              ...(student ? [{ studentId: student.id }] : []),
+              ...(enrollment ? [{ classId: enrollment.classId }] : []),
+              ...(enrollment?.sectionId ? [{ sectionId: enrollment.sectionId }] : []),
+            ],
+          },
+        },
+      },
+      select: { id: true },
+    });
+
+    return new Set(announcements.map((announcement) => announcement.id));
+  }
+
+  private async ownConversationIds(schoolId: string, userId: string): Promise<Set<string>> {
+    const participants = await this.prisma.conversationParticipant.findMany({
+      where: { userId, conversation: { schoolId } },
+      select: { conversationId: true },
+    });
+    return new Set(participants.map((participant) => participant.conversationId));
   }
 
   private getRoute(type: SearchableEntityType, id: string): string {
+    // Only routes that actually exist in the web app may be returned; entity
+    // types without a detail screen fall back to their module's list page.
     const routeMap: Record<SearchableEntityType, string> = {
       STUDENT: `/dashboard/students/${id}`,
       TEACHER: `/dashboard/teachers/${id}`,
-      STAFF: `/dashboard/staff/${id}`,
+      STAFF: `/dashboard/hr/staff/${id}`,
       GUARDIAN: `/dashboard/guardians/${id}`,
       ADMISSION_APPLICATION: `/dashboard/admissions/applications/${id}`,
-      CLASS: `/dashboard/academics/classes/${id}`,
-      SECTION: `/dashboard/academics/sections/${id}`,
-      SUBJECT: `/dashboard/academics/subjects/${id}`,
-      ACADEMIC_YEAR: `/dashboard/academics/years/${id}`,
-      TERM: `/dashboard/academics/terms/${id}`,
-      ASSESSMENT: `/dashboard/academics/assessments/${id}`,
-      EXAMINATION: `/dashboard/academics/examinations/${id}`,
-      RESULT: `/dashboard/academics/results/${id}`,
-      INVOICE: `/dashboard/finance/invoices/${id}`,
-      PAYMENT: `/dashboard/finance/payments/${id}`,
-      RECEIPT: `/dashboard/finance/receipts/${id}`,
-      LIBRARY_BOOK: `/dashboard/library/books/${id}`,
-      LIBRARY_COPY: `/dashboard/library/copies/${id}`,
-      LIBRARY_LOAN: `/dashboard/library/loans/${id}`,
-      TRANSPORT_ROUTE: `/dashboard/transport/routes/${id}`,
-      TRANSPORT_VEHICLE: `/dashboard/transport/vehicles/${id}`,
-      DOCUMENT: `/dashboard/documents/${id}`,
-      ANNOUNCEMENT: `/dashboard/communication/announcements/${id}`,
-      CONVERSATION: `/dashboard/communication/messages/${id}`,
+      CLASS: '/dashboard/academics/classes',
+      SECTION: '/dashboard/academics/classes',
+      SUBJECT: '/dashboard/academics/subjects',
+      ACADEMIC_YEAR: '/dashboard/academics/years',
+      TERM: '/dashboard/academics/years',
+      ASSESSMENT: `/dashboard/assessments/${id}/scores`,
+      EXAMINATION: '/dashboard/examinations',
+      RESULT: '/dashboard/results',
+      INVOICE: '/dashboard/finance/invoices',
+      PAYMENT: '/dashboard/finance/payments',
+      RECEIPT: '/dashboard/finance/payments',
+      LIBRARY_BOOK: '/dashboard/library',
+      LIBRARY_COPY: '/dashboard/library',
+      LIBRARY_LOAN: '/dashboard/library',
+      TRANSPORT_ROUTE: '/dashboard/transport',
+      TRANSPORT_VEHICLE: '/dashboard/transport',
+      DOCUMENT: '#',
+      ANNOUNCEMENT: '/dashboard/announcements',
+      CONVERSATION: '/dashboard/messages',
       WORKFLOW: `/dashboard/operations/workflows/${id}`,
-      USER: `/dashboard/settings/users/${id}`,
-      SCHOOL: `/admin/schools/${id}`,
-      SUBSCRIPTION: `/admin/subscriptions/${id}`,
-      PLAN: `/admin/plans/${id}`,
-      CLINIC_VISIT: `/dashboard/health/visits/${id}`,
-      HEALTH_INCIDENT: `/dashboard/health/incidents/${id}`,
-      HEALTH_PROFILE: `/dashboard/health/students/${id}`,
-      CARE_PLAN: `/dashboard/health/care-plans/${id}`,
-      HEALTH_SCREENING: `/dashboard/health/screenings/${id}`,
+      USER: '/dashboard/users',
+      SCHOOL: `/super-admin/schools/${id}`,
+      SUBSCRIPTION: '/super-admin/subscriptions',
+      PLAN: '/super-admin/plans',
+      CLINIC_VISIT: '/health',
+      HEALTH_INCIDENT: '/health/incidents',
+      HEALTH_PROFILE: `/health/students/${id}`,
+      CARE_PLAN: '/health',
+      HEALTH_SCREENING: '/health',
     };
     return routeMap[type] || '#';
   }

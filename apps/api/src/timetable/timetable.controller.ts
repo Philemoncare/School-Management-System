@@ -33,6 +33,7 @@ export class TimetableController {
 
   // Rooms
   @Get('rooms')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TIMETABLE_OFFICER', 'ACADEMIC_COORDINATOR')
   getRooms(@ActiveSchool() schoolId: string) {
     return this.timetableService.findAllRooms(schoolId);
   }
@@ -56,6 +57,7 @@ export class TimetableController {
 
   // Bell Schedules
   @Get('bell-schedules')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TIMETABLE_OFFICER', 'ACADEMIC_COORDINATOR')
   getBellSchedules(@ActiveSchool() schoolId: string) {
     return this.timetableService.findAllBellSchedules(schoolId);
   }
@@ -68,6 +70,7 @@ export class TimetableController {
 
   // Entries
   @Get('entries')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TIMETABLE_OFFICER', 'ACADEMIC_COORDINATOR', 'TEACHER', 'STUDENT')
   async getEntries(@ActiveSchool() schoolId: string, @Query() filters: any, @CurrentUser() user: any) {
     // If student, filter by their current class
     if (user.roles?.includes('STUDENT')) {
@@ -104,6 +107,7 @@ export class TimetableController {
 
   // Substitutions
   @Get('substitutions')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TIMETABLE_OFFICER', 'ACADEMIC_COORDINATOR')
   getSubstitutions(@ActiveSchool() schoolId: string) {
     return this.timetableService.findAllSubstitutions(schoolId);
   }
@@ -116,6 +120,7 @@ export class TimetableController {
 
   // Calendar
   @Get('calendar')
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TIMETABLE_OFFICER', 'ACADEMIC_COORDINATOR')
   getCalendar(@ActiveSchool() schoolId: string, @Query('academicYearId') academicYearId: string) {
     return this.timetableService.getCalendar(schoolId, academicYearId);
   }

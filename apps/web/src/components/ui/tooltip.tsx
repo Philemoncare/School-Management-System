@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, ReactNode } from "react";
+import React, { useState, useRef, useEffect, useId, ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
@@ -14,7 +14,10 @@ export interface TooltipProps {
   position?: TooltipPosition;
   delay?: number;
   disabled?: boolean;
+  /** Extra classes for the floating tooltip panel. */
   className?: string;
+  /** Extra classes for the wrapper around `children`. */
+  triggerClassName?: string;
   children: ReactNode;
 }
 
@@ -27,6 +30,7 @@ export function Tooltip({
   delay = 100,
   disabled = false,
   className = "",
+  triggerClassName,
   children,
 }: TooltipProps) {
   const [isVisible, setIsVisible] = useState(false);
@@ -34,9 +38,25 @@ export function Tooltip({
   const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const triggerRef = useRef<HTMLDivElement>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const tooltipId = useId();
 
   useEffect(() => {
     setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isVisible) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsVisible(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isVisible]);
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    };
   }, []);
 
   if (!content || disabled) {
@@ -69,7 +89,6 @@ export function Tooltip({
       left = rect.left + rect.width / 2;
     }
 
-    // Viewport edge safety clamping
     if (position === "top" || position === "bottom") {
       const halfWidth = tooltipWidth / 2;
       left = Math.max(halfWidth + padding, Math.min(vw - halfWidth - padding, left));
@@ -106,48 +125,46 @@ export function Tooltip({
   };
 
   const arrowClasses: Record<TooltipPosition, string> = {
-    top: "top-full left-1/2 -translate-x-1/2 -mt-[5px] border-t-neutral-900 border-x-transparent border-b-transparent",
-    bottom: "bottom-full left-1/2 -translate-x-1/2 -mb-[5px] border-b-neutral-900 border-x-transparent border-t-transparent",
-    left: "left-full top-1/2 -translate-y-1/2 -ml-[5px] border-l-neutral-900 border-y-transparent border-r-transparent",
-    right: "right-full top-1/2 -translate-y-1/2 -mr-[5px] border-r-neutral-900 border-y-transparent border-l-transparent",
+    top: "top-full left-1/2 -translate-x-1/2 -mt-[5px] border-t-foreground border-x-transparent border-b-transparent",
+    bottom: "bottom-full left-1/2 -translate-x-1/2 -mb-[5px] border-b-foreground border-x-transparent border-t-transparent",
+    left: "left-full top-1/2 -translate-y-1/2 -ml-[5px] border-l-foreground border-y-transparent border-r-transparent",
+    right: "right-full top-1/2 -translate-y-1/2 -mr-[5px] border-r-foreground border-y-transparent border-l-transparent",
   };
 
   const tooltipElement = isVisible && mounted ? (
     createPortal(
       <div
+        id={tooltipId}
         role="tooltip"
         style={{ top: `${coords.top}px`, left: `${coords.left}px` }}
         className={cn(
-          "fixed z-[9999] pointer-events-none flex flex-col gap-0.5 max-w-[240px] px-3 py-2 text-left rounded-lg bg-neutral-900 text-white shadow-xl ring-1 ring-white/10 backdrop-blur-md transition-all duration-150 animate-in fade-in zoom-in-95",
+          "fixed z-tooltip pointer-events-none flex flex-col gap-0.5 max-w-[240px] px-3 py-2 text-left rounded-control bg-foreground text-background shadow-popover transition-opacity duration-150 animate-in fade-in",
           translateClasses[position],
           className
         )}
       >
-        {/* Title & Shortcut */}
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-white leading-snug">
+          <span className="text-xs font-semibold leading-snug">
             {content}
             {badge && (
-              <span className="ml-1.5 rounded bg-neutral-800 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide text-neutral-300">
+              <span className="ml-1.5 rounded bg-background/10 px-1 py-0.5 text-3xs font-bold uppercase tracking-wide">
                 {badge}
               </span>
             )}
           </span>
           {shortcut && (
-            <span className="shrink-0 font-mono text-[10px] font-medium text-neutral-400 bg-neutral-800 border border-neutral-700/80 px-1.5 py-0.5 rounded">
+            <span className="shrink-0 font-mono text-3xs font-medium text-background/70 border border-background/20 px-1.5 py-0.5 rounded">
               {shortcut}
             </span>
           )}
         </div>
 
-        {/* Description */}
         {description && (
-          <p className="text-[11px] font-normal leading-snug text-neutral-300/90 mt-0.5">
+          <p className="text-2xs font-normal leading-snug text-background/75 mt-0.5">
             {description}
           </p>
         )}
 
-        {/* Arrow Pointer */}
         <span className={cn("absolute border-[5px]", arrowClasses[position])} />
       </div>,
       document.body
@@ -157,11 +174,12 @@ export function Tooltip({
   return (
     <div
       ref={triggerRef}
-      className="relative inline-flex items-center group/tooltip"
+      className={cn("relative inline-flex items-center", triggerClassName)}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onFocus={handleMouseEnter}
       onBlur={handleMouseLeave}
+      aria-describedby={isVisible ? tooltipId : undefined}
     >
       {children}
       {tooltipElement}

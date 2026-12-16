@@ -122,6 +122,6 @@ export class SchoolSmsController {
     @Param('purchaseId') purchaseId: string,
     @CurrentUser() user: any,
   ) {
-    return this.smsService.cancelSmsCreditPurchase(purchaseId, user.id);
+    return this.smsService.cancelSmsCreditPurchase(schoolId, purchaseId, user.id);
   }
 }

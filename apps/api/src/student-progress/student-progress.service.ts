@@ -23,7 +23,7 @@ const ACHIEVEMENT_CATEGORIES = [
   'OTHER',
 ];
 const FEEDBACK_CATEGORIES = ['FEEDBACK', 'PRAISE', 'IMPROVEMENT', 'CONDUCT', 'BEHAVIOUR', 'GENERAL'];
-const RESOURCE_TYPES = ['NOTE', 'SLIDES', 'WORKSHEET', 'VIDEO', 'LINK', 'BOOK', 'OTHER'];
+const RESOURCE_TYPES = ['NOTE', 'SLIDES', 'WORKSHEET', 'PAST_QUESTION', 'VIDEO', 'LINK', 'BOOK', 'OTHER'];
 const PRESENT_LIKE = new Set(['PRESENT', 'LATE', 'LEFT_EARLY']);
 
 function round1(value: number | null | undefined): number | null {

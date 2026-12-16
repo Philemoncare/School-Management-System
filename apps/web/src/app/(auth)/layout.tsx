@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BrandLockup } from "@/components/brand/schoolma-logo";
+import { GlobalFeedback } from "@/components/layout/global-feedback";
 
 const PLATFORM_POINTS = [
   {
@@ -117,6 +118,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </div>
         </main>
       </div>
+
+      <GlobalFeedback />
     </div>
   );
 }

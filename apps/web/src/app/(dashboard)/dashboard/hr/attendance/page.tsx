@@ -1,22 +1,80 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { ArrowLeft, Clock, CheckCircle, AlertCircle, RefreshCw, Users } from 'lucide-react';
-import { apiFetch } from '@/lib/api/client';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { CalendarCheck, RefreshCw, UserCheck } from 'lucide-react';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { PageHeader } from '@/components/layout/page-header';
+import { showFeedback } from '@/components/layout/global-feedback';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input, Select } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
+import { Textarea } from '@/components/ui/textarea';
+import { Modal } from '@/components/ui/modal';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { SearchField } from '@/components/ui/search-field';
+import { Pagination } from '@/components/ui/pagination';
+import { Badge, StatusBadge, humanizeStatus } from '@/components/ui/badge';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import { ErrorState } from '@/components/ui/error-state';
 import { EmptyState } from '@/components/ui/empty-state';
 
-interface StaffAttendance {
+const STATUS_OPTIONS = [
+  { value: 'PRESENT', label: 'Present' },
+  { value: 'LATE', label: 'Late' },
+  { value: 'ABSENT', label: 'Absent' },
+  { value: 'EXCUSED', label: 'Excused' },
+  { value: 'ON_LEAVE', label: 'On leave' },
+  { value: 'REMOTE', label: 'Remote' },
+  { value: 'HALF_DAY', label: 'Half day' },
+];
+
+const ATTENDANCE_VARIANTS: Record<string, 'success' | 'warning' | 'error' | 'info' | 'neutral'> = {
+  PRESENT: 'success',
+  LATE: 'warning',
+  ABSENT: 'error',
+  EXCUSED: 'info',
+  ON_LEAVE: 'info',
+  REMOTE: 'info',
+  HALF_DAY: 'warning',
+};
+
+interface DirectoryMember {
+  id: string;
+  type: 'STAFF' | 'TEACHER';
+  firstName: string;
+  lastName: string;
+  employeeId?: string | null;
+  status: string;
+  department?: { id: string; name: string } | null;
+  position?: { id: string; name: string } | null;
+}
+
+interface AttendanceRecord {
   id: string;
   date: string;
+  status: string;
   checkIn?: string | null;
   checkOut?: string | null;
-  status: string;
   notes?: string | null;
-  staff?: { firstName: string; lastName: string; employeeId?: string | null } | null;
-  teacher?: { firstName: string; lastName: string; employeeId?: string | null } | null;
+  staffId?: string | null;
+  teacherId?: string | null;
+  staff?: { id: string; firstName: string; lastName: string; employeeId?: string | null } | null;
+  teacher?: { id: string; firstName: string; lastName: string; employeeId?: string | null } | null;
+}
+
+function todayIso() {
+  return new Date().toISOString().slice(0, 10);
 }
 
 function formatTime(value?: string | null) {
@@ -27,164 +85,463 @@ function formatTime(value?: string | null) {
     : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-export default function StaffAttendanceAuditPage() {
-  const [logs, setLogs] = useState<StaffAttendance[]>([]);
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+function formatDate(value: string) {
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function toTimeInput(value?: string | null) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
+
+function memberKey(member: DirectoryMember) {
+  return `${member.type}:${member.id}`;
+}
+
+export default function StaffAttendancePage() {
+  const [date, setDate] = useState(todayIso());
+  const [roster, setRoster] = useState<DirectoryMember[]>([]);
+  const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('ALL');
+  const [recordFilter, setRecordFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
-  async function loadAttendance(target = date) {
+  const [modalOpen, setModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [formMember, setFormMember] = useState('');
+  const [formStatus, setFormStatus] = useState('PRESENT');
+  const [formCheckIn, setFormCheckIn] = useState('');
+  const [formCheckOut, setFormCheckOut] = useState('');
+  const [formNotes, setFormNotes] = useState('');
+
+  const load = useCallback(async (targetDate: string) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await apiFetch(`/hr/attendance?date=${target}`);
-      setLogs(Array.isArray(data) ? data : []);
+      const [directory, attendance] = await Promise.all([
+        apiFetch('/hr/staff'),
+        apiFetch(`/hr/attendance?date=${encodeURIComponent(targetDate)}`),
+      ]);
+      setRoster(Array.isArray(directory) ? (directory as DirectoryMember[]) : []);
+      setRecords(Array.isArray(attendance) ? (attendance as AttendanceRecord[]) : []);
     } catch (err) {
-      setLogs([]);
-      setError(err instanceof Error ? err.message : 'Could not load staff attendance.');
+      setRoster([]);
+      setRecords([]);
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadAttendance();
-  }, [date]);
+    load(date);
+  }, [date, load]);
 
-  const present = logs.filter((item) => item.status === 'PRESENT').length;
-  const late = logs.filter((item) => item.status === 'LATE').length;
-  const absent = logs.filter((item) => item.status === 'ABSENT').length;
+  const recordByMember = useMemo(() => {
+    const map = new Map<string, AttendanceRecord>();
+    records.forEach((record) => {
+      if (record.staffId) map.set(`STAFF:${record.staffId}`, record);
+      else if (record.teacherId) map.set(`TEACHER:${record.teacherId}`, record);
+    });
+    return map;
+  }, [records]);
+
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return roster.filter((member) => {
+      if (typeFilter !== 'ALL' && member.type !== typeFilter) return false;
+      const recorded = recordByMember.has(memberKey(member));
+      if (recordFilter === 'RECORDED' && !recorded) return false;
+      if (recordFilter === 'MISSING' && recorded) return false;
+      if (!term) return true;
+      return (
+        `${member.firstName} ${member.lastName}`.toLowerCase().includes(term) ||
+        (member.employeeId || '').toLowerCase().includes(term) ||
+        (member.department?.name || '').toLowerCase().includes(term)
+      );
+    });
+  }, [roster, search, typeFilter, recordFilter, recordByMember]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, typeFilter, recordFilter, date]);
+
+  const paged = useMemo(
+    () => filtered.slice((page - 1) * pageSize, page * pageSize),
+    [filtered, page, pageSize],
+  );
+
+  const summary = useMemo(() => {
+    const counts = { present: 0, late: 0, absent: 0, other: 0, missing: 0 };
+    roster.forEach((member) => {
+      const record = recordByMember.get(memberKey(member));
+      if (!record) {
+        counts.missing += 1;
+        return;
+      }
+      if (record.status === 'PRESENT') counts.present += 1;
+      else if (record.status === 'LATE') counts.late += 1;
+      else if (record.status === 'ABSENT') counts.absent += 1;
+      else counts.other += 1;
+    });
+    return counts;
+  }, [roster, recordByMember]);
+
+  const activeFilters =
+    (search.trim() ? 1 : 0) + (typeFilter !== 'ALL' ? 1 : 0) + (recordFilter !== 'ALL' ? 1 : 0);
+
+  function openModal(member?: DirectoryMember) {
+    const target = member ?? roster[0];
+    setFormMember(target ? memberKey(target) : '');
+    const existing = target ? recordByMember.get(memberKey(target)) : undefined;
+    setFormStatus(existing?.status ?? 'PRESENT');
+    setFormCheckIn(toTimeInput(existing?.checkIn));
+    setFormCheckOut(toTimeInput(existing?.checkOut));
+    setFormNotes(existing?.notes ?? '');
+    setModalOpen(true);
+  }
+
+  async function saveAttendance() {
+    const member = roster.find((item) => memberKey(item) === formMember);
+    if (!member) {
+      showFeedback('ERROR', 'Select the employee this record belongs to.');
+      return;
+    }
+    if (formCheckIn && formCheckOut && formCheckOut < formCheckIn) {
+      showFeedback('ERROR', 'Check-out time must be after the check-in time.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await apiFetch('/hr/attendance', {
+        method: 'POST',
+        body: JSON.stringify({
+          date,
+          status: formStatus,
+          ...(member.type === 'TEACHER' ? { teacherId: member.id } : { staffId: member.id }),
+          ...(formCheckIn ? { checkIn: new Date(`${date}T${formCheckIn}:00`).toISOString() } : {}),
+          ...(formCheckOut ? { checkOut: new Date(`${date}T${formCheckOut}:00`).toISOString() } : {}),
+          notes: formNotes.trim() || undefined,
+        }),
+      });
+      showFeedback('SUCCESS', `Attendance saved for ${member.firstName} ${member.lastName}.`);
+      setModalOpen(false);
+      await load(date);
+    } catch (err) {
+      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const selectedMember = roster.find((item) => memberKey(item) === formMember);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/dashboard/hr"
-            aria-label="Back to HR"
-            className="rounded-xl border border-warm-200 bg-card p-2.5 text-warm-600 transition-colors hover:text-charcoal-900"
-          >
-            <ArrowLeft size={18} />
-          </Link>
-          <div>
-            <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
-              <Clock className="text-forest-700" /> Staff Attendance
-            </h1>
-            <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
-              Daily check-in, check-out and duty presence records for employees.
-            </p>
-          </div>
-        </div>
-        <div className="flex items-end gap-2">
-          <Input
-            type="date"
-            aria-label="Attendance date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className="h-10 min-h-[40px]"
-          />
-          <Button variant="outline" size="sm" onClick={() => loadAttendance()} isLoading={loading} leftIcon={<RefreshCw size={15} />}>
-            Refresh
-          </Button>
-        </div>
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Human resources"
+        title="Staff attendance"
+        description="Record and review the daily register for teachers and support staff."
+        actions={
+          <>
+            <DateField
+              label="Attendance date"
+              value={date}
+              max={todayIso()}
+              onChange={(value) => setDate(value || todayIso())}
+              className="w-full sm:w-52"
+            />
+            <Button
+              variant="outline"
+              onClick={() => load(date)}
+              isLoading={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
+            </Button>
+            <Button
+              onClick={() => openModal()}
+              disabled={loading || roster.length === 0}
+              leftIcon={<CalendarCheck className="h-4 w-4" />}
+            >
+              Record attendance
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <SummaryTile label="Present" value={summary.present} tone="success" />
+        <SummaryTile label="Late" value={summary.late} tone="warning" />
+        <SummaryTile label="Absent" value={summary.absent} tone="danger" />
+        <SummaryTile label="Other" value={summary.other} tone="info" />
+        <SummaryTile label="Not recorded" value={summary.missing} tone="neutral" />
       </div>
 
-      {error && (
-        <div role="alert" className="flex items-start gap-3 rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-medium text-danger-800">
-          <AlertCircle size={18} className="mt-0.5 shrink-0" />
-          <span>{error}</span>
-        </div>
+      <FilterBar
+        activeCount={activeFilters}
+        onReset={() => {
+          setSearch('');
+          setTypeFilter('ALL');
+          setRecordFilter('ALL');
+        }}
+      >
+        <SearchField
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Search by name, employee ID or department"
+          aria-label="Search employees"
+          containerClassName="sm:w-72"
+        />
+        <Select
+          label="Employee type"
+          value={typeFilter}
+          onChange={(event) => setTypeFilter(event.target.value)}
+          options={[
+            { value: 'ALL', label: 'All employees' },
+            { value: 'TEACHER', label: 'Teachers' },
+            { value: 'STAFF', label: 'Support staff' },
+          ]}
+          className="sm:w-48"
+        />
+        <Select
+          label="Register status"
+          value={recordFilter}
+          onChange={(event) => setRecordFilter(event.target.value)}
+          options={[
+            { value: 'ALL', label: 'Everyone' },
+            { value: 'RECORDED', label: 'Recorded' },
+            { value: 'MISSING', label: 'Not recorded' },
+          ]}
+          className="sm:w-48"
+        />
+      </FilterBar>
+
+      <Card className="overflow-hidden">
+        <CardContent className="p-0">
+          {loading ? (
+            <SkeletonTable rows={6} />
+          ) : error ? (
+            <ErrorState
+              title="Could not load the attendance register"
+              description={error}
+              action={
+                <Button variant="outline" onClick={() => load(date)}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : (
+            <TableContainer className="rounded-none border-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Employee</TableHead>
+                    <TableHead>Department</TableHead>
+                    <TableHead>Check in</TableHead>
+                    <TableHead>Check out</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead align="right">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {paged.length === 0 ? (
+                    <TableEmptyRow colSpan={6}>
+                      {roster.length === 0 ? (
+                        <EmptyState
+                          title="No employees yet"
+                          description="Add teachers or staff from the staff directory before recording attendance."
+                          icon={<UserCheck className="h-6 w-6" />}
+                        />
+                      ) : (
+                        <EmptyState
+                          title="No matching employees"
+                          description="No employee matches the current filters for this date."
+                        />
+                      )}
+                    </TableEmptyRow>
+                  ) : (
+                    paged.map((member) => {
+                      const record = recordByMember.get(memberKey(member));
+                      return (
+                        <TableRow key={memberKey(member)}>
+                          <TableCell>
+                            <p className="font-medium text-foreground">
+                              {member.firstName} {member.lastName}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {member.employeeId || 'No employee ID'} ·{' '}
+                              {member.type === 'TEACHER' ? 'Teacher' : 'Staff'}
+                            </p>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {member.department?.name || '—'}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {formatTime(record?.checkIn)}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {formatTime(record?.checkOut)}
+                          </TableCell>
+                          <TableCell>
+                            {record ? (
+                              <Badge variant={ATTENDANCE_VARIANTS[record.status] ?? 'neutral'}>
+                                {humanizeStatus(record.status)}
+                              </Badge>
+                            ) : (
+                              <StatusBadge status="PENDING" label="Not recorded" />
+                            )}
+                          </TableCell>
+                          <TableCell align="right">
+                            <Button
+                              size="sm"
+                              variant={record ? 'outline' : 'primary'}
+                              onClick={() => openModal(member)}
+                            >
+                              {record ? 'Update' : 'Record'}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </CardContent>
+      </Card>
+
+      {!loading && !error && filtered.length > 0 && (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={filtered.length}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+        />
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <SummaryCard label="Present" value={present} tone="text-success-700 bg-success-50" />
-        <SummaryCard label="Late" value={late} tone="text-warning-700 bg-warning-50" />
-        <SummaryCard label="Absent" value={absent} tone="text-danger-700 bg-danger-50" />
-      </div>
+      <Modal
+        isOpen={modalOpen}
+        onClose={() => (saving ? undefined : setModalOpen(false))}
+        title={recordByMember.has(formMember) ? 'Update attendance' : 'Record attendance'}
+        description={`Register for ${formatDate(date)}`}
+        size="md"
+        footerActions={
+          <>
+            <Button variant="outline" onClick={() => setModalOpen(false)} disabled={saving}>
+              Cancel
+            </Button>
+            <Button onClick={saveAttendance} isLoading={saving}>
+              Save record
+            </Button>
+          </>
+        }
+      >
+        <Select
+          label="Employee"
+          value={formMember}
+          onChange={(event) => {
+            const next = event.target.value;
+            setFormMember(next);
+            const existing = recordByMember.get(next);
+            setFormStatus(existing?.status ?? 'PRESENT');
+            setFormCheckIn(toTimeInput(existing?.checkIn));
+            setFormCheckOut(toTimeInput(existing?.checkOut));
+            setFormNotes(existing?.notes ?? '');
+          }}
+          searchable
+          options={roster.map((member) => ({
+            value: memberKey(member),
+            label: `${member.firstName} ${member.lastName}`,
+            description: `${member.employeeId || 'No employee ID'} · ${
+              member.type === 'TEACHER' ? 'Teacher' : 'Staff'
+            }`,
+            keywords: member.department?.name,
+          }))}
+          placeholder="Select an employee"
+        />
 
-      <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
-        <div className="flex items-center justify-between border-b border-warm-100 bg-ivory-50 px-4 py-3.5 sm:px-6">
-          <h2 className="text-[11px] font-bold uppercase tracking-wide text-warm-500">
-            Records for {new Date(date).toLocaleDateString()}
-          </h2>
-          <span className="text-[11px] font-semibold text-warm-500">{logs.length} entries</span>
+        <Select
+          label="Status"
+          value={formStatus}
+          onChange={(event) => setFormStatus(event.target.value)}
+          options={STATUS_OPTIONS}
+        />
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Input
+            type="time"
+            label="Check in"
+            value={formCheckIn}
+            onChange={(event) => setFormCheckIn(event.target.value)}
+          />
+          <Input
+            type="time"
+            label="Check out"
+            value={formCheckOut}
+            onChange={(event) => setFormCheckOut(event.target.value)}
+          />
         </div>
 
-        {loading ? (
-          <div className="flex items-center justify-center py-20">
-            <RefreshCw className="animate-spin text-forest-700" size={28} />
-          </div>
-        ) : logs.length === 0 ? (
-          <div className="p-6">
-            <EmptyState
-              title="No attendance recorded"
-              description="No staff attendance has been marked for this date. Choose another date or record attendance from the HR module."
-              icon={<Users className="h-8 w-8" />}
-            />
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-warm-200">
-              <thead className="bg-ivory-50">
-                <tr>
-                  <th className="px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-6">Employee</th>
-                  <th className="px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-6">Check In</th>
-                  <th className="px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-6">Check Out</th>
-                  <th className="px-4 py-3.5 text-left text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-6">Status</th>
-                  <th className="px-4 py-3.5 text-right text-[11px] font-bold uppercase tracking-wide text-warm-400 sm:px-6">Date</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-warm-100 bg-card">
-                {logs.map((item) => {
-                  const employee = item.staff || item.teacher;
-                  return (
-                    <tr key={item.id} className="transition-colors hover:bg-sage-50/30">
-                      <td className="px-4 py-4 sm:px-6">
-                        <p className="text-xs font-bold text-charcoal-900 sm:text-sm">
-                          {employee ? `${employee.firstName} ${employee.lastName}` : 'Unknown employee'}
-                        </p>
-                        <p className="text-[11px] font-semibold uppercase text-warm-500">
-                          {employee?.employeeId || 'No staff ID'}
-                        </p>
-                      </td>
-                      <td className="px-4 py-4 font-mono text-xs font-bold text-charcoal-800 sm:px-6">{formatTime(item.checkIn)}</td>
-                      <td className="px-4 py-4 font-mono text-xs font-bold text-charcoal-800 sm:px-6">{formatTime(item.checkOut)}</td>
-                      <td className="px-4 py-4 sm:px-6">
-                        <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-tight ${
-                          item.status === 'PRESENT'
-                            ? 'bg-success-100 text-success-800'
-                            : item.status === 'LATE'
-                              ? 'bg-warning-100 text-warning-800'
-                              : 'bg-danger-100 text-danger-800'
-                        }`}>
-                          {item.status.replace(/_/g, ' ')}
-                        </span>
-                      </td>
-                      <td className="px-4 py-4 text-right text-xs font-semibold text-warm-500 sm:px-6">
-                        {new Date(item.date).toLocaleDateString()}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        <Textarea
+          label="Notes"
+          rows={3}
+          value={formNotes}
+          onChange={(event) => setFormNotes(event.target.value)}
+          placeholder="Optional context, e.g. reason for lateness"
+        />
 
-      <p className="flex items-center gap-2 text-[11px] font-medium text-warm-500">
-        <CheckCircle size={14} className="text-forest-700" />
-        Records are read directly from the school&apos;s staff attendance register.
-      </p>
+        {selectedMember && (
+          <p className="text-xs text-muted-foreground">
+            Saving replaces any record already stored for {selectedMember.firstName}{' '}
+            {selectedMember.lastName} on {formatDate(date)}.
+          </p>
+        )}
+      </Modal>
     </div>
   );
 }
 
-function SummaryCard({ label, value, tone }: { label: string; value: number; tone: string }) {
+function SummaryTile({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: number;
+  tone: 'success' | 'warning' | 'danger' | 'info' | 'neutral';
+}) {
+  const toneClass: Record<typeof tone, string> = {
+    success: 'text-success-700',
+    warning: 'text-warning-700',
+    danger: 'text-danger-700',
+    info: 'text-info-700',
+    neutral: 'text-muted-foreground',
+  };
+
   return (
-    <div className="rounded-xl border border-warm-200 bg-card p-4 shadow-xs">
-      <p className="text-[11px] font-bold uppercase tracking-wide text-warm-500">{label}</p>
-      <p className={`mt-1 inline-block rounded-lg px-2 py-0.5 text-xl font-semibold ${tone}`}>{value}</p>
-    </div>
+    <Card variant="plain">
+      <CardContent className="p-4">
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className={`mt-1 text-2xl font-semibold ${toneClass[tone]}`}>{value}</p>
+      </CardContent>
+    </Card>
   );
 }

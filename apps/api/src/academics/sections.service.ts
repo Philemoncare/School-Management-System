@@ -1,4 +1,4 @@
-import { Injectable, ConflictException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, ConflictException, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { TeacherAccessService } from '../common/access/teacher-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -18,13 +18,19 @@ export class SectionsService {
     });
     if (!clazz) throw new NotFoundException('Class not found');
 
+    const code = dto.code.trim();
+    const name = dto.name.trim();
+    if (!code || !name) throw new BadRequestException('Section name and code are required.');
+
     const existing = await this.prisma.section.findFirst({
-      where: { classId: dto.classId, code: dto.code },
+      where: { classId: dto.classId, code },
     });
-    if (existing) throw new ConflictException('Section code already exists in this class');
+    if (existing) {
+      throw new ConflictException(`Section code "${code}" already exists in ${clazz.name}`);
+    }
 
     const section = await this.prisma.section.create({
-      data: dto,
+      data: { ...dto, name, code },
     });
 
     await this.audit.log({
@@ -66,9 +72,28 @@ export class SectionsService {
     });
     if (!section) throw new NotFoundException('Section not found');
 
+    if (dto.code !== undefined) {
+      const code = dto.code.trim();
+      if (!code) throw new BadRequestException('Section code cannot be empty.');
+      const duplicate = await this.prisma.section.findFirst({
+        where: {
+          classId: section.classId,
+          code,
+          NOT: { id },
+        },
+      });
+      if (duplicate) {
+        throw new ConflictException(`Section code "${code}" already exists in this class`);
+      }
+    }
+
     const updated = await this.prisma.section.update({
       where: { id },
-      data: dto,
+      data: {
+        ...dto,
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.code !== undefined ? { code: dto.code.trim() } : {}),
+      },
     });
 
     await this.audit.log({

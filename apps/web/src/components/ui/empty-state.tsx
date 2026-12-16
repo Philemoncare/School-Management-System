@@ -2,6 +2,7 @@
 
 import React, { ReactNode } from "react";
 import { Inbox } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 interface EmptyStateProps {
   title: string;
@@ -11,14 +12,32 @@ interface EmptyStateProps {
   className?: string;
 }
 
-export function EmptyState({ title, description, icon, actionButton, className = "" }: EmptyStateProps) {
+/**
+ * Empty state.
+ *
+ * Deliberately renders no container: a page that wants a bordered panel wraps
+ * this in a `Card`. That keeps a list with no rows from looking like a large
+ * empty card.
+ */
+export function EmptyState({
+  title,
+  description,
+  icon,
+  actionButton,
+  className,
+}: EmptyStateProps) {
   return (
-    <div className={`flex flex-col items-center justify-center border border-dashed border-warm-300 bg-card rounded-2xl p-8 md:p-12 text-center max-w-xl mx-auto shadow-xs ${className}`}>
-      <div className="p-4 bg-sage-100 text-forest-600 rounded-2xl mb-4 select-none">
-        {icon || <Inbox className="w-8 h-8" />}
+    <div
+      className={cn(
+        "mx-auto flex max-w-md flex-col items-center justify-center px-4 py-12 text-center",
+        className
+      )}
+    >
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-surface bg-muted text-muted-foreground">
+        {icon || <Inbox className="h-6 w-6" aria-hidden="true" />}
       </div>
-      <h4 className="text-base font-bold text-charcoal-900 tracking-tight mb-1">{title}</h4>
-      <p className="text-xs md:text-sm font-medium text-warm-500 max-w-sm mb-6 leading-relaxed">{description}</p>
+      <h3 className="mb-1 text-base font-semibold tracking-tight text-foreground">{title}</h3>
+      <p className="mb-6 text-sm leading-relaxed text-muted-foreground">{description}</p>
       {actionButton}
     </div>
   );

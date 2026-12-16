@@ -1,26 +1,41 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiFetch } from '@/lib/api/client';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { apiFetch, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
-import { Button } from '@/components/ui/button';
-import { Input, Select } from '@/components/ui/input';
-import { Modal } from '@/components/ui/modal';
-import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/layout/page-header';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input, Select } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
+import { Modal } from '@/components/ui/modal';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { FilterBar } from '@/components/ui/filter-bar';
+import { SearchField } from '@/components/ui/search-field';
+import { Pagination } from '@/components/ui/pagination';
+import { Badge, StatusBadge } from '@/components/ui/badge';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { SkeletonTable, LoadingSpinner } from '@/components/ui/loading-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Alert } from '@/components/ui/alert';
 import {
   CalendarRange,
-  CheckCircle2,
-  Loader2,
+  Layers,
   PencilLine,
   Plus,
   RefreshCw,
-  Calendar,
-  Clock,
-  Check,
-  Layers,
-  Sparkles,
 } from 'lucide-react';
 
 interface Term {
@@ -41,9 +56,26 @@ interface AcademicYear {
   endDate: string;
   status: string;
   isCurrent: boolean;
-  terms?: Term[];
   _count?: { terms: number; enrollments: number };
 }
+
+/** Mirrors the `AcademicYearStatus` enum in the Prisma schema. */
+const YEAR_STATUSES = [
+  { value: 'DRAFT', label: 'Draft' },
+  { value: 'UPCOMING', label: 'Upcoming' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'COMPLETED', label: 'Completed' },
+  { value: 'ARCHIVED', label: 'Archived' },
+];
+
+const YEAR_STATUS_FILTERS = [{ value: 'ALL', label: 'All statuses' }, ...YEAR_STATUSES];
+
+/** Mirrors the `TermStatus` enum in the Prisma schema. */
+const TERM_STATUSES = [
+  { value: 'UPCOMING', label: 'Upcoming' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'COMPLETED', label: 'Completed' },
+];
 
 const formatDate = (value?: string | null) =>
   value ? new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '—';
@@ -58,207 +90,258 @@ export default function AcademicYearsPage() {
 
   const [years, setYears] = useState<AcademicYear[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [createOpen, setCreateOpen] = useState(false);
   const [editYear, setEditYear] = useState<AcademicYear | null>(null);
   const [termsYear, setTermsYear] = useState<AcademicYear | null>(null);
-  const [activatingId, setActivatingId] = useState<string | null>(null);
+  const [activateTarget, setActivateTarget] = useState<AcademicYear | null>(null);
+  const [activating, setActivating] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
+    setError(null);
     try {
       const data = await apiFetch('/academic-years');
-      setYears(Array.isArray(data) ? data : []);
-    } catch (err: any) {
+      setYears(Array.isArray(data) ? (data as AcademicYear[]) : []);
+    } catch (err) {
       setYears([]);
-      setError(err?.message || 'Could not load academic years.');
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
-  async function makeCurrent(year: AcademicYear) {
-    if (!canManage || year.isCurrent) return;
-    if (!window.confirm(`Make ${year.name} the current active academic year?`)) return;
-    setActivatingId(year.id);
+  const visible = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return years.filter((year) => {
+      if (statusFilter !== 'ALL' && year.status !== statusFilter) return false;
+      if (!needle) return true;
+      return (
+        year.name.toLowerCase().includes(needle) || year.code.toLowerCase().includes(needle)
+      );
+    });
+  }, [years, search, statusFilter]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter]);
+
+  const paged = useMemo(
+    () => visible.slice((page - 1) * pageSize, page * pageSize),
+    [visible, page, pageSize],
+  );
+
+  const activeFilters = (search.trim() ? 1 : 0) + (statusFilter !== 'ALL' ? 1 : 0);
+
+  function resetFilters() {
+    setSearch('');
+    setStatusFilter('ALL');
+  }
+
+  async function confirmMakeCurrent() {
+    const year = activateTarget;
+    if (!year || activating) return;
+    setActivating(true);
     try {
       await apiFetch(`/academic-years/${year.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ isCurrent: true }),
       });
       showFeedback('SUCCESS', `${year.name} is now the current academic year.`);
+      setActivateTarget(null);
       await load();
-    } catch (err: any) {
-      showFeedback('ERROR', err?.message || 'Could not update the current academic year.');
+    } catch (err) {
+      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
     } finally {
-      setActivatingId(null);
+      setActivating(false);
     }
   }
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
-      {/* Page Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <CalendarRange className="w-4 h-4 text-forest-700" />
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
-              Calendar Management
-            </span>
-          </div>
-          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
-            Academic Years & Terms
-          </h1>
-          <p className="mt-0.5 text-xs font-medium text-muted-foreground">
-            Configure academic sessions and active terms. Exactly one year can be designated as current.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={load}
-            disabled={loading}
-            className="gap-2 font-bold"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : undefined} /> Refresh
-          </Button>
-          {canManage && (
-            <Button onClick={() => setCreateOpen(true)} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2">
-              <Plus size={16} /> Create Academic Year
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Academics"
+        title="Academic years & terms"
+        description="Configure academic sessions and their terms. Exactly one year is designated as current."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void load()}
+              isLoading={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
             </Button>
-          )}
-        </div>
-      </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-semibold text-danger-700 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <span>{error}</span>
-          <Button variant="outline" size="sm" onClick={load}>
-            Try again
-          </Button>
-        </div>
-      )}
-
-      {loading && years.length === 0 ? (
-        <div className="flex h-64 items-center justify-center gap-2 text-sm font-semibold text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin text-forest-700" /> Loading academic years…
-        </div>
-      ) : years.length === 0 && !error ? (
-        <EmptyState
-          icon={<CalendarRange className="h-8 w-8" />}
-          title="No academic years defined"
-          description="Create the first academic year, then add its terms so classes, attendance and results have a active calendar session."
-          actionButton={
-            canManage ? (
-              <Button onClick={() => setCreateOpen(true)} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2">
-                <Plus size={16} /> Create Academic Year
+            {canManage && (
+              <Button size="sm" onClick={() => setCreateOpen(true)} leftIcon={<Plus className="h-4 w-4" />}>
+                Create academic year
               </Button>
-            ) : undefined
-          }
+            )}
+          </>
+        }
+      />
+
+      <FilterBar activeCount={activeFilters} onReset={resetFilters}>
+        <SearchField
+          value={search}
+          onValueChange={setSearch}
+          placeholder="Search by year name or code"
+          aria-label="Search academic years"
+          containerClassName="sm:w-72"
         />
-      ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-2xs">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-border/60">
-              <thead className="bg-muted/30">
-                <tr>
-                  {['Year Session', 'Code', 'Duration Period', 'Terms', 'Status', 'Actions'].map((heading) => (
-                    <th
-                      key={heading}
-                      scope="col"
-                      className={`px-5 py-4 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground ${
-                        heading === 'Actions' ? 'text-right' : 'text-left'
-                      }`}
-                    >
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/40">
-                {years.map((year) => (
-                  <tr key={year.id} className={year.isCurrent ? 'bg-forest-50/20' : 'hover:bg-muted/20 transition-colors'}>
-                    <td className="whitespace-nowrap px-5 py-4">
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-sm font-bold text-foreground">{year.name}</span>
-                        {year.isCurrent && (
-                          <span className="rounded-full bg-forest-800 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-white shadow-2xs">
-                            Current Session
+        <Select
+          label="Status"
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value)}
+          options={YEAR_STATUS_FILTERS}
+          className="sm:w-52"
+        />
+      </FilterBar>
+
+      <Card>
+        <CardContent className="p-0">
+          {loading ? (
+            <SkeletonTable rows={6} />
+          ) : error ? (
+            <ErrorState
+              title="Could not load academic years"
+              description={error}
+              action={
+                <Button variant="outline" size="sm" onClick={() => void load()}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : (
+            <TableContainer className="rounded-none border-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Year session</TableHead>
+                    <TableHead>Code</TableHead>
+                    <TableHead>Duration</TableHead>
+                    <TableHead>Terms</TableHead>
+                    <TableHead>Enrollments</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead align="right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {paged.length === 0 ? (
+                    <TableEmptyRow colSpan={7}>
+                      {years.length === 0 ? (
+                        <EmptyState
+                          icon={<CalendarRange className="h-6 w-6" />}
+                          title="No academic years defined"
+                          description="Create the first academic year, then add its terms so classes, attendance and results have an active calendar session."
+                          actionButton={
+                            canManage ? (
+                              <Button
+                                size="sm"
+                                onClick={() => setCreateOpen(true)}
+                                leftIcon={<Plus className="h-4 w-4" />}
+                              >
+                                Create academic year
+                              </Button>
+                            ) : undefined
+                          }
+                        />
+                      ) : (
+                        <EmptyState
+                          title="No academic years match these filters"
+                          description="Change the search text or status filter to see other sessions."
+                          actionButton={
+                            <Button variant="outline" size="sm" onClick={resetFilters}>
+                              Clear filters
+                            </Button>
+                          }
+                        />
+                      )}
+                    </TableEmptyRow>
+                  ) : (
+                    paged.map((year) => (
+                      <TableRow key={year.id}>
+                        <TableCell className="whitespace-nowrap">
+                          <span className="flex items-center gap-2 font-medium text-foreground">
+                            {year.name}
+                            {year.isCurrent && <Badge variant="brand">Current session</Badge>}
                           </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-4 font-mono text-xs font-bold text-muted-foreground">
-                      {year.code}
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-4 text-xs font-medium text-muted-foreground">
-                      {formatDate(year.startDate)} – {formatDate(year.endDate)}
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-4 text-xs font-bold text-foreground">
-                      <span className="inline-flex items-center gap-1.5 bg-muted/60 px-2.5 py-1 rounded-lg">
-                        <Layers className="w-3.5 h-3.5 text-forest-700" />
-                        {year._count?.terms ?? year.terms?.length ?? 0} { (year._count?.terms ?? year.terms?.length ?? 0) === 1 ? 'Term' : 'Terms' }
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-4">
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase ${
-                          year.status === 'ACTIVE'
-                            ? 'bg-success-50 text-success-700 border border-success-200'
-                            : 'bg-muted text-muted-foreground'
-                        }`}
-                      >
-                        {year.status}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-5 py-4 text-right text-xs font-bold">
-                      <div className="flex flex-wrap items-center justify-end gap-2">
-                        {canManage && !year.isCurrent && (
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            onClick={() => makeCurrent(year)}
-                            isLoading={activatingId === year.id}
-                            className="text-forest-700 hover:bg-forest-50"
-                          >
-                            Set Active
-                          </Button>
-                        )}
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          onClick={() => setTermsYear(year)}
-                          className="font-bold"
-                        >
-                          Manage Terms
-                        </Button>
-                        {canManage && (
-                          <Button
-                            variant="outline"
-                            size="xs"
-                            onClick={() => setEditYear(year)}
-                            className="font-bold gap-1"
-                          >
-                            <PencilLine size={12} /> Edit
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {year.code}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-muted-foreground">
+                          {formatDate(year.startDate)} – {formatDate(year.endDate)}
+                        </TableCell>
+                        <TableCell>
+                          <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
+                            <Layers className="h-4 w-4 text-muted-foreground" />
+                            {year._count?.terms ?? 0}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {year._count?.enrollments ?? 0}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={year.status} />
+                        </TableCell>
+                        <TableCell align="right">
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            {canManage && !year.isCurrent && (
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                onClick={() => setActivateTarget(year)}
+                              >
+                                Set current
+                              </Button>
+                            )}
+                            <Button variant="outline" size="xs" onClick={() => setTermsYear(year)}>
+                              Terms
+                            </Button>
+                            {canManage && (
+                              <Button
+                                variant="outline"
+                                size="xs"
+                                onClick={() => setEditYear(year)}
+                                leftIcon={<PencilLine className="h-3.5 w-3.5" />}
+                              >
+                                Edit
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </CardContent>
+      </Card>
+
+      {!loading && !error && visible.length > 0 && (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={visible.length}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+        />
       )}
 
       {createOpen && (
@@ -266,7 +349,7 @@ export default function AcademicYearsPage() {
           onClose={() => setCreateOpen(false)}
           onSaved={() => {
             setCreateOpen(false);
-            load();
+            void load();
           }}
         />
       )}
@@ -277,7 +360,7 @@ export default function AcademicYearsPage() {
           onClose={() => setEditYear(null)}
           onSaved={() => {
             setEditYear(null);
-            load();
+            void load();
           }}
         />
       )}
@@ -287,9 +370,23 @@ export default function AcademicYearsPage() {
           year={termsYear}
           canManage={canManage}
           onClose={() => setTermsYear(null)}
-          onChanged={load}
+          onChanged={() => void load()}
         />
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(activateTarget)}
+        onClose={() => setActivateTarget(null)}
+        onConfirm={() => void confirmMakeCurrent()}
+        title="Set current academic year"
+        description={
+          activateTarget
+            ? `Make ${activateTarget.name} the current academic year? The current flag is cleared from every other year in this school.`
+            : undefined
+        }
+        confirmLabel="Set as current"
+        isLoading={activating}
+      />
     </div>
   );
 }
@@ -303,22 +400,23 @@ function YearFormModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const isEdit = Boolean(year);
   const [form, setForm] = useState({
     name: year?.name ?? '',
     code: year?.code ?? '',
     startDate: toInputDate(year?.startDate),
     endDate: toInputDate(year?.endDate),
-    status: year?.status ?? 'ACTIVE',
+    status: year?.status ?? 'UPCOMING',
     isCurrent: year?.isCurrent ?? false,
   });
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
     if (!form.name.trim() || !form.code.trim()) {
-      setError('Name and code are required.');
+      setError('Year name and code are required.');
       return;
     }
     if (!form.startDate || !form.endDate) {
@@ -331,24 +429,23 @@ function YearFormModal({
     }
 
     setSaving(true);
-    setError('');
+    setError(null);
     try {
-      const payload = {
-        name: form.name.trim(),
-        code: form.code.trim().toUpperCase(),
-        startDate: form.startDate,
-        endDate: form.endDate,
-        status: form.status,
-        isCurrent: form.isCurrent,
-      };
-      await apiFetch(year ? `/academic-years/${year.id}` : '/academic-years', {
-        method: year ? 'PATCH' : 'POST',
-        body: JSON.stringify(payload),
+      await apiFetch(isEdit ? `/academic-years/${year!.id}` : '/academic-years', {
+        method: isEdit ? 'PATCH' : 'POST',
+        body: JSON.stringify({
+          name: form.name.trim(),
+          code: form.code.trim().toUpperCase(),
+          startDate: form.startDate,
+          endDate: form.endDate,
+          status: form.status,
+          isCurrent: form.isCurrent,
+        }),
       });
-      showFeedback('SUCCESS', year ? 'Academic year updated.' : 'Academic year created.');
+      showFeedback('SUCCESS', isEdit ? 'Academic year updated.' : 'Academic year created.');
       onSaved();
-    } catch (err: any) {
-      setError(err?.message || 'Could not save the academic year.');
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -357,79 +454,72 @@ function YearFormModal({
   return (
     <Modal
       isOpen
-      onClose={onClose}
-      title={year ? 'Edit Academic Year' : 'Create Academic Year'}
+      onClose={saving ? () => undefined : onClose}
+      title={isEdit ? 'Edit academic year' : 'Create academic year'}
+      size="lg"
       footerActions={
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" form="year-form" isLoading={saving} className="bg-forest-700 hover:bg-forest-800 text-white font-bold">
-            {year ? 'Save Changes' : 'Create Academic Year'}
+          <Button type="submit" form="year-form" isLoading={saving}>
+            {isEdit ? 'Save changes' : 'Create academic year'}
           </Button>
         </>
       }
     >
       <form id="year-form" onSubmit={submit} className="space-y-4">
-        {error && (
-          <p role="alert" className="rounded-xl bg-danger-50 p-3.5 text-xs font-bold text-danger-700">
-            {error}
-          </p>
-        )}
+        {error && <Alert type="error">{error}</Alert>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
-            label="Year Name *"
+            label="Year name"
             required
-            placeholder="e.g. 2026/2027"
+            placeholder="2026/2027"
             value={form.name}
             onChange={(event) => setForm({ ...form, name: event.target.value })}
           />
           <Input
-            label="Code *"
+            label="Code"
             required
-            placeholder="e.g. 2026-2027"
+            placeholder="2026-2027"
             value={form.code}
             onChange={(event) => setForm({ ...form, code: event.target.value })}
           />
-          <Input
-            label="Start Date *"
-            type="date"
+          <DateField
+            label="Start date"
             required
             value={form.startDate}
-            onChange={(event) => setForm({ ...form, startDate: event.target.value })}
+            max={form.endDate || undefined}
+            onChange={(value) => setForm({ ...form, startDate: value })}
           />
-          <Input
-            label="End Date *"
-            type="date"
+          <DateField
+            label="End date"
             required
             value={form.endDate}
-            onChange={(event) => setForm({ ...form, endDate: event.target.value })}
+            min={form.startDate || undefined}
+            onChange={(value) => setForm({ ...form, endDate: value })}
           />
           <Select
             label="Status"
             value={form.status}
-            options={[
-              { value: 'DRAFT', label: 'Draft' },
-              { value: 'UPCOMING', label: 'Upcoming' },
-              { value: 'ACTIVE', label: 'Active' },
-              { value: 'COMPLETED', label: 'Completed' },
-              { value: 'ARCHIVED', label: 'Archived' },
-            ]}
+            options={YEAR_STATUSES}
             onChange={(event) => setForm({ ...form, status: event.target.value })}
           />
-          <label className="flex items-center gap-2.5 self-end pb-2.5 text-xs font-bold text-foreground">
-            <input
-              type="checkbox"
-              className="h-4 w-4 rounded border-border text-forest-700 focus:ring-forest-600"
-              checked={form.isCurrent}
-              onChange={(event) => setForm({ ...form, isCurrent: event.target.checked })}
-            />
-            Make this the current year
-          </label>
+          <Select
+            label="Current session"
+            value={form.isCurrent ? 'YES' : 'NO'}
+            options={[
+              { value: 'NO', label: 'Not the current year' },
+              { value: 'YES', label: 'Make this the current year' },
+            ]}
+            helperText="Setting a year as current clears the flag from the other years in this school."
+            onChange={(event) => setForm({ ...form, isCurrent: event.target.value === 'YES' })}
+          />
         </div>
-        <p className="text-xs font-medium text-muted-foreground">
-          Setting a year as current clears the current flag from the other years in this school.
-        </p>
+        <Alert type="info">
+          Academic year dates must not overlap another year, and a completed or archived year can
+          never be re-opened.
+        </Alert>
       </form>
     </Modal>
   );
@@ -448,21 +538,22 @@ function TermsModal({
 }) {
   const [terms, setTerms] = useState<Term[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
     name: '',
     code: '',
     sequence: '',
     startDate: '',
     endDate: '',
-    status: 'ACTIVE',
+    status: 'UPCOMING',
   });
   const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [editTerm, setEditTerm] = useState<Term | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
+    setError(null);
     try {
       const data = await apiFetch(`/academic-terms/by-year/${year.id}`);
       const list: Term[] = Array.isArray(data) ? data : [];
@@ -471,23 +562,28 @@ function TermsModal({
         ...previous,
         sequence: previous.sequence || String(list.length + 1),
       }));
-    } catch (err: any) {
+    } catch (err) {
       setTerms([]);
-      setError(err?.message || 'Could not load terms for this year.');
+      setError(ApiError.getStandardErrorMessage(err));
     } finally {
       setLoading(false);
     }
   }, [year.id]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
   async function createTerm(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    if (!form.name.trim() || !form.code.trim() || !form.sequence) {
-      setFormError('Name, code and sequence are required.');
+    if (!form.name.trim() || !form.code.trim() || !form.sequence.trim()) {
+      setFormError('Term name, code and sequence are required.');
+      return;
+    }
+    const sequence = Number(form.sequence);
+    if (!Number.isInteger(sequence) || sequence < 1) {
+      setFormError('Sequence must be a whole number of at least 1.');
       return;
     }
     if (!form.startDate || !form.endDate) {
@@ -498,8 +594,9 @@ function TermsModal({
       setFormError('The end date must be after the start date.');
       return;
     }
+
     setSaving(true);
-    setFormError('');
+    setFormError(null);
     try {
       await apiFetch('/academic-terms', {
         method: 'POST',
@@ -507,7 +604,7 @@ function TermsModal({
           academicYearId: year.id,
           name: form.name.trim(),
           code: form.code.trim().toUpperCase(),
-          sequence: Number(form.sequence),
+          sequence,
           startDate: form.startDate,
           endDate: form.endDate,
           status: form.status,
@@ -520,122 +617,317 @@ function TermsModal({
         sequence: String(terms.length + 2),
         startDate: '',
         endDate: '',
-        status: 'ACTIVE',
+        status: 'UPCOMING',
       });
       await load();
       onChanged();
-    } catch (err: any) {
-      setFormError(err?.message || 'Could not create the term.');
+    } catch (err) {
+      setFormError(ApiError.getStandardErrorMessage(err));
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <Modal isOpen onClose={onClose} title={`Academic Terms • ${year.name}`} size="xl">
-      <div className="space-y-5">
-        {loading ? (
-          <p className="flex items-center gap-2 py-6 text-xs font-semibold text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin text-forest-700" /> Loading terms…
-          </p>
-        ) : error ? (
-          <div role="alert" className="flex flex-col gap-3 rounded-xl bg-danger-50 p-3.5 text-xs font-bold text-danger-700 sm:flex-row sm:items-center sm:justify-between">
-            <span>{error}</span>
-            <Button variant="outline" size="sm" onClick={load}>
-              Try again
-            </Button>
-          </div>
-        ) : terms.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-border p-6 text-center text-xs font-semibold text-muted-foreground">
-            No academic terms have been added to this academic year yet.
-          </p>
-        ) : (
-          <ul className="divide-y divide-border/60 rounded-2xl border border-border bg-card overflow-hidden">
-            {terms.map((term) => (
-              <li key={term.id} className="flex flex-wrap items-center justify-between gap-2 p-3.5 text-sm">
-                <div>
-                  <p className="font-bold text-foreground">
-                    {term.sequence}. {term.name}{' '}
-                    <span className="font-mono text-xs font-semibold text-muted-foreground">({term.code})</span>
-                  </p>
-                  <p className="text-xs font-medium text-muted-foreground">
-                    {formatDate(term.startDate)} – {formatDate(term.endDate)}
-                  </p>
-                </div>
-                <span className="rounded-full bg-forest-50 px-2.5 py-0.5 text-[10px] font-extrabold uppercase text-forest-800 border border-forest-200">
-                  {term.status}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+    <>
+      <Modal
+        isOpen
+        onClose={onClose}
+        title={`Terms · ${year.name}`}
+        description={`${formatDate(year.startDate)} – ${formatDate(year.endDate)}. Term dates must fall inside the academic year and cannot overlap.`}
+        size="xl"
+      >
+        <div className="space-y-5">
+          {loading ? (
+            <LoadingSpinner label="Loading terms…" />
+          ) : error ? (
+            <ErrorState
+              title="Could not load terms for this year"
+              description={error}
+              action={
+                <Button variant="outline" size="sm" onClick={() => void load()}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : (
+            <TableContainer>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Sequence</TableHead>
+                    <TableHead>Term</TableHead>
+                    <TableHead>Code</TableHead>
+                    <TableHead>Duration</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead align="right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {terms.length === 0 ? (
+                    <TableEmptyRow colSpan={6}>
+                      <EmptyState
+                        title="No terms yet"
+                        description="Add the terms for this academic year so attendance, assessments and results can be scoped to them."
+                      />
+                    </TableEmptyRow>
+                  ) : (
+                    terms.map((term) => (
+                      <TableRow key={term.id}>
+                        <TableCell className="text-muted-foreground">{term.sequence}</TableCell>
+                        <TableCell className="font-medium text-foreground">{term.name}</TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {term.code}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-muted-foreground">
+                          {formatDate(term.startDate)} – {formatDate(term.endDate)}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={term.status} />
+                        </TableCell>
+                        <TableCell align="right">
+                          {canManage ? (
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              onClick={() => setEditTerm(term)}
+                              leftIcon={<PencilLine className="h-3.5 w-3.5" />}
+                            >
+                              Edit
+                            </Button>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
 
-        {canManage && (
-          <form onSubmit={createTerm} className="space-y-4 rounded-2xl border border-border bg-muted/20 p-4 sm:p-5">
-            <h3 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
-              <CheckCircle2 size={14} className="text-forest-700" /> Add New Term
-            </h3>
-            {formError && (
-              <p role="alert" className="rounded-xl bg-danger-50 p-3 text-xs font-bold text-danger-700">
-                {formError}
+          {canManage && (
+            <form
+              onSubmit={createTerm}
+              className="space-y-4 rounded-surface border border-border bg-muted p-4"
+            >
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Add a term
               </p>
-            )}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <Input
-                label="Term Name *"
-                required
-                placeholder="e.g. Term 1"
-                value={form.name}
-                onChange={(event) => setForm({ ...form, name: event.target.value })}
-              />
-              <Input
-                label="Code *"
-                required
-                placeholder="e.g. T1"
-                value={form.code}
-                onChange={(event) => setForm({ ...form, code: event.target.value })}
-              />
-              <Input
-                label="Sequence *"
-                type="number"
-                min={1}
-                required
-                value={form.sequence}
-                onChange={(event) => setForm({ ...form, sequence: event.target.value })}
-              />
-              <Input
-                label="Start Date *"
-                type="date"
-                required
-                value={form.startDate}
-                onChange={(event) => setForm({ ...form, startDate: event.target.value })}
-              />
-              <Input
-                label="End Date *"
-                type="date"
-                required
-                value={form.endDate}
-                onChange={(event) => setForm({ ...form, endDate: event.target.value })}
-              />
-              <Select
-                label="Status"
-                value={form.status}
-                options={[
-                  { value: 'UPCOMING', label: 'Upcoming' },
-                  { value: 'ACTIVE', label: 'Active' },
-                  { value: 'COMPLETED', label: 'Completed' },
-                ]}
-                onChange={(event) => setForm({ ...form, status: event.target.value })}
-              />
-            </div>
-            <div className="flex justify-end">
-              <Button type="submit" size="sm" isLoading={saving} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-1.5">
-                <Plus size={14} /> Add Term
-              </Button>
-            </div>
-          </form>
-        )}
-      </div>
+              {formError && <Alert type="error">{formError}</Alert>}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <Input
+                  label="Term name"
+                  required
+                  placeholder="Term 1"
+                  value={form.name}
+                  onChange={(event) => setForm({ ...form, name: event.target.value })}
+                />
+                <Input
+                  label="Code"
+                  required
+                  placeholder="T1"
+                  value={form.code}
+                  onChange={(event) => setForm({ ...form, code: event.target.value })}
+                />
+                <Input
+                  label="Sequence"
+                  type="number"
+                  min={1}
+                  step={1}
+                  required
+                  value={form.sequence}
+                  onChange={(event) => setForm({ ...form, sequence: event.target.value })}
+                />
+                <DateField
+                  label="Start date"
+                  required
+                  value={form.startDate}
+                  min={toInputDate(year.startDate)}
+                  max={form.endDate || toInputDate(year.endDate)}
+                  onChange={(value) => setForm({ ...form, startDate: value })}
+                />
+                <DateField
+                  label="End date"
+                  required
+                  value={form.endDate}
+                  min={form.startDate || toInputDate(year.startDate)}
+                  max={toInputDate(year.endDate)}
+                  onChange={(value) => setForm({ ...form, endDate: value })}
+                />
+                <Select
+                  label="Status"
+                  value={form.status}
+                  options={TERM_STATUSES}
+                  helperText="Only one term per year can be active."
+                  onChange={(event) => setForm({ ...form, status: event.target.value })}
+                />
+              </div>
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  size="sm"
+                  isLoading={saving}
+                  leftIcon={<Plus className="h-4 w-4" />}
+                >
+                  Add term
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
+      </Modal>
+
+      {editTerm && (
+        <TermFormModal
+          term={editTerm}
+          year={year}
+          onClose={() => setEditTerm(null)}
+          onSaved={async () => {
+            setEditTerm(null);
+            await load();
+            onChanged();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function TermFormModal({
+  term,
+  year,
+  onClose,
+  onSaved,
+}: {
+  term: Term;
+  year: AcademicYear;
+  onClose: () => void;
+  onSaved: () => void | Promise<void>;
+}) {
+  const [form, setForm] = useState({
+    name: term.name,
+    code: term.code,
+    sequence: String(term.sequence),
+    startDate: toInputDate(term.startDate),
+    endDate: toInputDate(term.endDate),
+    status: term.status,
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    if (!form.name.trim() || !form.code.trim() || !form.sequence.trim()) {
+      setError('Term name, code and sequence are required.');
+      return;
+    }
+    const sequence = Number(form.sequence);
+    if (!Number.isInteger(sequence) || sequence < 1) {
+      setError('Sequence must be a whole number of at least 1.');
+      return;
+    }
+    if (!form.startDate || !form.endDate) {
+      setError('Start and end dates are required.');
+      return;
+    }
+    if (new Date(form.endDate) <= new Date(form.startDate)) {
+      setError('The end date must be after the start date.');
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch(`/academic-terms/${term.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: form.name.trim(),
+          code: form.code.trim().toUpperCase(),
+          sequence,
+          startDate: form.startDate,
+          endDate: form.endDate,
+          status: form.status,
+        }),
+      });
+      showFeedback('SUCCESS', 'Term updated.');
+      await onSaved();
+    } catch (err) {
+      setError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      isOpen
+      onClose={saving ? () => undefined : onClose}
+      title={`Edit term · ${term.name}`}
+      description={`Term dates must fall inside ${year.name}.`}
+      size="md"
+      footerActions={
+        <>
+          <Button variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" form="term-form" isLoading={saving}>
+            Save changes
+          </Button>
+        </>
+      }
+    >
+      <form id="term-form" onSubmit={submit} className="space-y-4">
+        {error && <Alert type="error">{error}</Alert>}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Input
+            label="Term name"
+            required
+            value={form.name}
+            onChange={(event) => setForm({ ...form, name: event.target.value })}
+          />
+          <Input
+            label="Code"
+            required
+            value={form.code}
+            onChange={(event) => setForm({ ...form, code: event.target.value })}
+          />
+          <Input
+            label="Sequence"
+            type="number"
+            min={1}
+            step={1}
+            required
+            value={form.sequence}
+            onChange={(event) => setForm({ ...form, sequence: event.target.value })}
+          />
+          <Select
+            label="Status"
+            value={form.status}
+            options={TERM_STATUSES}
+            helperText="Only one term per year can be active."
+            onChange={(event) => setForm({ ...form, status: event.target.value })}
+          />
+          <DateField
+            label="Start date"
+            required
+            value={form.startDate}
+            min={toInputDate(year.startDate)}
+            max={form.endDate || toInputDate(year.endDate)}
+            onChange={(value) => setForm({ ...form, startDate: value })}
+          />
+          <DateField
+            label="End date"
+            required
+            value={form.endDate}
+            min={form.startDate || toInputDate(year.startDate)}
+            max={toInputDate(year.endDate)}
+            onChange={(value) => setForm({ ...form, endDate: value })}
+          />
+        </div>
+      </form>
     </Modal>
   );
 }

@@ -18,6 +18,7 @@ import { SettingsService } from '../settings/settings.service';
 import { sortClasses } from '../academics/class-order';
 import { isValidPhone, normalizePhone } from '../common/utils/phone';
 import { isUniqueViolation } from '../common/utils/prisma-errors';
+import { PdfService } from '../common/pdf/pdf.service';
 
 @Injectable()
 export class AdmissionsService {
@@ -26,6 +27,7 @@ export class AdmissionsService {
     private audit: AuditService,
     private outbox: OutboxService,
     private settings: SettingsService,
+    private pdf: PdfService,
   ) {}
 
   async getDashboardMetrics(schoolId: string) {
@@ -824,5 +826,90 @@ export class AdmissionsService {
 
       return student;
     });
+  }
+
+  async generateAdmissionLetter(schoolId: string, applicationId: string, actorId: string) {
+    const application = await this.prisma.admissionApplication.findFirst({
+      where: { id: applicationId, schoolId },
+      include: {
+        class: true,
+        academicYear: true,
+        guardians: true,
+        offers: { orderBy: { createdAt: 'desc' } },
+      },
+    });
+    if (!application) throw new NotFoundException('Application not found');
+
+    const offer =
+      application.offers.find((item) => item.status === OfferStatus.ACCEPTED) ||
+      application.offers.find((item) => item.status === OfferStatus.ISSUED) ||
+      application.offers[0];
+    if (!offer) {
+      throw new BadRequestException('An admission offer must be issued before a letter can be generated.');
+    }
+
+    const school = await this.prisma.school.findUnique({ where: { id: schoolId } });
+    if (!school) throw new NotFoundException('School not found');
+
+    const guardian =
+      application.guardians.find((item) => item.isPrimary) || application.guardians[0] || null;
+
+    const buffer = await this.pdf.renderAdmissionLetterPdf({
+      school: {
+        name: school.name,
+        address: school.address,
+        phone: school.phone,
+        email: school.email,
+        logo: school.logo,
+        motto: school.motto,
+        principalName: school.principalName,
+        signatureUrl: school.signatureUrl,
+        primaryColor: (school as any).primaryColor,
+      },
+      application: {
+        reference: application.reference,
+        firstName: application.firstName,
+        middleName: application.middleName,
+        lastName: application.lastName,
+        dateOfBirth: application.dateOfBirth,
+        gender: application.gender,
+        status: application.status,
+      },
+      class: { name: application.class?.name },
+      academicYear: { name: application.academicYear?.name },
+      offer: {
+        reference: offer.reference,
+        offerDate: offer.offerDate,
+        expiryDate: offer.expiryDate,
+        conditions: offer.conditions,
+        status: offer.status,
+        acceptanceDate: offer.acceptanceDate,
+      },
+      guardian: guardian
+        ? {
+            firstName: guardian.firstName,
+            lastName: guardian.lastName,
+            relationship: guardian.relationship,
+            address: guardian.address,
+          }
+        : null,
+      generatedAt: new Date(),
+    });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'ADMISSION_LETTER_GENERATED',
+      module: 'ADMISSIONS',
+      resourceId: applicationId,
+      metadata: { offerId: offer.id, offerReference: offer.reference },
+    });
+
+    const safeName = [application.firstName, application.lastName]
+      .filter(Boolean)
+      .join('-')
+      .replace(/[^a-zA-Z0-9_-]/g, '');
+    const filename = `admission-letter-${safeName || application.reference}.pdf`;
+    return { buffer, filename };
   }
 }

@@ -15,6 +15,7 @@ import { PdfService } from '../common/pdf/pdf.service';
 import {
   ListSharesQueryDto,
   PerformanceQueryDto,
+  PerformanceReportScheduleDto,
   SharePerformanceDto,
   StudentPerformanceQueryDto,
 } from './dto/performance.dto';
@@ -1372,4 +1373,240 @@ export class PerformanceService {
     return { buffer, filename: `${safeName || 'performance-report'}.pdf` };
   }
 
+  // ---------- Automated guardian report schedule (spec section 5) ----------
+
+  private static readonly SCHEDULE_SETTING_KEY = 'performanceReportSchedule';
+
+  private defaultScheduleConfig() {
+    return {
+      enabled: false,
+      frequency: 'WEEKLY' as 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'TERM',
+      channels: ['EMAIL', 'SMS'] as string[],
+      expiresInDays: 14,
+      classIds: [] as string[],
+      lastRunAt: null as string | null,
+      lastRunTermId: null as string | null,
+    };
+  }
+
+  async getReportSchedule(schoolId: string) {
+    const setting = await this.prisma.schoolSetting.findUnique({
+      where: { schoolId_key: { schoolId, key: PerformanceService.SCHEDULE_SETTING_KEY } },
+    });
+    const stored = (setting?.value || {}) as any;
+    return { ...this.defaultScheduleConfig(), ...stored };
+  }
+
+  // Automated runs still need a real User row to attribute the guardian message
+  // (GuardianMessage.authorId is a required FK), so we resolve an actual school
+  // admin/principal rather than inventing a system actor.
+  private async resolveSchoolActor(schoolId: string) {
+    const userRole = await this.prisma.userRole.findFirst({
+      where: {
+        schoolId,
+        role: { name: { in: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] } },
+      },
+      select: { userId: true, role: { select: { name: true } } },
+    });
+    if (!userRole) return null;
+    return { id: userRole.userId, roles: [userRole.role.name] };
+  }
+
+  async updateReportSchedule(schoolId: string, dto: PerformanceReportScheduleDto, actorId?: string) {
+    const classIds = Array.from(new Set(dto.classIds ?? []));
+    if (classIds.length > 0) {
+      const classes = await this.prisma.class.findMany({
+        where: { id: { in: classIds }, schoolId },
+        select: { id: true },
+      });
+      if (classes.length !== classIds.length) {
+        throw new BadRequestException('One or more selected classes do not belong to this school.');
+      }
+    }
+
+    const channels = Array.from(
+      new Set((dto.channels ?? ['EMAIL', 'SMS']).map((channel) => String(channel).toUpperCase())),
+    );
+
+    const existing = await this.getReportSchedule(schoolId);
+    const value = {
+      ...existing,
+      enabled: dto.enabled,
+      frequency: dto.frequency,
+      channels,
+      expiresInDays: dto.expiresInDays ?? existing.expiresInDays ?? 14,
+      classIds,
+    };
+
+    await this.prisma.schoolSetting.upsert({
+      where: { schoolId_key: { schoolId, key: PerformanceService.SCHEDULE_SETTING_KEY } },
+      update: { value: value as any },
+      create: { schoolId, key: PerformanceService.SCHEDULE_SETTING_KEY, value: value as any },
+    });
+
+    await this.audit.log({
+      schoolId,
+      userId: actorId ?? null,
+      action: 'PERFORMANCE_REPORT_SCHEDULE_UPDATED',
+      module: 'RESULTS',
+      metadata: {
+        enabled: value.enabled,
+        frequency: value.frequency,
+        channels: value.channels,
+        classIds: value.classIds,
+        expiresInDays: value.expiresInDays,
+      },
+    });
+
+    return value;
+  }
+
+  async runScheduledPerformanceReports() {
+    const schools = await this.prisma.school.findMany({ select: { id: true } });
+    const summary = {
+      schoolsChecked: 0,
+      schoolsTriggered: 0,
+      sharesCreated: 0,
+      skippedNoData: 0,
+      skippedDuplicate: 0,
+      errors: 0,
+    };
+
+    for (const school of schools) {
+      summary.schoolsChecked += 1;
+      try {
+        const config = await this.getReportSchedule(school.id);
+        if (!config.enabled) continue;
+
+        const frequency = String(config.frequency || 'WEEKLY').toUpperCase() as
+          | 'DAILY'
+          | 'WEEKLY'
+          | 'MONTHLY'
+          | 'TERM';
+
+        let year: any;
+        try {
+          year = await this.resolveAcademicYear(school.id);
+        } catch (error: any) {
+          if (error instanceof BadRequestException || error instanceof NotFoundException) {
+            this.logger.warn(
+              `Scheduled performance reports skipped for school ${school.id}: ${error?.message || error}`,
+            );
+            continue;
+          }
+          throw error;
+        }
+
+        const term = frequency === 'TERM' ? await this.resolveTerm(school.id, year.id, undefined, true) : null;
+
+        if (frequency === 'TERM') {
+          if (!term) {
+            this.logger.warn(`Scheduled performance reports skipped for school ${school.id}: no active term found.`);
+            continue;
+          }
+          if (config.lastRunTermId === term.id) continue;
+        } else {
+          const minAgeDays = frequency === 'MONTHLY' ? 28 : frequency === 'WEEKLY' ? 6 : 1;
+          if (config.lastRunAt) {
+            const lastRun = new Date(config.lastRunAt);
+            if (!Number.isNaN(lastRun.getTime()) && Date.now() - lastRun.getTime() < minAgeDays * DAY_MS) {
+              continue;
+            }
+          }
+        }
+
+        const classIds = Array.isArray(config.classIds) && config.classIds.length > 0 ? config.classIds : null;
+        const students = await this.prisma.student.findMany({
+          where: {
+            schoolId: school.id,
+            enrollments: {
+              some: {
+                status: 'ACTIVE',
+                ...(classIds ? { classId: { in: classIds } } : {}),
+              },
+            },
+          },
+          select: { id: true },
+        });
+
+        const actor = await this.resolveSchoolActor(school.id);
+        if (!actor) {
+          this.logger.warn(
+            `Scheduled performance reports skipped for school ${school.id}: no school administrator or principal account was found to attribute guardian messages to.`,
+          );
+          continue;
+        }
+
+        const dedupeFrom =
+          frequency === 'TERM'
+            ? config.lastRunAt
+              ? new Date(config.lastRunAt)
+              : new Date(0)
+            : new Date(Date.now() - (frequency === 'MONTHLY' ? 28 : frequency === 'WEEKLY' ? 6 : 1) * DAY_MS);
+
+        for (const student of students) {
+          try {
+            const duplicate = await this.prisma.reportShare.findFirst({
+              where: {
+                schoolId: school.id,
+                studentId: student.id,
+                period: frequency,
+                status: 'ACTIVE',
+                expiresAt: { gt: new Date() },
+                createdAt: { gte: dedupeFrom },
+                ...(frequency === 'TERM' && term ? { termId: term.id } : {}),
+              },
+              select: { id: true },
+            });
+            if (duplicate) {
+              summary.skippedDuplicate += 1;
+              continue;
+            }
+
+            await this.createShare(
+              school.id,
+              {
+                studentId: student.id,
+                period: frequency,
+                academicYearId: year.id,
+                termId: term?.id,
+                channels: config.channels,
+                expiresInDays: config.expiresInDays,
+              },
+              actor,
+            );
+            summary.sharesCreated += 1;
+          } catch (error: any) {
+            if (error instanceof BadRequestException || error instanceof NotFoundException) {
+              summary.skippedNoData += 1;
+            } else {
+              summary.errors += 1;
+              this.logger.warn(
+                `Scheduled performance report failed for student ${student.id}: ${error?.message || error}`,
+              );
+            }
+          }
+        }
+
+        await this.prisma.schoolSetting.update({
+          where: { schoolId_key: { schoolId: school.id, key: PerformanceService.SCHEDULE_SETTING_KEY } },
+          data: {
+            value: {
+              ...config,
+              lastRunAt: new Date().toISOString(),
+              ...(frequency === 'TERM' && term ? { lastRunTermId: term.id } : {}),
+            } as any,
+          },
+        });
+        summary.schoolsTriggered += 1;
+      } catch (error: any) {
+        summary.errors += 1;
+        this.logger.warn(
+          `Scheduled performance report check for school ${school.id} failed: ${error?.message || error}`,
+        );
+      }
+    }
+
+    return summary;
+  }
 }

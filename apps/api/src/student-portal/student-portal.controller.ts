@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, UseGuards, Patch, Delete, Query } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, UseGuards, Patch, Delete, Query, Res } from '@nestjs/common';
 import { StudentPortalService } from './student-portal.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -41,6 +41,15 @@ export class StudentPortalController {
     @Body() dto: any,
   ) {
     return this.studentPortalService.updateProfile(user.id, schoolId, dto);
+  }
+
+  @Patch('profile/photo')
+  updateProfilePhoto(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Body('photoUrl') photoUrl: string | null,
+  ) {
+    return this.studentPortalService.updateProfilePhoto(user.id, schoolId, photoUrl ?? null);
   }
 
   @Get('progress')
@@ -132,6 +141,66 @@ export class StudentPortalController {
   @Get('results')
   getResults(@CurrentUser() user: any, @ActiveSchool() schoolId: string) {
     return this.studentPortalService.getResults(user.id, schoolId);
+  }
+
+  @Get('report-cards')
+  getReportCards(@CurrentUser() user: any, @ActiveSchool() schoolId: string) {
+    return this.studentPortalService.getReportCards(user.id, schoolId);
+  }
+
+  @Get('report-cards/:id/pdf')
+  async downloadReportCardPdf(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Param('id') reportCardId: string,
+    @Res() res: any,
+  ) {
+    const { buffer, filename } = await this.studentPortalService.getReportCardPdf(user.id, schoolId, reportCardId);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.end(buffer);
+  }
+
+  @Get('receipts/:id/pdf')
+  async downloadReceiptPdf(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Param('id') receiptId: string,
+    @Res() res: any,
+  ) {
+    const { buffer, filename } = await this.studentPortalService.getReceiptPdf(user.id, schoolId, receiptId);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.end(buffer);
+  }
+
+  @Get('resources')
+  getResources(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Query() query: any,
+  ) {
+    return this.studentPortalService.getResources(user.id, schoolId, query);
+  }
+
+  @Get('resources/:id')
+  getResource(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Param('id') resourceId: string,
+  ) {
+    return this.studentPortalService.getResource(user.id, schoolId, resourceId);
+  }
+
+  @Get('resources/:id/download')
+  downloadResource(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Param('id') resourceId: string,
+  ) {
+    return this.studentPortalService.downloadResource(user.id, schoolId, resourceId);
   }
 
   @Get('finance')

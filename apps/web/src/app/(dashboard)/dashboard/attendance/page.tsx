@@ -1,350 +1,356 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { apiFetch } from '@/lib/api/client';
+import { apiFetch, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
+import { PageHeader } from '@/components/layout/page-header';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import {
-  ClipboardCheck,
-  History,
-  CalendarCheck,
-  FileSpreadsheet,
+  TableContainer,
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+  TableEmptyRow,
+} from '@/components/ui/table';
+import { StatusBadge } from '@/components/ui/badge';
+import { SkeletonTable } from '@/components/ui/loading-state';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import {
+  AlertTriangle,
   BellRing,
+  CalendarCheck,
   ChevronRight,
+  ClipboardCheck,
+  FileSpreadsheet,
+  Fingerprint,
+  History,
   Plus,
   RefreshCw,
-  Loader2,
-  Users,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  ArrowUpRight,
-  AlertCircle,
-  Building2,
-  Fingerprint,
+  Send,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { formatDateOnly, schoolToday } from './_lib/school-time';
 
-export default function AttendanceDashboard() {
+interface SessionRow {
+  id: string;
+  date: string;
+  sessionType: string;
+  status: string;
+  class?: { id: string; name: string } | null;
+  section?: { id: string; name: string } | null;
+  subject?: { id: string; name: string } | null;
+  teacher?: { id: string; firstName: string; lastName: string } | null;
+  academicYear?: { id: string; name: string } | null;
+  term?: { id: string; name: string } | null;
+  _count?: { records: number };
+}
+
+const NAV_MODULES = [
+  {
+    name: 'Roll call sessions',
+    description: 'Create a register for a class, period and date, then mark the roll.',
+    href: '/dashboard/attendance/sessions',
+    icon: ClipboardCheck,
+  },
+  {
+    name: 'Audit & history',
+    description: 'Every attendance record with its method, correction reason and audit trail.',
+    href: '/dashboard/attendance/history',
+    icon: History,
+  },
+  {
+    name: 'Reports & exports',
+    description: 'Summaries, class breakdowns and CSV, Excel or PDF exports.',
+    href: '/dashboard/attendance/reports',
+    icon: FileSpreadsheet,
+  },
+  {
+    name: 'Guardian notifications',
+    description: 'Delivery log for the alerts sent to guardians, with retries and batch dispatch.',
+    href: '/dashboard/attendance/notifications',
+    icon: Send,
+  },
+  {
+    name: 'Alerts',
+    description: 'Students not clocked in, unmatched fingerprint events and device sync failures.',
+    href: '/dashboard/attendance/alerts',
+    icon: BellRing,
+  },
+];
+
+export default function AttendanceDashboardPage() {
   const { user, activeSchoolId } = useAuth();
   const roles = useMemo(() => collectUserRoles(user, activeSchoolId), [user, activeSchoolId]);
-  const canManageDevices = roles.some((role) =>
-    ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'].includes(role),
-  );
-  const [metrics, setMetrics] = useState<any>(null);
-  const [sessions, setSessions] = useState<any[]>([]);
+  const canManageDevices = roles.some((role) => ['SCHOOL_ADMIN', 'PRINCIPAL'].includes(role));
+
+  const [report, setReport] = useState<any>(null);
+  const [sessions, setSessions] = useState<SessionRow[]>([]);
+  const [schoolDate, setSchoolDate] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  const loadData = () => {
+  const load = useCallback(async (silent = false) => {
+    if (silent) setRefreshing(true);
+    else setLoading(true);
     setError('');
-    Promise.all([
-      apiFetch('/schools/dashboard/metrics').catch(() => null),
-      apiFetch('/attendance/sessions?take=10').catch(() => []),
-    ])
-      .then(([metricsData, sessionsData]) => {
-        setMetrics(metricsData);
-        setSessions(Array.isArray(sessionsData) ? sessionsData : []);
-      })
-      .catch((err) => setError(err.message || 'Unable to load attendance data'))
-      .finally(() => {
-        setLoading(false);
-        setRefreshing(false);
+    try {
+      const policy = await apiFetch('/attendance/settings');
+      const today = schoolToday(policy?.timezone);
+      setSchoolDate(today);
+      const params = new URLSearchParams({
+        period: 'daily',
+        startDate: today,
+        endDate: today,
+        date: today,
       });
-  };
-
-  useEffect(() => {
-    loadData();
+      const [reportData, sessionData] = await Promise.all([
+        apiFetch(`/attendance/reports/summary?${params.toString()}`),
+        apiFetch('/attendance/sessions?take=8'),
+      ]);
+      setReport(reportData);
+      setSessions(Array.isArray(sessionData) ? sessionData : []);
+    } catch (err) {
+      setReport(null);
+      setSessions([]);
+      setError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
 
-  const handleRefresh = () => {
-    setRefreshing(true);
-    loadData();
-  };
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  const modules = [
-    {
-      name: 'Daily Roll Call',
-      description: 'Mark student presence for active classes and sections',
-      href: '/dashboard/attendance/sessions',
-      icon: ClipboardCheck,
-      badge: 'Active Roll Call',
-      accent: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
-    },
-    {
-      name: 'Audit & History',
-      description: 'Comprehensive historical attendance logs and registers',
-      href: '/dashboard/attendance/history',
-      icon: History,
-      badge: 'Logs & Audits',
-      accent: 'bg-forest-50 text-forest-800 border-forest-200/80',
-    },
-    {
-      name: 'Reports & Analytics',
-      description: 'Absence trends, class breakdown, and summary exports',
-      href: '/dashboard/attendance/reports',
-      icon: FileSpreadsheet,
-      badge: 'Data Insights',
-      accent: 'bg-terracotta-50 text-terracotta-800 border-terracotta-200/80',
-    },
-    {
-      name: 'Guardian Alerts',
-      description: 'Automated SMS and email notifications for unexcused absences',
-      href: '/dashboard/attendance/alerts',
-      icon: BellRing,
-      badge: 'Automated SMS',
-      accent: 'bg-amber-50 text-amber-800 border-amber-200/80',
-    },
-    ...(canManageDevices
-      ? [
-          {
-            name: 'Fingerprint Devices',
-            description: 'Connect a ZKTeco terminal so students can clock in automatically',
-            href: '/dashboard/attendance/devices',
-            icon: Fingerprint,
-            badge: 'Biometric',
-            accent: 'bg-sky-50 text-sky-800 border-sky-200/80',
-          },
-        ]
-      : []),
+  const summary = report?.summary;
+  const modules = useMemo(
+    () =>
+      canManageDevices
+        ? [
+            ...NAV_MODULES,
+            {
+              name: 'Fingerprint devices',
+              description: 'Register terminals, enroll students, rotate tokens and manage retention.',
+              href: '/dashboard/attendance/devices',
+              icon: Fingerprint,
+            },
+          ]
+        : NAV_MODULES,
+    [canManageDevices],
+  );
+
+  const stats = [
+    { label: 'Attendance rate', value: summary ? `${summary.attendanceRate}%` : '—' },
+    { label: 'Records marked', value: summary ? summary.totalRecords : '—' },
+    { label: 'Present', value: summary ? summary.present : '—' },
+    { label: 'Late', value: summary ? summary.late : '—' },
+    { label: 'Absent', value: summary ? summary.absent : '—' },
+    { label: 'Excused', value: summary ? summary.excused : '—' },
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <ClipboardCheck className="w-4 h-4 text-forest-700" />
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800 bg-forest-50 border border-forest-200 px-2.5 py-0.5 rounded-full">
-              Presence Governance
-            </span>
-          </div>
-          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
-            Attendance & Presence Center
-          </h1>
-          <p className="mt-0.5 text-xs font-medium text-muted-foreground">
-            Real-time student presence tracking, class roll call management, and automated guardian safety alerts.
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Attendance"
+        title="Attendance & presence"
+        description="Daily roll call, audit history, guardian alerts and fingerprint devices for your school."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void load(true)}
+              isLoading={refreshing}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
+            </Button>
+            <Link href="/dashboard/attendance/sessions">
+              <Button size="sm" leftIcon={<Plus className="h-4 w-4" />}>
+                Take roll call
+              </Button>
+            </Link>
+          </>
+        }
+      />
+
+      {error ? (
+        <Card>
+          <ErrorState
+            title="Could not load today's attendance"
+            description={error}
+            action={
+              <Button variant="outline" onClick={() => void load()}>
+                Try again
+              </Button>
+            }
+          />
+        </Card>
+      ) : null}
+
+      <section aria-label="Today's attendance">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-semibold text-foreground">Today</h2>
+          <p className="text-xs text-muted-foreground">
+            {schoolDate ? `School date ${formatDateOnly(`${schoolDate}T00:00:00.000Z`)}` : 'Loading school date…'}
           </p>
         </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {stats.map((stat) => (
+            <Card key={stat.label} variant="plain">
+              <CardContent className="p-4">
+                <p className="text-xs font-medium text-muted-foreground">{stat.label}</p>
+                <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
+                  {loading ? '…' : stat.value}
+                </p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </section>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="gap-2 font-bold shadow-2xs"
-          >
-            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
-            Refresh
-          </Button>
+      {!loading && !error && report?.notClockedIn ? (
+        <Card variant="plain">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning-600" aria-hidden="true" />
+              <div>
+                <p className="text-sm font-semibold text-foreground">
+                  {report.notClockedIn.count} student{report.notClockedIn.count === 1 ? '' : 's'} without a present or late record
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Enrolled students with no clock-in for {report.notClockedIn.date}.
+                </p>
+              </div>
+            </div>
+            <Link href="/dashboard/attendance/alerts">
+              <Button variant="outline" size="sm">
+                Review alerts
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      ) : null}
 
+      <section aria-label="Attendance modules">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {modules.map((module) => (
+            <Link key={module.href} href={module.href} className="group block">
+              <Card hoverable className="h-full">
+                <CardContent className="flex h-full items-start gap-3 p-4">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-surface bg-muted text-muted-foreground transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                    <module.icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-foreground">{module.name}</span>
+                    <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+                      {module.description}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    className="mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </CardContent>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <Card>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>Recent roll call sessions</CardTitle>
+            <CardDescription>
+              Each register is linked to a class, teacher and academic period.
+            </CardDescription>
+          </div>
           <Link href="/dashboard/attendance/sessions">
-            <Button className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
-              <Plus size={16} /> Take Roll Call
+            <Button variant="outline" size="sm">
+              View all sessions
             </Button>
           </Link>
-        </div>
-      </div>
-
-      {error && (
-        <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs flex items-center justify-between">
-          <span>{error}</span>
-          <Button variant="outline" size="sm" onClick={handleRefresh}>
-            Retry
-          </Button>
-        </div>
-      )}
-
-      {/* Metric Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          label="Today's Attendance Rate"
-          value={metrics?.stats?.attendanceRate || '0.0%'}
-          subtitle="Daily presence overall"
-          badge="Live Today"
-          icon={<CheckCircle2 className="w-5 h-5 text-emerald-700" />}
-          colorClass="bg-emerald-50 text-emerald-700 border-emerald-200"
-        />
-        <StatCard
-          label="Total Students"
-          value={metrics?.stats?.totalStudents?.toLocaleString() || '0'}
-          subtitle="Enrolled active students"
-          badge="Enrolled"
-          icon={<Users className="w-5 h-5 text-forest-700" />}
-          colorClass="bg-forest-50 text-forest-700 border-forest-200"
-        />
-        <StatCard
-          label="Absences Reported"
-          value={metrics?.stats?.todayAbsences ?? '0'}
-          subtitle="Unexcused & excused"
-          badge="Safety Alert"
-          icon={<AlertCircle className="w-5 h-5 text-terracotta-700" />}
-          colorClass="bg-terracotta-50 text-terracotta-700 border-terracotta-200"
-        />
-        <StatCard
-          label="Recent Sessions"
-          value={sessions.length.toString()}
-          subtitle="Classes & subjects marked"
-          badge="Roll Calls"
-          icon={<CalendarCheck className="w-5 h-5 text-amber-700" />}
-          colorClass="bg-amber-50 text-amber-700 border-amber-200"
-        />
-      </div>
-
-      {/* Navigation Modules Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {modules.map((module) => (
-          <Link
-            key={module.name}
-            href={module.href}
-            className="group relative overflow-hidden rounded-3xl border border-warm-200/80 bg-card p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-forest-500/40 hover:shadow-md flex flex-col justify-between"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className={`rounded-2xl p-3.5 border ${module.accent} transition-transform duration-200 group-hover:scale-110 shadow-2xs`}>
-                  <module.icon size={22} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-black tracking-tight text-foreground group-hover:text-forest-800 transition-colors">
-                      {module.name}
-                    </h3>
-                    <span className="rounded-full border border-warm-200/80 bg-muted/60 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
-                      {module.badge}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs font-medium text-muted-foreground leading-relaxed">
-                    {module.description}
-                  </p>
-                </div>
-              </div>
-              <div className="w-8 h-8 rounded-full bg-muted/60 border border-warm-200/60 flex items-center justify-center text-muted-foreground group-hover:bg-forest-700 group-hover:text-white transition-all shrink-0">
-                <ChevronRight size={18} />
-              </div>
-            </div>
-          </Link>
-        ))}
-      </div>
-
-      {/* Live Recent Attendance Sessions Table */}
-      <div className="rounded-3xl border border-warm-200/80 bg-card shadow-xs overflow-hidden">
-        <div className="p-5 border-b border-warm-200/60 bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <CalendarCheck className="w-4 h-4 text-forest-700" />
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
-              Recent Attendance Roll Call Sessions
-            </h3>
-          </div>
-          <Link href="/dashboard/attendance/sessions" className="text-xs font-extrabold uppercase tracking-wider text-forest-700 hover:underline flex items-center gap-1">
-            View All Sessions <ArrowUpRight size={14} />
-          </Link>
-        </div>
-
-        <div className="relative overflow-x-auto">
+        </CardHeader>
+        <CardContent className="space-y-4">
           {loading ? (
-            <div className="flex h-48 items-center justify-center gap-2 text-xs font-bold text-muted-foreground">
-              <Loader2 className="animate-spin text-forest-700" size={24} /> Loading attendance sessions…
-            </div>
+            <SkeletonTable rows={5} />
           ) : sessions.length === 0 ? (
-            <div className="py-16 text-center text-muted-foreground space-y-3">
-              <ClipboardCheck className="mx-auto text-muted-foreground/30" size={48} />
-              <p className="text-xs font-bold uppercase tracking-wider">No attendance sessions recorded yet today</p>
-              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                Teachers and administrators can launch daily roll call for active classes and subjects.
-              </p>
-              <Link href="/dashboard/attendance/sessions" className="inline-block pt-1">
-                <Button size="sm" className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2">
-                  <Plus size={14} /> Start First Roll Call
-                </Button>
-              </Link>
-            </div>
+            <EmptyState
+              icon={<CalendarCheck className="h-6 w-6" />}
+              title="No attendance sessions yet"
+              description="Create a session for a class and date, then mark students present, absent or late."
+              actionButton={
+                <Link href="/dashboard/attendance/sessions">
+                  <Button size="sm" leftIcon={<Plus className="h-4 w-4" />}>
+                    Create a session
+                  </Button>
+                </Link>
+              }
+            />
           ) : (
-            <table className="min-w-full divide-y divide-warm-200/60">
-              <thead className="bg-muted/30">
-                <tr>
-                  <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Class & Section</th>
-                  <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Subject & Session</th>
-                  <th className="px-5 py-4 text-left text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Date & Time</th>
-                  <th className="px-5 py-4 text-center text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Records Marked</th>
-                  <th className="px-5 py-4 text-center text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Status</th>
-                  <th className="px-5 py-4 text-right text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-warm-200/40">
-                {sessions.map((session) => (
-                  <tr key={session.id} className="hover:bg-muted/20 transition-colors">
-                    <td className="px-5 py-4">
-                      <p className="text-xs font-bold text-foreground">{session.class?.name || 'All Classes'}</p>
-                      <p className="text-[10px] font-semibold text-muted-foreground uppercase">{session.section?.name || 'General'}</p>
-                    </td>
-                    <td className="px-5 py-4">
-                      <p className="text-xs font-bold text-foreground">{session.subject?.name || 'General Presence'}</p>
-                      <p className="text-[10px] font-semibold text-muted-foreground uppercase">{session.sessionType || 'DAILY'}</p>
-                    </td>
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-foreground">
-                        <Clock size={13} className="text-muted-foreground shrink-0" />
-                        <span>{new Date(session.date).toLocaleDateString()}</span>
-                      </div>
-                    </td>
-                    <td className="px-5 py-4 text-center">
-                      <span className="bg-muted px-2.5 py-1 rounded-lg border border-warm-200/60 text-xs font-black text-foreground">
-                        {session._count?.records ?? 0} students
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 text-center">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${
-                        session.status === 'COMPLETED'
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                          : session.status === 'LOCKED'
-                            ? 'bg-muted text-muted-foreground border-warm-200'
-                            : 'bg-amber-50 text-amber-800 border-amber-200'
-                      }`}>
-                        {session.status || 'OPEN'}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      <Link href={`/dashboard/attendance/sessions/${session.id}`}>
-                        <Button size="xs" variant="outline" className="font-bold rounded-xl">
-                          Manage Roll Call
-                        </Button>
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <TableContainer>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Class / section</TableHead>
+                    <TableHead>Subject</TableHead>
+                    <TableHead>Teacher</TableHead>
+                    <TableHead>Academic period</TableHead>
+                    <TableHead align="right">Marked</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead align="right">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {sessions.map((session) => (
+                    <TableRow key={session.id}>
+                      <TableCell className="whitespace-nowrap">{formatDateOnly(session.date)}</TableCell>
+                      <TableCell>
+                        {session.class?.name ?? '—'}
+                        {session.section?.name ? ` · ${session.section.name}` : ''}
+                      </TableCell>
+                      <TableCell>{session.subject?.name ?? 'General roll call'}</TableCell>
+                      <TableCell>
+                        {session.teacher
+                          ? `${session.teacher.firstName} ${session.teacher.lastName}`
+                          : 'Not assigned'}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {session.academicYear?.name ?? '—'}
+                        {session.term?.name ? ` · ${session.term.name}` : ''}
+                      </TableCell>
+                      <TableCell align="right">{session._count?.records ?? 0}</TableCell>
+                      <TableCell>
+                        <StatusBadge status={session.status} />
+                      </TableCell>
+                      <TableCell align="right">
+                        <Link href={`/dashboard/attendance/sessions/${session.id}`}>
+                          <Button size="xs" variant="outline">
+                            Open sheet
+                          </Button>
+                        </Link>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {sessions.length === 0 ? (
+                    <TableEmptyRow colSpan={8}>No sessions found.</TableEmptyRow>
+                  ) : null}
+                </TableBody>
+              </Table>
+            </TableContainer>
           )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function StatCard({ label, value, subtitle, badge, icon, colorClass }: any) {
-  return (
-    <div className="relative overflow-hidden rounded-3xl border border-warm-200/80 bg-card p-5 shadow-xs">
-      <div className="flex items-start justify-between">
-        <div className={`rounded-2xl p-3 border ${colorClass} shadow-2xs`}>
-          {icon}
-        </div>
-        <span className="rounded-full border border-warm-200 bg-muted/60 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-          {badge}
-        </span>
-      </div>
-      <div className="mt-4">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p>
-        <p className="mt-1 text-2xl sm:text-3xl font-black tracking-tight text-foreground">{value}</p>
-        {subtitle && (
-          <p className="mt-1 text-[11px] font-semibold text-muted-foreground">
-            {subtitle}
-          </p>
-        )}
-      </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

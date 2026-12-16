@@ -1,123 +1,106 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { apiFetch } from '@/lib/api/client';
+import { apiFetch, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
+import { PageHeader } from '@/components/layout/page-header';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { LoadingSpinner } from '@/components/ui/loading-state';
+import { Tabs } from '@/components/ui/tabs';
 import { ChatPanel } from '@/components/messages/chat-panel';
 import { BroadcastsPanel } from '@/components/messages/broadcasts-panel';
-import { Loader2, MessageSquare, Megaphone, AlertCircle } from 'lucide-react';
+import { Megaphone, MessageSquare, RefreshCw } from 'lucide-react';
 
 type Tab = 'chats' | 'broadcasts';
 
-export default function MessagesPage() {
+const TABS: Array<{ id: Tab; label: string; icon: React.ReactNode }> = [
+  { id: 'chats', label: 'Direct messages', icon: <MessageSquare className="h-4 w-4" /> },
+  { id: 'broadcasts', label: 'Broadcasts', icon: <Megaphone className="h-4 w-4" /> },
+];
+
+function isTab(value: string | null): value is Tab {
+  return value === 'chats' || value === 'broadcasts';
+}
+
+function MessagesContent() {
   const { user, activeSchoolId } = useAuth();
   const currentUserId = user?.id ?? '';
   const searchParams = useSearchParams();
 
-  const initialTab = (searchParams.get('tab') as Tab) || 'chats';
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [tab, setTab] = useState<Tab>(() => {
+    const urlTab = searchParams.get('tab');
+    return isTab(urlTab) ? urlTab : 'chats';
+  });
   const [options, setOptions] = useState<any>(null);
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [optionsError, setOptionsError] = useState('');
 
   useEffect(() => {
-    const urlTab = searchParams.get('tab') as Tab;
-    if (urlTab && ['chats', 'broadcasts'].includes(urlTab)) {
-      setTab(urlTab);
-    }
+    const urlTab = searchParams.get('tab');
+    if (isTab(urlTab)) setTab(urlTab);
   }, [searchParams]);
 
-  useEffect(() => {
+  const loadOptions = useCallback(async () => {
     if (!activeSchoolId) return;
-    let cancelled = false;
     setOptionsLoading(true);
     setOptionsError('');
-    apiFetch('/messages/group-options')
-      .then((data) => {
-        if (!cancelled) setOptions(data ?? null);
-      })
-      .catch((err: any) => {
-        if (!cancelled) {
-          setOptions(null);
-          setOptionsError(
-            err?.message || 'Messaging options could not be loaded.',
-          );
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setOptionsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-    // Reload permissions, classes and departments for the newly active school.
+    try {
+      const data = await apiFetch('/messages/group-options');
+      setOptions(data ?? null);
+    } catch (err) {
+      setOptions(null);
+      setOptionsError(ApiError.getStandardErrorMessage(err));
+    } finally {
+      setOptionsLoading(false);
+    }
   }, [activeSchoolId]);
 
+  // Reload permissions, classes and departments for the newly active school.
+  useEffect(() => {
+    loadOptions();
+  }, [loadOptions]);
+
   return (
-    <div className="flex h-[calc(100vh-64px)] flex-col overflow-hidden bg-ivory-50">
-      <header className="shrink-0 border-b border-warm-200 bg-card px-4 py-3 sm:px-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="text-xl font-bold tracking-tight text-charcoal-900">
-              Messages & Announcements
-            </h1>
-            <p className="truncate text-xs font-semibold text-warm-500 mt-0.5">
-              {tab === 'chats'
-                ? 'Direct 1-on-1 private messaging with teachers, staff, guardians, and students'
-                : 'School announcements, class messaging, guardian broadcasts, and delivery logs'}
-            </p>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1 rounded-2xl bg-warm-100/90 p-1 border border-warm-200/60 shadow-2xs">
-            <button
-              type="button"
-              onClick={() => setTab('chats')}
-              aria-pressed={tab === 'chats'}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
-                tab === 'chats'
-                  ? 'bg-card text-forest-800 shadow-xs'
-                  : 'text-warm-500 hover:text-charcoal-800'
-              }`}
+    <div className="flex h-[calc(100vh-4rem)] flex-col overflow-hidden">
+      <div className="shrink-0 px-4 pt-6 sm:px-6 lg:px-8">
+        <PageHeader
+          badge="Communication"
+          title="Messages"
+          description={
+            tab === 'chats'
+              ? 'Private one-to-one conversations with teachers, staff, guardians and students.'
+              : 'Bulk broadcasts and guardian messages, with their delivery history.'
+          }
+          actions={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={loadOptions}
+              isLoading={optionsLoading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
             >
-              <MessageSquare size={14} /> Direct Messages
-            </button>
+              Refresh permissions
+            </Button>
+          }
+        />
 
-            <button
-              type="button"
-              onClick={() => setTab('broadcasts')}
-              aria-pressed={tab === 'broadcasts'}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all ${
-                tab === 'broadcasts'
-                  ? 'bg-card text-forest-800 shadow-xs'
-                  : 'text-warm-500 hover:text-charcoal-800'
-              }`}
-            >
-              <Megaphone size={14} /> Broadcasts & Announcements
-            </button>
-          </div>
-        </div>
+        <Tabs tabs={TABS} activeTab={tab} onChange={(id) => setTab(id as Tab)} />
 
-        {optionsLoading && (
-          <div className="mt-2 flex items-center gap-2 text-[11px] font-semibold text-warm-400">
-            <Loader2 size={12} className="animate-spin" /> Checking messaging permissions…
-          </div>
-        )}
         {!optionsLoading && optionsError && (
-          <div
-            role="alert"
-            className="mt-2 flex items-center gap-2 rounded-xl bg-danger-50 px-3 py-2 text-[11px] font-semibold text-danger-700"
-          >
-            <AlertCircle size={13} />
-            <span className="flex-1">{optionsError}</span>
-            {optionsError.toLowerCase().includes('subscription') && (
-              <a href="/dashboard/settings" className="font-bold underline hover:text-danger-900">
-                Upgrade plan &rarr;
-              </a>
-            )}
+          <div className="mb-4">
+            <Alert type="error" title="Messaging permissions could not be loaded">
+              <p>{optionsError}</p>
+              <p className="mt-2">
+                <Button variant="outline" size="xs" onClick={loadOptions}>
+                  Try again
+                </Button>
+              </p>
+            </Alert>
           </div>
         )}
-      </header>
+      </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {tab === 'chats' ? (
@@ -127,5 +110,13 @@ export default function MessagesPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function MessagesPage() {
+  return (
+    <Suspense fallback={<LoadingSpinner label="Loading messages…" />}>
+      <MessagesContent />
+    </Suspense>
   );
 }

@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsUUID, IsOptional, IsEnum } from 'class-validator';
+import { IsNotEmpty, IsUUID, IsOptional, IsEnum, IsString } from 'class-validator';
 import { EnrollmentStatus } from '@prisma/client';
 
 export class CreateEnrollmentDto {
@@ -36,6 +36,7 @@ export class MoveStudentDto {
   @IsOptional()
   newSectionId?: string;
 
-  @IsNotEmpty()
-  reason: string;
+  @IsString()
+  @IsOptional()
+  reason?: string;
 }

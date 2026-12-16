@@ -3,6 +3,7 @@ import * as QRCode from 'qrcode';
 import { PdfImageSet, clean, fmtDate } from './pdf-kit';
 import { drawReportCard } from './report-card-design';
 import { drawIdCardSide, idCardDimensions } from './id-card-design';
+import { drawReceipt } from './receipt-design';
 import { PythonClientService } from '../python/python-client.service';
 
 let PdfDocumentCtor: any = null;
@@ -104,6 +105,14 @@ export class PdfService {
       stamp: data.school?.stampUrl,
     });
     return this.renderToBuffer((doc) => drawReportCard(doc, data, images));
+  }
+
+  async renderReceiptPdf(data: any): Promise<Buffer> {
+    const images = await this.loadImages({
+      logo: data.school?.logo,
+      stamp: data.school?.stampUrl,
+    });
+    return this.renderToBuffer((doc) => drawReceipt(doc, data, images));
   }
 
   async renderReportCardsPdf(list: any[]): Promise<Buffer> {
@@ -720,6 +729,200 @@ export class PdfService {
         .fillColor('#8A8F8A')
         .text(
           'This report is confidential and was generated electronically by the school management system. Share it only with authorised guardians.',
+          margin,
+          y,
+          { width },
+        );
+    });
+  }
+
+  async renderAdmissionLetterPdf(data: any): Promise<Buffer> {
+    const school = data.school || {};
+    const application = data.application || {};
+    const offer = data.offer || {};
+    const klass = data.class || {};
+    const academicYear = data.academicYear || {};
+    const guardian = data.guardian || null;
+
+    const images = await this.loadImages({
+      logo: school.logo,
+      signature: school.signatureUrl,
+    });
+    const accent = /^#[0-9a-fA-F]{6}$/.test(String(school.primaryColor || ''))
+      ? String(school.primaryColor)
+      : '#174d3c';
+
+    const studentName = [application.firstName, application.middleName, application.lastName]
+      .filter(Boolean)
+      .join(' ');
+
+    return this.renderToBuffer((doc) => {
+      const pageW = 595.28;
+      const margin = 52;
+      const width = pageW - margin * 2;
+      let y = margin;
+
+      const ensureSpace = (needed = 18) => {
+        if (y + needed > 780) {
+          doc.addPage({ size: 'A4', margin: 0 });
+          y = margin;
+        }
+      };
+      const paragraph = (
+        text: string,
+        options: { size?: number; color?: string; bold?: boolean; align?: 'left' | 'center' | 'right'; gap?: number } = {},
+      ) => {
+        const size = options.size ?? 10;
+        ensureSpace(size + 8);
+        doc
+          .font(options.bold ? 'Helvetica-Bold' : 'Helvetica')
+          .fontSize(size)
+          .fillColor(options.color || '#222222')
+          .text(clean(text, ''), margin, y, { width, align: options.align || 'left', lineGap: options.gap ?? 3 });
+        y = doc.y + 6;
+      };
+
+      // Letterhead
+      doc.rect(0, 0, pageW, 8).fill(accent);
+      y = margin + 4;
+      const headerX = images.logo ? margin + 74 : margin;
+      if (images.logo) {
+        try {
+          doc.image(images.logo, margin, y - 4, { fit: [60, 60] });
+        } catch {
+          // An unreadable logo should not block the letter.
+        }
+      }
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(18)
+        .fillColor('#1F2A24')
+        .text(clean(school.name, 'School'), headerX, y, { width: width - (headerX - margin) });
+      y += 24;
+      if (school.motto) {
+        doc
+          .font('Helvetica-Oblique')
+          .fontSize(9)
+          .fillColor('#6B6B6B')
+          .text(clean(school.motto, ''), headerX, y, { width: width - (headerX - margin) });
+        y += 13;
+      }
+      const contactLine = [school.address, school.phone, school.email].filter(Boolean).join('  ·  ');
+      if (contactLine) {
+        doc
+          .font('Helvetica')
+          .fontSize(8.5)
+          .fillColor('#6B6B6B')
+          .text(contactLine, headerX, y, { width: width - (headerX - margin) });
+        y += 13;
+      }
+      y = Math.max(y, margin + 76);
+      doc.moveTo(margin, y).lineTo(margin + width, y).strokeColor(accent).lineWidth(1).stroke();
+      y += 22;
+
+      // Reference and date
+      paragraph(`Our Ref: ${clean(offer.reference || application.reference, '—')}`, { size: 9, color: '#4B5563' });
+      paragraph(`Date: ${fmtDate(offer.offerDate || data.generatedAt)}`, { size: 9, color: '#4B5563' });
+      y += 8;
+
+      // Recipient block
+      if (guardian) {
+        const guardianName = [guardian.firstName, guardian.lastName].filter(Boolean).join(' ');
+        if (guardianName) paragraph(guardianName, { bold: true, size: 10 });
+        if (guardian.relationship) paragraph(`(${clean(guardian.relationship, '')})`, { size: 9, color: '#4B5563' });
+        if (guardian.address) paragraph(clean(guardian.address, ''), { size: 9, color: '#4B5563' });
+      } else {
+        paragraph('The Parent / Guardian of', { size: 10 });
+      }
+      paragraph(studentName || 'Applicant', { bold: true, size: 11 });
+      y += 10;
+
+      // Subject line
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(12)
+        .fillColor('#1F2A24')
+        .text('LETTER OF ADMISSION', margin, y, { width, align: 'center', underline: true });
+      y += 26;
+
+      paragraph('Dear Sir/Madam,', { size: 10 });
+      y += 4;
+
+      paragraph(
+        `We are pleased to inform you that ${studentName || 'the applicant'}${
+          application.dateOfBirth ? ` (Date of Birth: ${fmtDate(application.dateOfBirth)})` : ''
+        }${application.gender ? `, ${clean(application.gender, '')}` : ''} has been offered admission into ${clean(
+          klass.name,
+          'the designated class',
+        )} at ${clean(school.name, 'our school')} for the ${clean(academicYear.name, 'upcoming')} academic year.`,
+        { size: 10, gap: 4 },
+      );
+
+      const details: [string, string][] = [
+        ['Application Reference', clean(application.reference, '—')],
+        ['Offer Reference', clean(offer.reference, '—')],
+        ['Class / Programme', clean(klass.name, '—')],
+        ['Academic Year', clean(academicYear.name, '—')],
+        ['Offer Date', fmtDate(offer.offerDate) || '—'],
+        ['Offer Valid Until', fmtDate(offer.expiryDate) || '—'],
+      ];
+      if (offer.acceptanceDate) details.push(['Accepted On', fmtDate(offer.acceptanceDate)]);
+      y += 4;
+      for (const [label, value] of details) {
+        ensureSpace(16);
+        doc.font('Helvetica-Bold').fontSize(9).fillColor('#4B5563').text(`${label}:`, margin, y, { width: 160 });
+        doc.font('Helvetica').fontSize(9).fillColor('#222222').text(value, margin + 165, y, { width: width - 165 });
+        y += 15;
+      }
+      y += 6;
+
+      if (offer.conditions) {
+        paragraph('This offer is subject to the following conditions:', { size: 10, bold: true });
+        paragraph(clean(offer.conditions, ''), { size: 9.5, color: '#3A3A3A', gap: 3 });
+        y += 4;
+      }
+
+      paragraph(
+        offer.acceptanceDate
+          ? 'This offer has already been accepted. Please complete the enrollment formalities, including payment of the required fees and submission of original documents, before the first day of the academic year.'
+          : `Kindly confirm acceptance of this offer on or before ${fmtDate(offer.expiryDate) || 'the stated expiry date'}. Failure to accept within this period may result in the offer being withdrawn and the place allocated to another applicant.`,
+        { size: 10, gap: 4 },
+      );
+
+      paragraph(
+        'Should you require any clarification, please contact the admissions office using the details in the letterhead above. We look forward to welcoming your ward to our school community.',
+        { size: 10, gap: 4 },
+      );
+
+      y += 12;
+      paragraph('Yours faithfully,', { size: 10 });
+      y += 8;
+      if (images.signature) {
+        ensureSpace(46);
+        try {
+          doc.image(images.signature, margin, y, { fit: [120, 40] });
+          y += 44;
+        } catch {
+          y += 8;
+        }
+      } else {
+        y += 24;
+      }
+      doc.moveTo(margin, y).lineTo(margin + 180, y).strokeColor('#9AA09A').lineWidth(0.6).stroke();
+      y += 8;
+      paragraph(clean(school.principalName, 'Head of School'), { size: 10, bold: true });
+      paragraph('For: Admissions Office', { size: 9, color: '#6B6B6B' });
+
+      ensureSpace(30);
+      y += 12;
+      doc
+        .font('Helvetica-Oblique')
+        .fontSize(7.5)
+        .fillColor('#8A8F8A')
+        .text(
+          `This letter was generated electronically by ${clean(school.name, 'the school')} management system on ${fmtDate(
+            data.generatedAt,
+          )}. It is valid without a physical stamp unless the school states otherwise.`,
           margin,
           y,
           { width },

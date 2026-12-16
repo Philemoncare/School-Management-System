@@ -1,144 +1,278 @@
 ﻿'use client';
 
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { apiFetch, ApiError } from '@/lib/api/client';
+import { PageHeader } from '@/components/layout/page-header';
+import { showFeedback } from '@/components/layout/global-feedback';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select } from '@/components/ui/input';
+import { DateField } from '@/components/ui/date-field';
+import { SearchField } from '@/components/ui/search-field';
+import { FilterBar } from '@/components/ui/filter-bar';
 import { Modal } from '@/components/ui/modal';
-import React, { useEffect, useMemo, useState } from 'react';
-import { apiFetch } from '@/lib/api/client';
+import { Pagination } from '@/components/ui/pagination';
+import { Badge, StatusBadge, humanizeStatus } from '@/components/ui/badge';
+import { SkeletonTable, LoadingSpinner } from '@/components/ui/loading-state';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/error-state';
+import { Alert } from '@/components/ui/alert';
 import {
-  AlertCircle,
-  Calendar,
-  CheckCircle,
-  Clock,
-  FileSpreadsheet,
-  History,
-  Loader2,
-  Search,
-  XCircle,
-} from 'lucide-react';
+  TableContainer,
+  Table,
+  TableHeader,
+  TableRow,
+  TableHead,
+  TableBody,
+  TableCell,
+  TableEmptyRow,
+} from '@/components/ui/table';
+import { ArrowLeft, Download, History, RefreshCw } from 'lucide-react';
+import { formatDateOnly, schoolTimeValue } from '../_lib/school-time';
 
-type RecordItem = {
+interface AttendanceRecord {
   id: string;
   status: string;
-  source?: string | null;
+  source: string;
   checkInTime?: string | null;
   checkOutTime?: string | null;
+  minutesLate?: number | null;
+  reason?: string | null;
   remarks?: string | null;
   manualOverride?: boolean;
   correctionReason?: string | null;
   correctedAt?: string | null;
   correctedBy?: string | null;
   student: { id: string; firstName: string; lastName: string; studentNumber: string };
+  device?: { id: string; name: string; location?: string | null; serialNumber?: string } | null;
   session: {
+    id: string;
     date: string;
-    class: { id: string; name: string };
-    section?: { name: string } | null;
-    subject?: { name: string } | null;
+    class?: { id: string; name: string } | null;
+    section?: { id: string; name: string } | null;
+    subject?: { id: string; name: string; code?: string } | null;
   };
-};
+}
 
-const STATUS_STYLES: Record<string, string> = {
-  PRESENT: 'bg-success-50 text-success-700',
-  ABSENT: 'bg-danger-50 text-danger-700',
-  LATE: 'bg-warning-50 text-warning-700',
-  EXCUSED: 'bg-sage-50 text-forest-700',
-};
+interface HistoryEntry {
+  id: string;
+  action: string;
+  source: string;
+  actorId?: string | null;
+  actorRole?: string | null;
+  reason?: string | null;
+  before?: unknown;
+  after?: unknown;
+  createdAt: string;
+}
 
+const STATUS_OPTIONS = ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED', 'AUTHORIZED_ABSENCE', 'LEFT_EARLY'];
+const SOURCE_OPTIONS = ['MANUAL', 'BIOMETRIC', 'SYSTEM'];
 const SOURCE_LABELS: Record<string, string> = {
-  MANUAL: 'Manual',
+  MANUAL: 'Manual roll call',
   BIOMETRIC: 'Fingerprint',
   SYSTEM: 'Automatic',
 };
+const PAGE_SIZE = 25;
+/** `GET /attendance/records` has no offset parameter and caps every response at 1,000 rows. */
+const SERVER_ROW_CAP = 1000;
 
-const SOURCE_STYLES: Record<string, string> = {
-  MANUAL: 'bg-sky-50 text-sky-700 border-sky-200',
-  BIOMETRIC: 'bg-forest-50 text-forest-700 border-forest-200',
-  SYSTEM: 'bg-warm-100 text-warm-600 border-warm-200',
-};
+function fullName(student: AttendanceRecord['student']) {
+  return `${student.firstName} ${student.lastName}`.trim() || 'Student';
+}
 
 export default function AttendanceHistoryPage() {
-  const [records, setRecords] = useState<RecordItem[]>([]);
-  const [classes, setClasses] = useState<any[]>([]);
+  const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [classes, setClasses] = useState<{ id: string; name: string }[]>([]);
+  const [timezone, setTimezone] = useState('');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+
+  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [classId, setClassId] = useState('');
   const [status, setStatus] = useState('');
   const [source, setSource] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [historyRecord, setHistoryRecord] = useState<RecordItem | null>(null);
-  const [historyData, setHistoryData] = useState<any>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
+
+  const [historyRecord, setHistoryRecord] = useState<AttendanceRecord | null>(null);
+  const [historyEntries, setHistoryEntries] = useState<HistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+
+  const requestSeq = useRef(0);
 
   useEffect(() => {
-    apiFetch('/classes').then(setClasses).catch(() => setClasses([]));
+    let cancelled = false;
+    Promise.all([
+      apiFetch('/classes').catch(() => []),
+      // The school timezone decides how clock-in / clock-out instants are read.
+      apiFetch('/attendance/settings').catch(() => null),
+    ]).then(([classData, policy]) => {
+      if (cancelled) return;
+      setClasses(Array.isArray(classData) ? classData : []);
+      setTimezone(policy?.timezone || '');
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
+  // Debounce the typed search so a keystroke does not trigger a full table query.
   useEffect(() => {
-    const timeout = setTimeout(() => {
+    const timeout = setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => clearTimeout(timeout);
+  }, [searchInput]);
+
+  const rangeInvalid = Boolean(startDate && endDate && startDate > endDate);
+
+  const load = useCallback(
+    async (silent = false) => {
+      if (rangeInvalid) {
+        setRecords([]);
+        setError('The start date must be on or before the end date.');
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
+
+      const seq = ++requestSeq.current;
+      if (silent) setRefreshing(true);
+      else setLoading(true);
+      setError('');
+
       const params = new URLSearchParams();
-      if (search.trim()) params.set('search', search.trim());
+      if (search) params.set('search', search);
       if (classId) params.set('classId', classId);
       if (status) params.set('status', status);
       if (source) params.set('source', source);
       if (startDate) params.set('startDate', startDate);
       if (endDate) params.set('endDate', endDate);
 
-      setLoading(true);
-      setError('');
-      apiFetch(`/attendance/records${params.toString() ? `?${params.toString()}` : ''}`)
-        .then(setRecords)
-        .catch((err) => setError(err.message || 'Unable to load attendance records.'))
-        .finally(() => setLoading(false));
-    }, 300);
+      try {
+        const data = await apiFetch(
+          `/attendance/records${params.toString() ? `?${params.toString()}` : ''}`,
+        );
+        if (seq !== requestSeq.current) return;
+        setRecords(Array.isArray(data) ? data : []);
+      } catch (err) {
+        if (seq !== requestSeq.current) return;
+        setRecords([]);
+        setError(ApiError.getStandardErrorMessage(err));
+      } finally {
+        if (seq === requestSeq.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [search, classId, status, source, startDate, endDate, rangeInvalid],
+  );
 
-    return () => clearTimeout(timeout);
-  }, [search, classId, status, source, startDate, endDate]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  const summary = useMemo(() => ({
-    present: records.filter((item) => item.status === 'PRESENT').length,
-    absent: records.filter((item) => item.status === 'ABSENT').length,
-    late: records.filter((item) => item.status === 'LATE').length,
-    excused: records.filter((item) => item.status === 'EXCUSED').length,
-    manual: records.filter((item) => (item.source || 'MANUAL') === 'MANUAL').length,
-    biometric: records.filter((item) => item.source === 'BIOMETRIC').length,
-  }), [records]);
+  useEffect(() => {
+    setPage(1);
+  }, [search, classId, status, source, startDate, endDate, pageSize]);
 
-  async function openHistory(record: RecordItem) {
+  const summary = useMemo(
+    () => ({
+      present: records.filter((item) => item.status === 'PRESENT').length,
+      absent: records.filter((item) => item.status === 'ABSENT').length,
+      late: records.filter((item) => item.status === 'LATE').length,
+      excused: records.filter((item) => item.status === 'EXCUSED').length,
+      manual: records.filter((item) => item.source === 'MANUAL').length,
+      biometric: records.filter((item) => item.source === 'BIOMETRIC').length,
+      system: records.filter((item) => item.source === 'SYSTEM').length,
+    }),
+    [records],
+  );
+
+  const pageRows = useMemo(
+    () => records.slice((page - 1) * pageSize, page * pageSize),
+    [records, page, pageSize],
+  );
+
+  const activeFilterCount = [search, classId, status, source, startDate, endDate].filter(Boolean)
+    .length;
+
+  function resetFilters() {
+    setSearchInput('');
+    setSearch('');
+    setClassId('');
+    setStatus('');
+    setSource('');
+    setStartDate('');
+    setEndDate('');
+  }
+
+  async function openHistory(record: AttendanceRecord) {
     setHistoryRecord(record);
-    setHistoryData(null);
+    setHistoryEntries([]);
+    setHistoryError('');
     setHistoryLoading(true);
     try {
       const data = await apiFetch(`/attendance/records/${record.id}/history`);
-      setHistoryData(data);
-    } catch (err: any) {
-      setError(err?.message || 'Unable to load record history.');
-      setHistoryRecord(null);
+      setHistoryEntries(Array.isArray(data?.history) ? data.history : []);
+    } catch (err) {
+      setHistoryError(ApiError.getStandardErrorMessage(err));
+      showFeedback('ERROR', 'Could not load the audit history for this record.');
     } finally {
       setHistoryLoading(false);
     }
   }
 
   function exportCsv() {
-    const rows = [
-      ['Student', 'Student Number', 'Class', 'Section', 'Subject', 'Date', 'Status', 'Method', 'Clock In', 'Clock Out', 'Remarks', 'Manual Override', 'Correction Reason'],
+    if (records.length === 0) return;
+    const rows: string[][] = [
+      [
+        'Student',
+        'Student Number',
+        'Class',
+        'Section',
+        'Subject',
+        'Date',
+        'Status',
+        'Method',
+        'Device',
+        'Clock In',
+        'Clock Out',
+        'Minutes Late',
+        'Remarks',
+        'Manual Override',
+        'Correction Reason',
+        'Corrected At',
+      ],
       ...records.map((record) => [
-        `${record.student.firstName} ${record.student.lastName}`,
+        fullName(record.student),
         record.student.studentNumber,
         record.session.class?.name || '',
         record.session.section?.name || '',
         record.session.subject?.name || '',
-        new Date(record.session.date).toLocaleDateString(),
+        formatDateOnly(record.session.date),
         record.status,
         record.source || 'MANUAL',
-        record.checkInTime ? new Date(record.checkInTime).toLocaleTimeString() : '',
-        record.checkOutTime ? new Date(record.checkOutTime).toLocaleTimeString() : '',
+        record.device?.name || '',
+        record.checkInTime ? schoolTimeValue(record.checkInTime, timezone) : '',
+        record.checkOutTime ? schoolTimeValue(record.checkOutTime, timezone) : '',
+        record.minutesLate === null || record.minutesLate === undefined ? '' : String(record.minutesLate),
         record.remarks || '',
         record.manualOverride ? 'YES' : '',
         record.correctionReason || '',
+        record.correctedAt ? new Date(record.correctedAt).toISOString() : '',
       ]),
     ];
-    const csv = rows.map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+
+    const csv = rows
+      .map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -146,198 +280,323 @@ export default function AttendanceHistoryPage() {
     link.download = `attendance-audit-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+    showFeedback('SUCCESS', `Exported ${records.length} attendance record${records.length === 1 ? '' : 's'}.`);
   }
 
   return (
-    <div className="p-8">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
-        <div>
-          <h1 className="text-3xl font-semibold text-charcoal-900 tracking-tight flex items-center gap-3">
-            <History className="text-forest-700" /> Attendance Audit
-          </h1>
-          <p className="text-warm-500 font-medium mt-1">Review student attendance history across all classes and subjects.</p>
+    <div className="mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        badge="Attendance"
+        title="Attendance audit log"
+        description="Every recorded student-day entry, how it was captured and who corrected it."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void load(true)}
+              isLoading={refreshing}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              Refresh
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={exportCsv}
+              disabled={records.length === 0}
+              leftIcon={<Download className="h-4 w-4" />}
+            >
+              Export loaded records
+            </Button>
+          </>
+        }
+      >
+        <Link
+          href="/dashboard/attendance"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Back to attendance
+        </Link>
+      </PageHeader>
+
+      <FilterBar activeCount={activeFilterCount} onReset={resetFilters}>
+        <div className="w-full sm:w-44">
+          <DateField label="From" value={startDate} onChange={setStartDate} max={endDate || undefined} />
         </div>
-        <button onClick={exportCsv} disabled={records.length === 0} className="bg-card border border-warm-200 text-warm-700 px-6 py-3 rounded-xl font-semibold hover:bg-ivory-50 transition-all flex items-center gap-2 shadow-sm disabled:opacity-50">
-          <FileSpreadsheet size={18} /> Export Audit Log
-        </button>
-      </div>
-
-      {error && (
-        <div className="mb-6 flex items-start gap-3 rounded-xl border border-danger-200 bg-danger-50 p-4 text-danger-700">
-          <AlertCircle size={18} className="shrink-0 mt-0.5" />
-          <p className="text-sm font-semibold">{error}</p>
+        <div className="w-full sm:w-44">
+          <DateField label="To" value={endDate} onChange={setEndDate} min={startDate || undefined} />
         </div>
-      )}
+        <div className="w-full sm:w-52">
+          <Select
+            label="Class"
+            value={classId}
+            placeholder="All classes"
+            onChange={(event) => setClassId(event.target.value)}
+            options={[
+              { value: '', label: 'All classes' },
+              ...classes.map((item) => ({ value: item.id, label: item.name })),
+            ]}
+          />
+        </div>
+        <div className="w-full sm:w-48">
+          <Select
+            label="Status"
+            value={status}
+            placeholder="All statuses"
+            onChange={(event) => setStatus(event.target.value)}
+            options={[
+              { value: '', label: 'All statuses' },
+              ...STATUS_OPTIONS.map((value) => ({ value, label: humanizeStatus(value) })),
+            ]}
+          />
+        </div>
+        <div className="w-full sm:w-48">
+          <Select
+            label="Method"
+            value={source}
+            placeholder="All methods"
+            onChange={(event) => setSource(event.target.value)}
+            options={[
+              { value: '', label: 'All methods' },
+              ...SOURCE_OPTIONS.map((value) => ({ value, label: SOURCE_LABELS[value] ?? value })),
+            ]}
+          />
+        </div>
+        <div className="w-full sm:min-w-[220px] sm:flex-1">
+          <label className="mb-1.5 block text-sm font-medium leading-none text-foreground">
+            Search students
+          </label>
+          <SearchField
+            value={searchInput}
+            onValueChange={setSearchInput}
+            placeholder="Name or student number"
+          />
+        </div>
+      </FilterBar>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
-        <SummaryCard label="Present" value={summary.present} color="text-success-700" icon={<CheckCircle size={18} />} />
-        <SummaryCard label="Absent" value={summary.absent} color="text-danger-700" icon={<XCircle size={18} />} />
-        <SummaryCard label="Late" value={summary.late} color="text-warning-700" icon={<Clock size={18} />} />
-        <SummaryCard label="Excused" value={summary.excused} color="text-forest-700" icon={<History size={18} />} />
-      </div>
-      <div className="mb-6 flex flex-wrap gap-2 text-[11px] font-bold uppercase tracking-wide text-warm-500">
-        <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-sky-700">Manual {summary.manual}</span>
-        <span className="rounded-full border border-forest-200 bg-forest-50 px-3 py-1 text-forest-700">Fingerprint {summary.biometric}</span>
-        <span className="rounded-full border border-warm-200 bg-ivory-50 px-3 py-1">Total {records.length}</span>
+      {error ? (
+        <Card>
+          <ErrorState
+            title="Could not load attendance records"
+            description={error}
+            action={
+              <Button variant="outline" onClick={() => void load()}>
+                Try again
+              </Button>
+            }
+          />
+        </Card>
+      ) : null}
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <SummaryTile label="Present" value={summary.present} />
+        <SummaryTile label="Absent" value={summary.absent} />
+        <SummaryTile label="Late" value={summary.late} />
+        <SummaryTile label="Excused" value={summary.excused} />
       </div>
 
-      <div className="bg-card border border-warm-200 rounded-xl shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-warm-100 flex flex-col xl:flex-row items-stretch xl:items-center gap-4 bg-ivory-50/50">
-          <div className="flex-1 bg-card border border-warm-200 px-4 py-2.5 rounded-xl flex items-center shadow-sm min-w-[220px]">
-            <Search size={18} className="text-warm-400 mr-3 shrink-0" />
-            <input type="text" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by student name or ID..." className="bg-transparent border-none w-full focus:ring-0 text-sm font-medium placeholder:text-warm-400 outline-none" />
+      <Card>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>Recorded entries</CardTitle>
+            <CardDescription>
+              {loading
+                ? 'Loading the attendance register…'
+                : `${records.length} record${records.length === 1 ? '' : 's'} loaded from the server.`}
+            </CardDescription>
           </div>
-          <Select value={classId} onChange={(event) => setClassId(event.target.value)} className="bg-card border border-warm-200 px-4 py-2.5 rounded-xl text-sm font-medium text-warm-700">
-            <option value="">All classes</option>
-            {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </Select>
-          <Select value={status} onChange={(event) => setStatus(event.target.value)} className="bg-card border border-warm-200 px-4 py-2.5 rounded-xl text-sm font-medium text-warm-700">
-            <option value="">All statuses</option>
-            <option value="PRESENT">Present</option>
-            <option value="ABSENT">Absent</option>
-            <option value="LATE">Late</option>
-            <option value="EXCUSED">Excused</option>
-          </Select>
-          <Select value={source} onChange={(event) => setSource(event.target.value)} className="bg-card border border-warm-200 px-4 py-2.5 rounded-xl text-sm font-medium text-warm-700">
-            <option value="">All methods</option>
-            <option value="MANUAL">Manual roll call</option>
-            <option value="BIOMETRIC">Fingerprint</option>
-            <option value="SYSTEM">System (auto-absent)</option>
-          </Select>
-          <div className="flex items-center gap-2 bg-card border border-warm-200 px-3 py-2 rounded-xl">
-            <Calendar size={16} className="text-warm-400" />
-            <input aria-label="Start date" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className="bg-transparent text-xs font-medium outline-none text-warm-700" />
-            <span className="text-warm-300">to</span>
-            <input aria-label="End date" type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} className="bg-transparent text-xs font-medium outline-none text-warm-700" />
+          <div className="flex flex-wrap gap-1.5">
+            <Badge variant="info">Manual {summary.manual}</Badge>
+            <Badge variant="brand">Fingerprint {summary.biometric}</Badge>
+            <Badge variant="neutral">Automatic {summary.system}</Badge>
           </div>
-        </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {loading ? (
+            <SkeletonTable rows={6} />
+          ) : records.length === 0 ? (
+            <EmptyState
+              icon={<History className="h-6 w-6" />}
+              title={activeFilterCount ? 'No records match these filters' : 'No attendance recorded yet'}
+              description={
+                activeFilterCount
+                  ? 'Adjust or reset the filters to see other records.'
+                  : 'Once a register is marked, every entry and correction appears here.'
+              }
+              actionButton={
+                activeFilterCount ? (
+                  <Button variant="outline" onClick={resetFilters}>
+                    Reset filters
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <>
+              <TableContainer>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Student</TableHead>
+                      <TableHead>Class</TableHead>
+                      <TableHead>Subject</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Method</TableHead>
+                      <TableHead>Clock in / out</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Correction</TableHead>
+                      <TableHead align="right">Audit</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {pageRows.map((record) => (
+                      <TableRow key={record.id}>
+                        <TableCell>
+                          <p className="font-medium text-foreground">{fullName(record.student)}</p>
+                          <p className="text-xs text-muted-foreground">{record.student.studentNumber}</p>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {record.session.class?.name ?? '—'}
+                          {record.session.section?.name ? ` · ${record.session.section.name}` : ''}
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {record.session.subject?.name ?? 'General'}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-sm">
+                          {formatDateOnly(record.session.date)}
+                        </TableCell>
+                        <TableCell>
+                          <p className="text-sm">{SOURCE_LABELS[record.source] ?? record.source}</p>
+                          {record.device?.name ? (
+                            <p className="text-xs text-muted-foreground">{record.device.name}</p>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                          {record.checkInTime ? schoolTimeValue(record.checkInTime, timezone) : '—'}
+                          {record.checkOutTime
+                            ? ` / ${schoolTimeValue(record.checkOutTime, timezone)}`
+                            : ''}
+                          {typeof record.minutesLate === 'number' && record.minutesLate > 0 ? (
+                            <span className="block text-xs text-muted-foreground">
+                              {record.minutesLate} min late
+                            </span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={record.status} />
+                        </TableCell>
+                        <TableCell>
+                          {record.correctionReason ? (
+                            <p className="max-w-[220px] text-xs text-muted-foreground">
+                              {record.correctionReason}
+                            </p>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">—</span>
+                          )}
+                          {record.manualOverride ? (
+                            <Badge variant="warning" className="mt-1">
+                              Manual override
+                            </Badge>
+                          ) : null}
+                        </TableCell>
+                        <TableCell align="right">
+                          <Button size="xs" variant="outline" onClick={() => void openHistory(record)}>
+                            View history
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    {pageRows.length === 0 ? (
+                      <TableEmptyRow colSpan={9}>No records on this page.</TableEmptyRow>
+                    ) : null}
+                  </TableBody>
+                </Table>
+              </TableContainer>
 
-        <div className="relative overflow-x-auto min-h-[260px]">
-          {loading && (
-            <div className="absolute inset-0 bg-card/60 z-10 flex items-center justify-center">
-              <Loader2 className="animate-spin text-forest-700" size={32} />
-            </div>
+              <Pagination
+                page={page}
+                pageSize={pageSize}
+                total={records.length}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+                isLoading={refreshing}
+              />
+              <p className="text-xs text-muted-foreground">
+                The audit endpoint returns at most {SERVER_ROW_CAP.toLocaleString()} records per request.
+                {records.length >= SERVER_ROW_CAP
+                  ? ' This result set hit that cap — narrow the date range or class to see everything.'
+                  : ' Use the date or class filter to narrow the result set.'}
+              </p>
+            </>
           )}
-          <table className="min-w-full divide-y divide-warm-200">
-            <thead className="bg-card">
-              <tr>
-                <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Student</th>
-                <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Class</th>
-                <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Subject</th>
-                <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Date</th>
-                <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Method</th>
-                <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Clock in / out</th>
-                <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Status</th>
-                <th className="px-6 py-4 text-left text-[11px] font-semibold text-warm-400 uppercase tracking-wide">Correction / audit</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-warm-100">
-              {records.map((record) => (
-                <tr key={record.id} className="hover:bg-ivory-50 transition-colors">
-                  <td className="px-6 py-4">
-                    <p className="text-sm font-semibold text-charcoal-900">{record.student.firstName} {record.student.lastName}</p>
-                    <p className="text-[11px] font-medium text-warm-400">{record.student.studentNumber}</p>
-                  </td>
-                  <td className="px-6 py-4 text-sm font-medium text-warm-600">{record.session.class?.name}{record.session.section?.name ? ` / ${record.session.section.name}` : ''}</td>
-                  <td className="px-6 py-4 text-sm font-medium text-warm-600">{record.session.subject?.name || 'General'}</td>
-                  <td className="px-6 py-4 text-sm font-medium text-warm-600">{new Date(record.session.date).toLocaleDateString()}</td>
-                  <td className="px-6 py-4">
-                    <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase ${SOURCE_STYLES[record.source || 'MANUAL'] || 'border-warm-200 bg-warm-100 text-warm-600'}`}>
-                      {SOURCE_LABELS[record.source || 'MANUAL'] || record.source}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-sm font-medium text-warm-600">
-                    {record.checkInTime ? new Date(record.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
-                    {record.checkOutTime ? ` / ${new Date(record.checkOutTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase ${STATUS_STYLES[record.status] || 'bg-warm-100 text-warm-600'}`}>{record.status}</span>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="flex flex-col gap-1">
-                      {record.correctionReason && (
-                        <span className="max-w-[220px] text-[11px] font-medium text-warm-600">{record.correctionReason}</span>
-                      )}
-                      {record.manualOverride && (
-                        <span className="w-fit rounded-full border border-warning-200 bg-warning-50 px-2 py-0.5 text-[10px] font-bold uppercase text-warning-700">Protected correction</span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => openHistory(record)}
-                        className="w-fit text-[11px] font-bold text-forest-700 hover:underline"
-                      >
-                        View history
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {records.length === 0 && !loading && (
-                <tr>
-                  <td colSpan={8} className="px-6 py-20 text-center">
-                    <History className="mx-auto text-warm-200 mb-4" size={56} />
-                    <p className="text-warm-400 font-semibold">No attendance records match these filters.</p>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
       <Modal
         isOpen={Boolean(historyRecord)}
         onClose={() => setHistoryRecord(null)}
-        title={
+        title={historyRecord ? `Audit history · ${fullName(historyRecord.student)}` : 'Audit history'}
+        description={
           historyRecord
-            ? `Audit history · ${historyRecord.student.firstName} ${historyRecord.student.lastName}`
-            : 'Audit history'
+            ? `${formatDateOnly(historyRecord.session.date)} · ${humanizeStatus(historyRecord.status)} · ${
+                SOURCE_LABELS[historyRecord.source] ?? historyRecord.source
+              }`
+            : undefined
         }
         size="lg"
+        footerActions={
+          <Button variant="outline" onClick={() => setHistoryRecord(null)}>
+            Close
+          </Button>
+        }
       >
         {historyLoading ? (
-          <div className="flex items-center justify-center gap-2 py-10 text-sm font-semibold text-warm-500">
-            <Loader2 className="animate-spin" size={18} /> Loading history…
-          </div>
+          <LoadingSpinner label="Loading audit history…" />
+        ) : historyError ? (
+          <Alert type="error" title="Could not load the audit history">
+            {historyError}
+          </Alert>
+        ) : historyEntries.length === 0 ? (
+          <EmptyState
+            icon={<History className="h-6 w-6" />}
+            title="No audit entries"
+            description="This record has not been created, corrected or overridden since it was first written."
+          />
         ) : (
           <div className="space-y-3">
-            {historyRecord && (
-              <div className="rounded-xl border border-warm-200 bg-ivory-50 p-3 text-xs font-medium text-warm-600">
-                {new Date(historyRecord.session.date).toLocaleDateString()} · {historyRecord.status} ·{' '}
-                {SOURCE_LABELS[historyRecord.source || 'MANUAL'] || historyRecord.source}
-                {historyRecord.manualOverride ? ' · manual override protected' : ''}
-              </div>
-            )}
-            {(historyData?.history || []).map((entry: any) => (
-              <div key={entry.id} className="rounded-xl border border-warm-200 p-3">
+            {historyEntries.map((entry) => (
+              <div key={entry.id} className="rounded-surface border border-border p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-black text-charcoal-900">{entry.action}</p>
-                  <p className="text-[10px] font-semibold text-warm-500">
+                  <p className="text-sm font-semibold text-foreground">{humanizeStatus(entry.action)}</p>
+                  <p className="text-xs text-muted-foreground">
                     {new Date(entry.createdAt).toLocaleString()}
                   </p>
                 </div>
-                <p className="mt-1 text-[11px] font-medium text-warm-500">
-                  Source {entry.source}
-                  {entry.actorRole ? ` · ${entry.actorRole}` : ''}
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {SOURCE_LABELS[entry.source] ?? entry.source}
+                  {entry.actorRole ? ` · ${humanizeStatus(entry.actorRole)}` : ''}
+                  {entry.actorId ? ` · actor ${entry.actorId}` : ''}
                   {entry.reason ? ` · ${entry.reason}` : ''}
                 </p>
                 {entry.before || entry.after ? (
-                  <div className="mt-2 grid grid-cols-1 gap-2 text-[10px] sm:grid-cols-2">
-                    <pre className="overflow-x-auto rounded-lg bg-ivory-50 p-2">
-                      {entry.before ? JSON.stringify(entry.before, null, 2) : '—'}
-                    </pre>
-                    <pre className="overflow-x-auto rounded-lg bg-ivory-50 p-2">
-                      {entry.after ? JSON.stringify(entry.after, null, 2) : '—'}
-                    </pre>
+                  <div className="mt-2 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                    <div>
+                      <p className="mb-1 text-xs font-medium text-muted-foreground">Before</p>
+                      <pre className="overflow-x-auto rounded-control bg-muted p-2">
+                        {entry.before ? JSON.stringify(entry.before, null, 2) : '—'}
+                      </pre>
+                    </div>
+                    <div>
+                      <p className="mb-1 text-xs font-medium text-muted-foreground">After</p>
+                      <pre className="overflow-x-auto rounded-control bg-muted p-2">
+                        {entry.after ? JSON.stringify(entry.after, null, 2) : '—'}
+                      </pre>
+                    </div>
                   </div>
                 ) : null}
               </div>
             ))}
-            {historyData && (historyData.history || []).length === 0 && (
-              <p className="py-6 text-center text-xs font-semibold text-warm-500">
-                No audit history is recorded for this entry.
-              </p>
-            )}
           </div>
         )}
       </Modal>
@@ -345,14 +604,11 @@ export default function AttendanceHistoryPage() {
   );
 }
 
-function SummaryCard({ label, value, color, icon }: { label: string; value: number; color: string; icon: React.ReactNode }) {
+function SummaryTile({ label, value }: { label: string; value: number }) {
   return (
-    <div className="bg-card border border-warm-200 rounded-xl p-5 shadow-sm flex items-center justify-between">
-      <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">{label}</p>
-        <p className={`text-2xl font-semibold mt-1 ${color}`}>{value}</p>
-      </div>
-      <div className={color}>{icon}</div>
-    </div>
+    <Card variant="plain" className="p-4">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
+    </Card>
   );
 }

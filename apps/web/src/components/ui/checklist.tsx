@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { SearchField } from './search-field';
 
 export interface ChecklistItem {
   id: string;
@@ -46,64 +46,48 @@ export function SearchableChecklist({
   return (
     <div className="space-y-2">
       {label && (
-        <p className="text-[11px] font-semibold text-warm-600 sm:text-xs">
+        <p className="text-sm font-medium text-foreground">
           {label}
           {selectedIds.length > 0 && (
-            <span className="ml-1 font-bold text-forest-700">({selectedIds.length} selected)</span>
+            <span className="ml-1 text-muted-foreground">({selectedIds.length} selected)</span>
           )}
         </p>
       )}
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-warm-400" />
-        <input
-          type="text"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={searchPlaceholder}
-          aria-label={label ? `Filter ${label}` : 'Filter options'}
-          className="h-10 w-full rounded-lg border border-warm-200 bg-ivory-50 pl-9 pr-8 text-sm text-charcoal-900 outline-none placeholder:text-warm-400 focus-visible:border-forest-600 focus-visible:ring-2 focus-visible:ring-forest-600/15"
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={() => setQuery('')}
-            aria-label="Clear filter"
-            className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-warm-400 hover:bg-warm-100 hover:text-charcoal-800"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
+
+      <SearchField
+        value={query}
+        onValueChange={setQuery}
+        placeholder={searchPlaceholder}
+        aria-label={label ? `Filter ${label}` : 'Filter options'}
+      />
 
       <div
         className={cn(
-          'grid grid-cols-1 gap-1 overflow-y-auto rounded-xl border border-warm-200 p-2',
+          'grid grid-cols-1 gap-1 overflow-y-auto rounded-surface border border-border p-2',
           columns === 2 && 'sm:grid-cols-2',
           maxHeight,
         )}
       >
         {filtered.length === 0 ? (
-          <p className="col-span-full px-2 py-4 text-center text-xs font-medium text-warm-500">
+          <p className="col-span-full px-2 py-4 text-center text-sm text-muted-foreground">
             {query.trim() ? `No matches for “${query.trim()}”.` : emptyMessage}
           </p>
         ) : (
           filtered.map((item) => (
             <label
               key={item.id}
-              className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-ivory-50"
+              className="flex cursor-pointer items-center gap-2 rounded-control px-2 py-2 hover:bg-muted"
             >
               <input
                 type="checkbox"
                 checked={selectedIds.includes(item.id)}
                 onChange={() => onToggle(item.id)}
-                className="h-4 w-4 shrink-0 rounded border-warm-300 text-forest-700"
+                className="h-4 w-4 shrink-0 rounded border-input text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
               />
               <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold text-warm-700">
-                  {item.label}
-                </span>
+                <span className="block truncate text-sm text-foreground">{item.label}</span>
                 {item.description && (
-                  <span className="block truncate text-[10px] text-warm-400">
+                  <span className="block truncate text-xs text-muted-foreground">
                     {item.description}
                   </span>
                 )}

@@ -5,13 +5,13 @@ import {
   Activity,
   Award,
   BarChart3,
-  CheckCircle2,
   ExternalLink,
   Inbox,
   TrendingDown,
   TrendingUp,
   Minus,
 } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
 
 export function formatPercent(value: number | null | undefined, digits = 0) {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
@@ -129,15 +129,15 @@ export function PerformanceTrendChart({
           const y = pad.top + plotH - (tick / 100) * plotH;
           return (
             <g key={tick}>
-              <line x1={pad.left} x2={width - pad.right} y1={y} y2={y} stroke="#e7e2d8" strokeWidth={1} strokeDasharray={tick === 0 ? undefined : '4 5'} />
+              <line x1={pad.left} x2={width - pad.right} y1={y} y2={y} className="stroke-warm-200" strokeWidth={1} strokeDasharray={tick === 0 ? undefined : '4 5'} />
               <text x={pad.left - 10} y={y + 4} textAnchor="end" className="fill-warm-400" fontSize="10" fontWeight="700">
                 {tick}%
               </text>
             </g>
           );
         })}
-        <path d={areaPath} fill="#2f6b4f" opacity="0.08" />
-        <polyline points={linePoints} fill="none" stroke="#2f6b4f" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+        <path d={areaPath} className="fill-forest-600" opacity="0.08" />
+        <polyline points={linePoints} fill="none" className="stroke-forest-600" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
         {coords.map(({ x, y, point, index }) => {
           const isActive = active === index;
           return (
@@ -155,7 +155,7 @@ export function PerformanceTrendChart({
               }}
               className="cursor-pointer outline-none"
             >
-              <circle cx={x} cy={y} r={isActive ? 7 : 4.5} fill="#ffffff" stroke="#2f6b4f" strokeWidth={isActive ? 3 : 2} />
+              <circle cx={x} cy={y} r={isActive ? 7 : 4.5} className="fill-card stroke-forest-600" strokeWidth={isActive ? 3 : 2} />
               <circle cx={x} cy={y} r={12} fill="transparent" />
               <title>
                 {`${point.label} · ${point.subjectName}\n${formatPercent(point.percentage, 1)} · ${formatShortDate(point.date)}${point.grade ? ` · ${point.grade}` : ''}`}
@@ -281,7 +281,7 @@ export function AttendanceConsistencyChart({ timeline, emptyMessage }: { timelin
           const y = pad.top + plotH - (tick / 100) * plotH;
           return (
             <g key={tick}>
-              <line x1={pad.left} x2={width - pad.right} y1={y} y2={y} stroke="#e7e2d8" strokeDasharray={tick === 0 ? undefined : '4 5'} />
+              <line x1={pad.left} x2={width - pad.right} y1={y} y2={y} className="stroke-warm-200" strokeDasharray={tick === 0 ? undefined : '4 5'} />
               <text x={pad.left - 8} y={y + 4} textAnchor="end" fontSize="10" fontWeight="700" className="fill-warm-400">
                 {tick}%
               </text>
@@ -304,7 +304,7 @@ export function AttendanceConsistencyChart({ timeline, emptyMessage }: { timelin
               onBlur={() => setActive(null)}
               className="cursor-pointer outline-none"
             >
-              <rect x={x} y={y} width={barW} height={h} rx={5} fill={active === index ? '#214e3a' : '#3f7d5f'} />
+              <rect x={x} y={y} width={barW} height={h} rx={5} className={active === index ? 'fill-forest-700' : 'fill-forest-500'} />
               <text x={x + barW / 2} y={pad.top + plotH + 16} textAnchor="middle" fontSize="10" fontWeight="600" className="fill-warm-500">
                 {item.label}
               </text>
@@ -352,7 +352,7 @@ export function TermComparisonChart({ terms }: { terms: any[] }) {
           const y = pad.top + plotH - (tick / 100) * plotH;
           return (
             <g key={tick}>
-              <line x1={pad.left} x2={width - pad.right} y1={y} y2={y} stroke="#e7e2d8" strokeDasharray={tick === 0 ? undefined : '4 5'} />
+              <line x1={pad.left} x2={width - pad.right} y1={y} y2={y} className="stroke-warm-200" strokeDasharray={tick === 0 ? undefined : '4 5'} />
               <text x={pad.left - 8} y={y + 4} textAnchor="end" fontSize="10" fontWeight="700" className="fill-warm-400">
                 {tick}%
               </text>
@@ -367,7 +367,7 @@ export function TermComparisonChart({ terms }: { terms: any[] }) {
           const label = term.termName || 'Term';
           return (
             <g key={term.termId || `${term.termName}-${index}`}>
-              <rect x={x} y={y} width={barW} height={h} rx={6} fill="#3f7d5f">
+              <rect x={x} y={y} width={barW} height={h} rx={6} className="fill-forest-500">
                 <title>{`${label}: ${formatPercent(term.average, 1)}${term.change !== null && term.change !== undefined ? ` (${term.change > 0 ? '+' : ''}${term.change} points)` : ''}`}</title>
               </rect>
               <text x={x + barW / 2} y={Math.max(pad.top + 11, y - 7)} textAnchor="middle" fontSize="10" fontWeight="700" className="fill-charcoal-900">
@@ -411,13 +411,13 @@ export function AssignmentCompletionChart({ summary }: { summary: any }) {
     <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:justify-center">
       <svg viewBox="0 0 150 150" className="h-36 w-36 shrink-0" role="img" aria-label={`Assignment completion: ${formatPercent(rate, 1)}. ${summary.completed} of ${summary.total} submitted.`}>
         <title>Assignment completion</title>
-        <circle cx="75" cy="75" r={radius} fill="none" stroke="#e7e2d8" strokeWidth={16} />
+        <circle cx="75" cy="75" r={radius} fill="none" className="stroke-warm-200" strokeWidth={16} />
         <circle
           cx="75"
           cy="75"
           r={radius}
           fill="none"
-          stroke="#3f7d5f"
+          className="stroke-forest-500"
           strokeWidth={16}
           strokeLinecap="round"
           strokeDasharray={`${dash} ${circumference - dash}`}
@@ -499,11 +499,5 @@ export function InsightIcon({ type }: { type: string }) {
 }
 
 export function EmptyBlock({ title, description }: { title: string; description: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-warm-200 bg-ivory-50/40 px-4 py-8 text-center">
-      <CheckCircle2 size={24} className="mb-2 text-warm-300" aria-hidden="true" />
-      <p className="text-sm font-bold text-charcoal-900">{title}</p>
-      <p className="mt-1 max-w-sm text-xs font-medium leading-relaxed text-warm-500">{description}</p>
-    </div>
-  );
+  return <EmptyState title={title} description={description} className="py-8" />;
 }
