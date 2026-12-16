@@ -215,8 +215,37 @@ export class SmsGatewaySettingsService {
 
     if (input.baseUrl !== undefined) {
       const baseUrl = input.baseUrl.trim().replace(/\/+$/, '');
-      if (baseUrl && !/^https?:\/\/[^\s]+$/i.test(baseUrl)) {
-        throw new BadRequestException('The base URL must start with http:// or https://.');
+      if (baseUrl) {
+        let parsed: URL;
+        try {
+          parsed = new URL(baseUrl);
+        } catch {
+          throw new BadRequestException('The base URL must be a valid http(s) URL.');
+        }
+        if (!['http:', 'https:'].includes(parsed.protocol)) {
+          throw new BadRequestException('The base URL must start with http:// or https://.');
+        }
+        if (parsed.username || parsed.password) {
+          throw new BadRequestException('The base URL must not contain credentials.');
+        }
+        const host = parsed.hostname.toLowerCase();
+        const blocked =
+          host === 'localhost' ||
+          host === '::1' ||
+          host === '[::1]' ||
+          host.endsWith('.local') ||
+          /^127\./.test(host) ||
+          /^10\./.test(host) ||
+          /^192\.168\./.test(host) ||
+          /^169\.254\./.test(host) ||
+          /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+          /^0\./.test(host);
+        if (blocked) {
+          throw new BadRequestException('The base URL must point to a public SMS gateway host.');
+        }
+        if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') {
+          throw new BadRequestException('The production SMS gateway base URL must use HTTPS.');
+        }
       }
       data.baseUrl = baseUrl || null;
       changed.push('baseUrl');

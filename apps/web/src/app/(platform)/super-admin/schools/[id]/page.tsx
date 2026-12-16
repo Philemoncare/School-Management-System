@@ -27,10 +27,14 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles, isPlatformOperator } from '@/lib/auth/roles';
 
 export default function SchoolDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const { user, activeSchoolId } = useAuth();
+  const canOperate = isPlatformOperator(collectUserRoles(user, activeSchoolId));
   const [school, setSchool] = useState<any>(null);
   const [plans, setPlans] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,8 +48,16 @@ export default function SchoolDetailPage() {
   const [smsPackages, setSmsPackages] = useState<any[]>([]);
   const [smsSaving, setSmsSaving] = useState(false);
   const [editForm, setEditForm] = useState<any>({});
-  const [planForm, setPlanForm] = useState({ planId: '', status: 'ACTIVE' });
+  const [planForm, setPlanForm] = useState({ planId: '', pricingId: '', status: 'ACTIVE' });
   const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [planError, setPlanError] = useState('');
+  const [smsError, setSmsError] = useState('');
+  const [approvalOpen, setApprovalOpen] = useState(false);
+  const [approvalPhone, setApprovalPhone] = useState('');
+  const [approvalEmail, setApprovalEmail] = useState('');
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [approvalError, setApprovalError] = useState('');
 
   useEffect(() => {
     loadDetail();
@@ -83,8 +95,11 @@ export default function SchoolDetailPage() {
         // which is the switch React refuses to do silently.
         setPlanForm({
           planId: data.subscription.planId ?? '',
+          pricingId: data.subscription.pricingId ?? '',
           status: data.subscription.status ?? '',
         });
+      } else {
+        setPlanForm({ planId: '', pricingId: '', status: 'ACTIVE' });
       }
     } catch (err: any) {
       setError(err.message || 'Unable to load school');
@@ -93,19 +108,85 @@ export default function SchoolDetailPage() {
     }
   }
 
+  async function openApproval() {
+    if (!school) return;
+    setApprovalOpen(true);
+    setApprovalPhone(school.phone || '');
+    setApprovalEmail(school.email || '');
+    setApprovalError('');
+    try {
+      const detail: any = await apiFetch(`/super-admin/schools/${id}`);
+      const admin = (detail.memberships || []).find(
+        (membership: any) =>
+          membership.status === 'ACTIVE' &&
+          membership.user?.isActive &&
+          (membership.user.userRoles || []).some(
+            (role: any) => role.role?.name === 'SCHOOL_ADMIN' && role.schoolId === id,
+          ),
+      );
+      setApprovalEmail(admin?.user?.email || detail.email || '');
+      setApprovalPhone(admin?.user?.phone || detail.phone || '');
+    } catch {
+      // Fall back to the school contact already on screen.
+    }
+  }
+
+  async function approveSchool() {
+    setApprovalBusy(true);
+    setApprovalError('');
+    setError('');
+    try {
+      const result: any = await apiFetch(`/super-admin/schools/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: 'ACTIVE',
+          phone: approvalPhone.trim() || undefined,
+        }),
+      });
+      const delivery = result?.approvalNotification;
+      const notes: string[] = [];
+      if (delivery) {
+        notes.push(
+          delivery.emailSent
+            ? `email sent to ${delivery.emailSent} admin${delivery.emailSent === 1 ? '' : 's'}`
+            : delivery.emailSkipped
+              ? 'no admin email on file'
+              : 'email delivery failed',
+        );
+        notes.push(
+          delivery.smsSent
+            ? `SMS sent to ${delivery.smsSent} admin${delivery.smsSent === 1 ? '' : 's'}`
+            : delivery.smsSkipped
+              ? 'no admin phone on file for SMS'
+              : 'SMS delivery failed',
+        );
+      }
+      setMessage(
+        notes.length
+          ? `School approved: ${notes.join('; ')}.`
+          : 'School approved.',
+      );
+      setApprovalOpen(false);
+      await loadDetail();
+    } catch (err: any) {
+      setApprovalError(err.message || 'Unable to approve school');
+    } finally {
+      setApprovalBusy(false);
+    }
+  }
+
   async function changeStatus(status: string) {
-    const isApproval = status === 'ACTIVE' && (school.status === 'PENDING' || school.status === 'REJECTED');
+    if (status === 'ACTIVE' && (school.status === 'PENDING' || school.status === 'REJECTED')) {
+      await openApproval();
+      return;
+    }
     let reason = '';
     if (status === 'SUSPENDED' || status === 'REJECTED') {
       const input = window.prompt(`Reason for marking ${school.name} as ${status}:`);
       if (!input) return;
       reason = input;
     } else if (
-      !window.confirm(
-        isApproval
-          ? `Approve ${school.name}? The school admin will be notified by email and SMS.`
-          : `Change ${school.name} status to ${status}?`,
-      )
+      !window.confirm(`Change ${school.name} status to ${status}?`)
     ) {
       return;
     }
@@ -162,7 +243,7 @@ export default function SchoolDetailPage() {
 
   async function saveSchool() {
     setSaving(true);
-    setError('');
+    setEditError('');
     try {
       await apiFetch(`/super-admin/schools/${id}`, {
         method: 'PATCH',
@@ -174,7 +255,7 @@ export default function SchoolDetailPage() {
       });
       await loadDetail();
     } catch (err: any) {
-      setError(err.message || 'Unable to update school');
+      setEditError(err.message || 'Unable to update school');
     } finally {
       setSaving(false);
     }
@@ -183,11 +264,15 @@ export default function SchoolDetailPage() {
   async function assignPlan() {
     if (!planForm.planId) return;
     setSaving(true);
-    setError('');
+    setPlanError('');
     try {
       await apiFetch(`/super-admin/schools/${id}/subscription`, {
         method: 'POST',
-        body: JSON.stringify(planForm),
+        body: JSON.stringify({
+          planId: planForm.planId,
+          pricingId: planForm.pricingId || undefined,
+          status: planForm.status,
+        }),
       });
       setPlanOpen(false);
       showFeedback('SUCCESS', 'Subscription updated.', {
@@ -195,7 +280,7 @@ export default function SchoolDetailPage() {
       });
       await loadDetail();
     } catch (err: any) {
-      setError(err.message || 'Unable to assign subscription');
+      setPlanError(err.message || 'Unable to assign subscription');
     } finally {
       setSaving(false);
     }
@@ -204,11 +289,11 @@ export default function SchoolDetailPage() {
   async function topUpSmsCredits(e: React.FormEvent) {
     e.preventDefault();
     if (!smsTopUp.packageId) {
-      setError('Choose an SMS package first - credits are defined by the package.');
+      setSmsError('Choose an SMS package first - credits are defined by the package.');
       return;
     }
     setSmsSaving(true);
-    setError('');
+    setSmsError('');
     try {
       const result = await apiFetch('/super-admin/sms-credits/topup', {
         method: 'POST',
@@ -227,7 +312,7 @@ export default function SchoolDetailPage() {
       );
       await loadDetail();
     } catch (err: any) {
-      setError(err.message || 'Failed to grant SMS credits');
+      setSmsError(err.message || 'Failed to grant SMS credits');
     } finally {
       setSmsSaving(false);
     }
@@ -297,8 +382,18 @@ export default function SchoolDetailPage() {
   if (loading) return <div className="p-20 text-center"><Loader2 className="animate-spin mx-auto text-forest-700" size={48} /></div>;
   if (!school) return <div className="p-20 text-center text-danger-500 font-bold uppercase">{error || 'School not found'}</div>;
 
-  const admins = school.memberships?.filter((membership: any) => membership.status === 'ACTIVE') || [];
+  const admins =
+    school.memberships?.filter(
+      (membership: any) =>
+        membership.status === 'ACTIVE' &&
+        (membership.user?.userRoles || []).some(
+          (role: any) => role.role?.name === 'SCHOOL_ADMIN' && role.schoolId === school.id,
+        ),
+    ) || [];
   const primaryPlan = school.subscription?.plan;
+  const smsBalance = Number(school.smsCreditBalance || 0);
+  const adminFallback = admins[0]?.user || school.memberships?.[0]?.user;
+  const selectedPlan = plans.find((plan) => plan.id === planForm.planId);
 
   return (
     <div className="space-y-6">
@@ -316,24 +411,41 @@ export default function SchoolDetailPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setEditOpen(true)} leftIcon={<Edit3 size={16} />}>Edit details</Button>
-          {['PENDING'].includes(school.status) && (
+          {canOperate && (
             <>
-              <Button variant="success" onClick={() => changeStatus('ACTIVE')} isLoading={busy === 'status-ACTIVE'} leftIcon={<CheckCircle size={16} />}>Approve</Button>
-              <Button variant="danger" onClick={() => changeStatus('REJECTED')} isLoading={busy === 'status-REJECTED'} leftIcon={<XCircle size={16} />}>Reject</Button>
+              <Button variant="outline" onClick={() => { setEditError(''); setEditOpen(true); }} leftIcon={<Edit3 size={16} />}>Edit details</Button>
+              {school.status === 'PENDING' && (
+                <>
+                  <Button variant="success" onClick={openApproval} leftIcon={<CheckCircle size={16} />}>Approve</Button>
+                  <Button variant="danger" onClick={() => changeStatus('REJECTED')} isLoading={busy === 'status-REJECTED'} leftIcon={<XCircle size={16} />}>Reject</Button>
+                </>
+              )}
+              {school.status === 'ACTIVE' && (
+                <>
+                  <Button variant="outline" onClick={resendApprovalNotice} isLoading={busy === 'approval-notice'} leftIcon={<Send size={16} />}>Resend notice</Button>
+                  <Button variant="danger" onClick={() => changeStatus('SUSPENDED')} isLoading={busy === 'status-SUSPENDED'} leftIcon={<AlertTriangle size={16} />}>Suspend</Button>
+                  <Button variant="outline" onClick={() => changeStatus('MAINTENANCE')} isLoading={busy === 'status-MAINTENANCE'}>Maintenance mode</Button>
+                  <Button variant="outline" onClick={() => changeStatus('EXPIRED')} isLoading={busy === 'status-EXPIRED'}>Mark expired</Button>
+                  <Button variant="danger" onClick={() => changeStatus('DEACTIVATED')} isLoading={busy === 'status-DEACTIVATED'}>Deactivate</Button>
+                </>
+              )}
+              {school.status === 'TRIAL' && (
+                <>
+                  <Button variant="outline" onClick={resendApprovalNotice} isLoading={busy === 'approval-notice'} leftIcon={<Send size={16} />}>Resend notice</Button>
+                  <Button variant="danger" onClick={() => changeStatus('SUSPENDED')} isLoading={busy === 'status-SUSPENDED'} leftIcon={<AlertTriangle size={16} />}>Suspend</Button>
+                  <Button variant="outline" onClick={() => changeStatus('EXPIRED')} isLoading={busy === 'status-EXPIRED'}>Mark expired</Button>
+                  <Button variant="danger" onClick={() => changeStatus('DEACTIVATED')} isLoading={busy === 'status-DEACTIVATED'}>Deactivate</Button>
+                </>
+              )}
+              {['SUSPENDED', 'MAINTENANCE', 'EXPIRED', 'REJECTED', 'DEACTIVATED'].includes(school.status) && (
+                <Button variant="success" onClick={() => changeStatus('ACTIVE')} isLoading={busy === 'status-ACTIVE'} leftIcon={<ShieldCheck size={16} />}>Reactivate</Button>
+              )}
+              {['SUSPENDED', 'EXPIRED'].includes(school.status) && (
+                <Button variant="danger" onClick={() => changeStatus('DEACTIVATED')} isLoading={busy === 'status-DEACTIVATED'}>Deactivate</Button>
+              )}
             </>
           )}
-          {['ACTIVE', 'TRIAL'].includes(school.status) && (
-            <>
-              <Button variant="outline" onClick={resendApprovalNotice} isLoading={busy === 'approval-notice'} leftIcon={<Send size={16} />}>Resend notice</Button>
-              <Button variant="danger" onClick={() => changeStatus('SUSPENDED')} isLoading={busy === 'status-SUSPENDED'} leftIcon={<AlertTriangle size={16} />}>Suspend</Button>
-              <Button variant="outline" onClick={() => changeStatus('MAINTENANCE')} isLoading={busy === 'status-MAINTENANCE'}>Maintenance mode</Button>
-            </>
-          )}
-          {['SUSPENDED', 'EXPIRED', 'REJECTED', 'DEACTIVATED', 'MAINTENANCE'].includes(school.status) && (
-            <Button variant="success" onClick={() => changeStatus('ACTIVE')} isLoading={busy === 'status-ACTIVE'} leftIcon={<ShieldCheck size={16} />}>Reactivate</Button>
-          )}
-          <a href={`mailto:${admins[0]?.user?.email || school.email || ''}`} className="inline-flex h-10 items-center gap-2 rounded-lg border border-warm-300 bg-card px-4 text-sm font-semibold text-charcoal-800 hover:bg-warm-50">
+          <a href={`mailto:${adminFallback?.email || school.email || ''}`} className="inline-flex h-10 items-center gap-2 rounded-lg border border-warm-300 bg-card px-4 text-sm font-semibold text-charcoal-800 hover:bg-warm-50">
             <Mail size={16} /> Email admin
           </a>
         </div>
@@ -379,7 +491,9 @@ export default function SchoolDetailPage() {
           <div className="bg-card border border-warm-200 rounded-2xl p-5 sm:p-6 shadow-sm">
             <div className="flex items-center justify-between gap-3 mb-6">
               <h3 className="text-lg font-bold text-charcoal-900 flex items-center gap-2"><CreditCard className="text-forest-700" /> Subscription & Billing</h3>
-              <Button size="sm" variant="outline" onClick={() => setPlanOpen(true)}>{school.subscription ? 'Change plan' : 'Grant access'}</Button>
+              {canOperate && (
+                <Button size="sm" variant="outline" onClick={() => { setPlanError(''); setPlanOpen(true); }}>{school.subscription ? 'Change plan' : 'Grant access'}</Button>
+              )}
             </div>
             {school.subscription ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -387,7 +501,7 @@ export default function SchoolDetailPage() {
                   <p className="text-xs font-semibold text-warm-400 uppercase tracking-wide">Active plan</p>
                   <p className="text-2xl font-semibold text-charcoal-900">{primaryPlan?.name}</p>
                   <p className="text-sm font-bold text-forest-700 bg-sage-50 px-3 py-1 rounded-full w-fit">
-                    {school.subscription.pricing?.interval} · {school.subscription.pricing?.amount} {school.subscription.pricing?.currency}
+                    {school.subscription.pricing?.interval} · {formatPlanPrice(school.subscription.pricing)}
                   </p>
                 </div>
                 <div className="space-y-2">
@@ -410,32 +524,35 @@ export default function SchoolDetailPage() {
             <div className="mt-6 pt-6 border-t border-warm-100">
               <div className="flex items-center justify-between mb-3">
                 <h4 className="text-xs font-bold text-warm-400 uppercase tracking-wide">SMS Credit Balance</h4>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setSmsTopUp({ packageId: '', reason: '' });
-                    setSmsTopUpOpen(true);
-                  }}
-                  className={`text-xs ${
-                    school.smsCreditBalance === 0
-                      ? 'bg-terracotta-500 text-primary-foreground hover:bg-terracotta-600'
-                      : 'bg-forest-500 text-primary-foreground hover:bg-forest-600'
-                  }`}
-                >
-                  {school.smsCreditBalance === 0 ? 'Purchase Credits' : 'Top Up'}
-                </Button>
+                {canOperate && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setSmsTopUp({ packageId: '', reason: '' });
+                      setSmsError('');
+                      setSmsTopUpOpen(true);
+                    }}
+                    className={`text-xs ${
+                      smsBalance === 0
+                        ? 'bg-terracotta-500 text-primary-foreground hover:bg-terracotta-600'
+                        : 'bg-forest-500 text-primary-foreground hover:bg-forest-600'
+                    }`}
+                  >
+                    {smsBalance === 0 ? 'Purchase Credits' : 'Top Up'}
+                  </Button>
+                )}
               </div>
               <div className="flex items-center gap-4">
-                <span className="text-3xl font-bold text-charcoal-900">{school.smsCreditBalance.toLocaleString()}</span>
+                <span className="text-3xl font-bold text-charcoal-900">{smsBalance.toLocaleString()}</span>
                 <span className="text-sm font-semibold text-muted-foreground">
                   {school.currency} credits
                 </span>
-                {school.smsCreditBalance === 0 && (
+                {smsBalance === 0 && (
                   <span className="text-xs font-bold text-terracotta-600 bg-terracotta-50 px-2 py-1 rounded">
                     No credits — SMS sending disabled
                   </span>
                 )}
-                {school.smsCreditBalance > 0 && school.smsCreditBalance < 10 && (
+                {smsBalance > 0 && smsBalance < 10 && (
                   <span className="text-xs font-bold text-warning-600 bg-warning-50 px-2 py-1 rounded">
                     Low balance
                   </span>
@@ -480,7 +597,7 @@ export default function SchoolDetailPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-sm font-semibold text-charcoal-900">{invoice.currency} {Number(invoice.total).toLocaleString()}</span>
-                    {invoice.status !== 'PAID' && invoice.status !== 'VOID' && (
+                    {canOperate && invoice.status !== 'PAID' && invoice.status !== 'VOID' && (
                       <Button size="xs" variant="outline" onClick={() => voidInvoice(invoice.id)} isLoading={busy === `invoice-${invoice.id}`}>Void</Button>
                     )}
                   </div>
@@ -528,9 +645,11 @@ export default function SchoolDetailPage() {
                       <span key={role.id} className="rounded bg-sage-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-forest-700">{role.role.name}</span>
                     ))}
                   </div>
-                  <Button size="xs" variant="outline" className="w-full" onClick={() => sendReset(membership.user.id, membership.user.email)} isLoading={busy === `reset-${membership.user.id}`} leftIcon={<KeyRound size={13} />}>
-                    Send password reset
-                  </Button>
+                  {canOperate && (
+                    <Button size="xs" variant="outline" className="w-full" onClick={() => sendReset(membership.user.id, membership.user.email)} isLoading={busy === `reset-${membership.user.id}`} leftIcon={<KeyRound size={13} />}>
+                      Send password reset
+                    </Button>
+                  )}
                 </div>
               ))}
               {admins.length === 0 && <p className="text-center text-warm-400 py-4 italic text-sm">No active memberships.</p>}
@@ -554,7 +673,7 @@ export default function SchoolDetailPage() {
           <div className="bg-card border border-warm-200 rounded-2xl p-5 shadow-sm">
             <p className="text-xs font-bold uppercase tracking-wide text-warm-400">Workspace created</p>
             <p className="mt-1 text-sm font-semibold text-charcoal-900">{new Date(school.createdAt).toLocaleString()}</p>
-            <Link href="/super-admin/audit" className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-forest-700 hover:underline">
+            <Link href={`/super-admin/audit?schoolId=${school.id}`} className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-forest-700 hover:underline">
               Open full audit trail <ExternalLink size={12} />
             </Link>
           </div>
@@ -573,6 +692,9 @@ export default function SchoolDetailPage() {
           </>
         }
       >
+        {editError && (
+          <div className="mb-3 rounded-xl border border-danger-200 bg-danger-50 p-3 text-xs font-bold text-danger-700">{editError}</div>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Input label="School name" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
           <Input label="School code" value={editForm.code} onChange={(e) => setEditForm({ ...editForm, code: e.target.value })} />
@@ -601,19 +723,46 @@ export default function SchoolDetailPage() {
         }
       >
         <div className="space-y-3">
-          <Select label="Plan" value={planForm.planId} onChange={(e) => setPlanForm({ ...planForm, planId: e.target.value })}>
+          {planError && (
+            <div className="rounded-xl border border-danger-200 bg-danger-50 p-3 text-xs font-bold text-danger-700">{planError}</div>
+          )}
+          <Select
+            label="Plan"
+            value={planForm.planId}
+            onChange={(e) => {
+              const planId = e.target.value;
+              const plan = plans.find((item) => item.id === planId);
+              const activePricing = plan?.pricing?.find((p: any) => p.isActive) || plan?.pricing?.[0];
+              setPlanForm({ ...planForm, planId, pricingId: activePricing?.id || '' });
+            }}
+          >
             <option value="">Select a plan</option>
             {plans.filter((plan) => plan.status !== 'ARCHIVED').map((plan) => (
               <option key={plan.id} value={plan.id}>
-                {plan.name} ({plan.pricing?.find((p: any) => p.isActive)?.amount || 0} {plan.pricing?.[0]?.currency || 'GHS'})
+                {plan.name} ({formatPlanPrice(plan.pricing?.find((p: any) => p.isActive) || plan.pricing?.[0])})
               </option>
             ))}
           </Select>
+          {selectedPlan && (selectedPlan.pricing?.length || 0) > 1 && (
+            <Select
+              label="Pricing tier"
+              value={planForm.pricingId}
+              onChange={(e) => setPlanForm({ ...planForm, pricingId: e.target.value })}
+            >
+              {selectedPlan.pricing.map((pricing: any) => (
+                <option key={pricing.id} value={pricing.id}>
+                  {pricing.interval} · {formatPlanPrice(pricing)}
+                </option>
+              ))}
+            </Select>
+          )}
           <Select label="Subscription status" value={planForm.status} onChange={(e) => setPlanForm({ ...planForm, status: e.target.value })}>
             <option value="ACTIVE">Active</option>
             <option value="TRIALING">Trialing</option>
             <option value="PAST_DUE">Past due</option>
             <option value="SUSPENDED">Suspended</option>
+            <option value="CANCELLED">Cancelled</option>
+            <option value="EXPIRED">Expired</option>
           </Select>
           {plans.length === 0 && <p className="text-xs text-warning-600">No plans exist yet. Create one in Platform Plans first.</p>}
         </div>
@@ -631,6 +780,9 @@ export default function SchoolDetailPage() {
         }
       >
         <div className="space-y-3">
+          {smsError && (
+            <div className="rounded-xl border border-danger-200 bg-danger-50 p-3 text-xs font-bold text-danger-700">{smsError}</div>
+          )}
           <Select
             label="SMS package"
             value={smsTopUp.packageId}
@@ -657,8 +809,64 @@ export default function SchoolDetailPage() {
           />
         </div>
       </Modal>
+
+      <Modal
+        isOpen={approvalOpen}
+        onClose={() => setApprovalOpen(false)}
+        title={`Approve ${school.name}`}
+        size="md"
+        footerActions={
+          <>
+            <Button variant="outline" onClick={() => setApprovalOpen(false)}>Cancel</Button>
+            <Button variant="success" onClick={approveSchool} isLoading={approvalBusy} leftIcon={<CheckCircle size={16} />}>
+              Approve &amp; notify
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          {approvalError && (
+            <div className="rounded-2xl border border-danger-200 bg-danger-50 p-3.5 text-xs font-bold text-danger-700">
+              {approvalError}
+            </div>
+          )}
+          <p className="text-xs font-medium text-muted-foreground">
+            Approval activates {school.name}, starts the trial subscription, and notifies the
+            school administrator by email and SMS.
+          </p>
+          <div className="space-y-2 rounded-2xl border border-warm-200/80 bg-muted/20 p-4 text-xs font-semibold">
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-muted-foreground">Email</span>
+              <span className={`text-right ${approvalEmail ? 'text-foreground' : 'text-amber-600'}`}>
+                {approvalEmail || 'No email on file'}
+              </span>
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-muted-foreground">SMS</span>
+              <span className={`text-right ${approvalPhone.trim() ? 'text-foreground' : 'text-amber-600'}`}>
+                {approvalPhone.trim() || 'No phone on file'}
+              </span>
+            </div>
+          </div>
+          <Input
+            label="Phone number for SMS"
+            value={approvalPhone}
+            onChange={(e) => setApprovalPhone(e.target.value)}
+            placeholder="+233 24 000 0000"
+            helperText="Used for the approval SMS and saved to the school when changed."
+          />
+        </div>
+      </Modal>
     </div>
   );
+}
+
+function formatPlanPrice(pricing: any): string {
+  if (!pricing) return 'No price';
+  const hasPesewas = pricing.amountPesewas !== null && pricing.amountPesewas !== undefined;
+  const amount = hasPesewas ? Number(pricing.amountPesewas) / 100 : Number(pricing.amount || 0);
+  const currency = pricing.currency || 'GHS';
+  return `${currency} ${amount.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function MiniStat({ label, value, icon }: any) {

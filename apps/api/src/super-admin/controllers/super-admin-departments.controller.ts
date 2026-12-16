@@ -17,7 +17,11 @@ export class SuperAdminDepartmentsController {
     @Query('search') search?: string,
     @Query('type') type?: string,
     @Query('status') status?: string,
+    @Query('skip') skip?: string,
+    @Query('take') take?: string,
   ) {
+    const page = Math.max(0, skip ? parseInt(skip, 10) || 0 : 0);
+    const limit = Math.min(100, Math.max(1, take ? parseInt(take, 10) || 20 : 50));
     const where: any = {
       ...(schoolId ? { schoolId } : {}),
       ...(type && ['ACADEMIC', 'ADMINISTRATIVE'].includes(type.toUpperCase())
@@ -42,7 +46,8 @@ export class SuperAdminDepartmentsController {
     const [items, total, schoolsWithDepartments, byType, activeCount] = await Promise.all([
       this.prisma.department.findMany({
         where,
-        take: 200,
+        skip: page,
+        take: limit,
         orderBy: [{ school: { name: 'asc' } }, { name: 'asc' }],
         include: {
           school: { select: { id: true, name: true, code: true, status: true } },
@@ -54,8 +59,16 @@ export class SuperAdminDepartmentsController {
         },
       }),
       this.prisma.department.count({ where }),
-      this.prisma.department.findMany({ distinct: ['schoolId'], select: { schoolId: true } }),
-      this.prisma.department.groupBy({ by: ['type'], _count: { _all: true } }),
+      this.prisma.department.findMany({
+        where,
+        distinct: ['schoolId'],
+        select: { schoolId: true },
+      }),
+      this.prisma.department.groupBy({
+        by: ['type'],
+        where,
+        _count: { _all: true },
+      }),
       this.prisma.department.count({ where: { ...where, isActive: true } }),
     ]);
 
@@ -64,8 +77,10 @@ export class SuperAdminDepartmentsController {
     return {
       items,
       total,
+      skip: page,
+      take: limit,
       summary: {
-        total: await this.prisma.department.count(),
+        total,
         active: activeCount,
         academic: typeMap.ACADEMIC ?? 0,
         administrative: typeMap.ADMINISTRATIVE ?? 0,

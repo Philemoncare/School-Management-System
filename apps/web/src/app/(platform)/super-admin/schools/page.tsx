@@ -27,6 +27,8 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles, isPlatformOperator } from '@/lib/auth/roles';
 
 const STATUSES = ['PENDING', 'ACTIVE', 'TRIAL', 'SUSPENDED', 'MAINTENANCE', 'EXPIRED', 'REJECTED', 'DEACTIVATED'];
 
@@ -373,6 +375,8 @@ const emptyProvision = {
 };
 
 export default function SuperAdminSchools() {
+  const { user, activeSchoolId } = useAuth();
+  const canOperate = isPlatformOperator(collectUserRoles(user, activeSchoolId));
   const [data, setData] = useState<{ items: any[]; total: number }>({ items: [], total: 0 });
   const [filters, setFilters] = useState<any>({ statuses: [], regions: [], schoolTypes: [] });
   const [plans, setPlans] = useState<any[]>([]);
@@ -395,6 +399,7 @@ export default function SuperAdminSchools() {
   const [modalError, setModalError] = useState('');
   const [saving, setSaving] = useState(false);
   const [tempPassword, setTempPassword] = useState('');
+  const [provisionedAdmin, setProvisionedAdmin] = useState({ firstName: '', lastName: '', email: '' });
   const [copied, setCopied] = useState(false);
   const [actionBusy, setActionBusy] = useState('');
   const [approvalTarget, setApprovalTarget] = useState<any>(null);
@@ -508,8 +513,17 @@ export default function SuperAdminSchools() {
         }),
       });
       setTempPassword(result.adminTemporaryPassword || '');
-      if (!result.adminTemporaryPassword) setProvisionOpen(false);
-      setProvision(emptyProvision);
+      if (result.adminTemporaryPassword) {
+        // Keep the entered values on screen until the success panel is closed.
+        setProvisionedAdmin({
+          firstName: result.adminFirstName || provision.adminFirstName || '',
+          lastName: result.adminLastName || provision.adminLastName || '',
+          email: result.adminEmail || provision.adminEmail || '',
+        });
+      } else {
+        setProvisionOpen(false);
+        setProvision(emptyProvision);
+      }
       setPage(1);
       await loadSchools();
     } catch (err: any) {
@@ -705,12 +719,16 @@ export default function SuperAdminSchools() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <Button variant="outline" size="sm" onClick={previewReconciliation} disabled={reconcileBusy} className="gap-2 font-bold shadow-2xs">
-            <RotateCcw size={14} /> Reconcile Trials
-          </Button>
-          <Button onClick={openProvisionModal} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
-            <Plus size={16} /> Provision School
-          </Button>
+          {canOperate && (
+            <>
+              <Button variant="outline" size="sm" onClick={previewReconciliation} disabled={reconcileBusy} className="gap-2 font-bold shadow-2xs">
+                <RotateCcw size={14} /> Reconcile Trials
+              </Button>
+              <Button onClick={openProvisionModal} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
+                <Plus size={16} /> Provision School
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -851,21 +869,21 @@ export default function SuperAdminSchools() {
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-2 text-xs font-bold text-foreground">
                         <span className="bg-muted px-2 py-0.5 rounded-lg border border-warm-200/60">{school._count?.students || 0} Students</span>
-                        <span className="bg-muted px-2 py-0.5 rounded-lg border border-warm-200/60">{school._count?.teachers || 0} Staff</span>
+                        <span className="bg-muted px-2 py-0.5 rounded-lg border border-warm-200/60">{school._count?.teachers || 0} Teachers</span>
                       </div>
                     </td>
                     <td className="px-5 py-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        {school.status === 'PENDING' && (
+                        {canOperate && school.status === 'PENDING' && (
                           <>
                             <ActionButton title="Approve" onClick={() => openApproval(school)} busy={actionBusy === school.id} icon={<CheckCircle size={15} />} tone="success" />
                             <ActionButton title="Reject" onClick={() => changeStatus(school, 'REJECTED')} busy={actionBusy === school.id} icon={<XCircle size={15} />} tone="danger" />
                           </>
                         )}
-                        {['ACTIVE', 'TRIAL'].includes(school.status) && (
+                        {canOperate && ['ACTIVE', 'TRIAL'].includes(school.status) && (
                           <ActionButton title="Suspend" onClick={() => changeStatus(school, 'SUSPENDED')} busy={actionBusy === school.id} icon={<Ban size={15} />} tone="danger" />
                         )}
-                        {['SUSPENDED', 'EXPIRED', 'REJECTED', 'DEACTIVATED', 'MAINTENANCE'].includes(school.status) && (
+                        {canOperate && ['SUSPENDED', 'EXPIRED', 'REJECTED', 'DEACTIVATED', 'MAINTENANCE'].includes(school.status) && (
                           <ActionButton
                             title="Reactivate"
                             onClick={() =>
@@ -915,15 +933,15 @@ export default function SuperAdminSchools() {
       {provisionOpen && (
         <Modal
           isOpen={provisionOpen}
-          onClose={() => { setProvisionOpen(false); setTempPassword(''); }}
+          onClose={() => { setProvisionOpen(false); setTempPassword(''); setProvision(emptyProvision); }}
           title="Provision New School Workspace"
           size="xl"
           footerActions={
             tempPassword ? (
-              <Button onClick={() => { setProvisionOpen(false); setTempPassword(''); }} className="bg-forest-700 hover:bg-forest-800 text-white font-bold">Done</Button>
+              <Button onClick={() => { setProvisionOpen(false); setTempPassword(''); setProvision(emptyProvision); }} className="bg-forest-700 hover:bg-forest-800 text-white font-bold">Done</Button>
             ) : (
               <>
-                <Button variant="outline" onClick={() => setProvisionOpen(false)}>Cancel</Button>
+                <Button variant="outline" onClick={() => { setProvisionOpen(false); setProvision(emptyProvision); }}>Cancel</Button>
                 <Button
                   onClick={provisionSchool}
                   isLoading={saving}
@@ -943,7 +961,7 @@ export default function SuperAdminSchools() {
                   <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" /> School Workspace Provisioned Successfully!
                 </p>
                 <p className="text-xs text-emerald-800 leading-relaxed">
-                  The initial administrator account has been created for <strong>{provision.adminFirstName} {provision.adminLastName}</strong> ({provision.adminEmail}).
+                  The initial administrator account has been created for <strong>{provisionedAdmin.firstName} {provisionedAdmin.lastName}</strong> ({provisionedAdmin.email || 'administrator'}).
                   Share this temporary administrator password securely with the administrator.
                 </p>
               </div>

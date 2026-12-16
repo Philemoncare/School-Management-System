@@ -390,10 +390,13 @@ export class SuperAdminService {
     };
   }
 
-  async getDashboardMetrics() {
+  async getDashboardMetrics(params: { from?: string; to?: string } = {}) {
     const now = new Date();
+    const createdAt = this.dateRange(params.from, params.to);
+    const dateWhere = createdAt ? { createdAt } : {};
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+    const activityStart = createdAt?.gte ?? new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
     const [
       totalSchools,
@@ -401,6 +404,8 @@ export class SuperAdminService {
       totalUsers,
       activeUsers,
       newUsers,
+      totalStudents,
+      totalTeachers,
       subscriptionGroups,
       billing,
       recentSchools,
@@ -408,34 +413,104 @@ export class SuperAdminService {
       recentSecurityEvents,
       recentAuditLogs,
       schoolsHistory,
+      smsGroups,
+      recentTransactions,
+      overdueInvoices,
+      failedDeliveries,
+      lowSmsCreditSchools,
+      pendingSmsPurchases,
+      gatewaySettings,
     ] = await Promise.all([
-      this.prisma.school.count(),
-      this.prisma.school.groupBy({ by: ['status'], _count: { _all: true } }),
-      this.prisma.user.count(),
-      this.prisma.user.count({ where: { isActive: true } }),
-      this.prisma.user.count({ where: { createdAt: { gte: monthStart } } }),
-      this.prisma.schoolSubscription.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.school.count({ where: dateWhere }),
+      this.prisma.school.groupBy({ by: ['status'], _count: { _all: true }, where: dateWhere }),
+      this.prisma.user.count({ where: dateWhere }),
+      this.prisma.user.count({ where: { isActive: true, ...dateWhere } }),
+      this.prisma.user.count({
+        where: createdAt ? { createdAt } : { createdAt: { gte: monthStart } },
+      }),
+      this.prisma.student.count({ where: dateWhere }),
+      this.prisma.teacher.count({ where: dateWhere }),
+      this.prisma.schoolSubscription.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+        where: dateWhere,
+      }),
       this.billingMetrics(),
       this.prisma.school.findMany({
         take: 6,
+        where: dateWhere,
         orderBy: { createdAt: 'desc' },
         select: { id: true, name: true, code: true, status: true, createdAt: true },
       }),
       this.prisma.school.findMany({
         take: 5,
-        where: { status: SchoolStatus.PENDING },
+        where: { status: SchoolStatus.PENDING, ...dateWhere },
         orderBy: { createdAt: 'asc' },
         select: { id: true, name: true, code: true, status: true, createdAt: true },
       }),
       this.prisma.securityEvent.findMany({
         take: 5,
+        where: createdAt ? { createdAt } : {},
         orderBy: { createdAt: 'desc' },
         include: { user: { select: { email: true, firstName: true, lastName: true } } },
       }),
-      this.prisma.auditLog.findMany({ take: 5, orderBy: { createdAt: 'desc' } }),
+      this.prisma.auditLog.findMany({
+        take: 10,
+        where: createdAt ? { createdAt } : {},
+        orderBy: { createdAt: 'desc' },
+      }),
       this.prisma.school.findMany({
-        where: { createdAt: { gte: sixMonthsAgo } },
+        where: { createdAt: createdAt ?? { gte: sixMonthsAgo } },
         select: { createdAt: true },
+      }),
+      this.prisma.notificationDelivery.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+        where: {
+          channel: CommunicationChannel.SMS,
+          ...(createdAt ? { lastAttemptAt: createdAt } : {}),
+        },
+      }),
+      this.prisma.platformPayment.findMany({
+        take: 8,
+        where: createdAt ? { paymentDate: createdAt } : {},
+        orderBy: { paymentDate: 'desc' },
+        include: {
+          school: { select: { id: true, name: true, code: true } },
+          invoice: { select: { id: true, invoiceNumber: true, status: true } },
+          subscription: { include: { plan: { select: { id: true, name: true } } } },
+        },
+      }),
+      this.prisma.platformInvoice.count({
+        where: { status: PlatformInvoiceStatus.OVERDUE, ...dateWhere },
+      }),
+      this.prisma.notificationDelivery.count({
+        where: {
+          status: DeliveryStatus.FAILED,
+          failedAt: createdAt ?? { gte: activityStart },
+        },
+      }),
+      this.prisma.school.count({
+        where: {
+          smsCreditBalance: { lt: 10 },
+          status: { in: [SchoolStatus.ACTIVE, SchoolStatus.TRIAL] },
+        },
+      }),
+      this.prisma.smsCreditPurchase.count({ where: { status: 'PENDING' } }),
+      this.prisma.smsGatewaySettings.findUnique({
+        where: { id: 'central' },
+        select: {
+          enabled: true,
+          apiKeyLast4: true,
+          apiKeyCiphertext: true,
+          senderId: true,
+          baseUrl: true,
+          lastBalance: true,
+          lastBalanceAt: true,
+          lastBalanceAccount: true,
+          lastBalanceError: true,
+          lowBalanceThreshold: true,
+        },
       }),
     ]);
 
@@ -445,6 +520,10 @@ export class SuperAdminService {
     const subscriptionCounts = Object.fromEntries(
       subscriptionGroups.map((group) => [group.status, group._count._all]),
     ) as Record<string, number>;
+    const smsCounts = Object.fromEntries(
+      smsGroups.map((group) => [group.status, group._count._all]),
+    ) as Record<string, number>;
+    const smsTotal = smsGroups.reduce((sum, group) => sum + group._count._all, 0);
 
     const monthlyGrowth = Array.from({ length: 6 }).map((_, i) => {
       const date = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
@@ -467,7 +546,99 @@ export class SuperAdminService {
       : [];
     const actorMap = new Map(actors.map((actor) => [actor.id, actor]));
 
+    const gatewayConfigured = Boolean(
+      gatewaySettings?.apiKeyCiphertext ||
+        process.env.ARKESEL_API_KEY ||
+        process.env.ARKESEL_SANDBOX_API_KEY ||
+        process.env.SMS_API_KEY,
+    );
+    const smsBalanceValue = gatewaySettings?.lastBalance ?? null;
+    const smsBalanceLow =
+      smsBalanceValue !== null &&
+      smsBalanceValue <= (gatewaySettings?.lowBalanceThreshold ?? 50);
+
+    const alerts = [
+      ...(pendingSchools.length > 0
+        ? [{
+            id: 'pending-schools',
+            type: 'approval',
+            severity: 'medium',
+            title: 'Pending School Approvals',
+            description: `${schoolCounts.PENDING || pendingSchools.length} school(s) awaiting review.`,
+            href: '/super-admin/schools?status=PENDING',
+            time: now,
+          }]
+        : []),
+      ...(overdueInvoices > 0
+        ? [{
+            id: 'overdue-invoices',
+            type: 'billing',
+            severity: 'high',
+            title: 'Overdue Platform Invoices',
+            description: `${overdueInvoices} invoice(s) are overdue.`,
+            href: '/super-admin/payments?status=OVERDUE',
+            time: now,
+          }]
+        : []),
+      ...(failedDeliveries > 0
+        ? [{
+            id: 'failed-deliveries',
+            type: 'delivery',
+            severity: 'high',
+            title: 'Failed Message Deliveries',
+            description: `${failedDeliveries} delivery failure(s) recorded in the selected period.`,
+            href: '/super-admin/monitoring',
+            time: now,
+          }]
+        : []),
+      ...(lowSmsCreditSchools > 0
+        ? [{
+            id: 'low-sms-credit',
+            type: 'sms',
+            severity: 'medium',
+            title: 'Schools with Low SMS Credits',
+            description: `${lowSmsCreditSchools} active school(s) have fewer than 10 SMS credits.`,
+            href: '/super-admin/sms-credits',
+            time: now,
+          }]
+        : []),
+      ...(pendingSmsPurchases > 0
+        ? [{
+            id: 'pending-sms-purchases',
+            type: 'sms',
+            severity: 'medium',
+            title: 'SMS Purchases Awaiting Confirmation',
+            description: `${pendingSmsPurchases} SMS credit purchase(s) await payment confirmation.`,
+            href: '/super-admin/sms-credits',
+            time: now,
+          }]
+        : []),
+      ...(gatewaySettings?.lastBalanceError
+        ? [{
+            id: 'sms-gateway-error',
+            type: 'sms',
+            severity: 'high',
+            title: 'Central SMS Balance Check Failed',
+            description: gatewaySettings.lastBalanceError,
+            href: '/super-admin/sms',
+            time: gatewaySettings.lastBalanceAt ?? now,
+          }]
+        : []),
+      ...(smsBalanceLow
+        ? [{
+            id: 'sms-gateway-low',
+            type: 'sms',
+            severity: 'high',
+            title: 'Central Arkesel Balance Is Low',
+            description: `Platform SMS balance is ${smsBalanceValue} (threshold ${gatewaySettings?.lowBalanceThreshold ?? 50}).`,
+            href: '/super-admin/sms',
+            time: gatewaySettings?.lastBalanceAt ?? now,
+          }]
+        : []),
+    ];
+
     return {
+      filters: { from: params.from || null, to: params.to || null },
       schools: {
         total: totalSchools,
         pending: schoolCounts.PENDING || 0,
@@ -485,16 +656,37 @@ export class SuperAdminService {
         disabled: totalUsers - activeUsers,
         newThisMonth: newUsers,
       },
+      students: { total: totalStudents },
+      teachers: { total: totalTeachers },
       subscriptions: {
         active: subscriptionCounts.ACTIVE || 0,
         trialing: subscriptionCounts.TRIALING || 0,
         pastDue: subscriptionCounts.PAST_DUE || 0,
+        expired: subscriptionCounts.EXPIRED || 0,
+        cancelled: subscriptionCounts.CANCELLED || 0,
       },
       revenue: {
         totalPaid: billing.totalPaid,
         mrr: billing.mrr,
         outstanding: billing.outstanding,
         currency: billing.currency,
+      },
+      sms: {
+        total: smsTotal,
+        delivered: (smsCounts.DELIVERED || 0) + (smsCounts.SENT || 0),
+        failed: smsCounts.FAILED || 0,
+        pending: (smsCounts.PENDING || 0) + (smsCounts.QUEUED || 0),
+        byStatus: smsCounts,
+        centralBalance: smsBalanceValue,
+        centralBalanceAt: gatewaySettings?.lastBalanceAt ?? null,
+        centralBalanceAccount: gatewaySettings?.lastBalanceAccount ?? null,
+        centralBalanceError: gatewaySettings?.lastBalanceError ?? null,
+        gatewayConfigured,
+        gatewayEnabled: gatewaySettings?.enabled ?? true,
+        lowBalanceThreshold: gatewaySettings?.lowBalanceThreshold ?? 50,
+        lowBalance: smsBalanceLow,
+        lowCreditSchools: lowSmsCreditSchools,
+        pendingPurchases: pendingSmsPurchases,
       },
       recentSchools,
       pendingSchools,
@@ -503,6 +695,22 @@ export class SuperAdminService {
         ...log,
         actor: log.userId ? actorMap.get(log.userId) || null : null,
       })),
+      recentTransactions: recentTransactions.map((payment) => ({
+        id: payment.id,
+        paymentReference: payment.paymentReference,
+        externalReference: payment.externalReference,
+        school: payment.school,
+        invoice: payment.invoice,
+        plan: payment.subscription?.plan ?? null,
+        provider: payment.provider,
+        mode: payment.mode,
+        status: payment.status,
+        amountPesewas: resolvePesewas(payment.amountPesewas, payment.amount),
+        amount: fromPesewas(resolvePesewas(payment.amountPesewas, payment.amount)),
+        currency: PLATFORM_CURRENCY,
+        paymentDate: payment.paymentDate,
+      })),
+      alerts,
       monthlyGrowth,
     };
   }
@@ -517,9 +725,10 @@ export class SuperAdminService {
     from?: string;
     to?: string;
     sort?: 'name';
+    all?: boolean;
   }) {
     const skip = Math.max(0, params.skip ?? 0);
-    const take = Math.min(100, Math.max(1, params.take ?? 10));
+    const take = Math.min(params.all ? 1000 : 100, Math.max(1, params.take ?? 10));
     const createdAt = this.dateRange(params.from, params.to);
     const where: Prisma.SchoolWhereInput = {
       ...(params.statuses?.length ? { status: { in: params.statuses } } : {}),
@@ -637,7 +846,11 @@ export class SuperAdminService {
       orderBy: { createdAt: 'desc' },
     });
 
-    return { ...this.mapSchool(school), auditLogs };
+    return {
+      ...this.mapSchool(school),
+      smsCreditBalance: Number(school.smsCreditBalance),
+      auditLogs,
+    };
   }
 
   async provisionSchool(
@@ -1713,13 +1926,19 @@ export class SuperAdminService {
     status?: PlatformInvoiceStatus;
     schoolId?: string;
     planId?: string;
+    from?: string;
+    to?: string;
+    provider?: string;
+    mode?: string;
   }) {
     const skip = Math.max(0, params.skip ?? 0);
     const take = Math.min(100, Math.max(1, params.take ?? 20));
-    const where: Prisma.PlatformInvoiceWhereInput = {
+    const issueDate = this.dateRange(params.from, params.to);
+    const invoiceWhere: Prisma.PlatformInvoiceWhereInput = {
       ...(params.status ? { status: params.status } : {}),
       ...(params.schoolId ? { schoolId: params.schoolId } : {}),
       ...(params.planId ? { subscription: { planId: params.planId } } : {}),
+      ...(issueDate ? { issueDate } : {}),
       ...(params.search
         ? {
             OR: [
@@ -1729,6 +1948,15 @@ export class SuperAdminService {
           }
         : {}),
     };
+    const paymentScope: Prisma.PlatformPaymentWhereInput = {
+      ...(params.provider
+        ? { provider: { equals: params.provider, mode: 'insensitive' } }
+        : {}),
+      ...(params.mode ? { mode: params.mode.toUpperCase() } : {}),
+    };
+    const where: Prisma.PlatformInvoiceWhereInput = Object.keys(paymentScope).length
+      ? { ...invoiceWhere, payments: { some: paymentScope } }
+      : invoiceWhere;
 
     const [items, total] = await Promise.all([
       this.prisma.platformInvoice.findMany({
@@ -1804,6 +2032,7 @@ export class SuperAdminService {
             OR: [
               { paymentReference: { contains: params.search, mode: 'insensitive' } },
               { externalReference: { contains: params.search, mode: 'insensitive' } },
+              { failureReason: { contains: params.search, mode: 'insensitive' } },
               { provider: { contains: params.search, mode: 'insensitive' } },
               { momoProvider: { contains: params.search, mode: 'insensitive' } },
               { payerEmail: { contains: params.search, mode: 'insensitive' } },
@@ -2329,7 +2558,6 @@ export class SuperAdminService {
         ...(dto.startAt ? { startAt } : {}),
         ...(dto.endAt ? { endAt } : {}),
         ...(dto.priority ? { priority: dto.priority } : {}),
-        ...(dto.status ? { status: dto.status } : {}),
         allSchools,
         ...(dto.schoolIds
           ? { schools: { set: dto.schoolIds.map((id: string) => ({ id })) } }
@@ -2342,7 +2570,7 @@ export class SuperAdminService {
 
     await this.audit.log({
       userId: actorId,
-      action: dto.status ? 'MAINTENANCE_STATUS_UPDATED' : 'MAINTENANCE_UPDATED',
+      action: 'MAINTENANCE_UPDATED',
       module: 'SYSTEM',
       resourceId: windowId,
       metadata: { changedFields: Object.keys(dto), status: updated.status },
@@ -2585,6 +2813,9 @@ export class SuperAdminService {
   }
 
   async createPlatformAnnouncement(dto: any, actorId: string) {
+    if (dto.allSchools === false && !dto.schoolIds?.length) {
+      throw new BadRequestException('Select at least one school or target all schools');
+    }
     const publishImmediately = dto.publishImmediately ?? false;
     const publishAt = dto.publishAt ? new Date(dto.publishAt) : publishImmediately ? new Date() : null;
     if (publishAt && Number.isNaN(publishAt.getTime())) throw new BadRequestException('Invalid publish date');
@@ -2639,11 +2870,26 @@ export class SuperAdminService {
       throw new BadRequestException('Cancelled announcements cannot be published');
     }
 
-    const notificationCount = await this.prisma.notification.count({
+    const notifications = await this.prisma.notification.findMany({
       where: { announcementId },
+      select: { schoolId: true },
     });
+    const notificationCount = notifications.length;
     if (notificationCount > 0) {
-      return { ...announcement, delivery: { recipients: notificationCount, alreadyDelivered: true } };
+      const schoolIds = new Set(notifications.map((item) => item.schoolId).filter(Boolean));
+      return {
+        ...announcement,
+        delivery: {
+          recipients: notificationCount,
+          sent: 0,
+          failed: 0,
+          smsSent: 0,
+          smsFailed: 0,
+          smsSkipped: 0,
+          schools: schoolIds.size,
+          alreadyDelivered: true,
+        },
+      };
     }
 
     const updated = await this.prisma.announcement.update({
@@ -2668,9 +2914,15 @@ export class SuperAdminService {
   }
 
   private async deliverAnnouncement(announcement: any, options: any) {
+    if (options.allSchools === false && !options.schoolIds?.length) {
+      throw new BadRequestException('Select at least one school or target all schools');
+    }
     const schools = options.allSchools === false && options.schoolIds?.length
       ? await this.prisma.school.findMany({
-          where: { id: { in: options.schoolIds } },
+          where: {
+            id: { in: options.schoolIds },
+            status: { in: [SchoolStatus.ACTIVE, SchoolStatus.TRIAL] },
+          },
           select: { id: true, name: true },
         })
       : await this.prisma.school.findMany({
@@ -2698,7 +2950,6 @@ export class SuperAdminService {
         },
         school: { select: { id: true, name: true } },
       },
-      take: 250,
     });
 
     const uniqueRecipients = new Map<string, any>();
@@ -2859,12 +3110,48 @@ export class SuperAdminService {
     });
     if (!school) throw new NotFoundException('School not found');
 
-    // Get recent SMS usage
-    const recentUsage = await this.prisma.communicationUsage.findMany({
-      where: { schoolId, channel: 'SMS' },
-      orderBy: { billingPeriodStart: 'desc' },
-      take: 12,
+    // Recent SMS deliveries are the real usage ledger. The legacy
+    // CommunicationUsage aggregate table is not populated by the SMS queue,
+    // so reading it here made every school look like it had no SMS history.
+    const recentDeliveries = await this.prisma.notificationDelivery.findMany({
+      where: {
+        channel: CommunicationChannel.SMS,
+        notification: { schoolId },
+      },
+      orderBy: { lastAttemptAt: 'desc' },
+      take: 50,
+      select: {
+        id: true,
+        status: true,
+        provider: true,
+        smsSegments: true,
+        smsCreditsCost: true,
+        smsSenderId: true,
+        lastAttemptAt: true,
+        sentAt: true,
+        deliveredAt: true,
+        failedAt: true,
+        errorMessage: true,
+      },
     });
+    const usageByDate = new Map<string, { successfulCount: number; failedCount: number }>();
+    for (const delivery of recentDeliveries) {
+      const at = delivery.lastAttemptAt || delivery.sentAt || delivery.failedAt;
+      if (!at) continue;
+      const key = at.toISOString().slice(0, 10);
+      const current = usageByDate.get(key) || { successfulCount: 0, failedCount: 0 };
+      if (delivery.status === DeliveryStatus.FAILED) current.failedCount += 1;
+      else if (delivery.status === DeliveryStatus.DELIVERED || delivery.status === DeliveryStatus.SENT) {
+        current.successfulCount += 1;
+      }
+      usageByDate.set(key, current);
+    }
+    const recentUsage = Array.from(usageByDate.entries()).map(([date, counts]) => ({
+      periodStart: new Date(`${date}T00:00:00.000Z`),
+      periodEnd: new Date(`${date}T23:59:59.999Z`),
+      successfulCount: counts.successfulCount,
+      failedCount: counts.failedCount,
+    }));
 
     return {
       schoolId: school.id,
@@ -2873,12 +3160,8 @@ export class SuperAdminService {
       status: school.status,
       currency: school.currency,
       smsCreditBalance: Number(school.smsCreditBalance),
-      recentUsage: recentUsage.map((u) => ({
-        periodStart: u.billingPeriodStart,
-        periodEnd: u.billingPeriodEnd,
-        successfulCount: u.successfulCount,
-        failedCount: u.failedCount,
-      })),
+      recentUsage,
+      recentDeliveries,
     };
   }
 

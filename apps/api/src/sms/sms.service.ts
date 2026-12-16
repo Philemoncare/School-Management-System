@@ -61,8 +61,17 @@ export class SmsService {
     return pkg;
   }
 
+  private normalizePackageCurrency(value: string | undefined): string {
+    const currency = (value || 'GHS').trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) {
+      throw new BadRequestException('Currency must be a 3-letter ISO code, e.g. GHS');
+    }
+    return currency;
+  }
+
   async createSmsPackage(dto: CreateSmsPackageDto, actorId: string) {
     const code = dto.code.trim().toUpperCase();
+    const currency = this.normalizePackageCurrency(dto.currency);
     const existing = await this.prisma.smsPackage.findFirst({
       where: { OR: [{ code }, { name: dto.name.trim() }] },
     });
@@ -80,7 +89,7 @@ export class SmsService {
           description: dto.description || null,
           credits: dto.credits,
           price: new Prisma.Decimal(dto.price),
-          currency: dto.currency || 'USD',
+          currency,
           status: dto.status || SmsPackageStatus.ACTIVE,
           isFeatured: dto.isFeatured ?? false,
           displayOrder: dto.displayOrder ?? 0,
@@ -141,7 +150,7 @@ export class SmsService {
           ...(dto.description !== undefined ? { description: dto.description } : {}),
           ...(dto.credits !== undefined ? { credits: dto.credits } : {}),
           ...(dto.price !== undefined ? { price: new Prisma.Decimal(dto.price) } : {}),
-          ...(dto.currency ? { currency: dto.currency } : {}),
+          ...(dto.currency ? { currency: this.normalizePackageCurrency(dto.currency) } : {}),
           ...(dto.status ? { status: dto.status } : {}),
           ...(dto.isFeatured !== undefined ? { isFeatured: dto.isFeatured } : {}),
           ...(dto.displayOrder !== undefined ? { displayOrder: dto.displayOrder } : {}),

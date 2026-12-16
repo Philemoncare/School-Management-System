@@ -1,4 +1,4 @@
-﻿import { Controller, Get, Post, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
+﻿import { BadRequestException, Controller, Get, Post, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { SuperAdminService } from '../super-admin.service';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
@@ -33,9 +33,17 @@ export class SuperAdminSchoolsController {
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('sort') sort?: string,
+    @Query('all') all?: string,
   ) {
-    const statuses = status
-      ? (status.split(',').filter(Boolean) as SchoolStatus[])
+    const requestedStatuses = status
+      ? status.split(',').map((value) => value.trim()).filter(Boolean)
+      : [];
+    const validStatuses = Object.values(SchoolStatus) as string[];
+    if (requestedStatuses.some((value) => !validStatuses.includes(value))) {
+      throw new BadRequestException('Unknown school status filter');
+    }
+    const statuses = requestedStatuses.length
+      ? (requestedStatuses as SchoolStatus[])
       : undefined;
 
     return this.superAdminService.getSchools({
@@ -48,6 +56,7 @@ export class SuperAdminSchoolsController {
       from,
       to,
       sort: sort === 'name' ? 'name' : undefined,
+      all: all === 'true' || all === '1',
     });
   }
 

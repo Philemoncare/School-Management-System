@@ -20,6 +20,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles, isPlatformSuperAdmin } from '@/lib/auth/roles';
 
 interface SmsPackage {
   id: string;
@@ -49,6 +51,8 @@ interface GatewayBalance {
 const LOW_GATEWAY_CREDITS = 100;
 
 export default function SmsPackagesPage() {
+  const { user, activeSchoolId } = useAuth();
+  const canManage = isPlatformSuperAdmin(collectUserRoles(user, activeSchoolId));
   const [packages, setPackages] = useState<SmsPackage[]>([]);
   const [gateway, setGateway] = useState<GatewayBalance | null>(null);
   const [loading, setLoading] = useState(true);
@@ -211,9 +215,11 @@ export default function SmsPackagesPage() {
               <Wallet size={16} /> Credit Ledger
             </Button>
           </Link>
-          <Button onClick={() => openModal()} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
-            <Plus size={16} /> Add Package
-          </Button>
+          {canManage && (
+            <Button onClick={() => openModal()} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
+              <Plus size={16} /> Add Package
+            </Button>
+          )}
         </div>
       </div>
 
@@ -313,17 +319,21 @@ export default function SmsPackagesPage() {
                     {pkg._count?.purchases || 0}
                   </td>
                   <td className="px-5 py-4 text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      <Button variant="ghost" size="sm" onClick={() => openModal(pkg)} disabled={busy === pkg.id} className="p-2 rounded-xl text-muted-foreground hover:text-forest-700">
-                        <Edit className="w-4 h-4" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => toggleStatus(pkg)} disabled={busy === pkg.id} className="text-xs font-bold">
-                        {pkg.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => archivePackage(pkg)} disabled={busy === pkg.id} className="p-2 rounded-xl text-danger-600 hover:bg-danger-50">
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </div>
+                    {canManage ? (
+                      <div className="flex items-center justify-end gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => openModal(pkg)} disabled={busy === pkg.id} className="p-2 rounded-xl text-muted-foreground hover:text-forest-700">
+                          <Edit className="w-4 h-4" />
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => toggleStatus(pkg)} disabled={busy === pkg.id} className="text-xs font-bold">
+                          {pkg.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => archivePackage(pkg)} disabled={busy === pkg.id} className="p-2 rounded-xl text-danger-600 hover:bg-danger-50">
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <span className="text-[10px] font-semibold uppercase text-muted-foreground">Read only</span>
+                    )}
                   </td>
                 </tr>
               ))}

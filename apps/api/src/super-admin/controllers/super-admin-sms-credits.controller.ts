@@ -12,11 +12,11 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
-import { PLATFORM_SUPER_ROLES } from '../../auth/platform-roles';
+import { PLATFORM_SUPER_ROLES, PLATFORM_READ_ROLES } from '../../auth/platform-roles';
 import { GrantSmsCreditsDto } from '../../sms/dto/sms-package.dto';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(...PLATFORM_SUPER_ROLES)
+@Roles(...PLATFORM_READ_ROLES)
 @Controller('super-admin/sms-credits')
 export class SuperAdminSmsCreditsController {
   constructor(private readonly superAdminService: SuperAdminService) {}
@@ -52,6 +52,7 @@ export class SuperAdminSmsCreditsController {
   }
 
   @Post('topup')
+  @Roles(...PLATFORM_SUPER_ROLES)
   topUpSmsCredit(
     @Body() dto: GrantSmsCreditsDto,
     @CurrentUser() user: any,

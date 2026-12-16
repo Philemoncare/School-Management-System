@@ -193,7 +193,36 @@ export class SupportAccessService {
     return approved;
   }
 
-  async revoke(grantId: string, actorId: string) {
+  async deny(grantId: string, actorId: string) {
+    const grant = await this.prisma.supportAccessGrant.findUnique({
+      where: { id: grantId },
+    });
+    if (!grant) throw new NotFoundException('Support access request not found');
+    if (grant.status !== SupportAccessStatus.REQUESTED) {
+      throw new BadRequestException('Only pending support requests can be denied.');
+    }
+    if (grant.requestedById === actorId) {
+      throw new ForbiddenException('Support access requests cannot be denied by the requester.');
+    }
+
+    const denied = await this.prisma.supportAccessGrant.update({
+      where: { id: grantId },
+      data: { status: SupportAccessStatus.DENIED },
+    });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId: grant.schoolId,
+      action: 'SUPPORT_ACCESS_DENIED',
+      module: 'SECURITY',
+      resourceId: grant.id,
+      metadata: { requesterId: grant.requestedById, reason: grant.reason },
+    });
+
+    return denied;
+  }
+
+  async revoke(grantId: string, actorId: string, actorRoles: string[] = []) {
     const grant = await this.prisma.supportAccessGrant.findUnique({
       where: { id: grantId },
     });
@@ -203,6 +232,18 @@ export class SupportAccessService {
       grant.status !== SupportAccessStatus.REQUESTED
     ) {
       throw new BadRequestException('This support access grant is not active.');
+    }
+
+    const normalizedRoles = actorRoles.map((role) => String(role).toUpperCase());
+    const isSuper =
+      normalizedRoles.includes('PLATFORM_SUPER_ADMIN') ||
+      normalizedRoles.includes('SUPER_ADMIN');
+    const isOwner =
+      grant.requestedById === actorId || grant.approvedById === actorId;
+    if (!isSuper && !isOwner) {
+      throw new ForbiddenException(
+        'Only a Super Admin or the requester/approver can revoke this grant.',
+      );
     }
 
     const revoked = await this.prisma.supportAccessGrant.update({

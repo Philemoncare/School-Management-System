@@ -24,6 +24,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles, isPlatformOperator } from '@/lib/auth/roles';
 
 const PLATFORM_ROLE_OPTIONS = [
   { value: 'PLATFORM_SUPER_ADMIN', label: 'Platform Super Admin' },
@@ -32,6 +34,8 @@ const PLATFORM_ROLE_OPTIONS = [
 ];
 
 export default function SuperAdminUsers() {
+  const { user: currentUser, activeSchoolId } = useAuth();
+  const canOperate = isPlatformOperator(collectUserRoles(currentUser, activeSchoolId));
   const [data, setData] = useState<any>({ items: [], total: 0, roles: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -47,6 +51,7 @@ export default function SuperAdminUsers() {
   const [roleTarget, setRoleTarget] = useState<any>(null);
   const [roleForm, setRoleForm] = useState({ role: '', reason: '' });
   const [roleSaving, setRoleSaving] = useState(false);
+  const [roleError, setRoleError] = useState('');
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 300);
@@ -79,12 +84,21 @@ export default function SuperAdminUsers() {
   async function toggleStatus(user: any) {
     const action = user.isActive ? 'disable' : 'enable';
     if (!window.confirm(`Are you sure you want to ${action} ${user.email}?`)) return;
+    let reason = 'Enabled by Super Admin';
+    if (user.isActive) {
+      const input = window.prompt(`Reason for disabling ${user.email} (required, recorded in the audit log):`);
+      if (!input || input.trim().length < 3) {
+        if (input !== null) setError('Provide a reason of at least 3 characters to disable an account.');
+        return;
+      }
+      reason = input.trim();
+    }
     setBusy(`status-${user.id}`);
     setError('');
     try {
       await apiFetch(`/super-admin/users/${user.id}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ isActive: !user.isActive, reason: user.isActive ? 'Disabled by Super Admin' : 'Enabled by Super Admin' }),
+        body: JSON.stringify({ isActive: !user.isActive, reason }),
       });
       await loadUsers();
     } catch (err: any) {
@@ -112,6 +126,7 @@ export default function SuperAdminUsers() {
   async function openRoleAssignment(user: any) {
     setRoleTarget(user);
     setRoleForm({ role: '', reason: '' });
+    setRoleError('');
     setRoleModal(true);
   }
 
@@ -119,21 +134,23 @@ export default function SuperAdminUsers() {
     setRoleModal(false);
     setRoleTarget(null);
     setRoleForm({ role: '', reason: '' });
+    setRoleError('');
   }
 
   async function assignRole() {
-    if (!roleForm.role) return setError('Select a platform role.');
+    if (!roleForm.role) return setRoleError('Select a platform role.');
+    if (roleForm.reason.trim().length < 3) return setRoleError('Provide a reason of at least 3 characters.');
     setRoleSaving(true);
-    setError('');
+    setRoleError('');
     try {
       await apiFetch(`/super-admin/users/${roleTarget.id}/platform-role`, {
         method: 'PATCH',
-        body: JSON.stringify({ role: roleForm.role, reason: roleForm.reason || undefined }),
+        body: JSON.stringify({ role: roleForm.role, reason: roleForm.reason.trim() }),
       });
       await loadUsers();
       closeRoleModal();
     } catch (err: any) {
-      setError(err.message || 'Unable to assign platform role');
+      setRoleError(err.message || 'Unable to assign platform role');
     } finally {
       setRoleSaving(false);
     }
@@ -192,7 +209,6 @@ export default function SuperAdminUsers() {
                 <option value="disabled">Disabled</option>
                 <option value="pending">Unverified</option>
                 <option value="locked">Locked</option>
-                <option value="SUSPENDED">Suspended</option>
               </select>
             </div>
             <Button variant="outline" onClick={() => setShowFilters((value) => !value)} className="gap-2 font-bold h-11 rounded-2xl">
@@ -285,24 +301,28 @@ export default function SuperAdminUsers() {
                       <p className="mt-1 text-[10px] font-semibold uppercase text-muted-foreground">{user.accountState}</p>
                     </td>
                     <td className="px-5 py-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <button onClick={() => sendReset(user)} disabled={busy === `reset-${user.id}`} className="p-2 text-muted-foreground hover:text-forest-700 hover:bg-muted/60 rounded-xl transition-colors disabled:opacity-40" title="Send password reset email">
-                          {busy === `reset-${user.id}` ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}
-                        </button>
-                        <button onClick={() => toggleStatus(user)} disabled={busy === `status-${user.id}`} className={`p-2 rounded-xl transition-colors disabled:opacity-40 ${user.isActive ? 'text-muted-foreground hover:text-terracotta-700 hover:bg-terracotta-50' : 'text-muted-foreground hover:text-emerald-700 hover:bg-emerald-50'}`} title={user.isActive ? 'Disable account' : 'Enable account'}>
-                          {busy === `status-${user.id}` ? <Loader2 size={16} className="animate-spin" /> : user.isActive ? <Lock size={16} /> : <Unlock size={16} />}
-                        </button>
-                        {!hasPlatformRole(user) && (
-                          <button
-                            onClick={() => openRoleAssignment(user)}
-                            disabled={busy === `status-${user.id}`}
-                            className="p-2 text-forest-700 hover:bg-forest-50 rounded-xl transition-colors disabled:opacity-40"
-                            title="Assign platform role"
-                          >
-                            <Plus size={16} />
+                      {canOperate ? (
+                        <div className="flex items-center justify-end gap-1">
+                          <button onClick={() => sendReset(user)} disabled={busy === `reset-${user.id}`} className="p-2 text-muted-foreground hover:text-forest-700 hover:bg-muted/60 rounded-xl transition-colors disabled:opacity-40" title="Send password reset email">
+                            {busy === `reset-${user.id}` ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}
                           </button>
-                        )}
-                      </div>
+                          <button onClick={() => toggleStatus(user)} disabled={busy === `status-${user.id}`} className={`p-2 rounded-xl transition-colors disabled:opacity-40 ${user.isActive ? 'text-muted-foreground hover:text-terracotta-700 hover:bg-terracotta-50' : 'text-muted-foreground hover:text-emerald-700 hover:bg-emerald-50'}`} title={user.isActive ? 'Disable account' : 'Enable account'}>
+                            {busy === `status-${user.id}` ? <Loader2 size={16} className="animate-spin" /> : user.isActive ? <Lock size={16} /> : <Unlock size={16} />}
+                          </button>
+                          {!hasPlatformRole(user) && (
+                            <button
+                              onClick={() => openRoleAssignment(user)}
+                              disabled={busy === `status-${user.id}`}
+                              className="p-2 text-forest-700 hover:bg-forest-50 rounded-xl transition-colors disabled:opacity-40"
+                              title="Assign platform role"
+                            >
+                              <Plus size={16} />
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-[10px] font-semibold uppercase text-muted-foreground">Read only</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -340,6 +360,7 @@ export default function SuperAdminUsers() {
         setForm={setRoleForm}
         saving={roleSaving}
         assignRole={assignRole}
+        error={roleError}
       />
     </div>
   );
@@ -353,6 +374,7 @@ function PlatformRoleModal({
   setForm,
   saving,
   assignRole,
+  error,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -361,6 +383,7 @@ function PlatformRoleModal({
   setForm: (value: any) => void;
   saving: boolean;
   assignRole: () => void;
+  error?: string;
 }) {
   if (!isOpen || !target) return null;
   const platformRoles = target.userRoles?.filter(
@@ -369,6 +392,9 @@ function PlatformRoleModal({
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Assign Platform Role" size="md">
       <div className="space-y-4">
+        {error && (
+          <div className="rounded-2xl border border-danger-200 bg-danger-50 p-3 text-xs font-bold text-danger-700">{error}</div>
+        )}
         <p className="text-xs font-medium text-muted-foreground">
           Assign a platform-wide administrative role to <strong>{target.email}</strong>.
         </p>

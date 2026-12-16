@@ -4,11 +4,11 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
-import { PLATFORM_OPERATOR_ROLES } from '../../auth/platform-roles';
+import { PLATFORM_OPERATOR_ROLES, PLATFORM_READ_ROLES } from '../../auth/platform-roles';
 import { PlatformInvoiceStatus, PlatformPaymentStatus } from '@prisma/client';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(...PLATFORM_OPERATOR_ROLES)
+@Roles(...PLATFORM_READ_ROLES)
 @Controller('super-admin/billing')
 export class SuperAdminBillingController {
   constructor(private readonly superAdminService: SuperAdminService) {}
@@ -26,6 +26,10 @@ export class SuperAdminBillingController {
     @Query('status') status?: PlatformInvoiceStatus,
     @Query('schoolId') schoolId?: string,
     @Query('planId') planId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('provider') provider?: string,
+    @Query('mode') mode?: string,
   ) {
     return this.superAdminService.getInvoices({
       skip: skip ? parseInt(skip, 10) : undefined,
@@ -34,6 +38,10 @@ export class SuperAdminBillingController {
       status,
       schoolId,
       planId,
+      from,
+      to,
+      provider,
+      mode,
     });
   }
 
@@ -72,6 +80,7 @@ export class SuperAdminBillingController {
   }
 
   @Post('invoices/:id/void')
+  @Roles(...PLATFORM_OPERATOR_ROLES)
   voidInvoice(@Param('id') id: string, @CurrentUser() user: any) {
     return this.superAdminService.voidInvoice(id, user.id);
   }

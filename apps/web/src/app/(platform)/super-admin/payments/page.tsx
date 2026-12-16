@@ -24,6 +24,9 @@ import { apiFetch } from '@/lib/api/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatGhsPesewas } from '@/lib/format/money';
+import { showFeedback } from '@/components/layout/global-feedback';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles, isPlatformOperator } from '@/lib/auth/roles';
 
 const invoiceStatuses = ['DRAFT', 'ISSUED', 'PAID', 'OVERDUE', 'VOID', 'CANCELLED'];
 const paymentStatuses = ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED', 'REFUNDED', 'CANCELLED'];
@@ -45,6 +48,9 @@ function money(pesewas: unknown) {
 }
 
 export default function SuperAdminRevenue() {
+  const { user, activeSchoolId } = useAuth();
+  const canOperate = isPlatformOperator(collectUserRoles(user, activeSchoolId));
+  const [voidingId, setVoidingId] = useState('');
   const [summary, setSummary] = useState<any>(null);
   const [tab, setTab] = useState<'invoices' | 'payments'>('invoices');
   const [data, setData] = useState<any>({ items: [], total: 0 });
@@ -101,9 +107,9 @@ export default function SuperAdminRevenue() {
         ...(debouncedSearch && { search: debouncedSearch }),
         ...(status && { status }),
         ...(tab === 'payments' && momoProvider && { momoProvider }),
-        ...(tab === 'payments' && mode && { mode }),
-        ...(tab === 'payments' && from && { from }),
-        ...(tab === 'payments' && to && { to }),
+        ...(mode && { mode }),
+        ...(from && { from }),
+        ...(to && { to }),
         ...(schoolId && { schoolId }),
         ...(planId && { planId }),
       });
@@ -157,6 +163,7 @@ export default function SuperAdminRevenue() {
         : [
             [
               'Reference',
+              'External reference',
               'School',
               'Provider',
               'MoMo provider',
@@ -165,10 +172,12 @@ export default function SuperAdminRevenue() {
               'Amount GHS',
               'Status',
               'Date',
+              'Failure reason',
             ],
           ].concat(
             data.items.map((item: any) => [
               item.paymentReference,
+              item.externalReference || '',
               item.school?.name || '',
               item.provider,
               item.momoProvider || '',
@@ -177,6 +186,7 @@ export default function SuperAdminRevenue() {
               (Number(item.amountPesewas || 0) / 100).toFixed(2),
               item.status,
               item.paymentDate ? new Date(item.paymentDate).toISOString().slice(0, 10) : '',
+              item.failureReason || '',
             ]),
           );
 
@@ -190,6 +200,29 @@ export default function SuperAdminRevenue() {
     link.download = `schoolma-${tab}-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function voidInvoice(invoice: any) {
+    if (
+      !window.confirm(
+        `Void invoice ${invoice.invoiceNumber} for ${invoice.school?.name || 'this school'}? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setVoidingId(invoice.id);
+    setError('');
+    try {
+      await apiFetch(`/super-admin/billing/invoices/${invoice.id}/void`, { method: 'POST' });
+      showFeedback('SUCCESS', `Invoice ${invoice.invoiceNumber} voided.`, {
+        title: 'Invoice voided',
+      });
+      await Promise.all([loadData(), loadSummary()]);
+    } catch (err: any) {
+      setError(err.message || 'Unable to void invoice');
+    } finally {
+      setVoidingId('');
+    }
   }
 
   function switchTab(next: 'invoices' | 'payments') {
@@ -576,9 +609,10 @@ export default function SuperAdminRevenue() {
             </div>
           </div>
 
-          {tab === 'payments' && (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {tab === 'payments' && (
               <select
+                aria-label="Filter by MoMo provider"
                 value={momoProvider}
                 onChange={(event) => {
                   setMomoProvider(event.target.value);
@@ -592,40 +626,41 @@ export default function SuperAdminRevenue() {
                   </option>
                 ))}
               </select>
-              <select
-                value={mode}
-                onChange={(event) => {
-                  setMode(event.target.value);
-                  setPage(1);
-                }}
-                className="h-11 w-full rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground shadow-2xs outline-none focus:ring-2 focus:ring-forest-600"
-              >
-                {modes.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-              <Input
-                type="date"
-                aria-label="From date"
-                value={from}
-                onChange={(event) => {
-                  setFrom(event.target.value);
-                  setPage(1);
-                }}
-              />
-              <Input
-                type="date"
-                aria-label="To date"
-                value={to}
-                onChange={(event) => {
-                  setTo(event.target.value);
-                  setPage(1);
-                }}
-              />
-            </div>
-          )}
+            )}
+            <select
+              aria-label="Filter by mode"
+              value={mode}
+              onChange={(event) => {
+                setMode(event.target.value);
+                setPage(1);
+              }}
+              className="h-11 w-full rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground shadow-2xs outline-none focus:ring-2 focus:ring-forest-600"
+            >
+              {modes.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <Input
+              type="date"
+              aria-label="From date"
+              value={from}
+              onChange={(event) => {
+                setFrom(event.target.value);
+                setPage(1);
+              }}
+            />
+            <Input
+              type="date"
+              aria-label="To date"
+              value={to}
+              onChange={(event) => {
+                setTo(event.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
         </div>
 
         <div className="relative overflow-x-auto">
@@ -639,7 +674,7 @@ export default function SuperAdminRevenue() {
             <table className="min-w-full divide-y divide-warm-200/60">
               <thead className="bg-muted/30">
                 <tr>
-                  {['Invoice', 'School', 'Plan', 'Due', 'Total', 'Paid', 'Status'].map((label) => (
+                  {['Invoice', 'School', 'Plan', 'Due', 'Total', 'Paid', 'Status', ...(canOperate ? ['Actions'] : [])].map((label) => (
                     <th
                       key={label}
                       className={`px-5 py-4 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground ${
@@ -675,6 +710,22 @@ export default function SuperAdminRevenue() {
                     <td className="px-5 py-4">
                       <StatusBadge status={invoice.status} />
                     </td>
+                    {canOperate && (
+                      <td className="px-5 py-4 text-right">
+                        {!['PAID', 'VOID', 'CANCELLED'].includes(invoice.status) ? (
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            onClick={() => voidInvoice(invoice)}
+                            isLoading={voidingId === invoice.id}
+                          >
+                            Void invoice
+                          </Button>
+                        ) : (
+                          <span className="text-[10px] font-semibold uppercase text-muted-foreground">—</span>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

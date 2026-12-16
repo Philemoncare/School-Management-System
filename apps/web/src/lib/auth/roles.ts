@@ -70,6 +70,15 @@ export function isPlatformSuperAdmin(roles: Iterable<string>): boolean {
   return expandRoleAliases(roles).includes(PLATFORM_ROLES.SUPER_ADMIN);
 }
 
+export function isPlatformOperator(roles: Iterable<string>): boolean {
+  return expandRoleAliases(roles).some(
+    (role) =>
+      role === PLATFORM_ROLES.SUPER_ADMIN ||
+      role === PLATFORM_ROLES.OPERATIONS_ADMIN ||
+      role === "SUPER_ADMIN",
+  );
+}
+
 export type AppPortal =
   | "PLATFORM"
   | "SCHOOL"

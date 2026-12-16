@@ -60,7 +60,7 @@ export default function SupportAccessPage() {
     try {
       const [grantData, schoolData] = await Promise.all([
         apiFetch('/super-admin/support-access'),
-        apiFetch('/super-admin/schools?take=100'),
+        apiFetch('/super-admin/schools?all=true&take=500&status=ACTIVE,TRIAL'),
       ]);
       setGrants(grantData.items || []);
       setSchools(schoolData.items || []);
@@ -106,6 +106,20 @@ export default function SupportAccessPage() {
       await loadAll();
     } catch (err: any) {
       setError(err.message || 'Unable to approve support access');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function deny(grant: any) {
+    if (!window.confirm(`Deny read-only support access to ${grant.school?.name} for ${grant.requestedBy?.email}?`)) return;
+    setBusy(`deny-${grant.id}`);
+    setError('');
+    try {
+      await apiFetch(`/super-admin/support-access/${grant.id}/deny`, { method: 'POST' });
+      await loadAll();
+    } catch (err: any) {
+      setError(err.message || 'Unable to deny support access');
     } finally {
       setBusy('');
     }
@@ -291,21 +305,33 @@ export default function SupportAccessPage() {
 
                       <div className="flex shrink-0 flex-wrap items-center gap-2">
                         {canApprove && grant.status === 'REQUESTED' && grant.requestedById !== user?.id && (
-                          <Button
-                            size="sm"
-                            onClick={() => approve(grant)}
-                            isLoading={busy === `approve-${grant.id}`}
-                            leftIcon={<CheckCircle2 size={15} />}
-                          >
-                            Approve
-                          </Button>
+                          <>
+                            <Button
+                              size="sm"
+                              onClick={() => approve(grant)}
+                              isLoading={busy === `approve-${grant.id}`}
+                              leftIcon={<CheckCircle2 size={15} />}
+                            >
+                              Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => deny(grant)}
+                              isLoading={busy === `deny-${grant.id}`}
+                              leftIcon={<XCircle size={15} />}
+                            >
+                              Deny
+                            </Button>
+                          </>
                         )}
                         {canLaunch && (
                           <Button size="sm" variant="secondary" onClick={() => launchSession(grant)} leftIcon={<ArrowRight size={15} />}>
                             {activeGrant === grant.id ? 'Resume session' : 'Launch read-only'}
                           </Button>
                         )}
-                        {(grant.status === 'REQUESTED' || grant.status === 'APPROVED') && (
+                        {(grant.status === 'REQUESTED' || grant.status === 'APPROVED') &&
+                          (canApprove || grant.requestedById === user?.id || grant.approvedById === user?.id) && (
                           <Button
                             size="sm"
                             variant="outline"

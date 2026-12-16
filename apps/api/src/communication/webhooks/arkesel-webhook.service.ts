@@ -255,10 +255,15 @@ export class ArkeselWebhookService {
   private assertSignature(request: ArkeselWebhookRequest): void {
     const secret = (process.env.ARKESEL_WEBHOOK_SECRET || '').trim();
     if (!secret) {
+      if (process.env.NODE_ENV === 'production') {
+        throw new UnauthorizedException(
+          'Arkesel webhook secret is not configured; delivery callbacks are rejected.',
+        );
+      }
       if (!this.warnedMissingSecret) {
         this.warnedMissingSecret = true;
         this.logger.warn(
-          'ARKESEL_WEBHOOK_SECRET is not set: delivery callbacks are accepted without signature verification.',
+          'ARKESEL_WEBHOOK_SECRET is not set: non-production callbacks are accepted without signature verification.',
         );
       }
       return;

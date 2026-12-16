@@ -13,6 +13,8 @@ import {
   ClipboardList,
   Clock,
   CreditCard,
+  GraduationCap,
+  MessageSquare,
   Plus,
   RefreshCw,
   Server,
@@ -23,7 +25,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { formatGhsPesewas } from '@/lib/format/money';
+import { formatGhs, formatGhsPesewas } from '@/lib/format/money';
 
 function relativeTime(value: string) {
   if (!value) return '—';
@@ -41,6 +43,9 @@ export default function SuperAdminDashboard() {
   const [queues, setQueues] = useState<any>(null);
   const [billingSummary, setBillingSummary] = useState<any>(null);
   const [attendanceAlerts, setAttendanceAlerts] = useState<any>(null);
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [appliedRange, setAppliedRange] = useState({ from: '', to: '' });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -48,8 +53,12 @@ export default function SuperAdminDashboard() {
   const loadAll = useCallback(async (silent = false) => {
     if (silent) setRefreshing(true);
     try {
+      const rangeQuery = new URLSearchParams();
+      if (appliedRange.from) rangeQuery.set('from', appliedRange.from);
+      if (appliedRange.to) rangeQuery.set('to', appliedRange.to);
+      const rangeSuffix = rangeQuery.toString() ? `?${rangeQuery.toString()}` : '';
       const [metricsData, healthData, queueData, subscriptionsData, alertsData] = await Promise.all([
-        apiFetch('/super-admin/dashboard/metrics'),
+        apiFetch(`/super-admin/dashboard/metrics${rangeSuffix}`),
         apiFetch('/super-admin/monitoring/health'),
         apiFetch('/super-admin/monitoring/queues'),
         apiFetch('/super-admin/subscriptions?take=1').catch(() => null),
@@ -67,7 +76,7 @@ export default function SuperAdminDashboard() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [appliedRange]);
 
   useEffect(() => {
     loadAll();
@@ -140,6 +149,60 @@ export default function SuperAdminDashboard() {
         </div>
       </div>
 
+      <form
+        className="flex flex-wrap items-end gap-3 rounded-2xl border border-warm-200 bg-card p-4 shadow-xs"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (fromDate && toDate && fromDate > toDate) {
+            setError('The start date must be on or before the end date.');
+            return;
+          }
+          setError('');
+          setAppliedRange({ from: fromDate, to: toDate });
+        }}
+      >
+        <label className="text-xs font-semibold text-charcoal-800">
+          From
+          <input
+            type="date"
+            value={fromDate}
+            onChange={(event) => setFromDate(event.target.value)}
+            className="mt-1 block h-9 rounded-lg border border-warm-300 bg-card px-2.5 text-xs font-medium text-charcoal-900"
+          />
+        </label>
+        <label className="text-xs font-semibold text-charcoal-800">
+          To
+          <input
+            type="date"
+            value={toDate}
+            onChange={(event) => setToDate(event.target.value)}
+            className="mt-1 block h-9 rounded-lg border border-warm-300 bg-card px-2.5 text-xs font-medium text-charcoal-900"
+          />
+        </label>
+        <Button type="submit" size="sm" variant="outline">
+          Apply range
+        </Button>
+        {(fromDate || toDate || appliedRange.from || appliedRange.to) && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setFromDate('');
+              setToDate('');
+              setAppliedRange({ from: '', to: '' });
+            }}
+          >
+            Clear
+          </Button>
+        )}
+        <span className="ml-auto text-[11px] font-medium text-warm-500">
+          {appliedRange.from || appliedRange.to
+            ? 'School metrics reflect the selected date range; live infrastructure health is always current.'
+            : 'Showing all-time metrics.'}
+        </span>
+      </form>
+
       {error && (
         <div
           role="alert"
@@ -158,7 +221,7 @@ export default function SuperAdminDashboard() {
         <KpiCard
           title="Active Schools"
           value={metrics?.schools?.active ?? 0}
-          subtitle={`${metrics?.schools?.total ?? 0} total registered`}
+          subtitle={`${metrics?.schools?.total ?? 0} total · ${metrics?.schools?.suspended ?? 0} suspended`}
           icon={<Building2 className="h-4 w-4" />}
           href="/super-admin/schools"
         />
@@ -168,6 +231,42 @@ export default function SuperAdminDashboard() {
           subtitle={`${metrics?.users?.active ?? 0} active accounts`}
           icon={<Users className="h-4 w-4" />}
           href="/super-admin/users"
+        />
+        <KpiCard
+          title="Students"
+          value={metrics?.students?.total ?? 0}
+          subtitle="Student records across all schools"
+          icon={<GraduationCap className="h-4 w-4" />}
+          href="/super-admin/schools"
+        />
+        <KpiCard
+          title="Teachers"
+          value={metrics?.teachers?.total ?? 0}
+          subtitle="Teacher records across all schools"
+          icon={<Users className="h-4 w-4" />}
+          href="/super-admin/schools"
+        />
+        <KpiCard
+          title="SMS Delivered"
+          value={metrics?.sms?.delivered ?? 0}
+          subtitle={`${metrics?.sms?.total ?? 0} attempts · ${metrics?.sms?.failed ?? 0} failed`}
+          icon={<MessageSquare className="h-4 w-4" />}
+          href="/super-admin/sms"
+          tone={Number(metrics?.sms?.failed || 0) > 0 ? 'warning' : 'default'}
+        />
+        <KpiCard
+          title="Central SMS Balance"
+          value={metrics?.sms?.centralBalance ?? 'Not synced'}
+          subtitle={
+            metrics?.sms?.centralBalanceError
+              ? 'Balance check failed'
+              : metrics?.sms?.gatewayConfigured
+                ? 'Platform Arkesel gateway'
+                : 'Gateway not configured'
+          }
+          icon={<Wallet className="h-4 w-4" />}
+          href="/super-admin/sms"
+          tone={metrics?.sms?.lowBalance ? 'warning' : 'default'}
         />
         <KpiCard
           title="Pending Approvals"
@@ -192,6 +291,36 @@ export default function SuperAdminDashboard() {
           tone={health?.status === 'ok' ? 'success' : 'warning'}
         />
       </div>
+
+      {(metrics?.alerts?.length ?? 0) > 0 && (
+        <section className="rounded-2xl border border-warning-200 bg-warning-50/50 p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-charcoal-900">
+              <AlertTriangle size={15} className="text-warning-700" /> System alerts
+            </h2>
+            <span className="text-[11px] font-semibold text-warning-800">
+              {metrics.alerts.length} active
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2">
+            {(metrics.alerts as any[]).map((alert) => (
+              <Link
+                key={alert.id}
+                href={alert.href || '/super-admin/monitoring'}
+                className="flex items-start justify-between gap-3 rounded-xl border border-warning-200 bg-card px-3 py-2.5 transition-colors hover:border-warning-400"
+              >
+                <span className="min-w-0">
+                  <span className="block text-xs font-semibold text-charcoal-900">{alert.title}</span>
+                  <span className="mt-0.5 block text-[11px] font-medium text-warm-500">{alert.description}</span>
+                </span>
+                <span className="shrink-0 rounded-full border border-warning-200 bg-warning-50 px-2 py-0.5 text-[10px] font-bold uppercase text-warning-800">
+                  {alert.severity}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">
@@ -261,6 +390,13 @@ export default function SuperAdminDashboard() {
             tone="warning"
             icon={<Activity size={15} />}
             href="/super-admin/subscriptions"
+          />
+          <BillingTile
+            label="Outstanding Payments"
+            value={formatGhs(metrics?.revenue?.outstanding || 0)}
+            tone={Number(metrics?.revenue?.outstanding || 0) > 0 ? 'warning' : 'default'}
+            icon={<CreditCard size={15} />}
+            href="/super-admin/payments?status=OVERDUE"
           />
         </div>
       </section>
@@ -369,6 +505,99 @@ export default function SuperAdminDashboard() {
             </div>
           </section>
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs xl:col-span-2">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-bold text-charcoal-900">
+                <CreditCard className="h-4 w-4 text-forest-700" /> Recent payment transactions
+              </h3>
+              <p className="mt-0.5 text-xs font-medium text-warm-500">
+                Latest platform payments recorded in the selected period
+              </p>
+            </div>
+            <Link href="/super-admin/payments" className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700 hover:underline">
+              View all <ArrowRight size={13} />
+            </Link>
+          </div>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-warm-200 text-[10px] font-bold uppercase tracking-wider text-warm-500">
+                  <th className="py-2 pr-3">Reference</th>
+                  <th className="py-2 pr-3">School</th>
+                  <th className="py-2 pr-3">Plan</th>
+                  <th className="py-2 pr-3">Provider</th>
+                  <th className="py-2 pr-3">Status</th>
+                  <th className="py-2 pr-3 text-right">Amount</th>
+                  <th className="py-2 text-right">Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(metrics?.recentTransactions || []).map((tx: any) => (
+                  <tr key={tx.id} className="border-b border-warm-100 last:border-0">
+                    <td className="py-2.5 pr-3 font-semibold text-charcoal-900">
+                      {tx.paymentReference || tx.externalReference || tx.id.slice(0, 8)}
+                    </td>
+                    <td className="py-2.5 pr-3 text-charcoal-700">{tx.school?.name || '—'}</td>
+                    <td className="py-2.5 pr-3 text-charcoal-700">{tx.plan?.name || '—'}</td>
+                    <td className="py-2.5 pr-3 text-charcoal-700">
+                      {tx.provider || '—'}{tx.mode ? ` / ${tx.mode}` : ''}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <span className="rounded-full border border-warm-200 bg-ivory-50 px-2 py-0.5 text-[10px] font-bold uppercase text-charcoal-700">
+                        {tx.status}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-3 text-right font-semibold text-charcoal-900">
+                      {formatGhsPesewas(tx.amountPesewas)}
+                    </td>
+                    <td className="py-2.5 text-right text-warm-500">
+                      {tx.paymentDate ? new Date(tx.paymentDate).toLocaleDateString() : '—'}
+                    </td>
+                  </tr>
+                ))}
+                {(metrics?.recentTransactions?.length ?? 0) === 0 && (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-xs font-medium text-warm-500">
+                      No payment transactions recorded in this period.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-charcoal-900">
+              <Activity className="h-4 w-4 text-forest-700" /> Recent platform activity
+            </h3>
+            <Link href="/super-admin/audit" className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700 hover:underline">
+              Audit log <ArrowRight size={13} />
+            </Link>
+          </div>
+          <div className="mt-3 space-y-2">
+            {(metrics?.recentAuditLogs || []).slice(0, 8).map((log: any) => (
+              <div key={log.id} className="rounded-xl border border-warm-200/70 bg-ivory-50/60 px-3 py-2.5">
+                <p className="truncate text-xs font-semibold text-charcoal-900">
+                  {String(log.action || '').replace(/_/g, ' ')}
+                </p>
+                <p className="mt-0.5 truncate text-[11px] font-medium text-warm-500">
+                  {log.actor?.email || log.userId || 'System'} · {relativeTime(log.createdAt)}
+                </p>
+              </div>
+            ))}
+            {(metrics?.recentAuditLogs?.length ?? 0) === 0 && (
+              <p className="py-6 text-center text-xs font-medium text-warm-500">
+                No audit activity recorded in this period.
+              </p>
+            )}
+          </div>
+        </section>
       </div>
     </div>
   );

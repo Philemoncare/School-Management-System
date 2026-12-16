@@ -20,15 +20,20 @@ function bytes(value: Buffer | Uint8Array | string, encoding?: BufferEncoding): 
 }
 
 function encryptionKey(): Uint8Array {
-  const configured = (process.env.SETTINGS_ENCRYPTION_KEY || '').trim();
+  const configured = process.env.SETTINGS_ENCRYPTION_KEY?.trim();
   if (configured) {
     if (/^[0-9a-f]{64}$/i.test(configured)) return bytes(Buffer.from(configured, 'hex'));
     const base64 = Buffer.from(configured, 'base64');
     if (base64.length === 32 && configured.length >= 43) return bytes(base64);
     return bytes(createHash('sha256').update(configured).digest());
   }
-  const fallback = process.env.JWT_SECRET || 'schoolma-development-only';
-  return bytes(createHash('sha256').update(`${fallback}:sms-gateway-credentials`).digest());
+  const jwtSecret = process.env.JWT_SECRET?.trim();
+  if (!jwtSecret) {
+    throw new Error(
+      'SETTINGS_ENCRYPTION_KEY (or JWT_SECRET) must be configured to encrypt or decrypt stored credentials.',
+    );
+  }
+  return bytes(createHash('sha256').update(`${jwtSecret}:sms-gateway-credentials`).digest());
 }
 
 export function sealSecret(plaintext: string): string {

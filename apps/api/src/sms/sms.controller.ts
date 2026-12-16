@@ -22,6 +22,8 @@ import {
   PLATFORM_SUPER_ROLES,
   PLATFORM_OPERATOR_ROLES,
   PLATFORM_READ_ROLES,
+  expandRoleAliases,
+  isPlatformRole,
 } from '../auth/platform-roles';
 import {
   CreateSmsPackageDto,
@@ -41,7 +43,7 @@ export class SmsController {
   ) {}
 
   @Get()
-  @Roles(...PLATFORM_OPERATOR_ROLES)
+  @Roles(...PLATFORM_READ_ROLES)
   getPackages() {
     return this.smsService.getSmsPackages();
   }
@@ -50,7 +52,7 @@ export class SmsController {
   // in declaration order, so a later "balances" would be captured as the
   // package id "balances" and answer 404.
   @Get('balances')
-  @Roles(...PLATFORM_OPERATOR_ROLES)
+  @Roles(...PLATFORM_READ_ROLES)
   getAllBalances() {
     return this.smsService.getAllSmsBalances();
   }
@@ -71,7 +73,7 @@ export class SmsController {
    * a platform admin works through to confirm that a school has paid.
    */
   @Get('purchases')
-  @Roles(...PLATFORM_OPERATOR_ROLES)
+  @Roles(...PLATFORM_READ_ROLES)
   getPurchases(
     @Query('status') status?: string,
     @Query('schoolId') schoolId?: string,
@@ -146,7 +148,7 @@ export class SmsController {
    * school-level breakdown.
    */
   @Get('delivery-stats')
-  @Roles(...PLATFORM_SUPER_ROLES)
+  @Roles(...PLATFORM_READ_ROLES)
   async getDeliveryStats(
     @Query('schoolId') schoolId?: string,
     @Query('startDate') startDate?: string,
@@ -221,7 +223,7 @@ export class SmsController {
    * Super Admin: Get provider health and remaining credits.
    */
   @Get('provider-health')
-  @Roles(...PLATFORM_SUPER_ROLES)
+  @Roles(...PLATFORM_READ_ROLES)
   async getProviderHealth() {
     const balance = await this.smsProvider.getBalance();
     const packages = await this.smsService.getAvailableSmsPackages();
@@ -241,7 +243,10 @@ export class SmsController {
     @CurrentUser() user: any,
     @Query('schoolId') schoolId?: string,
   ) {
-    // Determine the school the user belongs to
+    const roles = expandRoleAliases(user?.roles ?? []);
+    const isPlatformUser = roles.some(
+      (role) => isPlatformRole(role) || role === 'SUPER_ADMIN',
+    );
     const membership = await this.prisma.schoolMembership.findFirst({
       where: { userId: user.id },
       include: { school: true },
@@ -253,8 +258,9 @@ export class SmsController {
       return { totalDeliveries: 0, statusCounts: {}, schoolBreakdown: {} };
     }
 
-    // Verify user has access to this school
-    if (membership?.schoolId !== targetSchoolId) {
+    // Platform roles may inspect any school's delivery stats; tenant users are
+    // confined to the school they belong to.
+    if (!isPlatformUser && membership?.schoolId !== targetSchoolId) {
       throw new ForbiddenException('You do not have access to this school\'s SMS data.');
     }
 
@@ -307,7 +313,7 @@ export class SmsController {
   // Declared last so every static GET segment above matches before this
   // catch-all id route; Nest resolves routes in declaration order.
   @Get(':id')
-  @Roles(...PLATFORM_OPERATOR_ROLES)
+  @Roles(...PLATFORM_READ_ROLES)
   getPackage(@Param('id') id: string) {
     return this.smsService.getSmsPackage(id);
   }

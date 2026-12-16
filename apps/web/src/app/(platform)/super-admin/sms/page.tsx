@@ -9,6 +9,12 @@ import { Modal } from '@/components/ui/modal';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { useAuth } from '@/context/auth-context';
+import {
+  collectUserRoles,
+  isPlatformOperator,
+  isPlatformSuperAdmin,
+} from '@/lib/auth/roles';
 import {
   Activity, AlertTriangle, ArrowLeft, CheckCircle2, Clock, KeyRound, Loader2, Mail,
   Phone, Power, RefreshCw, Search, Send, ShieldCheck, Smartphone, Wallet, XCircle,
@@ -127,6 +133,10 @@ const identityBadge = (status: SenderIdentity['status']) => {
 };
 
 export default function SuperAdminSmsPage() {
+  const { user, activeSchoolId } = useAuth();
+  const roles = collectUserRoles(user, activeSchoolId);
+  const canOperate = isPlatformOperator(roles);
+  const canConfigure = isPlatformSuperAdmin(roles);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [identities, setIdentities] = useState<SenderIdentity[]>([]);
   const [messages, setMessages] = useState<MessageRow[]>([]);
@@ -582,44 +592,50 @@ export default function SuperAdminSmsPage() {
                 )}
 
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    leftIcon={<KeyRound size={13} />}
-                    onClick={openCredentialModal}
-                  >
-                    Manage credentials
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    leftIcon={
-                      <ShieldCheck size={13} className={testingGateway ? 'animate-pulse' : ''} />
-                    }
-                    onClick={refreshBalance}
-                    disabled={testingGateway}
-                  >
-                    {testingGateway ? 'Testing…' : 'Test connection'}
-                  </Button>
-                  {gateway?.enabled ? (
+                  {canConfigure && (
                     <Button
                       size="xs"
                       variant="outline"
-                      className="border-danger-200 text-danger-700"
-                      leftIcon={<Power size={13} />}
-                      onClick={() => setDisableModal(true)}
+                      leftIcon={<KeyRound size={13} />}
+                      onClick={openCredentialModal}
                     >
-                      Disable SMS
+                      Manage credentials
                     </Button>
-                  ) : (
+                  )}
+                  {canOperate && (
                     <Button
                       size="xs"
-                      leftIcon={<Power size={13} />}
-                      onClick={() => changeGatewayState(true)}
-                      disabled={togglingGateway}
+                      variant="outline"
+                      leftIcon={
+                        <ShieldCheck size={13} className={testingGateway ? 'animate-pulse' : ''} />
+                      }
+                      onClick={refreshBalance}
+                      disabled={testingGateway}
                     >
-                      {togglingGateway ? 'Enabling…' : 'Enable SMS'}
+                      {testingGateway ? 'Testing...' : 'Test connection'}
                     </Button>
+                  )}
+                  {canConfigure && (
+                    gateway?.enabled ? (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="border-danger-200 text-danger-700"
+                        leftIcon={<Power size={13} />}
+                        onClick={() => setDisableModal(true)}
+                      >
+                        Disable SMS
+                      </Button>
+                    ) : (
+                      <Button
+                        size="xs"
+                        leftIcon={<Power size={13} />}
+                        onClick={() => changeGatewayState(true)}
+                        disabled={togglingGateway}
+                      >
+                        {togglingGateway ? 'Enabling...' : 'Enable SMS'}
+                      </Button>
+                    )
                   )}
                 </div>
 
@@ -746,22 +762,29 @@ export default function SuperAdminSmsPage() {
                       </td>
                       <td className="py-3">
                         <div className="flex flex-wrap gap-2">
-                          <Button
-                            size="xs"
-                            onClick={() => openReview(identity, 'APPROVE')}
-                            disabled={
-                              !identity.requestedSenderId && !identity.approvedSenderId
-                            }
-                          >
-                            {identity.status === 'APPROVED' ? 'Update' : 'Approve'}
-                          </Button>
-                          <Button
-                            size="xs"
-                            variant="outline"
-                            onClick={() => openReview(identity, 'REJECT')}
-                          >
-                            Reject
-                          </Button>
+                          {canOperate && (
+                            <>
+                              <Button
+                                size="xs"
+                                onClick={() => openReview(identity, 'APPROVE')}
+                                disabled={
+                                  !identity.requestedSenderId && !identity.approvedSenderId
+                                }
+                              >
+                                {identity.status === 'APPROVED' ? 'Update' : 'Approve'}
+                              </Button>
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                onClick={() => openReview(identity, 'REJECT')}
+                              >
+                                Reject
+                              </Button>
+                            </>
+                          )}
+                          {!canOperate && (
+                            <span className="text-[10px] font-semibold uppercase text-warm-500">Read only</span>
+                          )}
                         </div>
                       </td>
                     </tr>

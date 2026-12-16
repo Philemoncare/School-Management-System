@@ -9,6 +9,8 @@ import {
   AlertCircle,
   BookOpen,
   Building2,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   GraduationCap,
   Loader2,
@@ -43,6 +45,8 @@ export default function SuperAdminDepartmentsPage() {
   const [schoolId, setSchoolId] = useState('');
   const [type, setType] = useState('');
   const [status, setStatus] = useState('');
+  const [page, setPage] = useState(1);
+  const take = 25;
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 300);
@@ -54,6 +58,8 @@ export default function SuperAdminDepartmentsPage() {
     setError('');
     try {
       const query = new URLSearchParams({
+        skip: String((page - 1) * take),
+        take: String(take),
         ...(debouncedSearch && { search: debouncedSearch }),
         ...(schoolId && { schoolId }),
         ...(type && { type }),
@@ -65,7 +71,7 @@ export default function SuperAdminDepartmentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, schoolId, type, status]);
+  }, [page, debouncedSearch, schoolId, type, status]);
 
   useEffect(() => {
     load();
@@ -129,7 +135,7 @@ export default function SuperAdminDepartmentsPage() {
               aria-label="Search departments across schools"
               placeholder="Search department, code or school…"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => { setSearch(event.target.value); setPage(1); }}
               leftIcon={<Search size={16} />}
             />
           </div>
@@ -137,7 +143,7 @@ export default function SuperAdminDepartmentsPage() {
             <Select
               aria-label="Filter by school"
               value={schoolId}
-              onChange={(event) => setSchoolId(event.target.value)}
+              onChange={(event) => { setSchoolId(event.target.value); setPage(1); }}
               options={[
                 { value: '', label: 'All schools' },
                 ...schools.map((school: any) => ({
@@ -151,7 +157,7 @@ export default function SuperAdminDepartmentsPage() {
             <Select
               aria-label="Filter by department type"
               value={type}
-              onChange={(event) => setType(event.target.value)}
+              onChange={(event) => { setType(event.target.value); setPage(1); }}
               options={[
                 { value: '', label: 'All types' },
                 { value: 'ACADEMIC', label: 'Academic' },
@@ -163,7 +169,7 @@ export default function SuperAdminDepartmentsPage() {
             <Select
               aria-label="Filter by department status"
               value={status}
-              onChange={(event) => setStatus(event.target.value)}
+              onChange={(event) => { setStatus(event.target.value); setPage(1); }}
               options={[
                 { value: '', label: 'All statuses' },
                 { value: 'ACTIVE', label: 'Active' },
@@ -301,8 +307,33 @@ export default function SuperAdminDepartmentsPage() {
             </tbody>
           </table>
         </div>
-        <div className="border-t border-warm-200 px-4 py-3 text-xs font-semibold text-warm-500">
-          Showing {items.length} of {data.total ?? items.length} department{(data.total ?? items.length) === 1 ? '' : 's'}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-warm-200 px-4 py-3 text-xs font-semibold text-warm-500">
+          <span>
+            Showing {items.length} of {data.total ?? items.length} department{(data.total ?? items.length) === 1 ? '' : 's'}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Previous page"
+              onClick={() => setPage((value) => Math.max(1, value - 1))}
+              disabled={page === 1 || loading}
+              className="rounded-lg border border-warm-200 bg-card p-2 disabled:opacity-30"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <span className="text-[11px] font-bold uppercase">
+              Page {page} of {Math.max(1, Math.ceil((data.total ?? 0) / take))}
+            </span>
+            <button
+              type="button"
+              aria-label="Next page"
+              onClick={() => setPage((value) => value + 1)}
+              disabled={page * take >= (data.total ?? 0) || loading}
+              className="rounded-lg border border-warm-200 bg-card p-2 disabled:opacity-30"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -413,10 +413,6 @@ export class UpdateMaintenanceWindowDto {
   priority?: NotificationPriority;
 
   @IsOptional()
-  @IsEnum(MaintenanceStatus)
-  status?: MaintenanceStatus;
-
-  @IsOptional()
   @IsBoolean()
   allSchools?: boolean;
 
@@ -451,6 +447,25 @@ export class CreateAnnouncementDto {
   @IsString()
   expiresAt?: string;
 
+  @IsOptional()
+  @IsBoolean()
+  allSchools?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  schoolIds?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  sendEmail?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  sendSms?: boolean;
+}
+
+export class PublishAnnouncementDto {
   @IsOptional()
   @IsBoolean()
   allSchools?: boolean;

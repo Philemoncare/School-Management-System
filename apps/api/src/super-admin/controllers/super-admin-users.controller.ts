@@ -29,6 +29,19 @@ import { ResetUserPasswordDto, UpdateUserStatusDto } from '../dto/super-admin.dt
 import { AssignPlatformRoleDto } from '../dto/super-admin.dto';
 import { ensurePlatformRoles, assignPlatformRole } from '../../auth/platform-role-provisioning';
 
+const ACCOUNT_STATE_FILTERS = [
+  'PENDING_VERIFICATION',
+  'ACTIVE',
+  'LOCKED',
+  'SUSPENDED',
+  'DISABLED',
+  'COMPROMISED',
+];
+
+function isPlatformSuperRoleName(name: string | undefined) {
+  return name === 'PLATFORM_SUPER_ADMIN' || name === 'SUPER_ADMIN';
+}
+
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...PLATFORM_READ_ROLES)
 @Controller('super-admin/users')
@@ -48,17 +61,28 @@ export class SuperAdminUsersController {
     @Query('role') role?: string,
     @Query('schoolId') schoolId?: string,
   ) {
+    const normalizedStatus = status?.trim();
+    const accountStateFilter = normalizedStatus
+      ? normalizedStatus.toUpperCase()
+      : undefined;
+    if (
+      accountStateFilter &&
+      !['ACTIVE', 'DISABLED', 'PENDING', 'LOCKED'].includes(normalizedStatus!.toLowerCase()) &&
+      !ACCOUNT_STATE_FILTERS.includes(accountStateFilter)
+    ) {
+      throw new BadRequestException('Unknown user status filter');
+    }
     const where: Prisma.UserWhereInput = {
-      ...(status === 'active'
+      ...(normalizedStatus === 'active'
         ? { isActive: true }
-        : status === 'disabled'
+        : normalizedStatus === 'disabled'
           ? { isActive: false }
-          : status === 'pending'
+          : normalizedStatus === 'pending'
             ? { emailVerified: null }
-            : status === 'locked'
+            : normalizedStatus === 'locked'
               ? { accountState: 'LOCKED' }
-              : status
-                ? { accountState: status as any }
+              : accountStateFilter && ACCOUNT_STATE_FILTERS.includes(accountStateFilter)
+                ? { accountState: accountStateFilter as any }
                 : {}),
       ...(schoolId ? { memberships: { some: { schoolId } } } : {}),
       ...(role ? { userRoles: { some: { role: { name: role } } } } : {}),
@@ -131,9 +155,17 @@ export class SuperAdminUsersController {
       include: { userRoles: { include: { role: true } } },
     });
     if (!target) throw new NotFoundException('User not found');
-    if (target.isActive && !dto.isActive && target.userRoles.some((item) => item.role.name === 'SUPER_ADMIN')) {
-      throw new BadRequestException('Super Admin accounts cannot be disabled from this screen');
+    if (
+      target.isActive &&
+      !dto.isActive &&
+      target.userRoles.some((item) => isPlatformSuperRoleName(item.role.name))
+    ) {
+      throw new BadRequestException('Platform Super Admin accounts cannot be disabled from this screen');
     }
+    if (!dto.isActive && (!dto.reason || dto.reason.trim().length < 3)) {
+      throw new BadRequestException('Provide a reason when disabling an account');
+    }
+    const reason = dto.reason?.trim();
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.update({
@@ -157,7 +189,7 @@ export class SuperAdminUsersController {
           data: {
             status: SessionStatus.REVOKED,
             revokedAt: new Date(),
-            revokeReason: dto.reason || 'Account disabled by Super Admin',
+            revokeReason: reason || 'Account disabled by Super Admin',
           },
         });
       }
@@ -167,7 +199,7 @@ export class SuperAdminUsersController {
           action: dto.isActive ? 'USER_ENABLED' : 'USER_DISABLED',
           module: 'USERS',
           resourceId: id,
-          metadata: { targetEmail: user.email, reason: dto.reason || null },
+          metadata: { targetEmail: user.email, reason: reason || null },
         },
         tx,
       );
@@ -189,7 +221,10 @@ export class SuperAdminUsersController {
       include: { userRoles: { include: { role: true } } },
     });
     if (!target) throw new NotFoundException('User not found');
-    if (target.userRoles.some((item) => item.role.name === 'SUPER_ADMIN') && target.id !== admin.id) {
+    if (
+      target.userRoles.some((item) => isPlatformSuperRoleName(item.role.name)) &&
+      target.id !== admin.id
+    ) {
       throw new BadRequestException('Use the secure reset flow for Super Admin accounts');
     }
 
@@ -233,7 +268,10 @@ export class SuperAdminUsersController {
       include: { userRoles: { include: { role: true } } },
     });
     if (!target) throw new NotFoundException('User not found');
-    if (target.userRoles.some((item) => item.role.name === 'SUPER_ADMIN') && target.id !== admin.id) {
+    if (
+      target.userRoles.some((item) => isPlatformSuperRoleName(item.role.name)) &&
+      target.id !== admin.id
+    ) {
       throw new BadRequestException('Secure reset emails for other Super Admin accounts must be initiated by that account');
     }
 
@@ -273,6 +311,9 @@ export class SuperAdminUsersController {
         `Invalid platform role. Allowed: ${validRoles.join(', ')}`,
       );
     }
+    if (!dto.reason || dto.reason.trim().length < 3) {
+      throw new BadRequestException('Provide a reason for changing a platform role');
+    }
 
     const target = await this.prisma.user.findUnique({
       where: { id },
@@ -293,11 +334,13 @@ export class SuperAdminUsersController {
     if (
       isCurrentlyPlatform &&
       dto.role !== 'PLATFORM_SUPER_ADMIN' &&
-      target.userRoles.some((ur) => ur.role.name === 'PLATFORM_SUPER_ADMIN')
+      target.userRoles.some(
+        (ur) => ur.role.schoolId === null && isPlatformSuperRoleName(ur.role.name),
+      )
     ) {
       const superAdminCount = await this.prisma.userRole.count({
         where: {
-          role: { name: 'PLATFORM_SUPER_ADMIN' },
+          role: { name: { in: ['PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN'] } },
           schoolId: null,
         },
       });
@@ -311,6 +354,24 @@ export class SuperAdminUsersController {
     const result = await this.prisma.$transaction(async (tx) => {
       const platformRoles = await ensurePlatformRoles(tx);
       const roleId = platformRoles[dto.role as keyof typeof platformRoles].id;
+
+      await tx.userRole.deleteMany({
+        where: {
+          userId: id,
+          schoolId: null,
+          roleId: { not: roleId },
+          role: {
+            name: {
+              in: [
+                'PLATFORM_SUPER_ADMIN',
+                'PLATFORM_OPERATIONS_ADMIN',
+                'PLATFORM_SUPPORT_ADMIN',
+                'SUPER_ADMIN',
+              ],
+            },
+          },
+        },
+      });
 
       const existing = await tx.userRole.findFirst({
         where: { userId: id, roleId, schoolId: null },
@@ -330,7 +391,7 @@ export class SuperAdminUsersController {
           metadata: {
             targetEmail: target.email,
             platformRole: dto.role,
-            reason: dto.reason || null,
+            reason: dto.reason.trim(),
           },
         },
         tx,

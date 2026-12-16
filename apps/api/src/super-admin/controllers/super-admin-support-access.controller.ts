@@ -45,8 +45,14 @@ export class SuperAdminSupportAccessController {
     return this.supportAccess.approve(id, user.id);
   }
 
+  @Roles('PLATFORM_SUPER_ADMIN', 'SUPER_ADMIN')
+  @Post(':id/deny')
+  deny(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.supportAccess.deny(id, user.id);
+  }
+
   @Post(':id/revoke')
   revoke(@Param('id') id: string, @CurrentUser() user: any) {
-    return this.supportAccess.revoke(id, user.id);
+    return this.supportAccess.revoke(id, user.id, user?.roles ?? []);
   }
 }

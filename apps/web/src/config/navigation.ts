@@ -23,6 +23,7 @@ import {
   Layers,
   AlertCircle,
   TrendingUp,
+  DatabaseBackup,
   MessageSquare,
   ClipboardList,
   ClipboardCheck,
@@ -147,6 +148,7 @@ export const SUPER_ADMIN_NAV: NavigationSection[] = [
     items: [
       { label: 'Platform Settings', href: '/super-admin/settings', icon: Settings },
       { label: 'Maintenance', href: '/super-admin/maintenance', icon: Gavel },
+      { label: 'Platform Backups', href: '/super-admin/backups', icon: DatabaseBackup },
       { label: 'Launch Readiness', href: '/super-admin/launch-readiness', icon: Link },
     ],
   },

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -8,6 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { SmsSenderStatus } from '@prisma/client';
 import { SmsProvider } from './providers/sms.provider';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -55,8 +57,11 @@ export class SuperAdminSmsController {
     @Query('search') search?: string,
     @Query('take') take?: string,
   ) {
+    if (status && !Object.values(SmsSenderStatus).includes(status as SmsSenderStatus)) {
+      throw new BadRequestException('Unknown sender identity status');
+    }
     return this.identity.listSenderIdentities({
-      status,
+      status: status as SmsSenderStatus | undefined,
       search,
       take: take ? Number(take) : undefined,
     });
@@ -99,6 +104,7 @@ export class SuperAdminSmsController {
   @Get('gateway')
   @Roles(...PLATFORM_READ_ROLES)
   async getGateway() {
+    const startedAt = Date.now();
     const balance = await this.smsProvider.getBalance(DASHBOARD_BALANCE_TIMEOUT_MS);
     const view = await this.gateway.recordBalance(balance);
     return {

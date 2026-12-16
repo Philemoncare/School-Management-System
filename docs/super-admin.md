@@ -45,7 +45,8 @@ The Super Admin Command Center is the high-level control plane for the multi-ten
 See [sms-gateway.md](./sms-gateway.md) for endpoints, storage and verification.
 
 ## Technical Architecture
-- **API**: NestJS controllers with `@Roles('SUPER_ADMIN')` guards.
-- **Frontend**: Next.js routes within the `(dashboard)/super-admin` group.
-- **Real-time**: Socket.IO integration for live metric updates.
-- **Queueing**: BullMQ for long-running exports and maintenance notifications.
+- **API**: NestJS controllers guarded by platform role decorators (`PLATFORM_READ_ROLES` for reads, `PLATFORM_OPERATOR_ROLES` for operational writes, `PLATFORM_SUPER_ROLES` for sensitive writes).
+- **Frontend**: Next.js routes within the `(platform)/super-admin` route group. Navigation for the portal is defined in `apps/web/src/config/navigation.ts`.
+- **Shared Services**: `SmsGatewaySettingsService` holds the single platform-owned Arkesel account (encrypted at rest, masked in responses, DB-first with env fallback); every school sends under an approved sender identity attributed to that school.
+- **Platform Backups**: `/super-admin/backups` lists `PlatformBackup` records, queues full PostgreSQL dumps and verifies archive readability with `pg_restore --list`. Archives are stored unencrypted on the API server backup directory; verification does not perform a restore.
+- **Auditing**: Sensitive status, billing, SMS, support-access and role changes are written to `AuditLog`.

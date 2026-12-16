@@ -92,18 +92,21 @@ export class ConsoleSmsProvider extends SmsProvider {
   private readonly logger = new Logger('ConsoleSmsProvider');
 
   async send(options: SmsOptions): Promise<SmsSendResult> {
+    const failureMessage =
+      'No SMS provider is configured yet. Messages are previewed only and were not delivered.';
     if (
       process.env.NODE_ENV !== 'production' ||
       process.env.DEV_MODE === 'true' ||
       process.env.ALLOW_DEV_SIMULATION === 'true'
     ) {
       this.logger.warn(
-        `[SMS DEV PREVIEW - SIMULATED DELIVERY] To: ${options.to} | Message: ${options.message}`,
+        `[SMS DEV PREVIEW - SIMULATED, NOT SENT] To: ${options.to} | Message: ${options.message}`,
       );
       return {
-        success: true,
-        accepted: true,
-        reference: `console-sms-${Date.now()}`,
+        success: false,
+        accepted: false,
+        code: 'SERVICE_UNCONFIGURED',
+        error: failureMessage,
       };
     }
 
@@ -115,8 +118,7 @@ export class ConsoleSmsProvider extends SmsProvider {
       success: false,
       accepted: false,
       code: 'SERVICE_UNCONFIGURED',
-      error:
-        'No SMS provider is configured yet. Messages are previewed only and were not delivered.',
+      error: failureMessage,
     };
   }
 

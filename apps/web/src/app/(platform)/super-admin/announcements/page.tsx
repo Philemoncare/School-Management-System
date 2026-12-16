@@ -22,6 +22,8 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { SearchableChecklist } from '@/components/ui/checklist';
 import { Modal } from '@/components/ui/modal';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles, isPlatformOperator } from '@/lib/auth/roles';
 
 const emptyForm = {
   title: '',
@@ -36,10 +38,14 @@ const emptyForm = {
 };
 
 export default function AnnouncementsPage() {
+  const { user, activeSchoolId } = useAuth();
+  const canOperate = isPlatformOperator(collectUserRoles(user, activeSchoolId));
   const [items, setItems] = useState<any[]>([]);
   const [schools, setSchools] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [createError, setCreateError] = useState('');
+  const [publishError, setPublishError] = useState('');
   const [result, setResult] = useState<any>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState<any>(emptyForm);
@@ -58,7 +64,7 @@ export default function AnnouncementsPage() {
     try {
       const [announcements, schoolData] = await Promise.all([
         apiFetch('/super-admin/announcements'),
-        apiFetch('/super-admin/schools?take=100&sort=name'),
+        apiFetch('/super-admin/schools?all=true&take=500&sort=name&status=ACTIVE,TRIAL'),
       ]);
       setItems(announcements);
       setSchools(schoolData.items || []);
@@ -71,15 +77,15 @@ export default function AnnouncementsPage() {
 
   function openCreate() {
     setForm({ ...emptyForm });
-    setError('');
+    setCreateError('');
     setCreateOpen(true);
   }
 
   async function createAnnouncement() {
-    if (!form.title.trim() || !form.content.trim()) return setError('Title and content are required.');
-    if (!form.allSchools && form.schoolIds.length === 0) return setError('Select at least one school or target all schools.');
+    if (!form.title.trim() || !form.content.trim()) return setCreateError('Title and content are required.');
+    if (!form.allSchools && form.schoolIds.length === 0) return setCreateError('Select at least one school or target all schools.');
     setSaving(true);
-    setError('');
+    setCreateError('');
     try {
       const created = await apiFetch('/super-admin/announcements', {
         method: 'POST',
@@ -99,7 +105,7 @@ export default function AnnouncementsPage() {
       if (created.delivery) setResult({ ...created.delivery, title: created.title, action: 'published' });
       await loadAll();
     } catch (err: any) {
-      setError(err.message || 'Unable to create announcement');
+      setCreateError(err.message || 'Unable to create announcement');
     } finally {
       setSaving(false);
     }
@@ -108,13 +114,14 @@ export default function AnnouncementsPage() {
   function openPublish(item: any) {
     setPublishing(item);
     setPublishForm({ allSchools: true, schoolIds: [], sendEmail: false, sendSms: false });
-    setError('');
+    setPublishError('');
   }
 
   async function publish() {
-    if (!publishForm.allSchools && publishForm.schoolIds.length === 0) return setError('Select at least one school or target all schools.');
+    if (!publishing) return;
+    if (!publishForm.allSchools && publishForm.schoolIds.length === 0) return setPublishError('Select at least one school or target all schools.');
     setBusy(true);
-    setError('');
+    setPublishError('');
     try {
       const published = await apiFetch(`/super-admin/announcements/${publishing.id}/publish`, {
         method: 'POST',
@@ -129,7 +136,7 @@ export default function AnnouncementsPage() {
       if (published.delivery) setResult({ ...published.delivery, title: published.title, action: published.delivery.alreadyDelivered ? 'already published' : 'published' });
       await loadAll();
     } catch (err: any) {
-      setError(err.message || 'Unable to publish announcement');
+      setPublishError(err.message || 'Unable to publish announcement');
     } finally {
       setBusy(false);
     }
@@ -167,19 +174,31 @@ export default function AnnouncementsPage() {
             Broadcast platform-wide notices, maintenance updates, and critical alerts across onboarded schools.
           </p>
         </div>
-        <Button onClick={openCreate} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm shrink-0">
-          <Plus size={16} /> New Announcement
-        </Button>
+        {canOperate && (
+          <Button onClick={openCreate} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm shrink-0">
+            <Plus size={16} /> New Announcement
+          </Button>
+        )}
       </div>
 
-      {error && !createOpen && !publishing && <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">{error}</div>}
+      {error && (
+        <div className="rounded-2xl border border-danger-200 bg-danger-50 p-4 text-xs font-bold text-danger-700 shadow-2xs">{error}</div>
+      )}
 
       {result && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex items-start gap-3 shadow-2xs">
           <CheckCircle2 className="mt-0.5 text-emerald-600 shrink-0" size={20} />
           <div className="flex-1 text-xs">
             <p className="font-bold text-emerald-900">“{result.title}” {result.action}</p>
-            <p className="mt-1 font-semibold text-emerald-800">Recipients: {result.recipients ?? 0} &bull; Emails sent: {result.sent ?? 0} &bull; SMS sent: {result.smsSent ?? 0} &bull; Schools: {result.schools ?? 0}</p>
+            {result.alreadyDelivered ? (
+              <p className="mt-1 font-semibold text-emerald-800">
+                Delivery was already processed for {result.recipients ?? 0} recipient(s) across {result.schools ?? 0} school(s). No duplicate messages were sent.
+              </p>
+            ) : (
+              <p className="mt-1 font-semibold text-emerald-800">
+                Recipients: {result.recipients ?? 0} &bull; Emails sent: {result.sent ?? 0} &bull; Email failures: {result.failed ?? 0} &bull; SMS sent: {result.smsSent ?? 0} &bull; SMS failures: {result.smsFailed ?? 0} &bull; Schools: {result.schools ?? 0}
+              </p>
+            )}
           </div>
           <button onClick={() => setResult(null)} className="text-emerald-800 text-xs font-black uppercase">Dismiss</button>
         </div>
@@ -193,9 +212,11 @@ export default function AnnouncementsPage() {
         <div className="rounded-3xl border border-warm-200/80 bg-card p-12 text-center space-y-3 shadow-xs">
           <Bell className="mx-auto text-muted-foreground/40" size={48} />
           <p className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">No Platform Announcements Published</p>
-          <Button onClick={openCreate} className="bg-forest-700 text-white font-bold gap-2">
-            <Plus size={16} /> Create First Announcement
-          </Button>
+          {canOperate && (
+            <Button onClick={openCreate} className="bg-forest-700 text-white font-bold gap-2">
+              <Plus size={16} /> Create First Announcement
+            </Button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">
@@ -215,7 +236,7 @@ export default function AnnouncementsPage() {
                     {item.content}
                   </div>
                 </div>
-                {item.status === 'DRAFT' && (
+                {canOperate && item.status === 'DRAFT' && (
                   <Button onClick={() => openPublish(item)} className="bg-forest-700 text-white font-bold gap-2 rounded-xl shrink-0">
                     <Send size={15} /> Publish
                   </Button>
@@ -250,6 +271,9 @@ export default function AnnouncementsPage() {
         }
       >
         <div className="space-y-4">
+          {createError && (
+            <div className="rounded-2xl border border-danger-200 bg-danger-50 p-3.5 text-xs font-bold text-danger-700">{createError}</div>
+          )}
           <Input label="Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Scheduled System Maintenance Notice" />
           <div>
             <label className="ml-0.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground block mb-1.5">Announcement Content *</label>
@@ -319,6 +343,9 @@ export default function AnnouncementsPage() {
         }
       >
         <div className="space-y-4">
+          {publishError && (
+            <div className="rounded-2xl border border-danger-200 bg-danger-50 p-3.5 text-xs font-bold text-danger-700">{publishError}</div>
+          )}
           <p className="text-xs font-medium text-muted-foreground">Publishing creates in-app notifications for every targeted school administrator.</p>
           <label className="flex items-center gap-2 rounded-2xl border border-warm-200/80 p-3 bg-muted/20">
             <input type="checkbox" checked={publishForm.allSchools} onChange={(e) => setPublishForm({ ...publishForm, allSchools: e.target.checked })} className="h-4 w-4 rounded border-warm-300 text-forest-700 focus:ring-forest-600" />

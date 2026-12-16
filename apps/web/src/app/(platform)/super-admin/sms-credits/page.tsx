@@ -22,6 +22,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles, isPlatformSuperAdmin } from '@/lib/auth/roles';
 import { showFeedback } from '@/components/layout/global-feedback';
 
 interface SchoolSmsCredit {
@@ -60,6 +62,8 @@ interface CreditTransaction {
 }
 
 export default function SuperAdminSmsCredits() {
+  const { user, activeSchoolId } = useAuth();
+  const canManage = isPlatformSuperAdmin(collectUserRoles(user, activeSchoolId));
   const [credits, setCredits] = useState<SchoolSmsCredit[]>([]);
   const [packages, setPackages] = useState<SmsPackageOption[]>([]);
   const [ledger, setLedger] = useState<CreditTransaction[]>([]);
@@ -201,15 +205,17 @@ export default function SuperAdminSmsCredits() {
               <Smartphone size={16} /> SMS Packages
             </Button>
           </Link>
-          <Button
-            onClick={() => {
-              setTopUp({ schoolId: '', packageId: '', reason: '' });
-              setTopUpOpen(true);
-            }}
-            className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm"
-          >
-            <Plus size={16} /> Grant SMS Credits
-          </Button>
+          {canManage && (
+            <Button
+              onClick={() => {
+                setTopUp({ schoolId: '', packageId: '', reason: '' });
+                setTopUpOpen(true);
+              }}
+              className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm"
+            >
+              <Plus size={16} /> Grant SMS Credits
+            </Button>
+          )}
         </div>
       </div>
 
@@ -297,18 +303,22 @@ export default function SuperAdminSmsCredits() {
                     </td>
                     <td className="px-5 py-4 text-right text-xs font-bold text-muted-foreground">{credit.currency}</td>
                     <td className="px-5 py-4 text-right">
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          setTopUp({ schoolId: credit.schoolId, packageId: '', reason: '' });
-                          setTopUpOpen(true);
-                        }}
-                        className={`text-xs font-bold rounded-xl ${
-                          credit.smsCreditBalance === 0 ? 'bg-terracotta-600 hover:bg-terracotta-700 text-white' : 'bg-forest-700 hover:bg-forest-800 text-white'
-                        }`}
-                      >
-                        {credit.smsCreditBalance === 0 ? 'Grant Credits' : 'Top Up'}
-                      </Button>
+                      {canManage ? (
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setTopUp({ schoolId: credit.schoolId, packageId: '', reason: '' });
+                            setTopUpOpen(true);
+                          }}
+                          className={`text-xs font-bold rounded-xl ${
+                            credit.smsCreditBalance === 0 ? 'bg-terracotta-600 hover:bg-terracotta-700 text-white' : 'bg-forest-700 hover:bg-forest-800 text-white'
+                          }`}
+                        >
+                          {credit.smsCreditBalance === 0 ? 'Grant Credits' : 'Top Up'}
+                        </Button>
+                      ) : (
+                        <span className="text-[10px] font-semibold uppercase text-muted-foreground">Read only</span>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -386,7 +396,7 @@ export default function SuperAdminSmsCredits() {
                         }`}>
                           {txn.status}
                         </span>
-                        {txn.status === 'PENDING' && (
+                        {txn.status === 'PENDING' && canManage && (
                           <Button
                             size="xs"
                             className="bg-forest-700 hover:bg-forest-800 text-white font-bold"

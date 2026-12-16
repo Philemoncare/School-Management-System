@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
 import { showFeedback } from '@/components/layout/global-feedback';
@@ -72,6 +72,7 @@ export default function SuperAdminSupportTickets() {
   const [openTicket, setOpenTicket] = useState<any>(null);
   const [thread, setThread] = useState<any>(null);
   const [threadLoading, setThreadLoading] = useState(false);
+  const threadRequest = useRef(0);
   const [reply, setReply] = useState('');
   const [replyInternal, setReplyInternal] = useState(false);
   const [statusDraft, setStatusDraft] = useState('');
@@ -121,7 +122,7 @@ export default function SuperAdminSupportTickets() {
 
   useEffect(() => {
     apiFetch('/super-admin/tickets/metrics').then(setMetrics).catch(console.error);
-    apiFetch('/super-admin/schools?take=100')
+    apiFetch('/super-admin/schools?all=true&take=500&sort=name')
       .then((result) => setSchools(result?.items || []))
       .catch(console.error);
     apiFetch('/super-admin/users?take=100')
@@ -136,17 +137,24 @@ export default function SuperAdminSupportTickets() {
   }, []);
 
   async function loadThread(ticketId: string) {
+    const requestId = ++threadRequest.current;
     setThreadLoading(true);
     try {
-      setThread(await apiFetch(`/super-admin/tickets/${ticketId}`));
+      const loaded = await apiFetch(`/super-admin/tickets/${ticketId}`);
+      if (requestId !== threadRequest.current) return;
+      setThread(loaded);
     } catch (err: any) {
+      if (requestId !== threadRequest.current) return;
       setError(err.message || 'Unable to load this ticket');
     } finally {
-      setThreadLoading(false);
+      if (requestId === threadRequest.current) setThreadLoading(false);
     }
   }
 
   function openDetail(ticket: any) {
+    threadRequest.current += 1;
+    setThread(null);
+    setError('');
     setOpenTicket(ticket);
     setStatusDraft(ticket.status);
     setAssigneeDraft(ticket.assignedTo?.id || '');
@@ -154,6 +162,14 @@ export default function SuperAdminSupportTickets() {
     setReply('');
     setReplyInternal(false);
     loadThread(ticket.id);
+  }
+
+  function closeDetail() {
+    threadRequest.current += 1;
+    setOpenTicket(null);
+    setThread(null);
+    setThreadLoading(false);
+    setError('');
   }
 
   async function act(fn: () => Promise<any>, success: string) {
@@ -251,7 +267,7 @@ export default function SuperAdminSupportTickets() {
           </h1>
           <p className="text-warm-500 font-medium mt-1">Platform-side handling of school support requests.</p>
         </div>
-        <Button onClick={() => setCreateOpen(true)} leftIcon={<Plus size={18} />} disabled={!schools.length}>
+        <Button onClick={() => { setError(''); setCreateOpen(true); }} leftIcon={<Plus size={18} />} disabled={!schools.length}>
           New Ticket
         </Button>
       </div>
@@ -388,7 +404,10 @@ export default function SuperAdminSupportTickets() {
         </div>
       </div>
 
-      <Modal isOpen={Boolean(openTicket)} onClose={() => setOpenTicket(null)} title={openTicket ? `${openTicket.reference} — ${openTicket.subject}` : ''} size="xl">
+      <Modal isOpen={Boolean(openTicket)} onClose={closeDetail} title={openTicket ? `${openTicket.reference} — ${openTicket.subject}` : ''} size="xl">
+        {error && (
+          <div className="mb-3 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-bold text-danger-700">{error}</div>
+        )}
         {threadLoading && !thread ? (
           <div className="py-16 flex items-center justify-center"><Loader2 className="animate-spin text-forest-700" size={28} /></div>
         ) : thread ? (
@@ -401,7 +420,7 @@ export default function SuperAdminSupportTickets() {
               </Field>
               <Field label="Category"><span className="font-semibold uppercase">{thread.category}</span></Field>
               <Field label="Priority"><span className={`font-semibold uppercase ${tone(PRIORITY_TONE, thread.priority, 'text-warm-500')}`}>{thread.priority}</span></Field>
-              <Field label="Status"><span className={`font-semibold uppercase ${tone(PRIORITY_TONE, thread.status, 'text-warm-500')}`}>{String(thread.status).replace(/_/g, ' ')}</span></Field>
+              <Field label="Status"><span className={`inline-flex rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${tone(STATUS_TONE, thread.status, 'bg-warm-100 text-warm-600 border-warm-200')}`}>{String(thread.status).replace(/_/g, ' ')}</span></Field>
             </div>
 
             <div className="rounded-xl border border-warm-200 bg-ivory-50 p-4">
@@ -498,6 +517,9 @@ export default function SuperAdminSupportTickets() {
         }
       >
         <div className="space-y-3">
+          {error && (
+            <div className="rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-bold text-danger-700">{error}</div>
+          )}
           <p className="text-xs text-warm-500 font-medium">
             Use this when a school contacts the platform directly. A ticket raised by a school through its own dashboard is recorded the same way.
           </p>

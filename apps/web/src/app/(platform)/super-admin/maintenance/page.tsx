@@ -19,6 +19,8 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { SearchableChecklist } from '@/components/ui/checklist';
+import { useAuth } from '@/context/auth-context';
+import { collectUserRoles, isPlatformOperator } from '@/lib/auth/roles';
 
 const emptyForm = {
   title: '',
@@ -27,7 +29,6 @@ const emptyForm = {
   startAt: '',
   endAt: '',
   priority: 'NORMAL',
-  status: 'SCHEDULED',
   allSchools: true,
   schoolIds: [] as string[],
 };
@@ -40,6 +41,8 @@ function toLocalInput(value: string) {
 }
 
 export default function SuperAdminMaintenance() {
+  const { user, activeSchoolId } = useAuth();
+  const canOperate = isPlatformOperator(collectUserRoles(user, activeSchoolId));
   const [windows, setWindows] = useState<any[]>([]);
   const [schools, setSchools] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,7 +57,9 @@ export default function SuperAdminMaintenance() {
   useEffect(() => {
     Promise.all([
       loadMaintenance(),
-      apiFetch('/super-admin/schools?take=100&sort=name').then((data) => setSchools(data.items || [])).catch(() => setSchools([])),
+      apiFetch('/super-admin/schools?all=true&take=500&sort=name&status=ACTIVE,TRIAL,SUSPENDED,MAINTENANCE')
+        .then((data) => setSchools(data.items || []))
+        .catch(() => setSchools([])),
     ]);
   }, []);
 
@@ -88,7 +93,6 @@ export default function SuperAdminMaintenance() {
       startAt: toLocalInput(window.startAt),
       endAt: toLocalInput(window.endAt),
       priority: window.priority,
-      status: window.status,
       allSchools: window.allSchools,
       schoolIds: window.schools.map((school: any) => school.id),
     });
@@ -113,7 +117,6 @@ export default function SuperAdminMaintenance() {
         startAt: new Date(form.startAt).toISOString(),
         endAt: new Date(form.endAt).toISOString(),
         priority: form.priority,
-        status: form.status,
         allSchools: form.allSchools,
         schoolIds: form.allSchools ? [] : form.schoolIds,
       };
@@ -148,14 +151,11 @@ export default function SuperAdminMaintenance() {
             : status === 'CANCELLED'
               ? 'cancel'
               : null;
-      if (endpoint) {
-        await apiFetch(`/super-admin/maintenance/${window.id}/${endpoint}`, {
-          method: 'POST',
-          body: endpoint === 'cancel' ? JSON.stringify({ reason }) : undefined,
-        });
-      } else {
-        await apiFetch(`/super-admin/maintenance/${window.id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
-      }
+      if (!endpoint) return;
+      await apiFetch(`/super-admin/maintenance/${window.id}/${endpoint}`, {
+        method: 'POST',
+        body: endpoint === 'cancel' ? JSON.stringify({ reason }) : undefined,
+      });
       await loadMaintenance();
     } catch (err: any) {
       setError(err.message || 'Unable to update status');
@@ -198,7 +198,9 @@ export default function SuperAdminMaintenance() {
           </h1>
           <p className="text-warm-500 font-medium mt-1">Schedule service windows and broadcast real downtime alerts.</p>
         </div>
-        <Button onClick={openCreate} leftIcon={<Plus size={18} />}>Schedule Window</Button>
+        {canOperate && (
+          <Button onClick={openCreate} leftIcon={<Plus size={18} />}>Schedule Window</Button>
+        )}
       </div>
 
       {error && !modalOpen && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}
@@ -248,15 +250,19 @@ export default function SuperAdminMaintenance() {
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2 border-t lg:border-t-0 pt-5 lg:pt-0">
-                <Button variant="outline" size="sm" onClick={() => openEdit(window)} leftIcon={<Edit3 size={14} />}>Edit</Button>
-                <Button size="sm" onClick={() => broadcast(window)} isLoading={busy === `broadcast-${window.id}`} leftIcon={<Mail size={14} />}>Broadcast</Button>
-                {window.status === 'SCHEDULED' && (
+                {canOperate && (
                   <>
-                    <Button variant="ghost" size="sm" onClick={() => updateStatus(window, 'ACTIVE')} isLoading={busy === window.id}>Start</Button>
-                    <Button variant="ghost" size="sm" onClick={() => updateStatus(window, 'CANCELLED')}>Cancel</Button>
+                    <Button variant="outline" size="sm" onClick={() => openEdit(window)} leftIcon={<Edit3 size={14} />}>Edit</Button>
+                    <Button size="sm" onClick={() => broadcast(window)} isLoading={busy === `broadcast-${window.id}`} leftIcon={<Mail size={14} />}>Broadcast</Button>
+                    {window.status === 'SCHEDULED' && (
+                      <>
+                        <Button variant="ghost" size="sm" onClick={() => updateStatus(window, 'ACTIVE')} isLoading={busy === window.id}>Start</Button>
+                        <Button variant="ghost" size="sm" onClick={() => updateStatus(window, 'CANCELLED')}>Cancel</Button>
+                      </>
+                    )}
+                    {window.status === 'ACTIVE' && <Button variant="ghost" size="sm" onClick={() => updateStatus(window, 'COMPLETED')}>Complete</Button>}
                   </>
                 )}
-                {window.status === 'ACTIVE' && <Button variant="ghost" size="sm" onClick={() => updateStatus(window, 'COMPLETED')}>Complete</Button>}
               </div>
             </div>
           ))}
@@ -299,12 +305,11 @@ export default function SuperAdminMaintenance() {
               <option value="CRITICAL">Critical</option>
             </Select>
             {editing && (
-              <Select label="Status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                <option value="SCHEDULED">Scheduled</option>
-                <option value="ACTIVE">Active</option>
-                <option value="COMPLETED">Completed</option>
-                <option value="CANCELLED">Cancelled</option>
-              </Select>
+              <div className="flex flex-col gap-1.5">
+                <span className="ml-0.5 text-[11px] font-semibold text-warm-600 sm:text-xs">Current status</span>
+                <div className="flex h-11 items-center"><StatusBadge status={editing.status} /></div>
+                <span className="text-[11px] text-muted-foreground">Use Start, Complete or Cancel on the window to change lifecycle state.</span>
+              </div>
             )}
           </div>
 
