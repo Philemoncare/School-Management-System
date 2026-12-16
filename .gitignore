@@ -18,7 +18,8 @@
 .DS_Store
 *.pem
 *.dump
-**/backups/
+/backups/
+/apps/api/backups/
 
 # debug
 npm-debug.log*
