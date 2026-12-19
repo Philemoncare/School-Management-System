@@ -20,7 +20,7 @@ export default function EmailPage() {
   if (!canManage) {
     return (
       <div className="mx-auto max-w-3xl space-y-4 py-12 text-center">
-        <h1 className="text-xl font-bold text-charcoal-900">Not available for your role</h1>
+        <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Not available for your role</h1>
         <p className="text-sm text-warm-500">
           Only school administrators, principals, and receptionists can send emails.
         </p>
@@ -114,7 +114,7 @@ export default function EmailPage() {
     <div className="space-y-6 p-4 sm:p-6 lg:p-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             <Mail className="mr-2 h-5 w-5 text-forest-700" />
             Email Messages
           </h1>

@@ -31,7 +31,7 @@ export default function TeacherTimetablePage() {
            <ChevronLeft size={20} />
         </Link>
         <div>
-          <h1 className="text-3xl font-semibold text-charcoal-900 tracking-tight">Academic Timetable</h1>
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Academic Timetable</h1>
           <p className="text-warm-500 font-bold mt-1 uppercase tracking-wide text-[11px]">Weekly Teaching Schedule • Personal Workspace</p>
         </div>
       </div>

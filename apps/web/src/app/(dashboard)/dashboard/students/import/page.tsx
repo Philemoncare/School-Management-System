@@ -383,7 +383,7 @@ export default function StudentImportPage() {
       <div className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
         <Card>
           <CardContent className="p-6 text-center">
-            <h1 className="text-lg font-semibold text-foreground">Not available for your role</h1>
+            <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Not available for your role</h1>
             <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
               Only a school administrator, principal or receptionist can import students.
             </p>

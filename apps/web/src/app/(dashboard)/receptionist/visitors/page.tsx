@@ -137,7 +137,7 @@ export default function VisitorsPage() {
           >
             <ArrowLeft size={14} /> Front desk
           </Link>
-          <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3">
             <Users className="text-forest-700" size={26} /> Visitors desk
           </h1>
           <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">

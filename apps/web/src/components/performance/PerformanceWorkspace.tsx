@@ -5,6 +5,7 @@ import { apiFetch } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import {
   AlertCircle,
   BarChart3,
@@ -457,7 +458,15 @@ export default function PerformanceWorkspace({
   };
 
   const revokeShare = async (share: ShareRecord) => {
-    if (!confirm('Revoke this private report link? Guardians will no longer be able to open it.')) return;
+    if (
+      !(await confirmAction({
+        title: 'Revoke this private report link?',
+        description: 'Guardians will no longer be able to open it.',
+        confirmLabel: 'Revoke link',
+        variant: 'danger',
+      }))
+    )
+      return;
     try {
       await apiFetch(`/results/performance/shares/${share.id}`, { method: 'DELETE' });
       await loadShares();

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { promptAction } from '@/components/ui/confirm-dialog';
 import { useApi } from '@/hooks/use-api';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -57,15 +58,24 @@ export default function StudentHealthProfile({ params }: { params: { id: string 
     return (
         <div className="p-6 flex flex-col items-center justify-center min-h-[60vh] space-y-4 text-center">
             <ShieldAlert className="w-16 h-16 text-danger-500" />
-            <h1 className="text-2xl font-bold text-danger-700">Restricted Medical Record</h1>
+            <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Restricted Medical Record</h1>
             <p className="max-w-md text-muted-foreground">
                 You do not have routine access to this student's clinical health records.
                 In case of emergency, you may "Break Glass" to gain temporary access.
                 All such actions are audited and reported to security.
             </p>
             <div className="flex flex-col gap-2 w-full max-w-sm">
-                <Button variant="destructive" onClick={() => {
-                    const reason = prompt('Please state the emergency reason for access:');
+                <Button variant="destructive" onClick={async () => {
+                    const reason = await promptAction({
+                        title: 'Emergency access',
+                        description: 'State the emergency reason for accessing this medical record. All such actions are audited.',
+                        label: 'Reason',
+                        placeholder: 'Emergency reason for access',
+                        required: true,
+                        minLength: 3,
+                        confirmLabel: 'Request access',
+                        variant: 'danger',
+                    });
                     if (reason) handleBreakGlass(reason);
                 }}>
                     Break Glass Access
@@ -88,7 +98,7 @@ export default function StudentHealthProfile({ params }: { params: { id: string 
             <User className="w-8 h-8 text-muted-foreground" />
           </div>
           <div>
-            <h1 className="text-3xl font-bold">{profile.student.firstName} {profile.student.lastName}</h1>
+            <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">{profile.student.firstName} {profile.student.lastName}</h1>
             <div className="flex gap-2 mt-1">
               <Badge variant="outline">{profile.student.studentNumber}</Badge>
               <Badge variant="secondary">Blood Group: {profile.bloodGroup || 'Unknown'}</Badge>

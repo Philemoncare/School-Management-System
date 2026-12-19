@@ -92,7 +92,7 @@ export default function TeacherReportsPage() {
     <div className="p-8 space-y-10">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div>
-          <h1 className="text-3xl font-semibold text-charcoal-900 tracking-tight flex items-center gap-3">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3">
             <BarChart3 className="text-forest-700" /> Academic Reports
           </h1>
           <p className="text-warm-500 font-bold mt-1 uppercase tracking-wide text-[11px]">Live class, attendance and assignment summaries</p>

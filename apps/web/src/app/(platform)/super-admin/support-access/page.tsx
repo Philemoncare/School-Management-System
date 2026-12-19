@@ -186,7 +186,7 @@ export default function SupportAccessPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3">
             <ShieldCheck className="text-forest-700" /> Support Access
           </h1>
           <p className="mt-1 font-medium text-warm-500">

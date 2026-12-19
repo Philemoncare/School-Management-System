@@ -78,7 +78,7 @@ export default function StaffOwnProfile() {
           )}
         </div>
         <div className="text-center md:text-left">
-          <h1 className="text-3xl font-semibold tracking-tight text-charcoal-900 sm:text-4xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             {staff.firstName} {staff.middleName ? `${staff.middleName} ` : ''}
             {staff.lastName}
           </h1>

@@ -120,7 +120,7 @@ export default function SubscriptionInvoicePage() {
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-forest-700">
               SchooMA Billing
             </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight">
+            <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl mt-1">
               {isReceipt ? 'Payment Receipt' : 'Subscription Invoice'}
             </h1>
             <p className="mt-1 text-sm font-semibold text-warm-500">{invoice.invoiceNumber}</p>

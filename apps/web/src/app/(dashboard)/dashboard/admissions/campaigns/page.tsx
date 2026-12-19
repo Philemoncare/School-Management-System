@@ -85,7 +85,7 @@ export default function AdmissionsCampaignsPage() {
             <ArrowLeft size={18} />
           </Link>
           <div>
-            <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
+            <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-2.5">
               <CalendarDays className="text-forest-700" /> Admissions Campaigns
             </h1>
             <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">

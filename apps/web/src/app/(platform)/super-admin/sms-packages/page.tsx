@@ -212,7 +212,7 @@ export default function SmsPackagesPage() {
               Commercial SMS Catalogue
             </span>
           </div>
-          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             SMS Packages & Credit Bundles
           </h1>
           <p className="mt-0.5 text-xs font-medium text-muted-foreground">

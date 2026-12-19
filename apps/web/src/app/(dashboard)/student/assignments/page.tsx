@@ -60,7 +60,7 @@ export default function StudentAssignments() {
   return (
     <div className="space-y-6">
       <div className="bg-card p-6 rounded-2xl border border-border shadow-xs">
-        <h1 className="text-2xl font-semibold text-foreground flex items-center gap-2">
+        <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-2">
           <ClipboardList className="text-forest-700" />
           My Learning Assignments
         </h1>

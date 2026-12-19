@@ -88,7 +88,7 @@ export default function WorkflowDetailPage() {
           <ChevronLeft size={20} />
         </Link>
         <div className="min-w-0">
-          <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex flex-wrap items-center gap-3">
             {String(workflow.workflowType).replace(/_/g, ' ')}
             <span
               className={`rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-wide ${

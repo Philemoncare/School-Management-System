@@ -164,7 +164,7 @@ export default function InventoryItemPage() {
           >
             <ArrowLeft size={14} /> Back to items
           </Link>
-          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex flex-wrap items-center gap-2">
             {item.name}
             <span
               className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${

@@ -136,7 +136,7 @@ export default function SuperAdminBackupsPage() {
               Platform Data Protection
             </span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             Platform Backups
           </h1>
           <p className="mt-1 text-sm text-warm-500">

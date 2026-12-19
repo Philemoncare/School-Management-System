@@ -262,7 +262,7 @@ export default function SuperAdminSupportTickets() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-charcoal-900 tracking-tight flex items-center gap-3">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3">
             <Inbox className="text-forest-700" /> Support Queue
           </h1>
           <p className="text-warm-500 font-medium mt-1">Platform-side handling of school support requests.</p>

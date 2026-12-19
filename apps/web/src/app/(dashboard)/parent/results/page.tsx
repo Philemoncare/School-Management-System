@@ -75,7 +75,7 @@ export default function ParentResults() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-charcoal-900 sm:text-2xl">Academic Results</h1>
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Academic Results</h1>
           <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
             Published term results for {activeChild.firstName} {activeChild.lastName}.
           </p>

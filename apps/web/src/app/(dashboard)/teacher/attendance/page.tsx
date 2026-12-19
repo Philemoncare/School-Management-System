@@ -507,7 +507,7 @@ function AttendanceContent() {
             <ChevronLeft size={18} />
           </button>
           <div>
-            <h1 className="text-2xl font-black tracking-tight text-charcoal-900 sm:text-3xl">
+            <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
               Daily Roll Call
             </h1>
             <p className="mt-1 text-xs font-bold uppercase tracking-wide text-warm-500">

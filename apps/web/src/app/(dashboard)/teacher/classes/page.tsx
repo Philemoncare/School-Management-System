@@ -34,7 +34,7 @@ export default function MyClassesPage() {
     <div className="p-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
         <div>
-          <h1 className="text-3xl font-semibold text-charcoal-900 tracking-tight flex items-center gap-3">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3">
              <BookMarked className="text-forest-700" /> Teaching Assignments
           </h1>
           <p className="text-warm-500 font-bold mt-1 uppercase tracking-wide text-[11px]">Academic Year 2026/2027 • Authorized Classes Only</p>

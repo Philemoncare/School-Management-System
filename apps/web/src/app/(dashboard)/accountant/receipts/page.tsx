@@ -67,7 +67,7 @@ export default function AccountantReceiptsPage() {
     <div className="p-8 space-y-10">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
-          <h1 className="text-3xl font-semibold text-charcoal-900 tracking-tight flex items-center gap-3">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3">
              <ShieldCheck className="text-success-600" /> Confirmed Receipts
           </h1>
           <p className="text-warm-500 font-bold mt-1 uppercase tracking-wide text-[11px]">Registry of official financial acknowledgments and proof of payment</p>

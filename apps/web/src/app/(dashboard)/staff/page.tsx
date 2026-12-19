@@ -245,7 +245,7 @@ export default function StaffSelfServiceDashboard() {
     <div className="space-y-6 sm:space-y-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-charcoal-900 rounded-xl p-6 sm:p-8 lg:p-10 text-white gap-4">
         <div className="max-w-xl">
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight">Good day, <span className="text-sage-400">{profile.firstName}</span>.</h1>
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-white sm:text-2xl">Good day, <span className="text-sage-400">{profile.firstName}</span>.</h1>
           <p className="text-warm-400 font-bold mt-1.5 uppercase tracking-wider text-[11px] sm:text-xs">Workforce Self-Service & Employee Portal</p>
         </div>
         <div className="flex gap-2 sm:gap-3 shrink-0">

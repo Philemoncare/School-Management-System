@@ -46,7 +46,7 @@ export default function StudentLibraryDashboard() {
   return (
     <div className="space-y-6">
       <div className="bg-card p-6 rounded-2xl border border-warm-100 shadow-sm">
-        <h1 className="text-2xl font-bold text-charcoal-900 flex items-center gap-2">
+        <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-2">
           <Book className="text-forest-700" />
           My Library Desk
         </h1>

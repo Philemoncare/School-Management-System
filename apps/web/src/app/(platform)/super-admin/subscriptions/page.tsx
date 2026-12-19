@@ -253,7 +253,7 @@ export default function SuperAdminSubscriptionsPage() {
               School Subscription Ledger
             </span>
           </div>
-          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             Multi-Tenant School Subscriptions
           </h1>
           <p className="mt-0.5 text-xs font-medium text-muted-foreground">

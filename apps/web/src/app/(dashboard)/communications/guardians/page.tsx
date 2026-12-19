@@ -73,7 +73,7 @@ export default function GuardianMessagesPage() {
           >
             <ArrowLeft size={13} /> Communication hub
           </Link>
-          <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3">
             <Users className="text-forest-700" /> Guardian messages
           </h1>
           <p className="mt-1 font-medium text-warm-500">

@@ -137,7 +137,7 @@ export default function ReportCardPreviewPage() {
             <ArrowLeft size={18} />
           </Link>
           <div>
-            <h1 className="text-lg font-semibold text-charcoal-900">Report card preview</h1>
+            <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Report card preview</h1>
             <p className="text-[11px] font-bold uppercase tracking-wide text-warm-500">
               {fullName} · {data.academicYear?.name} · {data.term?.name || 'Term'}
             </p>

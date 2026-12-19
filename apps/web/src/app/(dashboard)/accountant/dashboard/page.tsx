@@ -36,7 +36,7 @@ export default function AccountantDashboard() {
     <div className="space-y-6 sm:space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl lg:text-3xl font-semibold text-charcoal-900 tracking-tight leading-tight">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             Financial <span className="text-forest-700">Command Center</span>
           </h1>
           <p className="text-warm-500 font-bold mt-1 uppercase tracking-wide text-[11px]">Real-time School Revenue & Collections</p>

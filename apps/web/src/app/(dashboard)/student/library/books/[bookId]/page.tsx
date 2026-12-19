@@ -164,7 +164,7 @@ export default function StudentBookDetailPage() {
                   <span className="px-3 py-1 bg-sage-50 text-forest-700 rounded-full text-[11px] font-semibold uppercase tracking-wide">{book.category?.name || 'General'}</span>
                   <span className="px-3 py-1 bg-warm-100 text-warm-500 rounded-full text-[11px] font-semibold uppercase tracking-wide">{book.language}</span>
                </div>
-               <h1 className="text-4xl lg:text-5xl font-semibold text-charcoal-900 tracking-tight leading-[1.1] mb-6">{book.title}</h1>
+               <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl mb-6">{book.title}</h1>
                {book.subtitle && <p className="text-xl font-bold text-warm-400 -mt-4 mb-6 leading-relaxed">{book.subtitle}</p>}
 
                <div className="flex flex-wrap gap-8 items-center pt-4 border-t border-ivory-50">

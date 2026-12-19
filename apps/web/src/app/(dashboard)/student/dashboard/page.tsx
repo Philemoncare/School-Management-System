@@ -185,7 +185,7 @@ export default function StudentDashboard() {
             </div>
             <div className="min-w-0">
               <p className="text-overline text-primary">{school?.name || 'Student Portal'}</p>
-              <h1 className="mt-0.5 truncate text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+              <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl mt-0.5 truncate">
                 {student.firstName} {student.middleName ? `${student.middleName} ` : ''}{student.lastName}
               </h1>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium text-muted-foreground">

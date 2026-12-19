@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { showFeedback } from '@/components/layout/global-feedback';
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import {
   AlertCircle,
   ArrowLeft,
@@ -164,7 +165,15 @@ export default function ReportCardsArchivePage() {
   }
 
   async function lockCard(card: any) {
-    if (!confirm('Lock this approved report card? Locked cards cannot be modified.')) return;
+    if (
+      !(await confirmAction({
+        title: 'Lock this report card?',
+        description: 'Locked cards cannot be modified.',
+        confirmLabel: 'Lock report card',
+      }))
+    ) {
+      return;
+    }
     setBusyId(`${card.id}:lock`);
     try {
       await apiFetch(`/results/report-cards/${card.id}/lock`, { method: 'PATCH' });
@@ -189,7 +198,7 @@ export default function ReportCardsArchivePage() {
             <ArrowLeft size={18} />
           </Link>
           <div>
-            <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
+            <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3">
               <FileSpreadsheet className="text-forest-700" /> Report cards
             </h1>
             <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-warm-500">

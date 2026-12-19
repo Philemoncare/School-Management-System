@@ -282,7 +282,7 @@ export default function PlatformSettingsPage() {
               Platform Configuration Engine
             </span>
           </div>
-          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             Platform Settings & Feature Flags
           </h1>
           <p className="mt-0.5 text-xs font-medium text-muted-foreground">
@@ -312,7 +312,7 @@ export default function PlatformSettingsPage() {
         </div>
       ) : tab === 'settings' ? (
         settings.length > 0 ? (
-          <div className="overflow-hidden rounded-3xl border border-warm-200/80 bg-card shadow-xs">
+          <div className="overflow-x-auto rounded-3xl border border-warm-200/80 bg-card shadow-xs">
             <table className="min-w-full divide-y divide-warm-200/60">
               <thead className="bg-muted/30">
                 <tr>

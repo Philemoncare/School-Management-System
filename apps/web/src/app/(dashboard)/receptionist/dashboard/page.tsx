@@ -152,7 +152,7 @@ export default function ReceptionistDashboardPage() {
     <div className="space-y-6 sm:space-y-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             Front desk
           </h1>
           <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">

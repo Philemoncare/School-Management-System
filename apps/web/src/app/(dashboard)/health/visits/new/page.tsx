@@ -51,7 +51,7 @@ export default function NewClinicVisit() {
       </Button>
 
       <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold">New Clinic Visit</h1>
+        <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">New Clinic Visit</h1>
         <div className="flex gap-2">
             {[1, 2, 3].map(i => (
                 <div key={i} className={`w-3 h-3 rounded-full ${step >= i ? 'bg-forest-500' : 'bg-muted'}`}></div>

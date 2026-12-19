@@ -72,7 +72,7 @@ export default function AttendanceAlertsPage() {
           >
             <ArrowLeft size={14} /> Attendance
           </Link>
-          <h1 className="flex items-center gap-3 text-2xl font-black tracking-tight text-charcoal-900">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3">
             <BellRing className="text-forest-700" size={26} /> Attendance Alerts
           </h1>
           <p className="mt-1 text-sm font-medium text-warm-500">

@@ -183,7 +183,7 @@ export default function TeacherProfilePage() {
                 size={104}
               />
               <div className="pb-1">
-                <h1 className="text-2xl font-bold tracking-tight text-charcoal-900">
+                <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
                   {teacher.firstName} {teacher.middleName ? `${teacher.middleName} ` : ''}
                   {teacher.lastName}
                 </h1>

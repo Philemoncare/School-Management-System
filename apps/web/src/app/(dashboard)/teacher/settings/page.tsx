@@ -149,7 +149,7 @@ export default function TeacherSettingsPage() {
   return (
     <div className="p-8 max-w-5xl mx-auto space-y-10">
       <div>
-        <h1 className="text-3xl font-semibold text-charcoal-900 tracking-tight">Workspace Settings</h1>
+        <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Workspace Settings</h1>
         <p className="text-warm-500 font-bold mt-1 uppercase tracking-wide text-[11px]">Customize your account details and security.</p>
       </div>
 

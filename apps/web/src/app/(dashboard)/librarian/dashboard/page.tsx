@@ -40,7 +40,7 @@ export default function LibrarianDashboard() {
     <div className="p-4 lg:p-8 space-y-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl lg:text-3xl font-semibold text-charcoal-900 tracking-tight leading-tight">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             Librarian <span className="text-forest-700">Command Center</span>
           </h1>
           <p className="text-warm-500 font-bold mt-1 uppercase tracking-wide text-[11px]">Library Inventory & Circulation Management</p>

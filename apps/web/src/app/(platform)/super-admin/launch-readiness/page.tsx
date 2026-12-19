@@ -49,7 +49,7 @@ export default function LaunchReadinessPage() {
     <div className="mx-auto max-w-6xl space-y-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-3 text-2xl sm:text-3xl font-semibold tracking-tight text-charcoal-900">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3">
             <Rocket className="text-terracotta-500" /> Launch Readiness
           </h1>
           <p className="mt-1 font-medium text-warm-500">Live production certification derived from database, security, queue, and integration checks.</p>

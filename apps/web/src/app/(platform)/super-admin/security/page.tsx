@@ -49,7 +49,7 @@ export default function SecurityPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="flex items-center gap-3 text-2xl sm:text-3xl font-semibold tracking-tight text-charcoal-900">
+        <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3">
           <Shield className="text-forest-700" /> Security Operations
         </h1>
         <p className="mt-1 font-medium text-warm-500">Live platform security posture, incidents, events, and policy enforcement.</p>

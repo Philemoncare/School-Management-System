@@ -116,7 +116,7 @@ export default function BulkBillingPage() {
            <ChevronLeft size={20} />
         </button>
         <div>
-          <h1 className="text-3xl font-semibold text-charcoal-900 tracking-tight leading-none">Initialize Billing Run</h1>
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Initialize Billing Run</h1>
           <p className="text-warm-500 font-bold mt-2 uppercase tracking-wide text-[11px]">Bulk generate invoices based on configured fee structures</p>
         </div>
       </div>

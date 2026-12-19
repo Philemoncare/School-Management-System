@@ -215,7 +215,7 @@ export default function ApplicationDetailPage() {
           </Link>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="truncate text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
+              <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl truncate">
                 {application.firstName} {application.lastName}
               </h1>
               <StatusBadge status={status} />

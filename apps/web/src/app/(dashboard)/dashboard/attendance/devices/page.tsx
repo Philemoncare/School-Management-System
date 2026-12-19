@@ -603,7 +603,7 @@ export default function FingerprintAttendancePage() {
           >
             <ArrowLeft size={14} /> Attendance
           </Link>
-          <h1 className="flex items-center gap-3 text-2xl font-black tracking-tight text-charcoal-900 sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3">
             <Fingerprint className="text-forest-700" size={30} /> Fingerprint Attendance
           </h1>
           <p className="mt-1 max-w-2xl text-sm font-medium text-warm-500">

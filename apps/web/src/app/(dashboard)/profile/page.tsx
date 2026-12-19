@@ -1,5 +1,6 @@
 ﻿"use client";
 import { showFeedback } from '@/components/layout/global-feedback';
+import { confirmAction, promptAction } from '@/components/ui/confirm-dialog';
 
 import { Select } from '@/components/ui/input';
 import React, { useState, useEffect } from "react";
@@ -173,7 +174,15 @@ export default function GlobalProfilePage() {
   };
 
   const handleRevokeSession = async (id: string) => {
-    if (!confirm("Are you sure you want to revoke this session?")) return;
+    if (
+      !(await confirmAction({
+        title: "Revoke this session?",
+        description: "This device will need to sign in again.",
+        confirmLabel: "Revoke session",
+        variant: "danger",
+      }))
+    )
+      return;
     try {
       await apiFetch(`/users/me/sessions/${id}`, { method: "DELETE" });
       setSessions(sessions.filter((s) => s.id !== id));
@@ -184,7 +193,15 @@ export default function GlobalProfilePage() {
   };
 
   const handleRevokeOthers = async () => {
-    if (!confirm("Revoke all other active sessions?")) return;
+    if (
+      !(await confirmAction({
+        title: "Revoke all other active sessions?",
+        description: "You will stay signed in on this device.",
+        confirmLabel: "Revoke other sessions",
+        variant: "danger",
+      }))
+    )
+      return;
     try {
       await apiFetch("/users/me/sessions/revoke-others", { method: "POST" });
       const current = sessions.find((s) => s.id === authUser?.sessionId);
@@ -263,7 +280,15 @@ export default function GlobalProfilePage() {
   };
 
   const handleRequestDeactivation = async () => {
-    const reason = prompt("Please provide a reason for account deactivation:");
+    const reason = await promptAction({
+      title: "Request account deactivation",
+      description: "Provide a reason for account deactivation. An administrator will review the request.",
+      label: "Reason",
+      placeholder: "Reason for deactivation",
+      required: true,
+      minLength: 3,
+      confirmLabel: "Submit request",
+    });
     if (reason === null) return;
     try {
       await apiFetch("/users/me/deactivation-request", {
@@ -303,7 +328,7 @@ export default function GlobalProfilePage() {
         </div>
         <div className="flex-1 text-center sm:text-left">
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <h1 className="text-2xl font-semibold text-charcoal-900 tracking-tight">
+            <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
               {profileData?.firstName} {profileData?.lastName}
             </h1>
             <span className="inline-flex mx-auto sm:mx-0 items-center px-2.5 py-0.5 rounded-full bg-success-100 text-success-800 text-[11px] font-bold uppercase tracking-wider">

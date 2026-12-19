@@ -55,7 +55,7 @@ export default function TeacherResourcesPage() {
   return (
     <div className="p-8 space-y-10">
       <div>
-        <h1 className="text-3xl font-semibold text-charcoal-900 tracking-tight flex items-center gap-3">
+        <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3">
           <FolderOpen className="text-forest-700" /> Academic Resources
         </h1>
         <p className="text-warm-500 font-bold mt-1 uppercase tracking-wide text-[11px]">Library-managed teaching and learning materials</p>

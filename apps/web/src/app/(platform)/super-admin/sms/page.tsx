@@ -415,7 +415,7 @@ export default function SuperAdminSmsPage() {
           >
             <ArrowLeft size={14} /> SMS credits &amp; billing
           </Link>
-          <h1 className="mt-2 text-2xl font-black text-charcoal-900">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl mt-2">
             Central SMS &amp; Sender Identities
           </h1>
           <p className="text-sm text-warm-600">

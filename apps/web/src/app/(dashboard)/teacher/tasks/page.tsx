@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
+import { showFeedback } from '@/components/layout/global-feedback';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
@@ -149,7 +150,7 @@ export default function TeacherTasksPage() {
     <div className="space-y-6 sm:space-y-8 p-4 sm:p-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-charcoal-900">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             My Tasks
           </h1>
           <p className="text-warm-500 font-medium mt-1">
@@ -435,7 +436,7 @@ function TaskDetailModal({
       });
       onClose();
     } catch (err: any) {
-      alert(err.message || 'Unable to update task');
+      showFeedback('ERROR', err?.message || 'Unable to update task');
     }
   };
 

@@ -128,7 +128,7 @@ export default function NewBookPage() {
           <ChevronLeft size={20} />
         </button>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             New title
           </h1>
           <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-warm-500">

@@ -429,7 +429,7 @@ export default function ReportCardTemplatePage() {
               <span className="rounded-full bg-forest-100 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-forest-800">Design studio</span>
               <span className="text-[11px] font-semibold text-warm-500">A4 print-ready · school branded</span>
             </div>
-            <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
+            <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl mt-1.5">
               Report card design
             </h1>
             <p className="mt-1 text-sm text-warm-500">

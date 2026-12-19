@@ -160,7 +160,7 @@ export default function DevModePage() {
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-charcoal-900">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             Developer Mode
           </h1>
           <p className="mt-1 text-warm-500 font-medium">
@@ -225,7 +225,7 @@ export default function DevModePage() {
         <h2 className="text-lg font-semibold text-charcoal-900 flex items-center gap-2">
           <School size={18} /> School Workspaces
         </h2>
-        <div className="mt-4 overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
+        <div className="mt-4 overflow-x-auto rounded-2xl border border-warm-200 bg-card shadow-sm">
           <table className="min-w-full divide-y divide-warm-200">
             <thead className="bg-ivory-50">
               <tr>

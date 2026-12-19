@@ -87,7 +87,7 @@ export default function ParentLibrary() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-charcoal-900 sm:text-2xl">Library Tracker</h1>
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Library Tracker</h1>
           <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
             Loans, holds, and fines for {activeChild.firstName} {activeChild.lastName}.
           </p>

@@ -52,7 +52,7 @@ export default function InvoiceDetailPage() {
              <ChevronLeft size={20} />
           </button>
           <div>
-            <h1 className="text-3xl font-semibold text-charcoal-900 tracking-tight leading-none">{invoice.invoiceNumber}</h1>
+            <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">{invoice.invoiceNumber}</h1>
             <p className="text-warm-500 font-bold mt-2 uppercase tracking-wide text-[11px]">Issued on {new Date(invoice.issueDate).toLocaleDateString()}</p>
           </div>
         </div>

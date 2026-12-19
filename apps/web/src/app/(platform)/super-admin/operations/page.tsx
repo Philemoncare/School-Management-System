@@ -132,7 +132,7 @@ export default function PlatformOperationsPage() {
     <div className="space-y-6 sm:space-y-8 p-4 sm:p-6 lg:p-8">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-charcoal-900">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             Platform Alerts & Activity
           </h1>
           <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-warm-500">

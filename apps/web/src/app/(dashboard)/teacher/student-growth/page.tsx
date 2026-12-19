@@ -440,7 +440,7 @@ export default function TeacherStudentGrowthPage() {
       <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <h1 className="text-xl font-black tracking-tight text-charcoal-900 sm:text-2xl">Student Growth & Resources</h1>
+            <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Student Growth & Resources</h1>
             <p className="mt-1 max-w-2xl text-xs font-medium leading-relaxed text-warm-500">
               View verified progress for students in your assigned classes, publish teacher feedback and achievements, and share learning resources. Official scores and result records cannot be edited here.
             </p>

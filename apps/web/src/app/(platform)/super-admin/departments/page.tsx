@@ -92,7 +92,7 @@ export default function SuperAdminDepartmentsPage() {
               School Configurations
             </span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-charcoal-900">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             School Departments
           </h1>
           <p className="mt-0.5 text-sm text-warm-500">

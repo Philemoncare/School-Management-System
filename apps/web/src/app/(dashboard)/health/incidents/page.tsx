@@ -109,7 +109,7 @@ export default function HealthIncidents() {
   return (
     <div className="p-6 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h1 className="text-3xl font-semibold flex items-center gap-2">
+        <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-2">
           <AlertCircle className="text-danger-500" /> Health Incidents
         </h1>
         <Button className="gap-2" onClick={openForm}>

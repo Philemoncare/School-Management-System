@@ -85,7 +85,7 @@ export default function ApplicationsList() {
   return (
     <div className="space-y-6 p-4 sm:p-6 lg:p-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
+        <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
           Application queue
         </h1>
         <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-warm-500">

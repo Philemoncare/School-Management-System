@@ -306,7 +306,7 @@ export default function SuperAdminBiometricPage() {
           <span className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-forest-200 bg-forest-50 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-forest-800">
             <Fingerprint size={12} /> Platform Attendance
           </span>
-          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             Biometric Devices & Integrations
           </h1>
           <p className="mt-0.5 text-xs font-medium text-muted-foreground">

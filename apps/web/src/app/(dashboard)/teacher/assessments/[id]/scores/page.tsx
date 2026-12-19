@@ -85,7 +85,7 @@ export default function ScoreEntryPage() {
              <ChevronLeft size={20} />
            </button>
            <div>
-             <h1 className="text-2xl font-semibold text-charcoal-900 tracking-tight leading-none">{assessment.name}</h1>
+             <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">{assessment.name}</h1>
              <p className="text-warm-400 font-bold uppercase tracking-wide text-[11px] mt-2">
                {assessment.subject.name} • {assessment.class.name} {assessment.section?.name} • Max {assessment.totalMarks} Marks
              </p>

@@ -95,7 +95,7 @@ export default function DeliveryLogsPage() {
           <ArrowLeft size={24} />
         </Link>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             Delivery <span className="text-forest-700">logs</span>
           </h1>
           <p className="text-sm font-medium text-warm-500">

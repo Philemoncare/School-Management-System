@@ -146,7 +146,7 @@ export default function StudentProfilePage() {
               </div>
             )}
             <div>
-              <h1 className="text-xl font-black tracking-tight text-charcoal-900 sm:text-2xl">{fullName}</h1>
+              <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">{fullName}</h1>
               <p className="mt-0.5 text-xs font-semibold text-warm-500">
                 {profile.studentNumber || 'Student ID pending'}
                 {enrollment?.class?.name ? ` · ${enrollment.class.name}` : ''}

@@ -444,7 +444,7 @@ export default function SchoolDetailPage() {
           </button>
           <div>
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl sm:text-3xl font-semibold text-charcoal-900 tracking-tight">{school.name}</h1>
+              <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">{school.name}</h1>
               <StatusBadge status={school.status} />
             </div>
             <p className="text-warm-500 font-bold mt-1 uppercase tracking-wide text-xs">{school.code} · {school.slug}</p>

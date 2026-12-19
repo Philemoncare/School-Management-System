@@ -114,7 +114,7 @@ export default function TeacherDutiesPage() {
           <p className="text-[11px] font-bold uppercase tracking-wider text-forest-700">
             Daily responsibilities
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-charcoal-900 sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl mt-1">
             My Duties
           </h1>
           <p className="mt-1 max-w-xl text-sm text-warm-500">

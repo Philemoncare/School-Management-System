@@ -87,7 +87,7 @@ export default function ParentDashboard() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-xl font-bold text-charcoal-900 sm:text-2xl">Family Dashboard</h1>
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Family Dashboard</h1>
           <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">
             Attendance, results and fee information for your children.
           </p>
@@ -118,7 +118,7 @@ export default function ParentDashboard() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 rounded-2xl border border-warm-200 bg-card p-4 shadow-xs sm:flex-row sm:items-center sm:p-6">
         <div>
-          <h1 className="text-xl font-bold text-charcoal-900 sm:text-2xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             Welcome{data?.guardian?.firstName ? `, ${data.guardian.firstName}` : ''}
           </h1>
           <p className="mt-0.5 text-xs font-medium text-warm-500 sm:text-sm">

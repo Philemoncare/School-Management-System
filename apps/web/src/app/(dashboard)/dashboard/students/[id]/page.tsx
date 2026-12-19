@@ -300,7 +300,7 @@ export default function StudentProfilePage() {
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-danger-50 text-danger-600">
           <User size={24} />
         </div>
-        <h1 className="text-xl font-bold text-charcoal-900">Student not available</h1>
+        <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Student not available</h1>
         <p className="text-sm text-warm-500">{error || 'This student could not be found in your school.'}</p>
         <div className="flex flex-col justify-center gap-3 sm:flex-row">
           <Button variant="outline" onClick={load} leftIcon={<RefreshCw size={16} />}>
@@ -406,7 +406,7 @@ export default function StudentProfilePage() {
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-bold tracking-tight text-charcoal-900 sm:text-2xl">
+                <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
                   {fullName}
                 </h1>
                 <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${statusStyle}`}>

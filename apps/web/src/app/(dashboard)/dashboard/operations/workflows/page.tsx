@@ -45,7 +45,7 @@ export default function WorkflowsPage() {
     <div className="p-8 space-y-8">
       <div className="flex justify-between items-end">
         <div>
-          <h1 className="text-3xl font-semibold text-charcoal-900 tracking-tight">Active Workflows</h1>
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Active Workflows</h1>
           <p className="text-warm-500 mt-1 font-medium text-sm">Tracking multi-module process execution and failures.</p>
         </div>
       </div>

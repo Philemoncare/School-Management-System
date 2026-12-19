@@ -108,7 +108,7 @@ export default function TeacherAssessmentsPage() {
     <div className="space-y-6 p-4 sm:p-6 lg:p-8">
       <div className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
         <div>
-          <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-charcoal-900 sm:text-3xl">
+          <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3">
             <Trophy className="text-forest-700" /> My assessments
           </h1>
           <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-warm-500">
