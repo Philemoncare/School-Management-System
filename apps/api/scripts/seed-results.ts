@@ -33,9 +33,9 @@ async function seed() {
   // 2. Create Terms
   const terms = [];
   const termData = [
-    { name: 'Term 1', code: 'T1', start: '2026-09-01', end: '2026-12-20' },
-    { name: 'Term 2', code: 'T2', start: '2027-01-10', end: '2027-04-20' },
-    { name: 'Term 3', code: 'T3', start: '2027-05-05', end: '2027-07-31' },
+    { name: 'Term 1', code: 'T1', sequence: 1, start: '2026-09-01', end: '2026-12-20' },
+    { name: 'Term 2', code: 'T2', sequence: 2, start: '2027-01-10', end: '2027-04-20' },
+    { name: 'Term 3', code: 'T3', sequence: 3, start: '2027-05-05', end: '2027-07-31' },
   ];
 
   for (const t of termData) {
@@ -46,9 +46,10 @@ async function seed() {
         academicYearId: academicYear.id,
         name: t.name,
         code: t.code,
+        sequence: t.sequence,
         startDate: new Date(t.start),
         endDate: new Date(t.end),
-        status: t.code === 'T1' ? TermStatus.ACTIVE : TermStatus.INACTIVE,
+        status: t.sequence === 1 ? TermStatus.ACTIVE : TermStatus.UPCOMING,
       },
     });
     terms.push(term);
@@ -59,13 +60,14 @@ async function seed() {
   const classes = [];
   const classNames = ['Class 1', 'Class 2', 'Class 3'];
   for (const name of classNames) {
+    const code = name.replace(' ', '').toUpperCase();
     const klass = await prisma.class.upsert({
-      where: { schoolId_name: { schoolId: school.id, name } },
+      where: { schoolId_code: { schoolId: school.id, code } },
       update: {},
       create: {
         schoolId: school.id,
         name,
-        code: name.replace(' ', '').toUpperCase(),
+        code,
         level: parseInt(name.split(' ')[1]),
       },
     });
@@ -77,13 +79,14 @@ async function seed() {
   const subjects = [];
   const subjectNames = ['Mathematics', 'English', 'Science'];
   for (const name of subjectNames) {
+    const code = name.substring(0, 3).toUpperCase();
     const subject = await prisma.subject.upsert({
-      where: { schoolId_name: { schoolId: school.id, name } },
+      where: { schoolId_code: { schoolId: school.id, code } },
       update: {},
       create: {
         schoolId: school.id,
         name,
-        code: name.substring(0, 3).toUpperCase(),
+        code,
         subjectType: 'CORE',
       },
     });
@@ -91,23 +94,55 @@ async function seed() {
   }
   console.log(`✓ Subjects: ${subjects.map((s) => s.name).join(', ')}`);
 
-  // 5. Link subjects to classes
-  for (const klass of classes) {
-    for (const subject of subjects) {
-      await prisma.classSubject.upsert({
-        where: { classId_subjectId: { classId: klass.id, subjectId: subject.id } },
-        update: {},
-        create: {
-          classId: klass.id,
-          subjectId: subject.id,
-          schoolId: school.id,
-        },
-      });
-    }
-  }
-  console.log(`✓ Linked subjects to classes`);
+  // 5. Create Sections for Class 1
+  const section = await prisma.section.create({
+    data: {
+      classId: classes[0].id,
+      name: 'A',
+      code: 'A',
+    },
+  });
+  console.log(`✓ Section: ${section.name} for ${classes[0].name}`);
 
-  // 6. Create Students and Enrollments
+  // 6. Link subjects to classes (via ClassSubject)
+  for (const subject of subjects) {
+    await prisma.classSubject.upsert({
+      where: { classId_sectionId_subjectId: { classId: classes[0].id, sectionId: section.id, subjectId: subject.id } },
+      update: {},
+      create: {
+        classId: classes[0].id,
+        sectionId: section.id,
+        subjectId: subject.id,
+        schoolId: school.id,
+      },
+    });
+  }
+  console.log(`✓ Linked subjects to ${classes[0].name}`);
+
+  // 7. Create Assessment Types
+  const assessmentTypes = [];
+  const typeData = [
+    { name: 'Class Test', code: 'CT', category: 'CONTINUOUS_ASSESSMENT' },
+    { name: 'Mid-Term Exam', code: 'MT', category: 'EXAMINATION' },
+    { name: 'Final Exam', code: 'FE', category: 'EXAMINATION' },
+  ];
+
+  for (const t of typeData) {
+    const type = await prisma.assessmentType.upsert({
+      where: { schoolId_code: { schoolId: school.id, code: t.code } },
+      update: {},
+      create: {
+        schoolId: school.id,
+        name: t.name,
+        code: t.code,
+        category: t.category as any,
+      },
+    });
+    assessmentTypes.push(type);
+  }
+  console.log(`✓ Assessment Types: ${assessmentTypes.map((t) => t.name).join(', ')}`);
+
+  // 8. Create Students and Enrollments
   const students = [];
   const studentData = [
     { firstName: 'Alice', lastName: 'Anderson', number: 'STD001' },
@@ -136,20 +171,13 @@ async function seed() {
     students.push(student);
 
     // Enroll in Class 1
-    await prisma.enrollment.upsert({
-      where: {
-        schoolId_studentId_academicYearId: {
-          schoolId: school.id,
-          studentId: student.id,
-          academicYearId: academicYear.id,
-        },
-      },
-      update: {},
-      create: {
+    await prisma.enrollment.create({
+      data: {
         schoolId: school.id,
         studentId: student.id,
         academicYearId: academicYear.id,
         classId: classes[0].id,
+        sectionId: section.id,
         status: 'ACTIVE',
       },
     });
@@ -157,86 +185,70 @@ async function seed() {
   console.log(`✓ Students: ${students.map((s) => `${s.firstName} ${s.lastName}`).join(', ')}`);
   console.log(`✓ Enrolled ${students.length} students in ${classes[0].name}`);
 
-  // 7. Create Assessments with Scores
-  const assessments = [];
-  const assessmentTypes = [
-    { name: 'Class Test 1', weight: 20, totalMarks: 20 },
-    { name: 'Mid-Term Exam', weight: 30, totalMarks: 50 },
-    { name: 'Final Exam', weight: 50, totalMarks: 100 },
+  // 9. Create Assessments with Scores
+  const assessmentConfigs = [
+    { name: 'Class Test 1', typeIndex: 0, weight: 20, totalMarks: 20 },
+    { name: 'Mid-Term Exam', typeIndex: 1, weight: 30, totalMarks: 50 },
+    { name: 'Final Exam', typeIndex: 2, weight: 50, totalMarks: 100 },
   ];
 
   for (const subject of subjects) {
-    for (const at of assessmentTypes) {
+    for (const config of assessmentConfigs) {
       const assessment = await prisma.assessment.create({
         data: {
           schoolId: school.id,
           academicYearId: academicYear.id,
           termId: terms[0].id,
+          assessmentTypeId: assessmentTypes[config.typeIndex].id,
+          name: `${subject.name} - ${config.name}`,
+          code: `${subject.code}-${config.typeIndex + 1}`,
           classId: classes[0].id,
+          sectionId: section.id,
           subjectId: subject.id,
-          name: `${subject.name} - ${at.name}`,
-          assessmentType: 'TEST',
-          totalMarks: at.totalMarks,
-          weight: at.weight,
+          totalMarks: config.totalMarks,
+          weight: config.weight,
           status: AssessmentStatus.PUBLISHED,
-          maxScore: at.totalMarks,
         },
       });
-      assessments.push(assessment);
 
       // Create scores for each student
       for (const student of students) {
-        const rawScore = Math.floor(Math.random() * at.totalMarks * 0.4) + Math.floor(at.totalMarks * 0.6);
-        await prisma.studentAssessmentScore.create({
-          data: {
-            assessmentId: assessment.id,
-            studentId: student.id,
+        // Find the enrollment for this student
+        const enrollment = await prisma.enrollment.findFirst({
+          where: {
             schoolId: school.id,
-            rawScore,
-            status: ScoreStatus.GRADED,
+            studentId: student.id,
+            academicYearId: academicYear.id,
+            classId: classes[0].id,
           },
         });
+
+        if (enrollment) {
+          const rawScore = Math.floor(Math.random() * config.totalMarks * 0.4) + Math.floor(config.totalMarks * 0.6);
+          await prisma.studentAssessmentScore.create({
+            data: {
+              schoolId: school.id,
+              assessmentId: assessment.id,
+              studentId: student.id,
+              enrollmentId: enrollment.id,
+              rawScore,
+              maximumScore: config.totalMarks,
+              percentage: (rawScore / config.totalMarks) * 100,
+              status: ScoreStatus.APPROVED,
+            },
+          });
+        }
       }
     }
   }
-  console.log(`✓ Assessments: ${assessments.length} created with scores for ${students.length} students`);
+  console.log(`✓ Created assessments with scores for ${students.length} students`);
 
-  // 8. Run calculation
-  console.log('\n🧮 Running results calculation...');
-  const { ResultsService } = await import('./results/results.service');
-  const { AuditService } = await import('./audit/audit.service');
-
-  const auditService = new AuditService(prisma as any);
-  const resultsService = new ResultsService(prisma as any, auditService);
-
-  const result = await resultsService.calculateResultsForClass(
-    school.id,
-    classes[0].id,
-    academicYear.id,
-    terms[0].id,
-    'system',
-  );
-
-  console.log(`\n✓ Calculation complete:`);
-  console.log(`  - Students: ${result.students}`);
-  console.log(`  - Subjects: ${result.subjects}`);
-  console.log(`  - Subject Results: ${result.subjectResults}`);
-  console.log(`  - Overall Results: ${result.overallResults}`);
-
-  // 9. Publish results
-  console.log('\n📢 Publishing results...');
-  const publishResult = await resultsService.publishResults(
-    school.id,
-    classes[0].id,
-    academicYear.id,
-    terms[0].id,
-    'system',
-  );
-
-  console.log(`\n✓ Publication complete:`);
-  console.log(`  - ${publishResult.message}`);
-
-  console.log('\n✅ Seed complete! You can now view results on the Results page.');
+  console.log('\n✅ Seed complete!');
+  console.log('\n📋 Next steps:');
+  console.log('1. Open the Results page in the School Admin portal');
+  console.log('2. Select "Academic Year 2026/2027", "Term 1", and "Class 1"');
+  console.log('3. Click "Calculate results" to generate subject results');
+  console.log('4. Click "Publish results" to make them visible to students');
 }
 
 seed()
