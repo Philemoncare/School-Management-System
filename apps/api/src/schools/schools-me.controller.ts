@@ -40,8 +40,8 @@ export class SchoolsMeController {
   ) {}
 
   private extractSchoolId(req: any): string {
-    const headerSchoolId = req.headers["x-school-id"];
-    if (headerSchoolId) return headerSchoolId;
+    // Tenant isolation: only trust the JWT-derived schoolId, never the header.
+    // The TenantGuard validates that the user has access to this school.
     if (req.user?.schoolId) return req.user.schoolId;
     if (req.user?.memberships?.[0]?.schoolId) return req.user.memberships[0].schoolId;
     throw new ForbiddenException("No active school context found for user");

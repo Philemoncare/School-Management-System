@@ -51,9 +51,9 @@ const STATUS_STYLES: Record<string, string> = {
 const LIFECYCLE_STATUSES = ['ACTIVE', 'SUSPENDED', 'WITHDRAWN', 'GRADUATED', 'TRANSFERRED'];
 
 function formatDate(value?: string | null) {
-  if (!value) return 'â€”';
+  if (!value) return '—';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'â€”';
+  if (Number.isNaN(date.getTime())) return '—';
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
@@ -288,7 +288,7 @@ export default function StudentProfilePage() {
   if (loading && !data) {
     return (
       <div className="flex items-center justify-center gap-2 py-20 text-sm font-medium text-warm-500">
-        <Loader2 className="h-4 w-4 animate-spin" /> Loading student profileâ€¦
+        <Loader2 className="h-4 w-4 animate-spin" /> Loading student profile…
       </div>
     );
   }
@@ -318,7 +318,7 @@ export default function StudentProfilePage() {
   const fullName = [student.firstName, student.middleName, student.lastName].filter(Boolean).join(' ');
   const statusStyle = STATUS_STYLES[student.status] ?? 'bg-warm-100 text-warm-700';
   const classLabel = currentEnrollment?.class
-    ? `${currentEnrollment.class.name}${currentEnrollment.section ? ` Â· ${currentEnrollment.section.name}` : ''}`
+    ? `${currentEnrollment.class.name}${currentEnrollment.section ? ` · ${currentEnrollment.section.name}` : ''}`
     : 'Not enrolled';
 
   const tabs: { key: TabKey; label: string; icon: React.ReactNode }[] = [
@@ -414,7 +414,7 @@ export default function StudentProfilePage() {
               </div>
               <p className="mt-1 font-mono text-xs text-warm-600">
                 {student.studentNumber}
-                {student.admissionNumber ? ` Â· ${student.admissionNumber}` : ''}
+                {student.admissionNumber ? ` · ${student.admissionNumber}` : ''}
               </p>
               <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-warm-500">
                 <span className="inline-flex items-center gap-1.5">
@@ -506,11 +506,11 @@ export default function StudentProfilePage() {
                     <div>
                       <p className="text-sm font-semibold text-charcoal-900">
                         {enrollment.class?.name ?? 'Class'}
-                        {enrollment.section ? ` Â· ${enrollment.section.name}` : ''}
+                        {enrollment.section ? ` · ${enrollment.section.name}` : ''}
                       </p>
                       <p className="text-xs text-warm-500">
-                        {enrollment.academicYear?.name ?? 'â€”'}
-                        {enrollment.term?.name ? ` Â· ${enrollment.term.name}` : ''}
+                        {enrollment.academicYear?.name ?? '—'}
+                        {enrollment.term?.name ? ` · ${enrollment.term.name}` : ''}
                       </p>
                     </div>
                     <span className="rounded-full bg-warm-100 px-2.5 py-0.5 text-[11px] font-bold uppercase text-warm-700">
@@ -521,7 +521,7 @@ export default function StudentProfilePage() {
               </ul>
             ) : (
               <p className="py-6 text-center text-sm text-warm-500">
-                This student has no enrollment yet. Use â€œMove classâ€ once a class exists, or enroll
+                This student has no enrollment yet. Use “Move class” once a class exists, or enroll
                 them from Enrollments.
               </p>
             )}
@@ -627,10 +627,10 @@ export default function StudentProfilePage() {
               <Detail label="Date of birth" value={formatDate(student.dateOfBirth)} />
               <Detail label="Admission date" value={formatDate(student.admissionDate)} />
               <Detail label="Student number" value={student.studentNumber} mono />
-              <Detail label="Admission number" value={student.admissionNumber || 'â€”'} mono />
+              <Detail label="Admission number" value={student.admissionNumber || '—'} mono />
               <Detail label="Linked account" value={student.user?.email || 'No portal account'} />
-              <Detail label="Account status" value={student.user ? (student.user.isActive ? 'Active' : 'Suspended') : 'â€”'} />
-              <Detail label="Gender" value={student.gender || 'â€”'} />
+              <Detail label="Account status" value={student.user ? (student.user.isActive ? 'Active' : 'Suspended') : '—'} />
+              <Detail label="Gender" value={student.gender || '—'} />
               <Detail label="Created" value={formatDate(student.createdAt)} />
             </dl>
           </section>
@@ -656,10 +656,10 @@ export default function StudentProfilePage() {
                   <tbody className="divide-y divide-warm-100">
                     {results.subjects.map((result: any) => (
                       <tr key={result.id}>
-                        <td className="px-3 py-2.5 font-semibold text-charcoal-900">{result.subject?.name ?? 'â€”'}</td>
+                        <td className="px-3 py-2.5 font-semibold text-charcoal-900">{result.subject?.name ?? '—'}</td>
                         <td className="px-3 py-2.5">{Number(result.percentage).toFixed(1)}%</td>
                         <td className="px-3 py-2.5">{result.grade}</td>
-                        <td className="px-3 py-2.5 text-warm-600">{result.remark || 'â€”'}</td>
+                        <td className="px-3 py-2.5 text-warm-600">{result.remark || '—'}</td>
                         <td className="px-3 py-2.5 text-xs font-bold uppercase text-warm-600">{result.status}</td>
                       </tr>
                     ))}
@@ -686,7 +686,7 @@ export default function StudentProfilePage() {
                         </p>
                         <p className="text-xs text-warm-500">
                           {result.class?.name}
-                          {result.position ? ` Â· Position ${result.position}` : ''}
+                          {result.position ? ` · Position ${result.position}` : ''}
                         </p>
                       </div>
                       <div className="text-right">
@@ -717,7 +717,7 @@ export default function StudentProfilePage() {
                           {card.averagePercentage != null
                             ? `Average ${Number(card.averagePercentage).toFixed(1)}%`
                             : 'Not calculated'}
-                          {card.publishedAt ? ` Â· Published ${formatDate(card.publishedAt)}` : ''}
+                          {card.publishedAt ? ` · Published ${formatDate(card.publishedAt)}` : ''}
                         </p>
                       </div>
                       <span className="rounded-full bg-warm-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-warm-700">
@@ -814,7 +814,7 @@ export default function StudentProfilePage() {
                     <div>
                       <p className="font-mono text-xs font-semibold text-charcoal-900">{payment.paymentReference}</p>
                       <p className="text-xs text-warm-500">
-                        {formatDate(payment.paymentDate)} Â· {payment.paymentMethod?.replaceAll('_', ' ')}
+                        {formatDate(payment.paymentDate)} · {payment.paymentMethod?.replaceAll('_', ' ')}
                       </p>
                     </div>
                     <div className="text-right">
@@ -1522,15 +1522,15 @@ function MoveClassModal({
         <p className="text-xs text-warm-500">
           Current placement:{' '}
           <strong>
-            {enrollment?.class?.name ?? 'â€”'}
-            {enrollment?.section ? ` Â· ${enrollment.section.name}` : ''}
+            {enrollment?.class?.name ?? '—'}
+            {enrollment?.section ? ` · ${enrollment.section.name}` : ''}
           </strong>
           . The current enrollment is marked as transferred and a new active enrollment is created
           in the same academic year.
         </p>
         {loadingOptions ? (
           <p className="flex items-center gap-2 text-sm text-warm-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading classesâ€¦
+            <Loader2 className="h-4 w-4 animate-spin" /> Loading classes…
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1643,7 +1643,7 @@ function StatementModal({
     >
       {loading ? (
         <p className="flex items-center gap-2 py-8 text-sm text-warm-500">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading statementâ€¦
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading statement…
         </p>
       ) : error ? (
         <p role="alert" className="rounded-lg bg-danger-50 p-3 text-xs font-semibold text-danger-700">{error}</p>

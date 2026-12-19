@@ -18,7 +18,8 @@ const base32Chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 function generateBase32Secret(length = 32): string {
   let result = '';
   for (let i = 0; i < length; i++) {
-    result += base32Chars[Math.floor(Math.random() * base32Chars.length)];
+    // Cryptographically secure randomness: TOTP secrets must not be predictable.
+    result += base32Chars[crypto.randomInt(0, base32Chars.length)];
   }
   return result;
 }

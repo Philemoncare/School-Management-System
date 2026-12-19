@@ -778,13 +778,18 @@ export class StudentPortalService {
 
   async getLibraryLoans(userId: string, schoolId: string) {
     const student = await this.studentAccess.getStudentProfile(userId, schoolId);
-    if (!student.userId) return { loans: [], reservations: [], fines: [] };
+    const school = await this.prisma.school.findUnique({
+      where: { id: schoolId },
+      select: { currency: true },
+    });
+    const currency = school?.currency ?? null;
+    if (!student.userId) return { loans: [], reservations: [], fines: [], currency };
 
     const membership = await this.prisma.libraryMembership.findUnique({
       where: { schoolId_userId: { schoolId, userId: student.userId } },
     });
 
-    if (!membership) return { loans: [], reservations: [], fines: [] };
+    if (!membership) return { loans: [], reservations: [], fines: [], currency };
 
     const [loans, reservations, fines] = await Promise.all([
       this.prisma.libraryLoan.findMany({
@@ -803,7 +808,7 @@ export class StudentPortalService {
       }),
     ]);
 
-    return { loans, reservations, fines };
+    return { loans, reservations, fines, currency };
   }
 
   async getTransportAssignment(userId: string, schoolId: string) {

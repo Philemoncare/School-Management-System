@@ -427,7 +427,7 @@ export class StudentsService {
     const currentEnrollment = student.enrollments.find((e) => e.status === EnrollmentStatus.ACTIVE) ?? null;
     const enrollmentFilter = currentEnrollment ? { enrollmentId: currentEnrollment.id } : {};
 
-    const [invoices, payments, attendanceGroups, overallResults, subjectResults, reportCards] =
+    const [invoices, payments, attendanceGroups, overallResults, subjectResults, reportCards, school] =
       await Promise.all([
         this.prisma.invoice.findMany({
           where: { schoolId, studentId: id, status: { notIn: ['VOID', 'CANCELLED'] } },
@@ -468,6 +468,10 @@ export class StudentsService {
           orderBy: { createdAt: 'desc' },
           include: { term: true, class: true },
         }),
+        this.prisma.school.findUnique({
+          where: { id: schoolId },
+          select: { currency: true },
+        }),
       ]);
 
     const invoiceTotal = invoices.reduce((sum, i) => sum + Number(i.totalAmount), 0);
@@ -499,7 +503,9 @@ export class StudentsService {
             lastPaymentAt: null,
           }
         : {
-            currency: invoices[0]?.currency ?? null,
+            // Use the school's configured currency even when the student has
+            // no invoice yet (otherwise the UI fell back to a hard-coded GHS).
+            currency: school?.currency ?? invoices[0]?.currency ?? null,
             invoiceTotal,
             invoicePaid,
             invoiceBalance,

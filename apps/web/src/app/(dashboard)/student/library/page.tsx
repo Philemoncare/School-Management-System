@@ -30,6 +30,18 @@ export default function StudentLibraryDashboard() {
   const loans = data?.loans || [];
   const reservations = data?.reservations || [];
   const fines = data?.fines || [];
+  const currency = data?.currency;
+  const formatFine = (value: number) => {
+    const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
+    if (code && /^[A-Z]{3}$/.test(code)) {
+      try {
+        return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(value);
+      } catch {
+        // Unknown currency code: fall back to a plain amount.
+      }
+    }
+    return value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
 
   return (
     <div className="space-y-6">
@@ -108,7 +120,7 @@ export default function StudentLibraryDashboard() {
                   <p className="text-xs font-bold text-charcoal-900">{fine.reason}</p>
                   <p className="text-[11px] text-warm-400 font-semibold uppercase">{fine.status}</p>
                 </div>
-                <p className="text-sm font-semibold text-danger-600">GH₵ {Number(fine.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                <p className="text-sm font-semibold text-danger-600">{formatFine(Number(fine.amount || 0))}</p>
               </div>
             ))}
             {fines.length === 0 && (
