@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -141,7 +142,16 @@ export default function TaskDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (!window.confirm('Are you sure you want to delete this task?')) return;
+    if (
+      !(await confirmAction({
+        title: 'Delete this task?',
+        description: 'This cannot be undone.',
+        confirmLabel: 'Delete task',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     try {
       await apiFetch(`/teacher-tasks/${taskId}`, { method: 'DELETE' });
       window.location.href = '/dashboard/tasks';
@@ -387,11 +397,12 @@ export default function TaskDetailPage() {
                 ].map(([status, label]) => (
                   <Button
                     key={status}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        window.confirm(
-                          `Mark this task as ${label.toLowerCase()}?`,
-                        )
+                        await confirmAction({
+                          title: `Mark this task as ${label.toLowerCase()}?`,
+                          confirmLabel: 'Confirm',
+                        })
                       ) {
                         apiFetch(`/teacher-tasks/${taskId}`, {
                           method: 'PATCH',

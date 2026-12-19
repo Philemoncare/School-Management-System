@@ -23,6 +23,7 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
   helperText?: string;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
+  containerClassName?: string;
   /** Render a multi-line <textarea> instead of an <input>. */
   as?: "input" | "textarea";
   /** Visible text rows when as="textarea". */
@@ -30,15 +31,15 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, helperText, leftIcon, rightIcon, className, id, as, rows, type, required, ...props }, ref) => {
+  ({ label, error, helperText, leftIcon, rightIcon, className, containerClassName, id, as, rows, type, required, ...props }, ref) => {
     const controlClass = cn(
       controlClassName,
       as === "textarea" ? "min-h-[88px] py-2" : controlHeightClassName,
-      "px-3",
+      "px-3 w-full",
       leftIcon && "pl-9",
       rightIcon && "pr-9",
       error && controlErrorClassName,
-      className
+      containerClassName ? className : undefined
     );
 
     return (
@@ -48,9 +49,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         error={error}
         helperText={helperText}
         htmlFor={id}
+        className={containerClassName || className}
       >
         {({ id: fieldId, describedBy, invalid, required: isRequired }) => (
-          <div className="group relative flex items-center">
+          <div className="group relative flex w-full items-center">
             {leftIcon && (
               <span className="pointer-events-none absolute left-3 z-10 text-muted-foreground transition-colors group-focus-within:text-foreground">
                 {leftIcon}
@@ -114,6 +116,7 @@ export interface SelectProps
   placeholder?: string;
   leftIcon?: ReactNode;
   className?: string;
+  containerClassName?: string;
   /** Show a filter box inside the panel. Use for lists longer than ~10 items. */
   searchable?: boolean;
   /** Show a loading state and keep the control disabled while options arrive. */
@@ -184,6 +187,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
       placeholder = "Select an option",
       leftIcon,
       className,
+      containerClassName,
       name,
       id,
       children,
@@ -618,6 +622,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
         error={error}
         helperText={helperText}
         htmlFor={selectId}
+        className={containerClassName || className}
       >
         {({ describedBy, invalid, required: isRequired }) => (
           <>
@@ -650,11 +655,11 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
                 className={cn(
                   controlClassName,
                   controlHeightClassName,
-                  "flex cursor-pointer items-center gap-2 py-2 pl-3 pr-9 text-left",
+                  "flex w-full cursor-pointer items-center gap-2 py-2 pl-3 pr-9 text-left",
                   leftIcon && "pl-9",
                   !selectedValue && "text-muted-foreground",
                   error && controlErrorClassName,
-                  className,
+                  containerClassName ? className : undefined,
                 )}
               >
                 <span className="min-w-0 flex-1 truncate">

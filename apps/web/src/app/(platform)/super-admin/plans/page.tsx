@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import {
@@ -148,7 +149,16 @@ export default function SuperAdminPlans() {
   }
 
   async function archivePlan(plan: any) {
-    if (!window.confirm(`Archive the ${plan.name} plan? It will no longer be assignable.`)) return;
+    if (
+      !(await confirmAction({
+        title: `Archive the ${plan.name} plan?`,
+        description: 'It will no longer be assignable to schools.',
+        confirmLabel: 'Archive plan',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     setBusy(plan.id);
     setError('');
     try {

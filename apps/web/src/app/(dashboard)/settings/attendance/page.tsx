@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import {
@@ -132,9 +133,12 @@ export default function AttendanceSettingsPage() {
     if (!canManage) return;
     if (
       form.autoAbsentEnabled &&
-      !window.confirm(
-        'Automatic absence will mark every enrolled student without a record as absent after the attendance deadline. Continue?',
-      )
+      !(await confirmAction({
+        title: 'Enable automatic absence?',
+        description:
+          'Every enrolled student without a record will be marked absent after the attendance deadline.',
+        confirmLabel: 'Save policy',
+      }))
     ) {
       return;
     }

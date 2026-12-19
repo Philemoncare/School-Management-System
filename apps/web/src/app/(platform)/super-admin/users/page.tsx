@@ -1,4 +1,5 @@
 'use client';
+import { confirmAction, promptAction } from '@/components/ui/confirm-dialog';
 import { showFeedback } from '@/components/layout/global-feedback';
 
 import React, { useEffect, useState } from 'react';
@@ -83,15 +84,30 @@ export default function SuperAdminUsers() {
 
   async function toggleStatus(user: any) {
     const action = user.isActive ? 'disable' : 'enable';
-    if (!window.confirm(`Are you sure you want to ${action} ${user.email}?`)) return;
     let reason = 'Enabled by Super Admin';
     if (user.isActive) {
-      const input = window.prompt(`Reason for disabling ${user.email} (required, recorded in the audit log):`);
-      if (!input || input.trim().length < 3) {
-        if (input !== null) setError('Provide a reason of at least 3 characters to disable an account.');
-        return;
-      }
-      reason = input.trim();
+      const input = await promptAction({
+        title: `Disable ${user.email}?`,
+        description: 'The account will be disabled and the reason is recorded in the audit log.',
+        label: 'Reason',
+        placeholder: 'Reason for disabling this account',
+        helperText: 'At least 3 characters.',
+        required: true,
+        minLength: 3,
+        minLengthMessage: 'Provide a reason of at least 3 characters to disable an account.',
+        confirmLabel: 'Disable account',
+        variant: 'danger',
+      });
+      if (!input) return;
+      reason = input;
+    } else if (
+      !(await confirmAction({
+        title: `Enable ${user.email}?`,
+        description: 'The account will be able to sign in again.',
+        confirmLabel: 'Enable account',
+      }))
+    ) {
+      return;
     }
     setBusy(`status-${user.id}`);
     setError('');
@@ -109,7 +125,15 @@ export default function SuperAdminUsers() {
   }
 
   async function sendReset(user: any) {
-    if (!window.confirm(`Send a secure password reset email to ${user.email}?`)) return;
+    if (
+      !(await confirmAction({
+        title: 'Send password reset?',
+        description: `Send a secure password reset email to ${user.email}?`,
+        confirmLabel: 'Send reset email',
+      }))
+    ) {
+      return;
+    }
     setBusy(`reset-${user.id}`);
     setError('');
     try {

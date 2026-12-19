@@ -105,13 +105,27 @@ export function Breadcrumbs() {
 }
 
 function formatLabel(segment: string): string {
-  // Route parameters (cuid, uuid, numeric id) are not human-readable.
-  if (/^[A-Za-z0-9_]{16,}$/.test(segment) && /\d/.test(segment)) {
+  const acronyms: Record<string, string> = {
+    hr: "HR",
+    sms: "SMS",
+    id: "ID",
+    api: "API",
+    kpi: "KPI",
+  };
+  if (acronyms[segment.toLowerCase()]) return acronyms[segment.toLowerCase()];
+
+  // Route parameters (cuid, uuid, numeric or long identifiers) are not
+  // human-readable, so they render as a neutral "Details" crumb.
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(segment)) {
+    return "Details";
+  }
+  if (/^[A-Za-z0-9_-]{16,}$/.test(segment) && /\d/.test(segment)) {
     return "Details";
   }
   if (segment.length > 20 && segment.includes("-")) {
     return "Details";
   }
+  if (/^\d+$/.test(segment)) return "Details";
 
   return segment
     .split("-")

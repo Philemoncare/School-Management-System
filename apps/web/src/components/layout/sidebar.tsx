@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/auth-context";
 import {
   SUPER_ADMIN_NAV,
@@ -37,6 +37,7 @@ interface SidebarProps {
 
 export function Sidebar({ isCollapsed = false, onClose, onToggleCollapse }: SidebarProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { user, activeSchoolId, logout } = useAuth();
   const [sectionOverrides, setSectionOverrides] = useState<Record<string, boolean>>({});
 
@@ -72,14 +73,58 @@ export function Sidebar({ isCollapsed = false, onClose, onToggleCollapse }: Side
   };
 
   const navSections = getNavSections();
-  const visiblePaths = navSections
-    .flatMap((section) => section.items)
-    .filter((item) => {
-      if (!isPlatformUser && item.href.startsWith('/super-admin')) return false;
-      if (!item.roles || item.roles.length === 0) return true;
-      return isPlatformUser || userRoles.some((r) => item.roles?.includes(r));
-    })
-    .map((item) => item.href.split('?')[0]);
+  const visibleSections = navSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => {
+        // Never expose super-admin-only routes to non-platform users,
+        // even if they somehow appear in school-scoped nav sections.
+        if (!isPlatformUser && item.href.startsWith("/super-admin")) return false;
+        if (!item.roles || item.roles.length === 0) return true;
+        if (isPlatformUser) return true;
+        return userRoles.some((r) => item.roles?.includes(r));
+      }),
+    }))
+    .filter((section) => section.items.length > 0);
+  const visibleItems = visibleSections.flatMap((section) => section.items);
+  const queryString = searchParams?.toString() ?? "";
+
+  const pathMatches = (itemPath: string) => {
+    const isRoot = itemPath === "/dashboard" || itemPath === "/super-admin";
+    return pathname === itemPath || (!isRoot && pathname.startsWith(`${itemPath}/`));
+  };
+
+  const queryMatches = (itemQuery: string) => {
+    if (!itemQuery) return true;
+    const required = new URLSearchParams(itemQuery);
+    const current = new URLSearchParams(queryString);
+    for (const [key, value] of required.entries()) {
+      if (current.get(key) !== value) return false;
+    }
+    return true;
+  };
+
+  const isItemActive = (item: (typeof visibleItems)[number]) => {
+    const [itemPath, itemQuery = ""] = item.href.split("?");
+    if (!pathMatches(itemPath)) return false;
+    if (itemQuery) return queryMatches(itemQuery);
+
+    // Items that differ only by query string (e.g. all schools vs pending
+    // registrations) must never be highlighted together.
+    const hasMatchingQuerySibling = visibleItems.some((other) => {
+      const [otherPath, otherQuery = ""] = other.href.split("?");
+      return otherPath === itemPath && Boolean(otherQuery) && queryMatches(otherQuery);
+    });
+    const moreSpecific = visibleItems.some((other) => {
+      const [otherPath] = other.href.split("?");
+      return (
+        otherPath.length > itemPath.length &&
+        otherPath.startsWith(`${itemPath}/`) &&
+        pathMatches(otherPath)
+      );
+    });
+    return !hasMatchingQuerySibling && !moreSpecific;
+  };
 
   const fullName =
     user?.name || `${user?.firstName || ""} ${user?.lastName || ""}`.trim() || "User";
@@ -172,35 +217,17 @@ export function Sidebar({ isCollapsed = false, onClose, onToggleCollapse }: Side
         </div>
       </div>
 
-      <div
+      <nav
+        aria-label={isPlatformUser ? "Platform navigation" : "Workspace navigation"}
         className={cn(
           "flex-1 space-y-4 overflow-y-auto py-4 scrollbar-thin",
           isCollapsed ? "px-2" : "px-3"
         )}
       >
-        {navSections.map((section, sIdx) => {
-          const filteredItems = section.items.filter((item) => {
-            // Never expose super-admin-only routes to non-platform users,
-            // even if they somehow appear in school-scoped nav sections
-            if (!isPlatformUser && typeof item.href === "string" && item.href.startsWith("/super-admin")) {
-              return false;
-            }
-            if (!item.roles || item.roles.length === 0) return true;
-            if (isPlatformUser) return true;
-            return userRoles.some((r) => item.roles?.includes(r));
-          });
-
-          if (filteredItems.length === 0) return null;
-
+        {visibleSections.map((section, sIdx) => {
+          const filteredItems = section.items;
           const sectionKey = `${portal}-${sIdx}-${section.title}`;
-          const sectionHasActive = filteredItems.some((item) => {
-            const itemPath = item.href.split("?")[0];
-            const isRoot = itemPath === "/dashboard" || itemPath === "/super-admin";
-            return (
-              pathname === itemPath ||
-              (!isRoot && pathname.startsWith(`${itemPath}/`))
-            );
-          });
+          const sectionHasActive = filteredItems.some(isItemActive);
           const isOpen =
             isCollapsed ||
             (sectionKey in sectionOverrides
@@ -237,18 +264,7 @@ export function Sidebar({ isCollapsed = false, onClose, onToggleCollapse }: Side
                 <div id={sectionBodyId} className="space-y-0.5">
                   {filteredItems.map((item) => {
                     const Icon = item.icon;
-                    const itemPath = item.href.split("?")[0];
-                    const isRoot = itemPath === "/dashboard" || itemPath === "/super-admin";
-                    const matches =
-                      pathname === itemPath ||
-                      (!isRoot && pathname.startsWith(`${itemPath}/`));
-                    const moreSpecific = visiblePaths.some(
-                      (candidate) =>
-                        candidate.length > itemPath.length &&
-                        candidate.startsWith(`${itemPath}/`) &&
-                        (pathname === candidate || pathname.startsWith(`${candidate}/`)),
-                    );
-                    const active = matches && !moreSpecific;
+                    const active = isItemActive(item);
 
                     const link = (
                       <Link
@@ -314,7 +330,7 @@ export function Sidebar({ isCollapsed = false, onClose, onToggleCollapse }: Side
             </div>
           );
         })}
-      </div>
+      </nav>
 
       <div className={cn("shrink-0 border-t border-border", isCollapsed ? "p-2" : "p-3")}>
         <div

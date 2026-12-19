@@ -315,7 +315,7 @@ function MetricTile({
 }) {
   return (
     <Link href={href} className="group block">
-      <Card className="h-full p-4 transition-colors group-hover:border-warm-300">
+      <Card className="h-full p-4 transition-colors group-hover:border-primary/40">
         <div className="flex items-start justify-between gap-3">
           <p className="text-overline">{label}</p>
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-muted text-muted-foreground">

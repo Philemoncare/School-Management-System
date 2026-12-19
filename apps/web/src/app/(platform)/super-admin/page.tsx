@@ -24,7 +24,21 @@ import {
   Wallet,
   Zap,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Badge, StatusBadge } from '@/components/ui/badge';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { LoadingSpinner } from '@/components/ui/loading-state';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableEmptyRow,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { PageHeader } from '@/components/layout/page-header';
 import { formatGhs, formatGhsPesewas } from '@/lib/format/money';
 
 function relativeTime(value: string) {
@@ -36,6 +50,10 @@ function relativeTime(value: string) {
   if (hours < 24) return `${hours}h ago`;
   return `${Math.floor(hours / 24)}d ago`;
 }
+
+const sectionPanel = 'surface-panel p-5';
+const linkActionClass =
+  'inline-flex items-center gap-1 rounded-control text-xs font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40';
 
 export default function SuperAdminDashboard() {
   const [metrics, setMetrics] = useState<any>(null);
@@ -109,48 +127,39 @@ export default function SuperAdminDashboard() {
       : `${metrics?.revenue?.currency || 'GHS'} ${Number(metrics?.revenue?.mrr || 0).toLocaleString()}`;
 
   if (loading) {
-    return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-sm font-medium text-warm-500">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-forest-600 border-t-transparent" />
-        Loading platform overview…
-      </div>
-    );
+    return <LoadingSpinner label="Loading platform overview…" />;
   }
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-forest-700">
-            Platform overview
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-charcoal-900">
-            Super Admin
-          </h1>
-          <p className="mt-1 text-sm font-medium text-warm-500">
-            Monitor schools, subscriptions, payments, and platform infrastructure.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => loadAll(true)}
-            disabled={refreshing}
-            leftIcon={<RefreshCw size={14} className={refreshing ? 'animate-spin' : undefined} />}
-          >
-            Refresh
-          </Button>
-          <Link href="/super-admin/schools?action=provision">
-            <Button size="sm" leftIcon={<Plus size={15} />}>
-              Provision School
+      <PageHeader
+        badge="Platform overview"
+        title="Super Admin"
+        description="Monitor schools, subscriptions, payments, and platform infrastructure."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => loadAll(true)}
+              isLoading={refreshing}
+              leftIcon={<RefreshCw size={14} aria-hidden="true" />}
+            >
+              Refresh
             </Button>
-          </Link>
-        </div>
-      </div>
+            <Link
+              href="/super-admin/schools?action=provision"
+              className={buttonVariants({ size: 'sm' })}
+            >
+              <Plus size={15} aria-hidden="true" />
+              Provision School
+            </Link>
+          </>
+        }
+      />
 
       <form
-        className="flex flex-wrap items-end gap-3 rounded-2xl border border-warm-200 bg-card p-4 shadow-xs"
+        className="surface-panel flex flex-wrap items-end gap-3 p-4"
         onSubmit={(event) => {
           event.preventDefault();
           if (fromDate && toDate && fromDate > toDate) {
@@ -161,24 +170,20 @@ export default function SuperAdminDashboard() {
           setAppliedRange({ from: fromDate, to: toDate });
         }}
       >
-        <label className="text-xs font-semibold text-charcoal-800">
-          From
-          <input
-            type="date"
-            value={fromDate}
-            onChange={(event) => setFromDate(event.target.value)}
-            className="mt-1 block h-9 rounded-lg border border-warm-300 bg-card px-2.5 text-xs font-medium text-charcoal-900"
-          />
-        </label>
-        <label className="text-xs font-semibold text-charcoal-800">
-          To
-          <input
-            type="date"
-            value={toDate}
-            onChange={(event) => setToDate(event.target.value)}
-            className="mt-1 block h-9 rounded-lg border border-warm-300 bg-card px-2.5 text-xs font-medium text-charcoal-900"
-          />
-        </label>
+        <Input
+          label="From"
+          type="date"
+          value={fromDate}
+          onChange={(event) => setFromDate(event.target.value)}
+          containerClassName="w-full sm:w-40"
+        />
+        <Input
+          label="To"
+          type="date"
+          value={toDate}
+          onChange={(event) => setToDate(event.target.value)}
+          containerClassName="w-full sm:w-40"
+        />
         <Button type="submit" size="sm" variant="outline">
           Apply range
         </Button>
@@ -196,7 +201,7 @@ export default function SuperAdminDashboard() {
             Clear
           </Button>
         )}
-        <span className="ml-auto text-[11px] font-medium text-warm-500">
+        <span className="ml-auto max-w-md text-xs font-medium leading-relaxed text-muted-foreground">
           {appliedRange.from || appliedRange.to
             ? 'School metrics reflect the selected date range; live infrastructure health is always current.'
             : 'Showing all-time metrics.'}
@@ -206,10 +211,10 @@ export default function SuperAdminDashboard() {
       {error && (
         <div
           role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-danger-200 bg-danger-50 p-4 text-xs font-semibold text-danger-700 sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-surface border border-danger-200 bg-danger-50 p-4 text-sm font-medium text-danger-700 sm:flex-row sm:items-center sm:justify-between"
         >
           <span className="flex items-center gap-2">
-            <AlertTriangle size={16} /> {error}
+            <AlertTriangle size={16} aria-hidden="true" /> {error}
           </span>
           <Button variant="outline" size="sm" onClick={() => loadAll(true)}>
             Retry
@@ -222,35 +227,35 @@ export default function SuperAdminDashboard() {
           title="Active Schools"
           value={metrics?.schools?.active ?? 0}
           subtitle={`${metrics?.schools?.total ?? 0} total · ${metrics?.schools?.suspended ?? 0} suspended`}
-          icon={<Building2 className="h-4 w-4" />}
+          icon={<Building2 className="h-4 w-4" aria-hidden="true" />}
           href="/super-admin/schools"
         />
         <KpiCard
           title="Platform Users"
           value={metrics?.users?.total ?? 0}
           subtitle={`${metrics?.users?.active ?? 0} active accounts`}
-          icon={<Users className="h-4 w-4" />}
+          icon={<Users className="h-4 w-4" aria-hidden="true" />}
           href="/super-admin/users"
         />
         <KpiCard
           title="Students"
           value={metrics?.students?.total ?? 0}
           subtitle="Student records across all schools"
-          icon={<GraduationCap className="h-4 w-4" />}
+          icon={<GraduationCap className="h-4 w-4" aria-hidden="true" />}
           href="/super-admin/schools"
         />
         <KpiCard
           title="Teachers"
           value={metrics?.teachers?.total ?? 0}
           subtitle="Teacher records across all schools"
-          icon={<Users className="h-4 w-4" />}
+          icon={<Users className="h-4 w-4" aria-hidden="true" />}
           href="/super-admin/schools"
         />
         <KpiCard
           title="SMS Delivered"
           value={metrics?.sms?.delivered ?? 0}
           subtitle={`${metrics?.sms?.total ?? 0} attempts · ${metrics?.sms?.failed ?? 0} failed`}
-          icon={<MessageSquare className="h-4 w-4" />}
+          icon={<MessageSquare className="h-4 w-4" aria-hidden="true" />}
           href="/super-admin/sms"
           tone={Number(metrics?.sms?.failed || 0) > 0 ? 'warning' : 'default'}
         />
@@ -264,7 +269,7 @@ export default function SuperAdminDashboard() {
                 ? 'Platform Arkesel gateway'
                 : 'Gateway not configured'
           }
-          icon={<Wallet className="h-4 w-4" />}
+          icon={<Wallet className="h-4 w-4" aria-hidden="true" />}
           href="/super-admin/sms"
           tone={metrics?.sms?.lowBalance ? 'warning' : 'default'}
         />
@@ -272,7 +277,7 @@ export default function SuperAdminDashboard() {
           title="Pending Approvals"
           value={metrics?.schools?.pending ?? 0}
           subtitle="Schools awaiting review"
-          icon={<ClipboardList className="h-4 w-4" />}
+          icon={<ClipboardList className="h-4 w-4" aria-hidden="true" />}
           href="/super-admin/schools?status=PENDING"
           tone="warning"
         />
@@ -286,19 +291,19 @@ export default function SuperAdminDashboard() {
                 : 'Offline'
           }
           subtitle={`Database latency ${health?.databaseLatencyMs ?? 0}ms`}
-          icon={<Zap className="h-4 w-4" />}
+          icon={<Zap className="h-4 w-4" aria-hidden="true" />}
           href="/super-admin/monitoring"
           tone={health?.status === 'ok' ? 'success' : 'warning'}
         />
       </div>
 
       {(metrics?.alerts?.length ?? 0) > 0 && (
-        <section className="rounded-2xl border border-warning-200 bg-warning-50/50 p-5 shadow-xs">
+        <section className="rounded-surface border border-warning-200 bg-warning-50/50 p-5 shadow-surface">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-charcoal-900">
-              <AlertTriangle size={15} className="text-warning-700" /> System alerts
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <AlertTriangle size={15} className="text-warning-700" aria-hidden="true" /> System alerts
             </h2>
-            <span className="text-[11px] font-semibold text-warning-800">
+            <span className="text-xs font-semibold text-warning-800">
               {metrics.alerts.length} active
             </span>
           </div>
@@ -307,15 +312,15 @@ export default function SuperAdminDashboard() {
               <Link
                 key={alert.id}
                 href={alert.href || '/super-admin/monitoring'}
-                className="flex items-start justify-between gap-3 rounded-xl border border-warning-200 bg-card px-3 py-2.5 transition-colors hover:border-warning-400"
+                className="flex items-start justify-between gap-3 rounded-control border border-warning-200 bg-card px-3 py-2.5 transition-colors hover:border-warning-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
               >
                 <span className="min-w-0">
-                  <span className="block text-xs font-semibold text-charcoal-900">{alert.title}</span>
-                  <span className="mt-0.5 block text-[11px] font-medium text-warm-500">{alert.description}</span>
+                  <span className="block text-sm font-semibold text-foreground">{alert.title}</span>
+                  <span className="mt-0.5 block text-xs font-medium text-muted-foreground">{alert.description}</span>
                 </span>
-                <span className="shrink-0 rounded-full border border-warning-200 bg-warning-50 px-2 py-0.5 text-[10px] font-bold uppercase text-warning-800">
+                <Badge variant="warning" className="shrink-0 uppercase">
                   {alert.severity}
-                </span>
+                </Badge>
               </Link>
             ))}
           </div>
@@ -323,140 +328,137 @@ export default function SuperAdminDashboard() {
       )}
 
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-charcoal-900">Subscriptions &amp; Billing</h2>
-            <p className="text-xs font-medium text-warm-500">
+            <h2 className="text-base font-semibold tracking-tight text-foreground">Subscriptions &amp; Billing</h2>
+            <p className="text-xs font-medium text-muted-foreground">
               Live snapshot across all schools. Updates automatically when payments are verified.
             </p>
           </div>
-          <Link
-            href="/super-admin/subscriptions"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700 hover:underline"
-          >
-            View all <ArrowRight size={13} />
+          <Link href="/super-admin/subscriptions" className={linkActionClass}>
+            View all <ArrowRight size={13} aria-hidden="true" />
           </Link>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <BillingTile
             label="Subscribed Schools"
             value={summary.totalSubscribedSchools ?? summary.totalSubscriptions ?? 0}
-            icon={<Building2 size={15} />}
+            icon={<Building2 size={15} aria-hidden="true" />}
             href="/super-admin/subscriptions"
           />
           <BillingTile
             label="Active"
             value={summary.active ?? summary.scopedActive ?? 0}
             tone="success"
-            icon={<TrendingUp size={15} />}
+            icon={<TrendingUp size={15} aria-hidden="true" />}
             href="/super-admin/subscriptions?status=ACTIVE"
           />
           <BillingTile
             label="Expired"
             value={summary.expired ?? summary.scopedExpired ?? 0}
             tone="danger"
-            icon={<Clock size={15} />}
+            icon={<Clock size={15} aria-hidden="true" />}
             href="/super-admin/subscriptions?status=EXPIRED"
           />
           <BillingTile
             label="Pending Payments"
             value={summary.pendingPayments ?? 0}
             tone="warning"
-            icon={<CreditCard size={15} />}
+            icon={<CreditCard size={15} aria-hidden="true" />}
             href="/super-admin/payments?status=PENDING"
           />
           <BillingTile
             label="Cancelled"
             value={summary.cancelled ?? summary.scopedCancelled ?? 0}
-            icon={<AlertTriangle size={15} />}
+            icon={<AlertTriangle size={15} aria-hidden="true" />}
             href="/super-admin/subscriptions?status=CANCELLED"
           />
           <BillingTile
             label="Upcoming Renewals"
             value={summary.upcomingRenewals ?? 0}
-            icon={<CalendarClock size={15} />}
+            icon={<CalendarClock size={15} aria-hidden="true" />}
             href="/super-admin/subscriptions"
           />
           <BillingTile
             label="Subscription Revenue"
             value={revenueDisplay}
             tone="success"
-            icon={<Wallet size={15} />}
+            icon={<Wallet size={15} aria-hidden="true" />}
             href="/super-admin/payments"
           />
           <BillingTile
             label="Past Due / Trialing"
             value={(summary.pastDue ?? 0) + (summary.trialing ?? 0)}
             tone="warning"
-            icon={<Activity size={15} />}
+            icon={<Activity size={15} aria-hidden="true" />}
             href="/super-admin/subscriptions"
           />
           <BillingTile
             label="Outstanding Payments"
             value={formatGhs(metrics?.revenue?.outstanding || 0)}
             tone={Number(metrics?.revenue?.outstanding || 0) > 0 ? 'warning' : 'default'}
-            icon={<CreditCard size={15} />}
+            icon={<CreditCard size={15} aria-hidden="true" />}
             href="/super-admin/payments?status=OVERDUE"
           />
         </div>
       </section>
 
       {attendanceAlerts && (
-        <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
-          <div className="flex items-center justify-between">
+        <section className={sectionPanel}>
+          <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-bold text-charcoal-900">Attendance notifications · last 30 days</h2>
-              <p className="text-xs font-medium text-warm-500">Platform-wide guardian alert delivery and SMS usage</p>
+              <h2 className="text-base font-semibold tracking-tight text-foreground">Attendance notifications · last 30 days</h2>
+              <p className="text-xs font-medium text-muted-foreground">Platform-wide guardian alert delivery and SMS usage</p>
             </div>
-            <Link href="/super-admin/attendance/notifications" className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700 hover:underline">
-              Monitor <ArrowRight size={13} />
+            <Link href="/super-admin/attendance/notifications" className={linkActionClass}>
+              Monitor <ArrowRight size={13} aria-hidden="true" />
             </Link>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <BillingTile label="Total alerts" value={attendanceAlerts.totals?.notifications ?? 0} icon={<Activity size={15} />} href="/super-admin/attendance/notifications" />
-            <BillingTile label="Delivered" value={attendanceAlerts.totals?.byStatus?.DELIVERED ?? 0} tone="success" icon={<TrendingUp size={15} />} href="/super-admin/attendance/notifications" />
-            <BillingTile label="Failed" value={attendanceAlerts.totals?.byStatus?.FAILED ?? 0} tone="danger" icon={<AlertTriangle size={15} />} href="/super-admin/attendance/notifications" />
-            <BillingTile label="SMS credits used" value={attendanceAlerts.totals?.smsCreditsUsed ?? 0} icon={<Wallet size={15} />} href="/super-admin/attendance/notifications" />
-            <BillingTile label="Schools with alerts" value={(attendanceAlerts.schoolsWithAlerts || []).length} icon={<Building2 size={15} />} href="/super-admin/attendance/notifications" />
+            <BillingTile label="Total alerts" value={attendanceAlerts.totals?.notifications ?? 0} icon={<Activity size={15} aria-hidden="true" />} href="/super-admin/attendance/notifications" />
+            <BillingTile label="Delivered" value={attendanceAlerts.totals?.byStatus?.DELIVERED ?? 0} tone="success" icon={<TrendingUp size={15} aria-hidden="true" />} href="/super-admin/attendance/notifications" />
+            <BillingTile label="Failed" value={attendanceAlerts.totals?.byStatus?.FAILED ?? 0} tone="danger" icon={<AlertTriangle size={15} aria-hidden="true" />} href="/super-admin/attendance/notifications" />
+            <BillingTile label="SMS credits used" value={attendanceAlerts.totals?.smsCreditsUsed ?? 0} icon={<Wallet size={15} aria-hidden="true" />} href="/super-admin/attendance/notifications" />
+            <BillingTile label="Schools with alerts" value={(attendanceAlerts.schoolsWithAlerts || []).length} icon={<Building2 size={15} aria-hidden="true" />} href="/super-admin/attendance/notifications" />
           </div>
         </section>
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
+          <section className={sectionPanel}>
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h3 className="flex items-center gap-2 text-sm font-bold text-charcoal-900">
-                  <TrendingUp className="h-4 w-4 text-forest-700" /> School onboarding growth
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" /> School onboarding growth
                 </h3>
-                <p className="mt-0.5 text-xs font-medium text-warm-500">
+                <p className="mt-0.5 text-xs font-medium text-muted-foreground">
                   Monthly school registrations across the platform
                 </p>
               </div>
-              <span className="text-[11px] font-semibold text-warm-500">Last 6 months</span>
+              <span className="text-xs font-semibold text-muted-foreground">Last 6 months</span>
             </div>
 
-            <div className="mt-5 flex h-[220px] items-end justify-around gap-2 rounded-xl border border-warm-200/70 bg-ivory-50 px-4 pb-6 pt-5">
+            <div className="mt-5 flex h-[220px] items-end justify-around gap-2 rounded-surface border border-border bg-muted/40 px-4 pb-6 pt-5">
               {(metrics?.monthlyGrowth || []).map((item: any) => (
                 <div
                   key={item.month}
                   className="group flex h-full flex-1 flex-col items-center justify-end gap-2"
                 >
-                  <span className="text-[10px] font-semibold text-charcoal-700">
+                  <span className="text-xs font-medium text-foreground">
                     {item.count}
                   </span>
                   <div
-                    className="w-8 rounded-t-md bg-forest-700 transition-colors group-hover:bg-forest-600 sm:w-11"
+                    className="w-8 rounded-t-md bg-primary transition-colors group-hover:bg-forest-600 sm:w-11"
                     style={{ height: `${Math.max(8, (item.count / maxGrowth) * 100)}%` }}
                   />
-                  <span className="text-[10px] font-medium uppercase text-warm-500">
+                  <span className="text-2xs font-medium uppercase text-muted-foreground">
                     {item.month}
                   </span>
                 </div>
               ))}
               {(!metrics?.monthlyGrowth || metrics.monthlyGrowth.length === 0) && (
-                <p className="my-auto text-xs font-medium text-warm-500">
+                <p className="my-auto text-xs font-medium text-muted-foreground">
                   No registration history recorded yet.
                 </p>
               )}
@@ -473,32 +475,32 @@ export default function SuperAdminDashboard() {
           <SystemHealthCard health={health} />
           <QueueStatusCard queues={queues} />
 
-          <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-warm-500">
+          <section className={sectionPanel}>
+            <h3 className="text-overline">
               Quick links
             </h3>
             <div className="mt-3 space-y-2">
               <QuickLink
                 href="/super-admin/payments"
-                icon={<CreditCard size={16} />}
+                icon={<CreditCard size={16} aria-hidden="true" />}
                 label="Payments & Transactions"
                 detail={`${metrics?.revenue?.currency || 'GHS'} ${Number(metrics?.revenue?.mrr || 0).toLocaleString()} MRR`}
               />
               <QuickLink
                 href="/super-admin/subscriptions"
-                icon={<Zap size={16} />}
+                icon={<Zap size={16} aria-hidden="true" />}
                 label="Subscriptions & Billing"
                 detail={`${summary.active ?? metrics?.subscriptions?.active ?? 0} active subscriptions`}
               />
               <QuickLink
                 href="/super-admin/departments"
-                icon={<Building2 size={16} />}
+                icon={<Building2 size={16} aria-hidden="true" />}
                 label="School Departments"
                 detail="Academic and administrative departments"
               />
               <QuickLink
                 href="/super-admin/audit"
-                icon={<ShieldCheck size={16} />}
+                icon={<ShieldCheck size={16} aria-hidden="true" />}
                 label="Activity Logs"
                 detail={`${metrics?.recentAuditLogs?.length ?? 0} recent audit actions`}
               />
@@ -508,91 +510,89 @@ export default function SuperAdminDashboard() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs xl:col-span-2">
+        <section className={`${sectionPanel} xl:col-span-2`}>
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="flex items-center gap-2 text-sm font-bold text-charcoal-900">
-                <CreditCard className="h-4 w-4 text-forest-700" /> Recent payment transactions
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <CreditCard className="h-4 w-4 text-primary" aria-hidden="true" /> Recent payment transactions
               </h3>
-              <p className="mt-0.5 text-xs font-medium text-warm-500">
+              <p className="mt-0.5 text-xs font-medium text-muted-foreground">
                 Latest platform payments recorded in the selected period
               </p>
             </div>
-            <Link href="/super-admin/payments" className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700 hover:underline">
-              View all <ArrowRight size={13} />
+            <Link href="/super-admin/payments" className={linkActionClass}>
+              View all <ArrowRight size={13} aria-hidden="true" />
             </Link>
           </div>
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-xs">
-              <thead>
-                <tr className="border-b border-warm-200 text-[10px] font-bold uppercase tracking-wider text-warm-500">
-                  <th className="py-2 pr-3">Reference</th>
-                  <th className="py-2 pr-3">School</th>
-                  <th className="py-2 pr-3">Plan</th>
-                  <th className="py-2 pr-3">Provider</th>
-                  <th className="py-2 pr-3">Status</th>
-                  <th className="py-2 pr-3 text-right">Amount</th>
-                  <th className="py-2 text-right">Date</th>
-                </tr>
-              </thead>
-              <tbody>
+          <TableContainer className="mt-3 border-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Reference</TableHead>
+                  <TableHead>School</TableHead>
+                  <TableHead>Plan</TableHead>
+                  <TableHead>Provider</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead align="right">Amount</TableHead>
+                  <TableHead align="right">Date</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {(metrics?.recentTransactions || []).map((tx: any) => (
-                  <tr key={tx.id} className="border-b border-warm-100 last:border-0">
-                    <td className="py-2.5 pr-3 font-semibold text-charcoal-900">
+                  <TableRow key={tx.id}>
+                    <TableCell className="font-medium">
                       {tx.paymentReference || tx.externalReference || tx.id.slice(0, 8)}
-                    </td>
-                    <td className="py-2.5 pr-3 text-charcoal-700">{tx.school?.name || '—'}</td>
-                    <td className="py-2.5 pr-3 text-charcoal-700">{tx.plan?.name || '—'}</td>
-                    <td className="py-2.5 pr-3 text-charcoal-700">
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{tx.school?.name || '—'}</TableCell>
+                    <TableCell className="text-muted-foreground">{tx.plan?.name || '—'}</TableCell>
+                    <TableCell className="text-muted-foreground">
                       {tx.provider || '—'}{tx.mode ? ` / ${tx.mode}` : ''}
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      <span className="rounded-full border border-warm-200 bg-ivory-50 px-2 py-0.5 text-[10px] font-bold uppercase text-charcoal-700">
-                        {tx.status}
-                      </span>
-                    </td>
-                    <td className="py-2.5 pr-3 text-right font-semibold text-charcoal-900">
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={tx.status} />
+                    </TableCell>
+                    <TableCell align="right" className="font-medium tabular-nums">
                       {formatGhsPesewas(tx.amountPesewas)}
-                    </td>
-                    <td className="py-2.5 text-right text-warm-500">
+                    </TableCell>
+                    <TableCell align="right" className="text-muted-foreground">
                       {tx.paymentDate ? new Date(tx.paymentDate).toLocaleDateString() : '—'}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
                 {(metrics?.recentTransactions?.length ?? 0) === 0 && (
-                  <tr>
-                    <td colSpan={7} className="py-8 text-center text-xs font-medium text-warm-500">
+                  <TableEmptyRow colSpan={7}>
+                    <span className="text-sm text-muted-foreground">
                       No payment transactions recorded in this period.
-                    </td>
-                  </tr>
+                    </span>
+                  </TableEmptyRow>
                 )}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+          </TableContainer>
         </section>
 
-        <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
+        <section className={sectionPanel}>
           <div className="flex items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 text-sm font-bold text-charcoal-900">
-              <Activity className="h-4 w-4 text-forest-700" /> Recent platform activity
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <Activity className="h-4 w-4 text-primary" aria-hidden="true" /> Recent platform activity
             </h3>
-            <Link href="/super-admin/audit" className="inline-flex items-center gap-1 text-xs font-semibold text-forest-700 hover:underline">
-              Audit log <ArrowRight size={13} />
+            <Link href="/super-admin/audit" className={linkActionClass}>
+              Audit log <ArrowRight size={13} aria-hidden="true" />
             </Link>
           </div>
           <div className="mt-3 space-y-2">
             {(metrics?.recentAuditLogs || []).slice(0, 8).map((log: any) => (
-              <div key={log.id} className="rounded-xl border border-warm-200/70 bg-ivory-50/60 px-3 py-2.5">
-                <p className="truncate text-xs font-semibold text-charcoal-900">
+              <div key={log.id} className="rounded-surface border border-border bg-muted/30 px-3 py-2.5">
+                <p className="truncate text-sm font-medium text-foreground">
                   {String(log.action || '').replace(/_/g, ' ')}
                 </p>
-                <p className="mt-0.5 truncate text-[11px] font-medium text-warm-500">
+                <p className="mt-0.5 truncate text-xs font-medium text-muted-foreground">
                   {log.actor?.email || log.userId || 'System'} · {relativeTime(log.createdAt)}
                 </p>
               </div>
             ))}
             {(metrics?.recentAuditLogs?.length ?? 0) === 0 && (
-              <p className="py-6 text-center text-xs font-medium text-warm-500">
+              <p className="py-6 text-center text-sm text-muted-foreground">
                 No audit activity recorded in this period.
               </p>
             )}
@@ -622,20 +622,20 @@ function KpiCard({
     tone === 'warning'
       ? 'bg-warning-50 text-warning-800 border-warning-200'
       : tone === 'success'
-        ? 'bg-success-50 text-success-800 border-success-200'
-        : 'bg-forest-50 text-forest-700 border-forest-200';
+        ? 'bg-success-50 text-success-700 border-success-200'
+        : 'bg-accent text-primary border-border';
   return (
     <Link
       href={href}
-      className="group rounded-2xl border border-warm-200 bg-card p-5 shadow-xs transition-colors hover:border-forest-300"
+      className="surface-panel group p-5 transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
     >
       <div className="flex items-start justify-between gap-3">
-        <div className={`rounded-lg border p-2 ${toneClass}`}>{icon}</div>
-        <ArrowUpRight className="h-4 w-4 text-warm-300 transition-colors group-hover:text-forest-700" />
+        <div className={`rounded-control border p-2 ${toneClass}`}>{icon}</div>
+        <ArrowUpRight className="h-4 w-4 text-muted-foreground transition-colors group-hover:text-primary" aria-hidden="true" />
       </div>
-      <p className="mt-4 text-xs font-semibold text-warm-500">{title}</p>
-      <p className="mt-1 text-2xl font-bold tracking-tight text-charcoal-900">{value}</p>
-      {subtitle && <p className="mt-1 text-[11px] font-medium text-warm-500">{subtitle}</p>}
+      <p className="mt-4 text-xs font-medium text-muted-foreground">{title}</p>
+      <p className="mt-1 text-2xl font-semibold tracking-tight text-foreground">{value}</p>
+      {subtitle && <p className="mt-1 text-xs font-medium text-muted-foreground">{subtitle}</p>}
     </Link>
   );
 }
@@ -660,17 +660,17 @@ function BillingTile({
         ? 'text-success-700'
         : tone === 'danger'
           ? 'text-danger-700'
-          : 'text-forest-700';
+          : 'text-primary';
   return (
     <Link
       href={href}
-      className="rounded-xl border border-warm-200 bg-card px-4 py-3.5 shadow-xs transition-colors hover:border-forest-300"
+      className="surface-panel block px-4 py-3.5 transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold text-warm-500">{label}</span>
+        <span className="text-xs font-medium text-muted-foreground">{label}</span>
         <span className={toneClass}>{icon}</span>
       </div>
-      <p className="mt-1.5 truncate text-lg font-bold tracking-tight text-charcoal-900">
+      <p className="mt-1.5 truncate text-lg font-semibold tracking-tight text-foreground">
         {value}
       </p>
     </Link>
@@ -691,14 +691,14 @@ function QuickLink({
   return (
     <Link
       href={href}
-      className="group flex items-center gap-3 rounded-xl border border-warm-200/80 bg-ivory-50/60 px-3 py-2.5 transition-colors hover:border-forest-300 hover:bg-forest-50/50"
+      className="group flex items-center gap-3 rounded-surface border border-border bg-muted/30 px-3 py-2.5 transition-colors hover:border-primary/40 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
     >
-      <span className="rounded-lg bg-forest-50 p-2 text-forest-700">{icon}</span>
+      <span className="rounded-control bg-accent p-2 text-primary">{icon}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-xs font-semibold text-charcoal-900">{label}</span>
-        <span className="block truncate text-[11px] font-medium text-warm-500">{detail}</span>
+        <span className="block truncate text-sm font-medium text-foreground">{label}</span>
+        <span className="block truncate text-xs font-medium text-muted-foreground">{detail}</span>
       </span>
-      <ArrowRight className="h-4 w-4 text-warm-300 group-hover:text-forest-700" />
+      <ArrowRight className="h-4 w-4 text-muted-foreground transition-colors group-hover:text-primary" aria-hidden="true" />
     </Link>
   );
 }
@@ -706,9 +706,9 @@ function QuickLink({
 function SystemHealthCard({ health }: any) {
   const services = health?.services || {};
   return (
-    <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
-      <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-warm-500">
-        <Server size={15} className="text-forest-700" /> Infrastructure health
+    <section className={sectionPanel}>
+      <h3 className="flex items-center gap-2 text-overline">
+        <Server size={15} className="text-primary" aria-hidden="true" /> Infrastructure health
       </h3>
       <div className="mt-3 space-y-2">
         <HealthItem label="API services" status={services.api || 'ok'} />
@@ -723,14 +723,15 @@ function SystemHealthCard({ health }: any) {
 function HealthItem({ label, status }: { label: string; status: string }) {
   const healthy = ['up', 'ok', 'operational'].includes(String(status).toLowerCase());
   return (
-    <div className="flex items-center justify-between rounded-xl border border-warm-200/70 bg-ivory-50/60 px-3 py-2.5">
-      <span className="text-xs font-semibold text-charcoal-800">{label}</span>
+    <div className="flex items-center justify-between rounded-surface border border-border bg-muted/30 px-3 py-2.5">
+      <span className="text-sm font-medium text-foreground">{label}</span>
       <div className="flex items-center gap-2">
-        <span className="text-[10px] font-semibold uppercase text-warm-500">
+        <span className="text-2xs font-semibold uppercase text-muted-foreground">
           {status || 'OK'}
         </span>
         <span
           className={`h-2 w-2 rounded-full ${healthy ? 'bg-success-500' : 'bg-warning-500'}`}
+          aria-hidden="true"
         />
       </div>
     </div>
@@ -745,39 +746,33 @@ function QueueStatusCard({ queues }: any) {
     (notifications.completed || 0) +
     (notifications.failed || 0);
   return (
-    <section className="rounded-2xl border border-charcoal-800 bg-charcoal-950 p-5 text-white shadow-xs">
-      <div className="flex items-center justify-between">
-        <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-sage-200">
-          <Activity size={15} className="text-sage-300" /> Notification queue
+    <section className={sectionPanel}>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-overline">
+          <Activity size={15} className="text-primary" aria-hidden="true" /> Notification queue
         </h3>
-        <span
-          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-            queues?.available
-              ? 'bg-emerald-500/15 text-emerald-300'
-              : 'bg-amber-500/15 text-amber-300'
-          }`}
-        >
+        <Badge variant={queues?.available ? 'success' : 'warning'} className="uppercase">
           {queues?.available ? 'Redis active' : 'Fallback'}
-        </span>
+        </Badge>
       </div>
 
       {queues?.available === false && (
-        <p className="mt-3 rounded-lg bg-white/10 p-2.5 text-[11px] font-medium text-warm-300">
+        <p className="mt-3 rounded-control border border-warning-200 bg-warning-50 p-2.5 text-xs font-medium text-warning-800">
           {queues.reason}
         </p>
       )}
 
       <div className="mt-4 space-y-3">
-        <QueueRow label="Waiting jobs" value={notifications.waiting} total={total} color="bg-forest-400" />
-        <QueueRow label="Active jobs" value={notifications.active} total={total} color="bg-amber-400" />
-        <QueueRow label="Failed jobs" value={notifications.failed} total={total} color="bg-danger-400" />
+        <QueueRow label="Waiting jobs" value={notifications.waiting} total={total} color="bg-primary" />
+        <QueueRow label="Active jobs" value={notifications.active} total={total} color="bg-warning-500" />
+        <QueueRow label="Failed jobs" value={notifications.failed} total={total} color="bg-danger-500" />
       </div>
 
       <Link
         href="/super-admin/monitoring"
-        className="mt-4 block text-center text-[11px] font-semibold text-sage-300 hover:text-white hover:underline"
+        className={`${linkActionClass} mt-4 flex justify-center`}
       >
-        Open monitoring →
+        Open monitoring <ArrowRight size={12} aria-hidden="true" />
       </Link>
     </section>
   );
@@ -797,10 +792,10 @@ function QueueRow({
   return (
     <div>
       <div className="flex items-center justify-between text-xs">
-        <span className="font-medium text-warm-300">{label}</span>
-        <span className="font-semibold text-white">{value ?? 0}</span>
+        <span className="font-medium text-muted-foreground">{label}</span>
+        <span className="font-semibold tabular-nums text-foreground">{value ?? 0}</span>
       </div>
-      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
         <div
           className={`${color} h-1.5 rounded-full transition-all duration-300`}
           style={{ width: `${total ? Math.min(100, ((value || 0) / total) * 100) : 0}%` }}
@@ -812,13 +807,13 @@ function QueueRow({
 
 function RecentSchoolsCard({ schools }: { schools: any[] }) {
   return (
-    <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
-      <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-warm-500">
-        <Building2 className="h-4 w-4 text-forest-700" /> Recently provisioned
+    <section className={sectionPanel}>
+      <h3 className="flex items-center gap-2 text-overline">
+        <Building2 className="h-4 w-4 text-primary" aria-hidden="true" /> Recently provisioned
       </h3>
       <div className="mt-3 space-y-2">
         {schools.length === 0 && (
-          <p className="py-6 text-center text-xs font-medium text-warm-500">
+          <p className="py-6 text-center text-sm text-muted-foreground">
             No schools registered yet.
           </p>
         )}
@@ -826,22 +821,20 @@ function RecentSchoolsCard({ schools }: { schools: any[] }) {
           <Link
             key={school.id}
             href={`/super-admin/schools/${school.id}`}
-            className="group flex items-center gap-3 rounded-xl border border-warm-200/70 bg-ivory-50/60 p-3 transition-colors hover:border-forest-300 hover:bg-forest-50/40"
+            className="group flex items-center gap-3 rounded-surface border border-border bg-muted/30 p-3 transition-colors hover:border-primary/40 hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-forest-700 text-xs font-bold text-white">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-primary text-xs font-semibold text-primary-foreground">
               {school.name?.[0] || 'S'}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-semibold text-charcoal-900">
+              <span className="block truncate text-sm font-medium text-foreground">
                 {school.name}
               </span>
-              <span className="mt-0.5 block truncate text-[11px] font-medium text-warm-500">
+              <span className="mt-0.5 block truncate text-xs font-medium text-muted-foreground">
                 Provisioned {relativeTime(school.createdAt)}
               </span>
             </span>
-            <span className="shrink-0 rounded-full border border-forest-200 bg-forest-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-forest-800">
-              {school.status}
-            </span>
+            <StatusBadge status={school.status} className="shrink-0" />
           </Link>
         ))}
       </div>
@@ -851,25 +844,25 @@ function RecentSchoolsCard({ schools }: { schools: any[] }) {
 
 function SecurityAlertsCard({ events }: { events: any[] }) {
   return (
-    <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
-      <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-warm-500">
-        <ShieldCheck size={15} className="text-warning-700" /> Recent security events
+    <section className={sectionPanel}>
+      <h3 className="flex items-center gap-2 text-overline">
+        <ShieldCheck size={15} className="text-warning-700" aria-hidden="true" /> Recent security events
       </h3>
       <div className="mt-3 space-y-2">
         {events.length === 0 && (
-          <p className="py-6 text-center text-xs font-medium text-warm-500">
+          <p className="py-6 text-center text-sm text-muted-foreground">
             No security events recorded.
           </p>
         )}
         {events.slice(0, 3).map((event: any) => (
           <div
             key={event.id}
-            className="space-y-1 rounded-xl border border-warning-200/70 bg-warning-50/50 p-3"
+            className="space-y-1 rounded-surface border border-warning-200 bg-warning-50/50 p-3"
           >
-            <p className="text-xs font-semibold text-warning-900">
+            <p className="text-sm font-semibold text-foreground">
               {event.eventType?.replace(/_/g, ' ')}
             </p>
-            <p className="text-[11px] font-medium text-warning-800">
+            <p className="text-xs font-medium text-muted-foreground">
               {event.user?.email || 'System User'} • {relativeTime(event.createdAt)}
             </p>
           </div>

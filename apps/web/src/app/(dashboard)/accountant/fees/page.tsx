@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
@@ -159,9 +160,12 @@ export default function FeeManagementPage() {
     if (archivingId) return;
     if (
       status === 'ARCHIVED' &&
-      !window.confirm(
-        `Archive “${structure.name}”? It stays on record but cannot be used for new invoices.`,
-      )
+      !(await confirmAction({
+        title: `Archive “${structure.name}”?`,
+        description: 'It stays on record but cannot be used for new invoices.',
+        confirmLabel: 'Archive structure',
+        variant: 'danger',
+      }))
     ) {
       return;
     }

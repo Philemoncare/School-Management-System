@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
@@ -224,7 +225,16 @@ export default function TeacherTasksPage() {
   };
 
   const handleDelete = async (taskId: string) => {
-    if (!window.confirm('Are you sure you want to delete this task?')) return;
+    if (
+      !(await confirmAction({
+        title: 'Delete this task?',
+        description: 'This cannot be undone.',
+        confirmLabel: 'Delete task',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     setError('');
     try {
       await apiFetch(`/teacher-tasks/${taskId}`, { method: 'DELETE' });

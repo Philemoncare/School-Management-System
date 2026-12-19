@@ -61,6 +61,30 @@ const sizeStyles: Record<ButtonSize, string> = {
   icon: "h-10 w-10",
 };
 
+/**
+ * Shared button classes so links that navigate can look and focus like a
+ * button without nesting a `<button>` inside an `<a>`.
+ */
+export function buttonVariants({
+  variant = "primary",
+  size = "md",
+  fullWidth = false,
+  className,
+}: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  fullWidth?: boolean;
+  className?: string;
+} = {}) {
+  return cn(
+    baseStyles,
+    variantStyles[variant],
+    sizeStyles[size],
+    fullWidth && "w-full",
+    className
+  );
+}
+
 export function Button({
   children,
   variant = "primary",
@@ -88,13 +112,12 @@ export function Button({
       disabled={disabled || isLoading}
       aria-busy={isLoading || undefined}
       onClick={onClick}
-      className={cn(
-        baseStyles,
-        variantStyles[variant],
-        sizeStyles[size],
-        fullWidth && "w-full",
-        className
-      )}
+      className={buttonVariants({
+        variant,
+        size,
+        fullWidth,
+        className,
+      })}
       {...props}
     >
       {isLoading ? (

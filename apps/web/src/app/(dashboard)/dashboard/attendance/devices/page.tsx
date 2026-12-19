@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import Link from 'next/link';
@@ -347,9 +348,13 @@ export default function FingerprintAttendancePage() {
 
   async function rotateToken(device: DeviceRow) {
     if (
-      !window.confirm(
-        'Rotate this device token? Any middleware using the old token will stop working until it is updated.',
-      )
+      !(await confirmAction({
+        title: 'Rotate device token?',
+        description:
+          'Any middleware using the old token will stop working until it is updated.',
+        confirmLabel: 'Rotate token',
+        variant: 'danger',
+      }))
     ) {
       return;
     }
@@ -370,9 +375,13 @@ export default function FingerprintAttendancePage() {
 
   async function deleteDevice(device: DeviceRow) {
     if (
-      !window.confirm(
-        `Remove “${device.name}”? Its fingerprint mappings and punch log will be deleted. Attendance records stay intact.`,
-      )
+      !(await confirmAction({
+        title: `Remove “${device.name}”?`,
+        description:
+          'Its fingerprint mappings and punch log will be deleted. Attendance records stay intact.',
+        confirmLabel: 'Remove device',
+        variant: 'danger',
+      }))
     ) {
       return;
     }
@@ -444,9 +453,12 @@ export default function FingerprintAttendancePage() {
 
   async function removeEnrollment(enrollment: EnrollmentRow) {
     if (
-      !window.confirm(
-        `Remove ${enrollment.student.firstName} ${enrollment.student.lastName} from this device?`,
-      )
+      !(await confirmAction({
+        title: `Remove ${enrollment.student.firstName} ${enrollment.student.lastName} from this device?`,
+        description: 'The student will need to be enrolled again to use this device.',
+        confirmLabel: 'Remove student',
+        variant: 'danger',
+      }))
     ) {
       return;
     }
@@ -462,9 +474,12 @@ export default function FingerprintAttendancePage() {
 
   async function finalizeDay() {
     if (
-      !window.confirm(
-        'Mark every enrolled student without a record today as absent? Manual and fingerprint records are left untouched.',
-      )
+      !(await confirmAction({
+        title: 'Finalize today’s attendance?',
+        description:
+          'Mark every enrolled student without a record today as absent? Manual and fingerprint records are left untouched.',
+        confirmLabel: 'Mark absentees',
+      }))
     ) {
       return;
     }
@@ -524,9 +539,13 @@ export default function FingerprintAttendancePage() {
 
   async function purgeExpired() {
     if (
-      !window.confirm(
-        'Delete fingerprint punches, sync logs and expired mappings older than the school retention window? Attendance register records are kept.',
-      )
+      !(await confirmAction({
+        title: 'Purge expired biometric data?',
+        description:
+          'Delete fingerprint punches, sync logs and expired mappings older than the school retention window? Attendance register records are kept.',
+        confirmLabel: 'Purge data',
+        variant: 'danger',
+      }))
     ) {
       return;
     }

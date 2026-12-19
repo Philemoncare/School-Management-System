@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
@@ -68,9 +69,12 @@ export default function SuperAdminBackupsPage() {
 
   async function startBackup() {
     if (
-      !window.confirm(
-        'Start a full PostgreSQL platform backup now? This creates a database dump on the API server and may take time on large datasets.',
-      )
+      !(await confirmAction({
+        title: 'Start a platform backup?',
+        description:
+          'This creates a full PostgreSQL database dump on the API server and may take time on large datasets.',
+        confirmLabel: 'Start backup',
+      }))
     ) {
       return;
     }
@@ -93,9 +97,11 @@ export default function SuperAdminBackupsPage() {
 
   async function verifyBackup(backup: any) {
     if (
-      !window.confirm(
-        `Verify the archive listing for backup ${backup.filename}? This checks readability only and does not restore data.`,
-      )
+      !(await confirmAction({
+        title: 'Verify backup archive?',
+        description: `Verify the archive listing for backup ${backup.filename}? This checks readability only and does not restore data.`,
+        confirmLabel: 'Verify backup',
+      }))
     ) {
       return;
     }

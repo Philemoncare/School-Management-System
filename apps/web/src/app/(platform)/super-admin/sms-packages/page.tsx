@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
@@ -176,7 +177,16 @@ export default function SmsPackagesPage() {
   }
 
   async function archivePackage(pkg: SmsPackage) {
-    if (!window.confirm(`Archive SMS package "${pkg.name}"? This cannot be undone if there are active purchases.`)) return;
+    if (
+      !(await confirmAction({
+        title: `Archive SMS package "${pkg.name}"?`,
+        description: 'This cannot be undone if there are active purchases.',
+        confirmLabel: 'Archive package',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     setBusy(pkg.id);
     setError('');
     try {

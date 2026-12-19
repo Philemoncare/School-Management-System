@@ -179,25 +179,26 @@ export default function SubjectsPage() {
 
       <FilterBar activeCount={activeFilters} onReset={resetFilters}>
         <SearchField
+          label="Search"
           value={search}
           onValueChange={setSearch}
           placeholder="Search by subject name, code or short name"
           aria-label="Search subjects"
-          containerClassName="sm:w-80"
+          containerClassName="flex-1 min-w-[240px]"
         />
         <Select
           label="Type"
           value={typeFilter}
           onChange={(event) => setTypeFilter(event.target.value)}
           options={TYPE_FILTERS}
-          className="sm:w-48"
+          containerClassName="w-full sm:w-48"
         />
         <Select
           label="Status"
           value={statusFilter}
           onChange={(event) => setStatusFilter(event.target.value)}
           options={STATUS_FILTERS}
-          className="sm:w-48"
+          containerClassName="w-full sm:w-48"
         />
       </FilterBar>
 

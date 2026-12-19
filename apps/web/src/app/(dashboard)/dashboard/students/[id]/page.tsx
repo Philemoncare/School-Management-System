@@ -1,5 +1,6 @@
-﻿'use client';
+'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -566,8 +567,15 @@ export default function StudentProfilePage() {
                         {canLinkGuardian && (
                           <button
                             type="button"
-                            onClick={() => {
-                              if (window.confirm(`Remove ${link.guardian.firstName} ${link.guardian.lastName} as a guardian for this student?`)) {
+                            onClick={async () => {
+                              if (
+                                await confirmAction({
+                                  title: 'Remove guardian link?',
+                                  description: `Remove ${link.guardian.firstName} ${link.guardian.lastName} as a guardian for this student?`,
+                                  confirmLabel: 'Remove guardian',
+                                  variant: 'danger',
+                                })
+                              ) {
                                 removeGuardian(link.guardianId);
                               }
                             }}

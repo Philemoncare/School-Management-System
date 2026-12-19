@@ -88,7 +88,12 @@ export function AuthenticatedLayout({
         ['--school-secondary' as any]: secondaryColor,
       }}
       renderSidebar={(sidebarProps) => <Sidebar {...sidebarProps} />}
-      renderHeader={({ toggleMobileMenu }) => <TopBar toggleMobileMenu={toggleMobileMenu} />}
+      renderHeader={({ toggleMobileMenu, isMobileMenuOpen }) => (
+        <TopBar
+          toggleMobileMenu={toggleMobileMenu}
+          isMobileMenuOpen={isMobileMenuOpen}
+        />
+      )}
       breadcrumbs={<Breadcrumbs />}
       mobileNav={<MobileNavigation />}
       overlays={

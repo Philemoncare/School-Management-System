@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
@@ -105,7 +106,15 @@ export default function VisitorsPage() {
   }, [visitors, search]);
 
   async function checkOut(visitId: string, name: string) {
-    if (!window.confirm(`Check out ${name}? This closes the current visit.`)) return;
+    if (
+      !(await confirmAction({
+        title: `Check out ${name}?`,
+        description: 'This closes the current visit.',
+        confirmLabel: 'Check out',
+      }))
+    ) {
+      return;
+    }
     setCheckingOutId(visitId);
     try {
       await apiFetch(`/front-office/visitors/check-out/${visitId}`, { method: 'PATCH' });

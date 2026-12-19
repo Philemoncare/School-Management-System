@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
@@ -115,7 +116,11 @@ export default function ReceptionistDashboardPage() {
 
   async function checkOut(visit: OnCampusVisit) {
     if (
-      !window.confirm(`Check out ${visit.visitor.fullName}? This closes the current visit.`)
+      !(await confirmAction({
+        title: `Check out ${visit.visitor.fullName}?`,
+        description: 'This closes the current visit.',
+        confirmLabel: 'Check out',
+      }))
     ) {
       return;
     }

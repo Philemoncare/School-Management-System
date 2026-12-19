@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
@@ -121,7 +122,12 @@ export default function AppointmentsPage() {
     if (updatingId) return;
     if (
       status === 'CANCELLED' &&
-      !window.confirm(`Cancel the appointment for ${appointment.visitorName}?`)
+      !(await confirmAction({
+        title: 'Cancel this appointment?',
+        description: `Cancel the appointment for ${appointment.visitorName}?`,
+        confirmLabel: 'Cancel appointment',
+        variant: 'danger',
+      }))
     ) {
       return;
     }

@@ -34,11 +34,11 @@ export function FilterBar({
       role="group"
       aria-label="Filters"
       className={cn(
-        "flex flex-col gap-3 rounded-surface border border-border bg-muted p-3 sm:flex-row sm:flex-wrap sm:items-end",
+        "flex flex-col gap-3 rounded-surface border border-border bg-muted/40 p-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between",
         className
       )}
     >
-      <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+      <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end min-w-0">
         {children}
       </div>
 
@@ -48,7 +48,7 @@ export function FilterBar({
           size="sm"
           onClick={onReset}
           disabled={activeCount === 0}
-          className="shrink-0 self-start sm:self-auto"
+          className="shrink-0 self-start sm:self-end mb-0.5"
         >
           {resetLabel}
           {activeCount > 0 && (

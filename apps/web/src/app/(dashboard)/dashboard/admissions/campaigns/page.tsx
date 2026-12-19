@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Plus, Loader2, AlertCircle, CalendarDays, ExternalLink } from 'lucide-react';
@@ -46,7 +47,15 @@ export default function AdmissionsCampaignsPage() {
   }, [load]);
 
   async function updateStatus(campaign: any, status: string) {
-    if (status === 'CLOSED' && !window.confirm(`Close "${campaign.name}"? Public applications will stop immediately.`)) {
+    if (
+      status === 'CLOSED' &&
+      !(await confirmAction({
+        title: `Close "${campaign.name}"?`,
+        description: 'Public applications will stop immediately.',
+        confirmLabel: 'Close campaign',
+        variant: 'danger',
+      }))
+    ) {
       return;
     }
     setBusyId(campaign.id);

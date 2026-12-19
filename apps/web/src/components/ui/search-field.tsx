@@ -3,7 +3,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { controlClassName, controlHeightClassName } from "./field";
+import { Field, controlClassName, controlHeightClassName } from "./field";
 
 /**
  * Search input with a leading icon, a clear button and optional debouncing.
@@ -15,6 +15,7 @@ import { controlClassName, controlHeightClassName } from "./field";
 
 export interface SearchFieldProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "onChange" | "value"> {
+  label?: React.ReactNode;
   value?: string;
   /** Called on every keystroke when `debounceMs` is 0, otherwise after the pause. */
   onValueChange?: (value: string) => void;
@@ -29,6 +30,7 @@ export interface SearchFieldProps
 }
 
 export function SearchField({
+  label,
   value,
   onValueChange,
   debounceMs = 0,
@@ -70,8 +72,8 @@ export function SearchField({
     timer.current = setTimeout(() => onValueChange(next), debounceMs);
   }
 
-  return (
-    <div className={cn("relative", fullWidth ? "w-full" : "w-auto", containerClassName)}>
+  const inputElement = (
+    <div className={cn("relative", fullWidth ? "w-full" : "w-auto", !label && containerClassName)}>
       <Search
         className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
         aria-hidden="true"
@@ -85,7 +87,7 @@ export function SearchField({
         className={cn(
           controlClassName,
           controlHeightClassName,
-          "pl-9 pr-9",
+          "pl-9 pr-9 w-full",
           // The native clear affordance duplicates our own button.
           "[&::-webkit-search-cancel-button]:appearance-none",
           className
@@ -108,4 +110,14 @@ export function SearchField({
       ) : null}
     </div>
   );
+
+  if (label) {
+    return (
+      <Field label={label} htmlFor={inputId} className={containerClassName}>
+        {() => inputElement}
+      </Field>
+    );
+  }
+
+  return inputElement;
 }

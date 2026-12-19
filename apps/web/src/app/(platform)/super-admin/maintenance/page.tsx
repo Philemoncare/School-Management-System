@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction, promptAction } from '@/components/ui/confirm-dialog';
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import {
@@ -136,10 +137,29 @@ export default function SuperAdminMaintenance() {
 
   async function updateStatus(window: any, status: string) {
     const label = status.toLowerCase().replace('_', ' ');
-    if (!window.confirm(`Mark "${window.title}" as ${label}?`)) return;
-    const reason = status === 'CANCELLED'
-      ? window.prompt('Reason for cancelling this maintenance window:') || undefined
-      : undefined;
+    if (
+      !(await confirmAction({
+        title: `Mark "${window.title}" as ${label}?`,
+        confirmLabel: `Mark as ${label}`,
+        variant: status === 'CANCELLED' ? 'danger' : 'primary',
+      }))
+    ) {
+      return;
+    }
+    let reason: string | undefined;
+    if (status === 'CANCELLED') {
+      const input = await promptAction({
+        title: 'Reason for cancelling',
+        description: `Mark "${window.title}" as cancelled.`,
+        label: 'Reason',
+        placeholder: 'Explain why this maintenance window is cancelled',
+        confirmLabel: 'Cancel window',
+        cancelLabel: 'Keep window',
+        variant: 'danger',
+      });
+      if (input === null) return;
+      reason = input || undefined;
+    }
     setBusy(window.id);
     setError('');
     try {
@@ -165,7 +185,15 @@ export default function SuperAdminMaintenance() {
   }
 
   async function broadcast(window: any) {
-    if (!window.confirm(`Send a real email broadcast for "${window.title}" to the targeted school administrators?`)) return;
+    if (
+      !(await confirmAction({
+        title: 'Send email broadcast?',
+        description: `Send a real email notification for "${window.title}" to the targeted school administrators?`,
+        confirmLabel: 'Send broadcast',
+      }))
+    ) {
+      return;
+    }
     setBusy(`broadcast-${window.id}`);
     setResult(null);
     setError('');

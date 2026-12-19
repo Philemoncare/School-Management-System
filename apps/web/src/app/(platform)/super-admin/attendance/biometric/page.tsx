@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import { Button } from '@/components/ui/button';
@@ -261,7 +262,15 @@ export default function SuperAdminBiometricPage() {
       showFeedback('ERROR', 'Only a platform super admin can change integration settings.');
       return;
     }
-    if (!window.confirm('Save biometric integration configuration for the platform?')) return;
+    if (
+      !(await confirmAction({
+        title: 'Save biometric settings?',
+        description: 'Save biometric integration configuration for the platform?',
+        confirmLabel: 'Save settings',
+      }))
+    ) {
+      return;
+    }
     setSavingSettings(true);
     try {
       const result = await apiFetch('/super-admin/attendance/biometric/settings', {

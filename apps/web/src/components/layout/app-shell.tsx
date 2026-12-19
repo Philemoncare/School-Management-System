@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export interface AppShellProps {
@@ -10,7 +10,10 @@ export interface AppShellProps {
     onClose?: () => void;
     onToggleCollapse?: () => void;
   }) => React.ReactNode;
-  renderHeader: (props: { toggleMobileMenu: () => void }) => React.ReactNode;
+  renderHeader: (props: {
+    toggleMobileMenu: () => void;
+    isMobileMenuOpen: boolean;
+  }) => React.ReactNode;
   /** Rendered above the page content, e.g. breadcrumbs. */
   breadcrumbs?: React.ReactNode;
   /** Bottom tab bar, shown on small screens only. */
@@ -46,20 +49,60 @@ export function AppShell({
 }: AppShellProps) {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const mobileDrawerRef = useRef<HTMLDivElement>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
+
+  const openMobileMenu = () => {
+    previouslyFocusedRef.current = document.activeElement as HTMLElement | null;
+    setIsMobileMenuOpen(true);
+  };
 
   useEffect(() => {
     if (!isMobileMenuOpen) return;
 
+    const drawer = mobileDrawerRef.current;
+    const getFocusable = () =>
+      Array.from(
+        drawer?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      ).filter((element) => element.offsetParent !== null);
+
+    const focusTimer = window.setTimeout(() => {
+      getFocusable()[0]?.focus();
+    }, 0);
+
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsMobileMenuOpen(false);
+      if (event.key === "Escape") {
+        setIsMobileMenuOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusable = getFocusable();
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+
+      if (event.shiftKey && (active === first || !drawer?.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
+
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
+      window.clearTimeout(focusTimer);
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleKeyDown);
+      previouslyFocusedRef.current?.focus?.();
     };
   }, [isMobileMenuOpen]);
 
@@ -89,11 +132,15 @@ export function AppShell({
       </aside>
 
       <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-        {renderHeader({ toggleMobileMenu: () => setIsMobileMenuOpen(true) })}
+        {renderHeader({
+          toggleMobileMenu: openMobileMenu,
+          isMobileMenuOpen,
+        })}
 
         <main
           id="main-content"
-          className="relative flex-1 overflow-x-hidden overflow-y-auto bg-background"
+          tabIndex={-1}
+          className="relative flex-1 overflow-x-hidden overflow-y-auto bg-background focus:outline-none"
         >
           <div className="mx-auto w-full max-w-content p-4 sm:p-6 lg:p-8">
             {breadcrumbs && <div className="mb-4">{breadcrumbs}</div>}
@@ -116,6 +163,8 @@ export function AppShell({
             aria-hidden="true"
           />
           <div
+            ref={mobileDrawerRef}
+            id="mobile-navigation-drawer"
             role="dialog"
             aria-modal="true"
             aria-label={drawerLabel}

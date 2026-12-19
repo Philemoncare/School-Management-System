@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
@@ -356,7 +357,16 @@ export default function TeacherStudentGrowthPage() {
   }
 
   async function deleteFeedback(id: string) {
-    if (!window.confirm('Delete this feedback? Students and guardians will no longer see it.')) return;
+    if (
+      !(await confirmAction({
+        title: 'Delete this feedback?',
+        description: 'Students and guardians will no longer see it.',
+        confirmLabel: 'Delete feedback',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     setBusyId(id);
     try {
       await apiFetch(`/student-progress/feedback/${id}`, { method: 'DELETE' });
@@ -371,7 +381,16 @@ export default function TeacherStudentGrowthPage() {
 
   async function deleteAchievement(id: string) {
     if (!selectedStudentId) return;
-    if (!window.confirm('Delete this achievement record?')) return;
+    if (
+      !(await confirmAction({
+        title: 'Delete this achievement record?',
+        description: 'This cannot be undone.',
+        confirmLabel: 'Delete achievement',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     setBusyId(id);
     try {
       await apiFetch(`/student-progress/students/${selectedStudentId}/achievements/${id}`, { method: 'DELETE' });
@@ -385,7 +404,16 @@ export default function TeacherStudentGrowthPage() {
   }
 
   async function deleteResource(id: string) {
-    if (!window.confirm('Delete this learning resource? It will be removed from the student portal.')) return;
+    if (
+      !(await confirmAction({
+        title: 'Delete this learning resource?',
+        description: 'It will be removed from the student portal.',
+        confirmLabel: 'Delete resource',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     setBusyId(id);
     try {
       await apiFetch(`/student-progress/resources/${id}`, { method: 'DELETE' });

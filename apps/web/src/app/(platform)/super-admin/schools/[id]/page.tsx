@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction, promptAction } from '@/components/ui/confirm-dialog';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -182,11 +183,24 @@ export default function SchoolDetailPage() {
     }
     let reason = '';
     if (status === 'SUSPENDED' || status === 'REJECTED') {
-      const input = window.prompt(`Reason for marking ${school.name} as ${status}:`);
+      const input = await promptAction({
+        title: `Mark ${school.name} as ${status.toLowerCase()}?`,
+        label: 'Reason',
+        placeholder: `Reason for marking ${school.name} as ${status}`,
+        required: true,
+        minLength: 3,
+        confirmLabel: status === 'SUSPENDED' ? 'Suspend school' : 'Reject school',
+        variant: 'danger',
+      });
       if (!input) return;
       reason = input;
     } else if (
-      !window.confirm(`Change ${school.name} status to ${status}?`)
+      !(await confirmAction({
+        title: `Change ${school.name} status?`,
+        description: `Change ${school.name} status to ${status}?`,
+        confirmLabel: `Mark as ${status.toLowerCase()}`,
+        variant: 'danger',
+      }))
     ) {
       return;
     }
@@ -319,7 +333,15 @@ export default function SchoolDetailPage() {
   }
 
   async function resendApprovalNotice() {
-    if (!window.confirm(`Resend the approval notice to ${school.name}'s admin by email and SMS?`)) return;
+    if (
+      !(await confirmAction({
+        title: 'Resend approval notice?',
+        description: `Resend the approval notice to ${school.name}'s admin by email and SMS?`,
+        confirmLabel: 'Resend notice',
+      }))
+    ) {
+      return;
+    }
     setBusy('approval-notice');
     setError('');
     try {
@@ -350,7 +372,16 @@ export default function SchoolDetailPage() {
     }
   }
 
-  async function sendReset(userId: string, email: string) {    if (!window.confirm(`Send a secure password reset email to ${email}?`)) return;
+  async function sendReset(userId: string, email: string) {
+    if (
+      !(await confirmAction({
+        title: 'Send password reset?',
+        description: `Send a secure password reset email to ${email}?`,
+        confirmLabel: 'Send reset email',
+      }))
+    ) {
+      return;
+    }
     setBusy(`reset-${userId}`);
     setError('');
     try {
@@ -366,7 +397,16 @@ export default function SchoolDetailPage() {
   }
 
   async function voidInvoice(invoiceId: string) {
-    if (!window.confirm('Void this platform invoice? This cannot be undone.')) return;
+    if (
+      !(await confirmAction({
+        title: 'Void this platform invoice?',
+        description: 'This cannot be undone.',
+        confirmLabel: 'Void invoice',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     setBusy(`invoice-${invoiceId}`);
     try {
       await apiFetch(`/super-admin/billing/invoices/${invoiceId}/void`, { method: 'POST' });

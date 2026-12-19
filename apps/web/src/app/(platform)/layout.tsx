@@ -96,15 +96,18 @@ export default function PlatformLayout({ children }: PlatformLayoutProps) {
         "data-platform-portal": "true",
       }}
       renderSidebar={(sidebarProps) => <Sidebar {...sidebarProps} />}
-      renderHeader={({ toggleMobileMenu }) => (
+      renderHeader={({ toggleMobileMenu, isMobileMenuOpen }) => (
         <header className="sticky top-0 z-sticky flex h-topbar shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
+              type="button"
               onClick={toggleMobileMenu}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 md:hidden"
               aria-label="Open navigation menu"
+              aria-expanded={isMobileMenuOpen}
+              aria-controls="mobile-navigation-drawer"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <div className="flex items-center md:hidden">
               <BrandMark size={28} />

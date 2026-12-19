@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -205,9 +206,12 @@ export default function SuperAdminRevenue() {
 
   async function voidInvoice(invoice: any) {
     if (
-      !window.confirm(
-        `Void invoice ${invoice.invoiceNumber} for ${invoice.school?.name || 'this school'}? This cannot be undone.`,
-      )
+      !(await confirmAction({
+        title: `Void invoice ${invoice.invoiceNumber}?`,
+        description: `Void this invoice for ${invoice.school?.name || 'this school'}? This cannot be undone.`,
+        confirmLabel: 'Void invoice',
+        variant: 'danger',
+      }))
     ) {
       return;
     }

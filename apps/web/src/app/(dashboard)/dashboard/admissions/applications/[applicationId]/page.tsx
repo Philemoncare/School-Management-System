@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { apiFetch, apiFetchBlob } from '@/lib/api/client';
@@ -97,7 +98,15 @@ export default function ApplicationDetailPage() {
   }
 
   async function acceptOffer(offerId: string) {
-    if (!window.confirm('Record that the guardian accepted this admission offer?')) return;
+    if (
+      !(await confirmAction({
+        title: 'Record offer acceptance?',
+        description: 'Record that the guardian accepted this admission offer.',
+        confirmLabel: 'Record acceptance',
+      }))
+    ) {
+      return;
+    }
     await runAction(
       () => apiFetch(`/admissions/offers/${offerId}/accept`, { method: 'POST' }),
       'Offer accepted. The application is ready for final enrollment.',
@@ -106,9 +115,13 @@ export default function ApplicationDetailPage() {
 
   async function confirmAdmission() {
     if (
-      !window.confirm(
-        'This creates the official student record, guardian links and enrollment. This cannot be undone. Proceed?',
-      )
+      !(await confirmAction({
+        title: 'Confirm admission?',
+        description:
+          'This creates the official student record, guardian links and enrollment. This cannot be undone.',
+        confirmLabel: 'Confirm admission',
+        variant: 'danger',
+      }))
     ) {
       return;
     }
@@ -643,7 +656,12 @@ function DecisionModal({
     }
     if (
       intent === 'REJECT' &&
-      !window.confirm(`Reject the application from ${applicantName}? This cannot be undone.`)
+      !(await confirmAction({
+        title: `Reject the application from ${applicantName}?`,
+        description: 'This cannot be undone.',
+        confirmLabel: 'Reject application',
+        variant: 'danger',
+      }))
     ) {
       return;
     }

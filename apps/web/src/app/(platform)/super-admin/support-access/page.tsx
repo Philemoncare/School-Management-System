@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -98,7 +99,15 @@ export default function SupportAccessPage() {
   }
 
   async function approve(grant: any) {
-    if (!window.confirm(`Approve read-only support access to ${grant.school?.name} for ${grant.requestedBy?.email}?`)) return;
+    if (
+      !(await confirmAction({
+        title: 'Approve support access?',
+        description: `Approve read-only support access to ${grant.school?.name} for ${grant.requestedBy?.email}?`,
+        confirmLabel: 'Approve access',
+      }))
+    ) {
+      return;
+    }
     setBusy(`approve-${grant.id}`);
     setError('');
     try {
@@ -112,7 +121,16 @@ export default function SupportAccessPage() {
   }
 
   async function deny(grant: any) {
-    if (!window.confirm(`Deny read-only support access to ${grant.school?.name} for ${grant.requestedBy?.email}?`)) return;
+    if (
+      !(await confirmAction({
+        title: 'Deny support access?',
+        description: `Deny read-only support access to ${grant.school?.name} for ${grant.requestedBy?.email}?`,
+        confirmLabel: 'Deny request',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     setBusy(`deny-${grant.id}`);
     setError('');
     try {
@@ -126,7 +144,16 @@ export default function SupportAccessPage() {
   }
 
   async function revoke(grant: any) {
-    if (!window.confirm('Revoke this support access grant immediately?')) return;
+    if (
+      !(await confirmAction({
+        title: 'Revoke support access?',
+        description: 'Revoke this support access grant immediately?',
+        confirmLabel: 'Revoke access',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     setBusy(`revoke-${grant.id}`);
     setError('');
     try {

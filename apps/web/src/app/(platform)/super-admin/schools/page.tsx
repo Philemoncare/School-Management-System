@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction, promptAction } from '@/components/ui/confirm-dialog';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
@@ -537,15 +538,26 @@ export default function SuperAdminSchools() {
     const isApproval = status === 'ACTIVE' && (school.status === 'PENDING' || school.status === 'REJECTED');
     let reason = '';
     if (status === 'SUSPENDED' || status === 'REJECTED') {
-      const input = window.prompt(`Reason for marking ${school.name} as ${status}:`);
+      const input = await promptAction({
+        title: `Mark ${school.name} as ${status.toLowerCase()}?`,
+        label: 'Reason',
+        placeholder: `Reason for marking ${school.name} as ${status}`,
+        required: true,
+        minLength: 3,
+        confirmLabel: status === 'SUSPENDED' ? 'Suspend school' : 'Reject school',
+        variant: 'danger',
+      });
       if (!input) return;
       reason = input;
     } else if (
-      !window.confirm(
-        isApproval
-          ? `Approve ${school.name}? The school admin will be notified by email and SMS.`
+      !(await confirmAction({
+        title: isApproval ? `Approve ${school.name}?` : `Change ${school.name} status?`,
+        description: isApproval
+          ? 'The school admin will be notified by email and SMS.'
           : `Change ${school.name} status to ${status}?`,
-      )
+        confirmLabel: isApproval ? 'Approve school' : `Mark as ${status.toLowerCase()}`,
+        variant: isApproval ? 'primary' : 'danger',
+      }))
     ) {
       return;
     }

@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
@@ -261,7 +262,16 @@ export default function SecurityAccessPage() {
   }
 
   async function handleRevokeSession(id: string) {
-    if (!window.confirm('Sign out this device? It will need to sign in again.')) return;
+    if (
+      !(await confirmAction({
+        title: 'Sign out this device?',
+        description: 'It will need to sign in again.',
+        confirmLabel: 'Sign out device',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     setSessionBusyId(id);
     setSessionError('');
     setSessionNotice('');
@@ -277,7 +287,16 @@ export default function SecurityAccessPage() {
   }
 
   async function handleRevokeOthers() {
-    if (!window.confirm('Sign out all other devices? You will stay signed in on this device.')) return;
+    if (
+      !(await confirmAction({
+        title: 'Sign out all other devices?',
+        description: 'You will stay signed in on this device.',
+        confirmLabel: 'Sign out other devices',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     setSessionBusyId('others');
     setSessionError('');
     setSessionNotice('');

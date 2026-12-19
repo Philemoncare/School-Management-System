@@ -10,6 +10,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { ConfirmHost, PromptHost } from "@/components/ui/confirm-dialog";
 
 export type FeedbackType = "SUCCESS" | "ERROR" | "INFO" | "WARNING" | "OFFLINE";
 
@@ -185,27 +186,31 @@ export function GlobalFeedback() {
   }, []);
 
   return (
-    <div
-      className="pointer-events-none fixed inset-x-3 bottom-20 z-toast flex flex-col items-stretch gap-2.5 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[380px]"
-      aria-live="polite"
-      aria-atomic="false"
-    >
-      {isOffline && (
-        <ToastItem
-          item={{
-            id: "offline",
-            type: "OFFLINE",
-            message:
-              "Your connection dropped. Changes may not save until you're back online.",
-            duration: 0,
-          }}
-          onDismiss={() => setIsOffline(false)}
-        />
-      )}
-      {messages.map((item) => (
-        <ToastItem key={item.id} item={item} onDismiss={removeMessage} />
-      ))}
-    </div>
+    <>
+      <div
+        className="pointer-events-none fixed inset-x-3 bottom-20 z-toast flex flex-col items-stretch gap-2.5 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[380px]"
+        aria-live="polite"
+        aria-atomic="false"
+      >
+        {isOffline && (
+          <ToastItem
+            item={{
+              id: "offline",
+              type: "OFFLINE",
+              message:
+                "Your connection dropped. Changes may not save until you're back online.",
+              duration: 0,
+            }}
+            onDismiss={() => setIsOffline(false)}
+          />
+        )}
+        {messages.map((item) => (
+          <ToastItem key={item.id} item={item} onDismiss={removeMessage} />
+        ))}
+      </div>
+      <ConfirmHost />
+      <PromptHost />
+    </>
   );
 }
 
@@ -238,12 +243,15 @@ function ToastItem({
   return (
     <div
       role={meta.role}
-      className="pointer-events-auto relative flex w-full items-start gap-3 overflow-hidden rounded-2xl border border-warm-200/80 bg-card p-3.5 shadow-lg shadow-charcoal-950/10 animate-in fade-in slide-in-from-right duration-300"
+      className="pointer-events-auto relative flex w-full items-start gap-3 overflow-hidden rounded-surface border border-border bg-card p-3.5 shadow-raised animate-in fade-in slide-in-from-right duration-200"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={() => setPaused(false)}
     >
       <span
-        className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${meta.iconWrap} ${meta.iconColor}`}
+        className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-control ${meta.iconWrap} ${meta.iconColor}`}
+        aria-hidden="true"
       >
         <Icon size={18} strokeWidth={2.2} />
       </span>
@@ -251,20 +259,20 @@ function ToastItem({
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
           <p
-            className={`text-[10px] font-extrabold uppercase tracking-[0.14em] ${meta.titleColor}`}
+            className={`text-2xs font-semibold uppercase tracking-wider ${meta.titleColor}`}
           >
             {item.title || meta.label}
           </p>
           <button
             type="button"
             onClick={() => onDismiss(item.id)}
-            className="-mr-1 -mt-1 shrink-0 rounded-lg p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+            className="-mr-1 -mt-1 shrink-0 rounded-control p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             aria-label="Dismiss notification"
           >
-            <X size={14} />
+            <X size={14} aria-hidden="true" />
           </button>
         </div>
-        <p className="mt-0.5 break-words text-[13px] font-medium leading-relaxed text-foreground/90">
+        <p className="mt-0.5 break-words text-sm font-medium leading-relaxed text-foreground/90">
           {item.message}
         </p>
       </div>

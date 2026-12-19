@@ -32,7 +32,15 @@ export function MobileNavigation() {
   const messagesHref =
     portal === "TEACHER"
       ? "/teacher/messages"
-      : "/dashboard/messages";
+      : portal === "STUDENT"
+        ? "/student/messages"
+        : "/dashboard/messages";
+  const profileHref =
+    portal === "TEACHER"
+      ? "/teacher/profile"
+      : portal === "STUDENT"
+        ? "/student/profile"
+        : "/profile";
 
   const entries: NavEntry[] = [
     { label: "Home", href: homeHref, icon: Home },
@@ -42,10 +50,10 @@ export function MobileNavigation() {
       icon: Search,
     },
     { label: "Alerts", href: alertsHref, icon: Bell },
-    ...(portal === "STUDENT" || portal === "PARENT"
+    ...(portal === "PARENT"
       ? []
       : [{ label: "Messages", href: messagesHref, icon: MessageSquare } as NavEntry]),
-    { label: "Profile", href: "/profile", icon: User },
+    { label: "Profile", href: profileHref, icon: User },
   ];
 
   const itemClass =
@@ -68,7 +76,7 @@ export function MobileNavigation() {
               className={itemClass}
               aria-label="Search workspace"
             >
-              <Icon className="h-[18px] w-[18px]" />
+              <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
               <span className="text-2xs font-medium">{entry.label}</span>
             </button>
           );
@@ -85,7 +93,10 @@ export function MobileNavigation() {
             aria-current={isActive ? "page" : undefined}
             className={cn(itemClass, isActive && "font-semibold text-foreground")}
           >
-            <Icon className={cn("h-[18px] w-[18px]", isActive && "text-primary")} />
+            <Icon
+              className={cn("h-[18px] w-[18px]", isActive && "text-primary")}
+              aria-hidden="true"
+            />
             <span className="text-2xs font-medium">{entry.label}</span>
             {isActive && (
               <span

@@ -18,9 +18,10 @@ import {
 
 interface TopBarProps {
   toggleMobileMenu: () => void;
+  isMobileMenuOpen?: boolean;
 }
 
-export function TopBar({ toggleMobileMenu }: TopBarProps) {
+export function TopBar({ toggleMobileMenu, isMobileMenuOpen = false }: TopBarProps) {
   const { user, activeSchoolId } = useAuth();
   const roles = collectUserRoles(user, activeSchoolId);
   const portal = getPortalForRoles(roles);
@@ -44,11 +45,14 @@ export function TopBar({ toggleMobileMenu }: TopBarProps) {
       <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         <Tooltip content="Open navigation" position="bottom" triggerClassName="md:hidden">
           <button
+            type="button"
             onClick={toggleMobileMenu}
             className={`${iconButtonClass} md:hidden`}
             aria-label="Open navigation menu"
+            aria-expanded={isMobileMenuOpen}
+            aria-controls="mobile-navigation-drawer"
           >
-            <Menu className="h-5 w-5" />
+            <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
         </Tooltip>
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmAction } from '@/components/ui/confirm-dialog';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import { Button } from '@/components/ui/button';
@@ -74,7 +75,16 @@ export default function AttendanceTemplatesPanel({ canManage }: { canManage: boo
 
   async function resetTemplate() {
     if (!canManage) return;
-    if (!window.confirm('Reset this template to the built-in default?')) return;
+    if (
+      !(await confirmAction({
+        title: 'Reset this template?',
+        description: 'Reset this template to the built-in default?',
+        confirmLabel: 'Reset template',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     setSaving(true);
     try {
       await apiFetch(`/attendance/notifications/templates/${event}/${channel}`, { method: 'DELETE' });
