@@ -1,4 +1,19 @@
-import { IsString, IsNotEmpty, IsOptional, IsUUID, IsEnum, IsObject, IsArray, IsBoolean } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsUUID,
+  IsEnum,
+  IsObject,
+  IsArray,
+  IsBoolean,
+  IsInt,
+  Min,
+  Max,
+  Matches,
+  ValidateNested,
+  IsEmail,
+} from 'class-validator';
 import { ReportCategory, ReportVisibility, ReportStatus, ExportFormat, ScheduleFrequency, RecipientType } from '@prisma/client';
 import { Type } from 'class-transformer';
 
@@ -48,8 +63,8 @@ export class UpdateReportDefinitionDto {
   status?: ReportStatus;
 
   @IsObject()
-  @IsNotEmpty()
-  config: any;
+  @IsOptional()
+  config?: any;
 
   @IsString()
   @IsOptional()
@@ -118,16 +133,23 @@ export class CreateReportScheduleDto {
   frequency: ScheduleFrequency;
 
   @IsString()
-  @IsNotEmpty()
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'time must use 24-hour HH:mm format' })
   time: string;
 
+  @IsInt()
+  @Min(0)
+  @Max(6)
   @IsOptional()
   dayOfWeek?: number;
 
+  @IsInt()
+  @Min(1)
+  @Max(28)
   @IsOptional()
   dayOfMonth?: number;
 
   @IsString()
+  @Matches(/^[A-Za-z0-9_+\-\/]{1,64}$/, { message: 'timezone must be a valid IANA timezone identifier' })
   @IsOptional()
   timezone?: string;
 
@@ -140,6 +162,7 @@ export class CreateReportScheduleDto {
   format?: ExportFormat;
 
   @IsArray()
+  @ValidateNested({ each: true })
   @Type(() => CreateRecipientDto)
   recipients: CreateRecipientDto[];
 }
@@ -149,8 +172,10 @@ export class CreateRecipientDto {
   recipientType: RecipientType;
 
   @IsOptional()
+  @IsString()
   recipientId?: string;
 
   @IsOptional()
+  @IsEmail()
   email?: string;
 }

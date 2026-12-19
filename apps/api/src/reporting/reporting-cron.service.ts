@@ -1,10 +1,13 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
+import { isValidTimezone } from '../common/utils/localization';
 
 @Injectable()
 export class ReportingCronService implements OnModuleInit {
+  private readonly logger = new Logger(ReportingCronService.name);
+
   constructor(
     private prisma: PrismaService,
     @InjectQueue('reports') private reportQueue: Queue,
@@ -25,16 +28,16 @@ export class ReportingCronService implements OnModuleInit {
   }
 
   async setupSnapshotCron() {
-      // Run daily snapshots at midnight
-      await this.reportQueue.upsertJobScheduler(
-          'periodic-snapshots',
-          { pattern: '0 0 * * *' },
-          {
-              name: 'periodic-snapshots',
-              data: {},
-              opts: { removeOnComplete: true },
-          }
-      );
+    // Run daily snapshots at midnight UTC
+    await this.reportQueue.upsertJobScheduler(
+      'periodic-snapshots',
+      { pattern: '0 0 * * *' },
+      {
+        name: 'periodic-snapshots',
+        data: {},
+        opts: { removeOnComplete: true },
+      },
+    );
   }
 
   async syncSchedules() {
@@ -43,39 +46,64 @@ export class ReportingCronService implements OnModuleInit {
     });
 
     for (const schedule of schedules) {
-      const cron = this.mapFrequencyToCron(schedule);
-      await this.reportQueue.upsertJobScheduler(
-        `schedule-${schedule.id}`,
-        {
-          pattern: cron,
-          tz: schedule.timezone || 'UTC',
-        },
-        {
-          name: 'scheduled-report',
-          data: { scheduleId: schedule.id },
-          opts: { removeOnComplete: true },
-        },
-      );
+      try {
+        const cron = this.mapFrequencyToCron(schedule);
+        const timezone =
+          schedule.timezone && isValidTimezone(schedule.timezone) ? schedule.timezone : 'UTC';
+        await this.reportQueue.upsertJobScheduler(
+          `schedule-${schedule.id}`,
+          {
+            pattern: cron,
+            tz: timezone,
+          },
+          {
+            name: 'scheduled-report',
+            data: { scheduleId: schedule.id },
+            opts: { removeOnComplete: true },
+          },
+        );
+      } catch (error: any) {
+        this.logger.warn(
+          `Skipping report schedule ${schedule.id}: ${error?.message || error}`,
+        );
+      }
     }
   }
 
-  private mapFrequencyToCron(schedule: any): string {
-    const { frequency, time, dayOfWeek, dayOfMonth } = schedule;
-    const [hour, minute] = time.split(':');
+  mapFrequencyToCron(schedule: any): string {
+    const { frequency, time, dayOfWeek, dayOfMonth } = schedule || {};
+    const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(time || ''));
+    if (!match) {
+      throw new Error('Schedule time must use 24-hour HH:mm format.');
+    }
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+    const weekDay =
+      Number.isInteger(Number(dayOfWeek)) && Number(dayOfWeek) >= 0 && Number(dayOfWeek) <= 6
+        ? Number(dayOfWeek)
+        : 1;
+    const monthDay =
+      Number.isInteger(Number(dayOfMonth)) && Number(dayOfMonth) >= 1 && Number(dayOfMonth) <= 28
+        ? Number(dayOfMonth)
+        : 1;
 
-    switch (frequency) {
+    switch (String(frequency || '').toUpperCase()) {
       case 'DAILY':
         return `${minute} ${hour} * * *`;
       case 'WEEKLY':
-        return `${minute} ${hour} * * ${dayOfWeek ?? 1}`;
+        return `${minute} ${hour} * * ${weekDay}`;
       case 'MONTHLY':
-        return `${minute} ${hour} ${dayOfMonth ?? 1} * *`;
+        return `${minute} ${hour} ${monthDay} * *`;
       case 'QUARTERLY':
-        return `${minute} ${hour} ${dayOfMonth ?? 1} */3 *`;
+        return `${minute} ${hour} ${monthDay} */3 *`;
+      case 'TERMLY':
+        // Schools typically run three terms per year; run on the configured
+        // day in January, April and September.
+        return `${minute} ${hour} ${monthDay} 1,4,9 *`;
       case 'ANNUALLY':
-        return `${minute} ${hour} ${dayOfMonth ?? 1} 1 *`;
+        return `${minute} ${hour} ${monthDay} 1 *`;
       default:
-        return `0 0 * * *`;
+        throw new Error(`Unsupported schedule frequency: ${frequency}`);
     }
   }
 }

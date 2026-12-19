@@ -17,6 +17,7 @@ import {
 } from './dto/library.dto';
 import { BookCopyStatus, LoanStatus, ReservationStatus, Prisma } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service';
+import { isValidTimezone, startOfDayInTimeZone } from '../common/utils/localization';
 
 @Injectable()
 export class LibraryService {
@@ -25,6 +26,34 @@ export class LibraryService {
     private audit: AuditService,
     private settings: SettingsService,
   ) {}
+
+  private async resolveSchoolTimezone(schoolId: string): Promise<string> {
+    const delegate = (this.prisma as any)?.school;
+    if (!delegate || typeof delegate.findUnique !== 'function') return 'UTC';
+    try {
+      const school = await delegate.findUnique({
+        where: { id: schoolId },
+        select: { timezone: true },
+      });
+      return school?.timezone && isValidTimezone(school.timezone) ? school.timezone : 'UTC';
+    } catch {
+      return 'UTC';
+    }
+  }
+
+  private localDateKey(date: Date, timezone: string): string {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const byType: Record<string, string> = {};
+    for (const part of parts) {
+      if (part.type !== 'literal') byType[part.type] = part.value;
+    }
+    return `${byType.year}-${byType.month}-${byType.day}`;
+  }
 
   // Configuration
   async getOrCreateConfig(schoolId: string) {
@@ -435,6 +464,10 @@ export class LibraryService {
 
   // Dashboard Metrics
   async getDashboardMetrics(schoolId: string) {
+    const timezone = await this.resolveSchoolTimezone(schoolId);
+    const now = new Date();
+    const startOfToday = startOfDayInTimeZone(now, timezone);
+    const todayDateKey = this.localDateKey(now, timezone);
     const [
       totalBooks,
       totalCopies,
@@ -447,7 +480,13 @@ export class LibraryService {
       this.prisma.bookCopy.count({ where: { schoolId } }),
       this.prisma.bookCopy.count({ where: { schoolId, status: BookCopyStatus.AVAILABLE } }),
       this.prisma.bookCopy.count({ where: { schoolId, status: BookCopyStatus.BORROWED } }),
-      this.prisma.libraryLoan.count({ where: { schoolId, status: LoanStatus.ACTIVE, dueDate: { lt: new Date() } } }),
+      this.prisma.libraryLoan.count({
+        where: {
+          schoolId,
+          status: LoanStatus.ACTIVE,
+          dueDate: { lt: startOfToday },
+        },
+      }),
       this.prisma.libraryMembership.count({ where: { schoolId, status: 'ACTIVE' } }),
     ]);
 
@@ -459,6 +498,8 @@ export class LibraryService {
         borrowedCopies,
         overdueLoans,
         activeMembers,
+        timezone,
+        todayDateKey,
       }
     };
   }

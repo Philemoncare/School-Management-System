@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import {
   AlertCircle,
@@ -19,6 +19,8 @@ type Metrics = {
   borrowedCopies: number;
   overdueLoans: number;
   activeMembers: number;
+  timezone?: string;
+  todayDateKey?: string;
 };
 
 type Loan = {
@@ -46,14 +48,27 @@ export default function LibraryReportsPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const overdue = useMemo(
-    () => loans.filter((loan) => new Date(loan.dueDate) < new Date()),
-    [loans],
-  );
+  const todayKey =
+    metrics?.todayDateKey ||
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: metrics?.timezone || 'UTC',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  const isOverdue = (loan: Loan) => {
+    const dueKey = String(loan.dueDate || '').slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(dueKey) ? dueKey < todayKey : new Date(loan.dueDate) < new Date();
+  };
 
   function exportCsv() {
     if (!metrics) return;
-    const rows = [
+    const csvCell = (cell: unknown) => {
+      let text = String(cell ?? '');
+      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const rows: unknown[][] = [
       ['Metric', 'Value'],
       ['Total Titles', metrics.totalBooks],
       ['Total Copies', metrics.totalCopies],
@@ -61,23 +76,24 @@ export default function LibraryReportsPage() {
       ['Borrowed Copies', metrics.borrowedCopies],
       ['Overdue Loans', metrics.overdueLoans],
       ['Active Members', metrics.activeMembers],
+      ['As Of', todayKey],
       [],
       ['Book', 'Accession', 'Member', 'Loan Date', 'Due Date', 'Status'],
       ...loans.map((loan) => [
         loan.bookCopy.book.title,
         loan.bookCopy.accessionNumber,
         `${loan.membership.user.firstName} ${loan.membership.user.lastName}`,
-        new Date(loan.loanDate).toLocaleDateString(),
-        new Date(loan.dueDate).toLocaleDateString(),
+        new Date(loan.loanDate).toISOString(),
+        new Date(loan.dueDate).toISOString(),
         loan.status,
       ]),
     ];
-    const csv = rows.map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const csv = `\uFEFF${rows.map((row) => row.map((cell) => csvCell(cell)).join(',')).join('\r\n')}`;
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `library-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `library-report-${todayKey}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -136,7 +152,7 @@ export default function LibraryReportsPage() {
                 </thead>
                 <tbody className="divide-y divide-warm-100">
                   {loans.slice(0, 10).map((loan) => {
-                    const isOverdue = new Date(loan.dueDate) < new Date();
+                    const overdue = isOverdue(loan);
                     return (
                       <tr key={loan.id}>
                         <td className="py-4 text-sm font-semibold text-charcoal-900">
@@ -144,10 +160,10 @@ export default function LibraryReportsPage() {
                           <p className="text-[11px] font-medium text-warm-400">{loan.bookCopy.accessionNumber}</p>
                         </td>
                         <td className="py-4 text-sm font-medium text-warm-600">{loan.membership.user.firstName} {loan.membership.user.lastName}</td>
-                        <td className={`py-4 text-sm font-medium ${isOverdue ? 'text-danger-600' : 'text-warm-600'}`}>{new Date(loan.dueDate).toLocaleDateString()}</td>
+                        <td className={`py-4 text-sm font-medium ${overdue ? 'text-danger-600' : 'text-warm-600'}`}>{new Date(loan.dueDate).toLocaleDateString()}</td>
                         <td className="py-4">
-                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase ${isOverdue ? 'bg-danger-50 text-danger-700' : 'bg-sage-50 text-forest-700'}`}>
-                            {isOverdue ? 'OVERDUE' : 'ACTIVE'}
+                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase ${overdue ? 'bg-danger-50 text-danger-700' : 'bg-sage-50 text-forest-700'}`}>
+                            {overdue ? 'OVERDUE' : 'ACTIVE'}
                           </span>
                         </td>
                       </tr>
@@ -171,7 +187,7 @@ export default function LibraryReportsPage() {
             </div>
             <div className="mt-6 space-y-3 text-sm">
               <div className="flex justify-between"><span className="text-warm-500">Borrowed copies</span><span className="font-semibold text-charcoal-900">{metrics.borrowedCopies}</span></div>
-              <div className="flex justify-between"><span className="text-warm-500">Overdue loans</span><span className="font-semibold text-danger-600">{overdue.length}</span></div>
+              <div className="flex justify-between"><span className="text-warm-500">Overdue loans</span><span className="font-semibold text-danger-600">{metrics.overdueLoans}</span></div>
             </div>
           </section>
 

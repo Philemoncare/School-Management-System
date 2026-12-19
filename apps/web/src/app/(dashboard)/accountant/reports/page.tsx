@@ -57,7 +57,12 @@ export default function AccountantReportsPage() {
 
   function exportCsv() {
     if (!report) return;
-    const rows = [
+    const csvCell = (cell: unknown) => {
+      let text = String(cell ?? '');
+      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const rows: unknown[][] = [
       ['Metric', 'Value'],
       ['Total Billed', formatMoney(report.metrics.totalBilled)],
       ['Total Collected', formatMoney(report.metrics.totalCollected)],
@@ -65,12 +70,25 @@ export default function AccountantReportsPage() {
       ['Collection Rate (%)', `${report.metrics.collectionRate}%`],
       ['Overdue Invoices', String(report.metrics.overdueCount)],
       ['Unpaid Invoices', String(report.metrics.unpaidInvoices)],
+      ['Partially Paid Invoices', String(report.metrics.partiallyPaidInvoices)],
       ['Students With Balance', String(report.metrics.studentsWithBalance)],
       [],
       ['Revenue Category', 'Amount'],
       ...report.revenueByCategory.map((item) => [item.category?.name || 'Uncategorized', formatMoney(item.amount)]),
+      [],
+      ['Collection Method', 'Payments', 'Amount'],
+      ...report.collectionsByMethod.map((item) => [item.method, String(item.count), formatMoney(item.amount)]),
+      [],
+      ['Student', 'Student Number', 'Method', 'Payment Date', 'Amount Paid'],
+      ...report.recentPayments.map((payment) => [
+        payment.student ? `${payment.student.firstName} ${payment.student.lastName}` : 'Unknown Student',
+        payment.student?.studentNumber || '',
+        payment.paymentMethod || payment.method || 'N/A',
+        new Date(payment.paymentDate).toISOString(),
+        formatMoney(payment.amount),
+      ]),
     ];
-    const csv = rows.map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const csv = `\uFEFF${rows.map((row) => row.map((cell) => csvCell(cell)).join(',')).join('\r\n')}`;
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

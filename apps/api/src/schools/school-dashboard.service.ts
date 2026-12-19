@@ -1,14 +1,35 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StudentStatus, StaffStatus, AttendanceStatus, InvoiceStatus } from '@prisma/client';
+import {
+  endOfDayInTimeZone,
+  isValidTimezone,
+  startOfDayInTimeZone,
+} from '../common/utils/localization';
 
 @Injectable()
 export class SchoolDashboardService {
   constructor(private prisma: PrismaService) {}
 
+  private async resolveSchoolTimezone(schoolId: string): Promise<string> {
+    const delegate = (this.prisma as any)?.school;
+    if (!delegate || typeof delegate.findUnique !== 'function') return 'UTC';
+    try {
+      const school = await delegate.findUnique({
+        where: { id: schoolId },
+        select: { timezone: true },
+      });
+      return school?.timezone && isValidTimezone(school.timezone) ? school.timezone : 'UTC';
+    } catch {
+      return 'UTC';
+    }
+  }
+
   async getDashboardMetrics(schoolId: string) {
     const now = new Date();
-    const startOfToday = new Date(now.setHours(0, 0, 0, 0));
+    const timezone = await this.resolveSchoolTimezone(schoolId);
+    const startOfToday = startOfDayInTimeZone(now, timezone);
+    const endOfToday = endOfDayInTimeZone(now, timezone);
 
     const [
       studentCount,
@@ -27,12 +48,12 @@ export class SchoolDashboardService {
       this.prisma.staff.count({ where: { schoolId, status: StaffStatus.ACTIVE } }),
       this.prisma.class.count({ where: { schoolId, isActive: true } }),
 
-      // Attendance Today
+      // Attendance Today (bounded to the school's local calendar day)
       this.prisma.studentAttendance.groupBy({
         by: ['status'],
         where: {
           schoolId,
-          createdAt: { gte: startOfToday },
+          createdAt: { gte: startOfToday, lte: endOfToday },
         },
         _count: true,
       }),
@@ -75,7 +96,10 @@ export class SchoolDashboardService {
     // Calculate attendance rate
     const attMap: Record<string, number> = {};
     attendanceToday.forEach((a) => (attMap[a.status] = a._count));
-    const present = (attMap[AttendanceStatus.PRESENT] || 0) + (attMap[AttendanceStatus.LATE] || 0);
+    const present =
+      (attMap[AttendanceStatus.PRESENT] || 0) +
+      (attMap[AttendanceStatus.LATE] || 0) +
+      (attMap[AttendanceStatus.LEFT_EARLY] || 0);
     const totalAtt = attendanceToday.reduce((sum, a) => sum + a._count, 0);
     const attendanceRate = totalAtt > 0 ? (present / totalAtt) * 100 : 0;
 

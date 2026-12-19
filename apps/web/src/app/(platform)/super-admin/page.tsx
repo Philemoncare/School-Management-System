@@ -122,9 +122,11 @@ export default function SuperAdminDashboard() {
   const maxGrowth = Math.max(1, ...(metrics?.monthlyGrowth || []).map((item: any) => item.count));
   const summary = billingSummary || {};
   const revenueDisplay =
-    summary.revenuePesewas !== undefined
-      ? formatGhsPesewas(summary.revenuePesewas)
-      : `${metrics?.revenue?.currency || 'GHS'} ${Number(metrics?.revenue?.mrr || 0).toLocaleString()}`;
+    summary.paymentsReceivedPesewas !== undefined
+      ? formatGhsPesewas(summary.paymentsReceivedPesewas)
+      : summary.revenuePesewas !== undefined
+        ? formatGhsPesewas(summary.revenuePesewas)
+        : `${metrics?.revenue?.currency || 'GHS'} ${Number(metrics?.revenue?.mrr || 0).toLocaleString()}`;
 
   if (loading) {
     return <LoadingSpinner label="Loading platform overview…" />;
@@ -380,7 +382,7 @@ export default function SuperAdminDashboard() {
             href="/super-admin/subscriptions"
           />
           <BillingTile
-            label="Subscription Revenue"
+            label="Payments Received"
             value={revenueDisplay}
             tone="success"
             icon={<Wallet size={15} aria-hidden="true" />}

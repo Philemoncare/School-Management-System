@@ -1,10 +1,31 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { InvoiceStatus, PaymentStatus } from '@prisma/client';
+import {
+  isValidTimezone,
+  startOfDayInTimeZone,
+  startOfMonthInTimeZone,
+} from '../common/utils/localization';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class FinanceDashboardService {
   constructor(private prisma: PrismaService) {}
+
+  private async resolveSchoolTimezone(schoolId: string): Promise<string> {
+    const delegate = (this.prisma as any)?.school;
+    if (!delegate || typeof delegate.findUnique !== 'function') return 'UTC';
+    try {
+      const school = await delegate.findUnique({
+        where: { id: schoolId },
+        select: { timezone: true },
+      });
+      return school?.timezone && isValidTimezone(school.timezone) ? school.timezone : 'UTC';
+    } catch {
+      return 'UTC';
+    }
+  }
 
   async getFinancialReport(schoolId: string) {
     // getAccountantMetrics marks overdue invoices first; doing it here too
@@ -60,9 +81,10 @@ export class FinanceDashboardService {
     };
   }
 
-  private async markOverdueInvoices(schoolId: string) {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+  private async markOverdueInvoices(schoolId: string, timezone = 'UTC') {
+    // Compare due dates against local midnight in the school's timezone rather
+    // than the API server's local midnight.
+    const startOfToday = startOfDayInTimeZone(new Date(), timezone);
     await this.prisma.invoice.updateMany({
       where: {
         schoolId,
@@ -75,11 +97,12 @@ export class FinanceDashboardService {
   }
 
   async getAccountantMetrics(schoolId: string) {
-    await this.markOverdueInvoices(schoolId);
+    const timezone = await this.resolveSchoolTimezone(schoolId);
+    await this.markOverdueInvoices(schoolId, timezone);
     const now = new Date();
-    const startOfToday = new Date(now.setHours(0, 0, 0, 0));
-    const startOfWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const startOfToday = startOfDayInTimeZone(now, timezone);
+    const startOfWeek = startOfDayInTimeZone(new Date(now.getTime() - 6 * DAY_MS), timezone);
+    const startOfMonth = startOfMonthInTimeZone(now, timezone);
 
     // One grouped invoice query replaces three aggregates and three counts.
     const [invoiceGroups, paymentsToday, paymentsWeek, paymentsMonth, studentsWithBalance] =

@@ -294,7 +294,7 @@ export default function SuperAdminSubscriptionsPage() {
         <SummaryCard label="Pending Payments" value={summary.pendingPayments} tone="warning" icon={<CreditCard size={16} />} />
         <SummaryCard label="Cancelled" value={summary.cancelled} tone="neutral" icon={<XCircle size={16} />} />
         <SummaryCard label="Upcoming Renewals" value={summary.upcomingRenewals} tone="warning" icon={<CalendarClock size={16} />} />
-        <SummaryCard label="Subscription Revenue" value={formatAmount(summary.revenuePesewas)} tone="success" icon={<TrendingUp size={16} />} />
+        <SummaryCard label="Payments Received" value={formatAmount(summary.paymentsReceivedPesewas ?? summary.revenuePesewas)} tone="success" icon={<TrendingUp size={16} />} />
         <SummaryCard label="Past Due / Trialing" value={`${summary.pastDue ?? 0} / ${summary.trialing ?? 0}`} tone="sage" icon={<Clock size={16} />} />
       </div>
 

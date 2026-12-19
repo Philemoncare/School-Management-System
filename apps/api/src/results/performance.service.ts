@@ -13,6 +13,12 @@ import { TeacherAccessService } from '../common/access/teacher-access.service';
 import { GuardianMessagingService } from '../communication/guardian-messaging.service';
 import { PdfService } from '../common/pdf/pdf.service';
 import {
+  endOfDayForDateKey,
+  isValidTimezone,
+  startOfDayForDateKey,
+} from '../common/utils/localization';
+import { loadGradingRuleSet } from '../common/utils/grading';
+import {
   ListSharesQueryDto,
   PerformanceQueryDto,
   PerformanceReportScheduleDto,
@@ -41,7 +47,20 @@ function shiftDayKey(key: string, days: number) {
   return new Date(Date.UTC(y, m - 1, d) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
-function dayBounds(key: string) {
+function dayBounds(key: string, timezone = 'UTC') {
+  const tz = isValidTimezone(timezone) ? timezone : 'UTC';
+  return {
+    start: startOfDayForDateKey(key, tz),
+    end: endOfDayForDateKey(key, tz),
+  };
+}
+
+/**
+ * Bounds for Prisma `@db.Date` columns, which store a calendar date at UTC
+ * midnight rather than a wall-clock instant. The date key is already resolved
+ * in the school's timezone before these bounds are built.
+ */
+function dateOnlyBounds(key: string) {
   return {
     start: new Date(`${key}T00:00:00.000Z`),
     end: new Date(`${key}T23:59:59.999Z`),
@@ -82,6 +101,16 @@ export class PerformanceService {
       process.env.FRONTEND_URL ||
       'http://localhost:3000';
     return String(base).replace(/\/+$/, '');
+  }
+
+  private async resolveSchoolTimezone(schoolId: string): Promise<string> {
+    const delegate = (this.prisma as any)?.school;
+    if (!delegate || typeof delegate.findUnique !== 'function') return 'UTC';
+    const school = await delegate.findUnique({
+      where: { id: schoolId },
+      select: { timezone: true },
+    });
+    return school?.timezone && isValidTimezone(school.timezone) ? school.timezone : 'UTC';
   }
 
   private async resolveAcademicYear(schoolId: string, academicYearId?: string) {
@@ -269,33 +298,39 @@ export class PerformanceService {
       if (query.sectionId) scopeWhere.sectionId = query.sectionId;
     }
 
-    const results = await this.prisma.overallResult.findMany({
-      where: {
-        schoolId,
-        academicYearId: year.id,
-        ...(term ? { termId: term.id } : {}),
-        status: 'PUBLISHED',
-        ...scopeWhere,
-      },
-      include: {
-        student: {
-          select: {
-            id: true,
-            firstName: true,
-            middleName: true,
-            lastName: true,
-            studentNumber: true,
-            photoUrl: true,
-          },
+    const timezone = await this.resolveSchoolTimezone(schoolId);
+    const [results, gradingRules] = await Promise.all([
+      this.prisma.overallResult.findMany({
+        where: {
+          schoolId,
+          academicYearId: year.id,
+          ...(term ? { termId: term.id } : {}),
+          status: 'PUBLISHED',
+          ...scopeWhere,
         },
-        class: { select: { id: true, name: true } },
-        section: { select: { id: true, name: true } },
-        term: { select: { id: true, name: true } },
-      },
-      orderBy: { averagePercentage: 'desc' },
-    });
+        include: {
+          student: {
+            select: {
+              id: true,
+              firstName: true,
+              middleName: true,
+              lastName: true,
+              studentNumber: true,
+              photoUrl: true,
+            },
+          },
+          class: { select: { id: true, name: true } },
+          section: { select: { id: true, name: true } },
+          term: { select: { id: true, name: true } },
+        },
+        orderBy: { averagePercentage: 'desc' },
+      }),
+      loadGradingRuleSet(this.prisma, schoolId),
+    ]);
 
     const studentIds = [...new Set(results.map((row) => row.studentId))];
+    const attendanceStartKey = dayKey(term?.startDate || year.startDate, timezone);
+    const attendanceEndKey = dayKey(term?.endDate || year.endDate, timezone);
     const [subjectResults, attendance] = await Promise.all([
       studentIds.length
         ? this.prisma.subjectResult.findMany({
@@ -313,8 +348,8 @@ export class PerformanceService {
       this.attendanceMap(
         schoolId,
         studentIds,
-        new Date(`${dayKey(term?.startDate || year.startDate)}T00:00:00.000Z`),
-        new Date(`${dayKey(term?.endDate || year.endDate)}T23:59:59.999Z`),
+        dateOnlyBounds(attendanceStartKey).start,
+        dateOnlyBounds(attendanceEndKey).end,
       ),
     ]);
 
@@ -417,7 +452,7 @@ export class PerformanceService {
         };
       entry.entries += 1;
       entry.totalPercentage += Number(row.percentage) || 0;
-      if (Number(row.percentage) >= 50) entry.passed += 1;
+      if (Number(row.percentage) >= gradingRules.passThreshold) entry.passed += 1;
       subjectMap.set(row.subjectId, entry);
     }
     const subjects = [...subjectMap.values()]
@@ -457,12 +492,25 @@ export class PerformanceService {
       },
       access: baseAccess,
       generatedAt: new Date().toISOString(),
+      grading: {
+        policyId: gradingRules.policyId,
+        policyName: gradingRules.policyName,
+        scaleId: gradingRules.scaleId,
+        scaleName: gradingRules.scaleName,
+        passThreshold: gradingRules.passThreshold,
+        topPerformerThreshold: gradingRules.topPerformerThreshold,
+        source: gradingRules.source,
+      },
       summary: {
         studentCount: students.length,
         classAverage,
         attendanceRate: totalAttendance ? round((attended / totalAttendance) * 100, 1) : 0,
-        topPerformers: students.filter((row) => row.averagePercentage >= 70).length,
-        needsSupport: students.filter((row) => row.averagePercentage > 0 && row.averagePercentage < 50).length,
+        topPerformers: students.filter(
+          (row) => row.averagePercentage >= gradingRules.topPerformerThreshold,
+        ).length,
+        needsSupport: students.filter(
+          (row) => row.averagePercentage > 0 && row.averagePercentage < gradingRules.passThreshold,
+        ).length,
       },
       classes,
       subjects,
@@ -514,6 +562,12 @@ export class PerformanceService {
     const whereYearTerm: any = { schoolId, studentId, status: 'PUBLISHED' };
     if (query.academicYearId) whereYearTerm.academicYearId = query.academicYearId;
     if (query.termId) whereYearTerm.termId = query.termId;
+    const assessmentWhere: any = {};
+    if (query.academicYearId) assessmentWhere.academicYearId = query.academicYearId;
+    if (query.termId) assessmentWhere.termId = query.termId;
+    const attendanceSessionWhere: any = {};
+    if (query.academicYearId) attendanceSessionWhere.academicYearId = query.academicYearId;
+    if (query.termId) attendanceSessionWhere.termId = query.termId;
 
     const [overallResults, subjectResults, scores, attendanceRows] = await Promise.all([
       this.prisma.overallResult.findMany({
@@ -550,7 +604,7 @@ export class PerformanceService {
           schoolId,
           studentId,
           percentage: { not: null },
-          ...(query.academicYearId ? { assessment: { academicYearId: query.academicYearId } } : {}),
+          ...(Object.keys(assessmentWhere).length ? { assessment: assessmentWhere } : {}),
         },
         include: {
           assessment: {
@@ -569,7 +623,13 @@ export class PerformanceService {
         take: 80,
       }),
       this.prisma.studentAttendance.findMany({
-        where: { schoolId, studentId },
+        where: {
+          schoolId,
+          studentId,
+          ...(Object.keys(attendanceSessionWhere).length
+            ? { session: attendanceSessionWhere }
+            : {}),
+        },
         select: {
           status: true,
           session: {
@@ -605,9 +665,11 @@ export class PerformanceService {
       else if (status === 'AUTHORIZED_ABSENCE') target.authorizedAbsence += 1;
     };
 
-    const filteredAttendance = query.academicYearId
-      ? attendanceRows.filter((row) => row.session.academicYearId === query.academicYearId)
-      : attendanceRows;
+    const filteredAttendance = attendanceRows.filter(
+      (row) =>
+        (!query.academicYearId || row.session.academicYearId === query.academicYearId) &&
+        (!query.termId || row.session.termId === query.termId),
+    );
     const attendanceTotal = attendanceSummary();
     const attendanceByTerm = new Map<string, { label: string; data: ReturnType<typeof attendanceSummary> }>();
     for (const row of filteredAttendance) {
@@ -819,17 +881,19 @@ export class PerformanceService {
     term: any | null,
     period: SharePerformanceDto['period'],
   ) {
-    const timezone = school.timezone || 'UTC';
+    const timezone = isValidTimezone(school.timezone || 'UTC') ? school.timezone || 'UTC' : 'UTC';
     const { fromKey, toKey } = this.periodRange(period, timezone, term, year);
-    const from = dayBounds(fromKey).start;
-    const to = dayBounds(toKey).end;
+    const attendanceFrom = dateOnlyBounds(fromKey).start;
+    const attendanceTo = dateOnlyBounds(toKey).end;
+    const timestampFrom = dayBounds(fromKey, timezone).start;
+    const timestampTo = dayBounds(toKey, timezone).end;
 
-    const [attendanceRows, scoreRows, overall, subjectResults] = await Promise.all([
+    const [attendanceRows, scoreRows, overall, subjectResults, gradingRules] = await Promise.all([
       this.prisma.studentAttendance.findMany({
         where: {
           schoolId: school.id,
           studentId: student.id,
-          session: { date: { gte: from, lte: to } },
+          session: { date: { gte: attendanceFrom, lte: attendanceTo } },
         },
         select: { status: true, session: { select: { date: true } } },
         orderBy: { session: { date: 'desc' } },
@@ -884,6 +948,7 @@ export class PerformanceService {
         include: { subject: { select: { id: true, name: true } } },
         orderBy: { percentage: 'desc' },
       }),
+      loadGradingRuleSet(this.prisma, school.id),
     ]);
 
     // If no term was supplied for a term-wide share, anchor the standing to
@@ -941,7 +1006,8 @@ export class PerformanceService {
     }
     attendance.attendanceRate = this.rateFor(attendance);
 
-    const inRange = (date?: Date | null) => (date ? date >= from && date <= to : false);
+    const inRange = (date?: Date | null) =>
+      date ? date >= timestampFrom && date <= timestampTo : false;
     const assessments = scoreRows
       .filter((row) => {
         if (period === 'TERM') return true;
@@ -1034,7 +1100,10 @@ export class PerformanceService {
       const best = assessmentBySubject[0];
       insights.push(`Strongest subject in this period: ${best.subject} (${best.averagePercentage}%).`);
       const weakest = assessmentBySubject[assessmentBySubject.length - 1];
-      if (assessmentBySubject.length > 1 && weakest.averagePercentage < 60) {
+      if (
+        assessmentBySubject.length > 1 &&
+        weakest.averagePercentage < gradingRules.passThreshold
+      ) {
         insights.push(`Needs attention: ${weakest.subject} (${weakest.averagePercentage}%).`);
       }
     }
@@ -1588,9 +1657,18 @@ export class PerformanceService {
           }
         }
 
-        await this.prisma.schoolSetting.update({
+        await this.prisma.schoolSetting.upsert({
           where: { schoolId_key: { schoolId: school.id, key: PerformanceService.SCHEDULE_SETTING_KEY } },
-          data: {
+          update: {
+            value: {
+              ...config,
+              lastRunAt: new Date().toISOString(),
+              ...(frequency === 'TERM' && term ? { lastRunTermId: term.id } : {}),
+            } as any,
+          },
+          create: {
+            schoolId: school.id,
+            key: PerformanceService.SCHEDULE_SETTING_KEY,
             value: {
               ...config,
               lastRunAt: new Date().toISOString(),

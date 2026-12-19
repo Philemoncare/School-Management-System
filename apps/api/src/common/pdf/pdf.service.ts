@@ -930,6 +930,171 @@ export class PdfService {
     });
   }
 
+  async renderTabularReportPdf(input: {
+    title: string;
+    subtitle?: string;
+    schoolName?: string;
+    columns: Array<{ key: string; label: string }>;
+    rows: Array<Record<string, any>>;
+    generatedAt?: Date | string | null;
+    footerNote?: string;
+  }): Promise<Buffer> {
+    const columns = (input.columns || []).slice(0, 12);
+    const rows = (input.rows || []).slice(0, 2000);
+    const title = clean(input.title, 'Report');
+    const subtitle = clean(input.subtitle, '');
+    const schoolName = clean(input.schoolName, '');
+    const generated = input.generatedAt ? new Date(input.generatedAt) : new Date();
+
+    return this.renderToBuffer((doc) => {
+      const margin = 34;
+      const pageWidth = doc.page.width;
+      const pageHeight = doc.page.height;
+      const usableWidth = pageWidth - margin * 2;
+      const headerHeight = 58;
+
+      const displayValue = (value: any) => {
+        if (value === null || value === undefined) return '';
+        if (value instanceof Date) return value.toISOString().slice(0, 10);
+        if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+        if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+        if (typeof value === 'object') {
+          try {
+            return JSON.stringify(value);
+          } catch {
+            return String(value);
+          }
+        }
+        return String(value);
+      };
+
+      const drawHeader = () => {
+        doc.rect(0, 0, pageWidth, headerHeight).fill('#174D3C');
+        doc
+          .fillColor('#FFFFFF')
+          .font('Helvetica-Bold')
+          .fontSize(14)
+          .text(title, margin, 15, { width: usableWidth, ellipsis: true });
+        const meta = [schoolName, subtitle].filter(Boolean).join(' • ');
+        doc
+          .font('Helvetica')
+          .fontSize(8)
+          .fillColor('#D7E5DE')
+          .text(meta || 'Generated report', margin, 36, { width: usableWidth, ellipsis: true });
+        doc
+          .fillColor('#4B5563')
+          .font('Helvetica')
+          .fontSize(7.5)
+          .text(
+            `Generated ${Number.isNaN(generated.getTime()) ? '' : generated.toISOString().replace('T', ' ').slice(0, 19)} UTC`,
+            margin,
+            headerHeight + 8,
+            { width: usableWidth, align: 'right' },
+          );
+      };
+
+      const drawTableHeader = (y: number) => {
+        const tableY = y + 12;
+        doc.rect(margin, tableY, usableWidth, 18).fill('#E8F0EC');
+        if (!columns.length) {
+          doc.fillColor('#6B7280').font('Helvetica').fontSize(9).text('No columns selected.', margin, tableY + 6, {
+            width: usableWidth,
+          });
+          return tableY + 26;
+        }
+        const colWidth = usableWidth / columns.length;
+        columns.forEach((col, index) => {
+          doc
+            .fillColor('#174D3C')
+            .font('Helvetica-Bold')
+            .fontSize(7.5)
+            .text(String(col.label || col.key), margin + index * colWidth + 3, tableY + 5, {
+              width: colWidth - 6,
+              height: 12,
+              ellipsis: true,
+            });
+        });
+        return tableY + 24;
+      };
+
+      drawHeader();
+      let y = drawTableHeader(headerHeight + 18);
+
+      if (!rows.length) {
+        doc
+          .fillColor('#6B7280')
+          .font('Helvetica')
+          .fontSize(9)
+          .text('No records matched the selected filters.', margin, y + 4, { width: usableWidth });
+        return;
+      }
+
+      const colWidth = columns.length ? usableWidth / columns.length : usableWidth;
+      rows.forEach((row, rowIndex) => {
+        const values = columns.map((col) => displayValue(row?.[col.key]));
+        const lineHeight = 9.5;
+        let maxLines = 1;
+        for (const value of values) {
+          const estimated = Math.max(1, Math.ceil(String(value).length / Math.max(8, Math.floor(colWidth / 4.2))));
+          maxLines = Math.max(maxLines, Math.min(4, estimated));
+        }
+        const rowHeight = maxLines * lineHeight + 5;
+        if (y + rowHeight > pageHeight - 34) {
+          doc.addPage({ size: 'A4', margin: 0 });
+          drawHeader();
+          y = drawTableHeader(headerHeight + 18);
+        }
+        if (rowIndex % 2 === 1) {
+          doc.rect(margin, y, usableWidth, rowHeight).fill('#F7FAF8');
+        }
+        columns.forEach((_col, index) => {
+          doc
+            .fillColor('#1F2937')
+            .font('Helvetica')
+            .fontSize(7)
+            .text(values[index], margin + index * colWidth + 3, y + 3, {
+              width: colWidth - 6,
+              height: rowHeight - 4,
+              ellipsis: true,
+              lineGap: 0.5,
+            });
+        });
+        y += rowHeight;
+      });
+
+      const footerNote = input.footerNote ? ` • ${input.footerNote}` : '';
+      const footerBase = `${rows.length} record${rows.length === 1 ? '' : 's'}${footerNote}`;
+      const range =
+        typeof doc.bufferedPageRange === 'function' ? doc.bufferedPageRange() : null;
+      if (range && typeof doc.switchToPage === 'function') {
+        const totalPages = range.count;
+        for (let pageIndex = 0; pageIndex < totalPages; pageIndex += 1) {
+          doc.switchToPage(range.start + pageIndex);
+          doc
+            .fillColor('#6B7280')
+            .font('Helvetica')
+            .fontSize(7)
+            .text(
+              `Page ${pageIndex + 1} of ${totalPages} • ${footerBase}`,
+              margin,
+              pageHeight - 24,
+              { width: usableWidth, align: 'center', lineBreak: false },
+            );
+        }
+        doc.switchToPage(range.start + totalPages - 1);
+      } else {
+        doc
+          .fillColor('#6B7280')
+          .font('Helvetica')
+          .fontSize(7)
+          .text(`Page 1 • ${footerBase}`, margin, pageHeight - 24, {
+            width: usableWidth,
+            align: 'center',
+          });
+      }
+    });
+  }
+
   private drawCropMarks(doc: any, x: number, y: number, w: number, h: number, tick: number) {
     const color = '#9AA09A';
     doc.save();

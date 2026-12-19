@@ -15,6 +15,13 @@ import {
   toPesewas,
 } from '../common/utils/money';
 import {
+  endOfDayForDateKey,
+  lastNMonthsInTimeZone,
+  monthKeyInTimeZone,
+  startOfDayForDateKey,
+  startOfMonthInTimeZone,
+} from '../common/utils/localization';
+import {
   AnnouncementStatus,
   BillingInterval,
   CommunicationChannel,
@@ -143,25 +150,45 @@ export class SuperAdminService {
     };
   }
 
+  private sumPesewas(sum: any): number {
+    return resolvePesewas(sum?.amountPesewas, sum?.amount);
+  }
+
   private dateRange(from?: string, to?: string) {
     const range: { gte?: Date; lte?: Date } = {};
+    const parseBoundary = (value: string, boundary: 'start' | 'end') => {
+      const raw = String(value || '').trim();
+      if (!raw) return null;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+        return boundary === 'start'
+          ? startOfDayForDateKey(raw, 'UTC')
+          : endOfDayForDateKey(raw, 'UTC');
+      }
+      const date = new Date(raw);
+      if (Number.isNaN(date.getTime())) {
+        throw new BadRequestException(`Invalid ${boundary === 'start' ? 'start' : 'end'} date`);
+      }
+      return date;
+    };
     if (from) {
-      const date = new Date(from);
-      if (Number.isNaN(date.getTime())) throw new BadRequestException('Invalid start date');
-      range.gte = date;
+      const date = parseBoundary(from, 'start');
+      if (date) range.gte = date;
     }
     if (to) {
-      const date = new Date(to);
-      if (Number.isNaN(date.getTime())) throw new BadRequestException('Invalid end date');
-      range.lte = date;
+      const date = parseBoundary(to, 'end');
+      if (date) range.lte = date;
+    }
+    if (range.gte && range.lte && range.gte.getTime() > range.lte.getTime()) {
+      throw new BadRequestException('Start date must be before or equal to end date');
     }
     return Object.keys(range).length ? range : undefined;
   }
 
   private async billingMetrics() {
     const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const yearStart = new Date(now.getFullYear(), 0, 1);
+    const timezone = 'UTC';
+    const monthStart = startOfMonthInTimeZone(now, timezone);
+    const yearStart = startOfMonthInTimeZone(now, timezone, -now.getUTCMonth());
     const upcomingHorizon = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
 
     const [
@@ -187,12 +214,12 @@ export class SuperAdminService {
         include: { pricing: true },
       }),
       this.prisma.platformPayment.aggregate({
-        _sum: { amountPesewas: true },
+        _sum: { amountPesewas: true, amount: true },
         _count: { _all: true },
         where: { status: PlatformPaymentStatus.SUCCESS },
       }),
       this.prisma.platformPayment.aggregate({
-        _sum: { amountPesewas: true },
+        _sum: { amountPesewas: true, amount: true },
         _count: { _all: true },
         where: {
           status: PlatformPaymentStatus.SUCCESS,
@@ -200,7 +227,7 @@ export class SuperAdminService {
         },
       }),
       this.prisma.platformPayment.aggregate({
-        _sum: { amountPesewas: true },
+        _sum: { amountPesewas: true, amount: true },
         _count: { _all: true },
         where: {
           status: PlatformPaymentStatus.SUCCESS,
@@ -219,7 +246,11 @@ export class SuperAdminService {
         select: { totalPesewas: true, paidPesewas: true, total: true },
       }),
       this.prisma.platformInvoice.groupBy({ by: ['status'], _count: { _all: true } }),
-      this.prisma.platformPayment.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.platformPayment.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+        _sum: { amountPesewas: true, amount: true },
+      }),
       this.prisma.platformPayment.findMany({
         take: 8,
         orderBy: { paymentDate: 'desc' },
@@ -250,19 +281,18 @@ export class SuperAdminService {
       this.prisma.platformPayment.findMany({
         where: {
           status: PlatformPaymentStatus.SUCCESS,
-          paymentDate: { gte: new Date(now.getFullYear(), now.getMonth() - 5, 1) },
+          paymentDate: { gte: lastNMonthsInTimeZone(now, timezone, 6)[0].start },
         },
-        select: { paymentDate: true, amountPesewas: true },
+        select: { paymentDate: true, amountPesewas: true, amount: true },
       }),
     ]);
 
     const mrrPesewas = Math.round(
       subscriptions.reduce((sum, subscription) => {
-        const months = this.intervalMonths(subscription.pricing.interval);
-        const amount = resolvePesewas(
-          subscription.pricing.amountPesewas,
-          subscription.pricing.amount,
-        );
+        const pricing = subscription.pricing;
+        if (!pricing) return sum;
+        const months = this.intervalMonths(pricing.interval) || 1;
+        const amount = resolvePesewas(pricing.amountPesewas, pricing.amount);
         return sum + amount / months;
       }, 0),
     );
@@ -286,25 +316,46 @@ export class SuperAdminService {
       schoolGroups.map((group) => [group.status, group._count._all]),
     ) as Record<string, number>;
 
-    const revenueByMonth = Array.from({ length: 6 }).map((_, index) => {
-      const date = new Date(now.getFullYear(), now.getMonth() - (5 - index), 1);
-      const pesewas = revenueHistory
-        .filter(
-          (payment) =>
-            payment.paymentDate.getMonth() === date.getMonth() &&
-            payment.paymentDate.getFullYear() === date.getFullYear(),
-        )
-        .reduce((sum, payment) => sum + payment.amountPesewas, 0);
+    const months = lastNMonthsInTimeZone(now, timezone, 6);
+    const revenueByMonthMap = new Map<string, number>();
+    for (const payment of revenueHistory) {
+      const key = monthKeyInTimeZone(new Date(payment.paymentDate), timezone);
+      const amount = resolvePesewas(payment.amountPesewas, payment.amount);
+      revenueByMonthMap.set(key, (revenueByMonthMap.get(key) || 0) + amount);
+    }
+    const revenueByMonth = months.map((bucket) => {
+      const pesewas = revenueByMonthMap.get(bucket.key) || 0;
       return {
-        month: date.toLocaleString('default', { month: 'short' }),
+        key: bucket.key,
+        month: bucket.label,
         amountPesewas: pesewas,
         amount: fromPesewas(pesewas),
       };
     });
 
-    const totalRevenuePesewas = totalRevenueAgg._sum.amountPesewas || 0;
-    const monthlyRevenuePesewas = monthlyRevenueAgg._sum.amountPesewas || 0;
-    const annualRevenuePesewas = annualRevenueAgg._sum.amountPesewas || 0;
+    const totalRevenuePesewas = this.sumPesewas(totalRevenueAgg._sum);
+    const monthlyRevenuePesewas = this.sumPesewas(monthlyRevenueAgg._sum);
+    const annualRevenuePesewas = this.sumPesewas(annualRevenueAgg._sum);
+    const paymentAmountByStatus = new Map<string, number>();
+    for (const group of paymentGroups as any[]) {
+      paymentAmountByStatus.set(group.status, this.sumPesewas(group._sum));
+    }
+    const pendingTransactionsPesewas =
+      (paymentAmountByStatus.get(PlatformPaymentStatus.PENDING) || 0) +
+      (paymentAmountByStatus.get(PlatformPaymentStatus.PROCESSING) || 0);
+    const failedTransactionsPesewas =
+      paymentAmountByStatus.get(PlatformPaymentStatus.FAILED) || 0;
+    const pendingTransactions = {
+      count:
+        (paymentCounts.PENDING || 0) + (paymentCounts.PROCESSING || 0),
+      amountPesewas: pendingTransactionsPesewas,
+      amount: fromPesewas(pendingTransactionsPesewas),
+    };
+    const failedTransactions = {
+      count: paymentCounts.FAILED || 0,
+      amountPesewas: failedTransactionsPesewas,
+      amount: fromPesewas(failedTransactionsPesewas),
+    };
 
     return {
       currency: PLATFORM_CURRENCY,
@@ -341,7 +392,11 @@ export class SuperAdminService {
         arr: fromPesewas(mrrPesewas * 12),
         outstandingPesewas,
         outstanding: fromPesewas(outstandingPesewas),
+        paymentsReceivedPesewas: totalRevenuePesewas,
+        paymentsReceived: fromPesewas(totalRevenuePesewas),
       },
+      pendingTransactions,
+      failedTransactions,
       transactions: {
         total: paymentGroups.reduce((sum, group) => sum + group._count._all, 0),
         successful: paymentCounts.SUCCESS || 0,
@@ -394,9 +449,11 @@ export class SuperAdminService {
     const now = new Date();
     const createdAt = this.dateRange(params.from, params.to);
     const dateWhere = createdAt ? { createdAt } : {};
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-    const activityStart = createdAt?.gte ?? new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const timezone = 'UTC';
+    const monthStart = startOfMonthInTimeZone(now, timezone);
+    const sixMonthsAgo = startOfMonthInTimeZone(now, timezone, -5);
+    const activityStart =
+      createdAt?.gte ?? new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
     const [
       totalSchools,
@@ -525,17 +582,17 @@ export class SuperAdminService {
     ) as Record<string, number>;
     const smsTotal = smsGroups.reduce((sum, group) => sum + group._count._all, 0);
 
-    const monthlyGrowth = Array.from({ length: 6 }).map((_, i) => {
-      const date = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
-      return {
-        month: date.toLocaleString('default', { month: 'short' }),
-        count: schoolsHistory.filter(
-          (school) =>
-            school.createdAt.getMonth() === date.getMonth() &&
-            school.createdAt.getFullYear() === date.getFullYear(),
-        ).length,
-      };
-    });
+    const growthMonths = lastNMonthsInTimeZone(now, timezone, 6);
+    const schoolsByMonth = new Map<string, number>();
+    for (const school of schoolsHistory) {
+      const key = monthKeyInTimeZone(new Date(school.createdAt), timezone);
+      schoolsByMonth.set(key, (schoolsByMonth.get(key) || 0) + 1);
+    }
+    const monthlyGrowth = growthMonths.map((bucket) => ({
+      key: bucket.key,
+      month: bucket.label,
+      count: schoolsByMonth.get(bucket.key) || 0,
+    }));
 
     const actorIds = [...new Set(recentAuditLogs.map((log) => log.userId).filter(Boolean))] as string[];
     const actors = actorIds.length
@@ -1882,6 +1939,8 @@ export class SuperAdminService {
         withoutSubscription,
         revenuePesewas,
         revenue: fromPesewas(revenuePesewas),
+        paymentsReceivedPesewas: revenuePesewas,
+        paymentsReceived: fromPesewas(revenuePesewas),
         currency: PLATFORM_CURRENCY,
         scopedActive: scopeByStatus[SubscriptionStatus.ACTIVE] ?? 0,
         scopedExpired: scopeByStatus[SubscriptionStatus.EXPIRED] ?? 0,

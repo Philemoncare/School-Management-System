@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ScoreStatus, ResultStatus } from '@prisma/client';
+import { gradeForPercentage, loadGradingRuleSet } from '../common/utils/grading';
 
 @Injectable()
 export class ResultCalculationService {
@@ -50,26 +51,14 @@ export class ResultCalculationService {
     // Normalize if weights don't add up to 1 (or 100)
     const finalPercentage = totalWeight > 0 ? (totalWeightedScore / totalWeight) * 100 : 0;
 
-    // Determine Grade
-    const gradingScale = await this.prisma.gradingScale.findFirst({
-      where: { schoolId: enrollment.schoolId, status: true },
-      include: { gradeBands: { orderBy: { minimumPercentage: 'desc' } } }
-    });
-
-    let grade = 'F';
-    let gradePoint = 0;
-    let remark = 'Fail';
-
-    if (gradingScale) {
-      for (const band of gradingScale.gradeBands) {
-        if (finalPercentage >= band.minimumPercentage) {
-          grade = band.grade;
-          gradePoint = band.gradePoint || 0;
-          remark = band.remark || '';
-          break;
-        }
-      }
-    }
+    // Determine grade using the school's default active policy/scale. The
+    // helper picks deterministically (default policy, then usable scale) and
+    // only falls back to F/Fail when the school has no configured bands.
+    const gradingRules = await loadGradingRuleSet(this.prisma, enrollment.schoolId);
+    const { grade, gradePoint, remark } = gradeForPercentage(
+      gradingRules.bands,
+      finalPercentage,
+    );
 
     return this.prisma.subjectResult.upsert({
       where: { enrollmentId_subjectId: { enrollmentId, subjectId } },

@@ -1,8 +1,23 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import type { Job } from 'bullmq';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AnalyticsService } from '../analytics.service';
+import { PdfService } from '../../common/pdf/pdf.service';
+import { fetchReportData, projectReportData } from '../report-data';
+import { renderReportExport } from '../report-file';
+import { validateReportParameters } from '../report-utils';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const SCHEDULE_DEDUPE_WINDOWS_MS: Record<string, number> = {
+  DAILY: 20 * 60 * 60 * 1000,
+  WEEKLY: 6 * DAY_MS,
+  MONTHLY: 27 * DAY_MS,
+  QUARTERLY: 85 * DAY_MS,
+  TERMLY: 85 * DAY_MS,
+  ANNUALLY: 350 * DAY_MS,
+};
 
 @Processor('reports')
 @Injectable()
@@ -10,47 +25,81 @@ export class ReportProcessor extends WorkerHost {
   private readonly logger = new Logger(ReportProcessor.name);
 
   constructor(
-      private prisma: PrismaService,
-      private analyticsService: AnalyticsService
+    private prisma: PrismaService,
+    private analyticsService: AnalyticsService,
+    @Optional() private pdf?: PdfService,
   ) {
     super();
   }
 
   async process(job: Job<any, any, string>): Promise<any> {
-    const { executionId, scheduleId } = job.data;
+    const data = job?.data || {};
 
-    if (job.name === 'periodic-snapshots') {
-        return this.analyticsService.runPeriodicSnapshots();
+    if (job?.name === 'periodic-snapshots') {
+      return this.analyticsService.runPeriodicSnapshots();
     }
 
-    if (scheduleId) {
-        return this.processScheduledReport(scheduleId);
+    if (data.scheduleId) {
+      return this.processScheduledReport(String(data.scheduleId));
     }
+
+    const executionId = data.executionId ? String(data.executionId) : '';
+    if (!executionId) return;
 
     const execution = await this.prisma.reportExecution.findUnique({
       where: { id: executionId },
       include: {
-          reportDefinition: { include: { dataset: true } },
-          reportVersion: true
-      }
+        reportDefinition: {
+          include: {
+            dataset: { include: { fields: true } },
+          },
+        },
+        reportVersion: true,
+        school: { select: { name: true, timezone: true } },
+      },
     });
 
     if (!execution) return;
 
+    // Idempotency: completed/expired executions are never re-rendered, and an
+    // in-flight execution is owned by whichever worker atomically claimed it.
+    if (['COMPLETED', 'PROCESSING', 'EXPIRED', 'CANCELLED'].includes(String(execution.status))) {
+      return;
+    }
+
+    const claim = await this.prisma.reportExecution.updateMany({
+      where: { id: executionId, status: 'PENDING' },
+      data: { status: 'PROCESSING', error: null },
+    });
+    if (Number((claim as any)?.count || 0) !== 1) {
+      return;
+    }
+
+    const startTime = Date.now();
     try {
-      await this.prisma.reportExecution.update({
-        where: { id: executionId },
-        data: { status: 'PROCESSING' }
+      const rows = await fetchReportData(this.prisma, execution);
+      const projected = projectReportData(rows, execution.reportVersion?.config, {
+        datasetFields: execution.reportDefinition?.dataset?.fields,
       });
 
-      const startTime = Date.now();
+      // Render once during processing so unsupported formats, missing PDF
+      // tooling or bad column selections fail fast and are recorded.
+      await renderReportExport(
+        {
+          title: execution.reportDefinition?.name || 'Report',
+          schoolName: execution.school?.name,
+          format: execution.format,
+          data: projected,
+          parameters: (execution.parameters || {}) as any,
+          generatedAt: new Date(),
+        },
+        this.pdf,
+      );
 
-      // 1. Fetch data based on definition code and parameters
-      const data = await this.fetchReportData(execution);
-
-      // 2. Format and Generate File (In production this uses exceljs / jspdf)
-      const fileUrl = await this.generateFile(execution, data);
-
+      // Export bytes are regenerated deterministically on download from the
+      // stored definition, version and sanitized parameters. No fake external
+      // storage URL is exposed.
+      const fileUrl = `/reporting/executions/${execution.id}/download`;
       const endTime = Date.now();
 
       await this.prisma.reportExecution.update({
@@ -58,199 +107,83 @@ export class ReportProcessor extends WorkerHost {
         data: {
           status: 'COMPLETED',
           fileUrl,
-          durationMs: endTime - startTime,
-          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days
-        }
+          error: null,
+          durationMs: Math.max(0, endTime - startTime),
+          expiresAt: new Date(Date.now() + 7 * DAY_MS),
+        },
       });
 
-    } catch (error) {
-      this.logger.error(`Failed to process report ${executionId}: ${error.message}`);
-      await this.prisma.reportExecution.update({
-        where: { id: executionId },
-        data: { status: 'FAILED', error: error.message }
+      return { executionId, status: 'COMPLETED', rows: projected.rows.length, fileUrl };
+    } catch (error: any) {
+      const message = String(error?.message || error || 'Report processing failed').slice(0, 500);
+      this.logger.error(`Failed to process report ${executionId}: ${message}`);
+      await this.prisma.reportExecution.updateMany({
+        where: { id: executionId, status: 'PROCESSING' },
+        data: { status: 'FAILED', error: message },
       });
+      return { executionId, status: 'FAILED', error: message };
     }
   }
 
   private async processScheduledReport(scheduleId: string) {
-      const schedule = await this.prisma.reportSchedule.findUnique({
-          where: { id: scheduleId },
-          include: { reportDefinition: true }
-      });
-
-      if (!schedule || !schedule.isActive) return;
-
-      // Create a new execution
-      const execution = await this.prisma.reportExecution.create({
-          data: {
-              schoolId: schedule.schoolId,
-              reportDefinitionId: schedule.reportDefinitionId,
-              executedById: schedule.createdById,
-              parameters: schedule.parameters as any,
-              format: schedule.format,
-              status: 'PENDING'
-          }
-      });
-
-      // Recurse to process the new execution
-      return this.process({ data: { executionId: execution.id } } as Job);
-  }
-
-  private async fetchReportData(execution: any) {
-    const { reportDefinition, parameters, reportVersion } = execution;
-    const { schoolId } = execution;
-    const config = reportVersion?.config as any;
-
-    // Apply basic school filtering to all queries
-    const baseWhere = { schoolId };
-
-    switch (reportDefinition.category) {
-      case 'STUDENTS':
-        return this.prisma.student.findMany({
-          where: { ...baseWhere, ...parameters },
+    const schedule = await this.prisma.reportSchedule.findUnique({
+      where: { id: scheduleId },
+      include: {
+        reportDefinition: {
           include: {
-            user: { select: { firstName: true, lastName: true, email: true, phone: true } },
-            enrollments: {
-              where: { status: 'ACTIVE' },
-              include: { class: true, section: true },
-              take: 1
-            },
-            guardians: { include: { guardian: true } }
+            dataset: { include: { fields: true } },
+            versions: { orderBy: { version: 'desc' }, take: 1 },
           },
-          orderBy: { lastName: 'asc' }
-        });
-
-      case 'FINANCE':
-        return this.prisma.invoice.findMany({
-          where: { ...baseWhere, ...parameters },
-          include: {
-            student: { select: { firstName: true, lastName: true, studentNumber: true } },
-            items: { include: { feeCategory: true } },
-            allocations: { include: { payment: true } }
-          },
-          orderBy: { issueDate: 'desc' }
-        });
-
-      case 'ATTENDANCE':
-        return this.prisma.studentAttendance.findMany({
-          where: { ...baseWhere, ...parameters },
-          include: {
-            student: { select: { firstName: true, lastName: true, studentNumber: true } },
-            session: { include: { class: true, subject: true } }
-          },
-          orderBy: { session: { date: 'desc' } }
-        });
-
-      case 'RESULTS':
-        return this.prisma.subjectResult.findMany({
-          where: { ...baseWhere, ...parameters },
-          include: {
-            student: { select: { firstName: true, lastName: true, studentNumber: true } },
-            subject: true,
-            class: true,
-            term: true
-          },
-          orderBy: [{ classId: 'asc' }, { studentId: 'asc' }]
-        });
-
-      case 'ADMISSIONS':
-        return this.prisma.admissionApplication.findMany({
-          where: { ...baseWhere, ...parameters },
-          include: {
-            campaign: true,
-            class: true,
-            academicYear: true,
-            documents: true
-          },
-          orderBy: { submissionDate: 'desc' }
-        });
-
-      case 'HR':
-        return this.prisma.staff.findMany({
-          where: { ...baseWhere, ...parameters },
-          include: {
-            department: true,
-            position: true,
-            employmentRecords: { where: { status: 'ACTIVE' }, take: 1 },
-            user: { select: { email: true, phone: true } }
-          }
-        });
-
-      case 'LIBRARY':
-        return this.prisma.libraryLoan.findMany({
-          where: { ...baseWhere, ...parameters },
-          include: {
-            bookCopy: { include: { book: { include: { category: true } } } },
-            membership: { include: { user: { select: { firstName: true, lastName: true } } } }
-          },
-          orderBy: { dueDate: 'asc' }
-        });
-
-      case 'TRANSPORT':
-        return this.prisma.transportAssignment.findMany({
-          where: { ...baseWhere, ...parameters },
-          include: {
-            student: { select: { firstName: true, lastName: true } },
-            route: { include: { stops: true } },
-            pickupStop: true,
-            dropoffStop: true
-          }
-        });
-
-      case 'COMMUNICATION':
-        return this.prisma.notification.findMany({
-          where: { ...baseWhere, ...parameters },
-          include: {
-            user: { select: { firstName: true, lastName: true } },
-            deliveries: true
-          },
-          orderBy: { createdAt: 'desc' }
-        });
-
-      case 'SUBSCRIPTIONS':
-        // This is usually platform-wide, but if scoped to school:
-        return this.prisma.schoolSubscription.findMany({
-          where: { schoolId: baseWhere.schoolId },
-          include: { plan: true, pricing: true, invoices: true }
-        });
-
-      default:
-        if (reportDefinition.dataset) {
-          return this.fetchDatasetData(reportDefinition.dataset, schoolId, parameters, config);
-        }
-        return [];
-    }
-  }
-
-  private async fetchDatasetData(dataset: any, schoolId: string, parameters: any, config: any) {
-    const modelName = dataset.baseModel;
-    const prismaModel = (this.prisma as any)[modelName.charAt(0).toLowerCase() + modelName.slice(1)];
-
-    if (!prismaModel) {
-        this.logger.error(`Model ${modelName} not found on PrismaService`);
-        return [];
-    }
-
-    const { columns, sortBy, sortOrder, limit } = config || {};
-
-    // Basic selection if columns are specified
-    const select = columns?.reduce((acc: any, col: string) => {
-        acc[col] = true;
-        return acc;
-    }, {});
-
-    return prismaModel.findMany({
-        where: { schoolId, ...parameters },
-        select: select && Object.keys(select).length > 0 ? select : undefined,
-        orderBy: sortBy ? { [sortBy]: sortOrder || 'asc' } : undefined,
-        take: limit || 1000
+        },
+      },
     });
-  }
 
-  private async generateFile(execution: any, data: any[]) {
-      // In production, this would use a PDF/Excel library and upload to S3/Cloud Storage
-      // For this implementation, we return a mock URL
-      return `https://storage.schoolerp.com/reports/${execution.schoolId}/${execution.id}.${execution.format.toLowerCase()}`;
+    if (!schedule || !schedule.isActive) return;
+
+    const definition = schedule.reportDefinition;
+    if (!definition || definition.status !== 'ACTIVE') return;
+    // Platform-default definitions (schoolId null) may be scheduled by a
+    // school; school-authored definitions may only be scheduled by their owner.
+    if (definition.schoolId && definition.schoolId !== schedule.schoolId) return;
+
+    const parameters = validateReportParameters(schedule.parameters, {
+      category: definition.category,
+      dataset: definition.dataset,
+    });
+
+    // Deduplicate duplicate scheduler ticks/retries for the same schedule
+    // window before creating another execution row.
+    const windowMs =
+      SCHEDULE_DEDUPE_WINDOWS_MS[String(schedule.frequency || '').toUpperCase()] ||
+      SCHEDULE_DEDUPE_WINDOWS_MS.DAILY;
+    const existing = await this.prisma.reportExecution.findFirst({
+      where: {
+        schoolId: schedule.schoolId,
+        reportDefinitionId: schedule.reportDefinitionId,
+        format: schedule.format,
+        parameters: { equals: parameters as any },
+        status: { in: ['PENDING', 'PROCESSING', 'COMPLETED'] },
+        createdAt: { gte: new Date(Date.now() - windowMs) },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (existing) {
+      return { executionId: existing.id, deduplicated: true };
+    }
+
+    const latestVersion = definition.versions?.[0];
+    const execution = await this.prisma.reportExecution.create({
+      data: {
+        schoolId: schedule.schoolId,
+        reportDefinitionId: schedule.reportDefinitionId,
+        reportVersionId: latestVersion?.id ?? null,
+        executedById: schedule.createdById,
+        parameters: parameters as any,
+        format: schedule.format,
+        status: 'PENDING',
+      },
+    });
+
+    return this.process({ data: { executionId: execution.id } } as Job);
   }
 }
-

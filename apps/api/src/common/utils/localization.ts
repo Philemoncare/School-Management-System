@@ -108,6 +108,35 @@ export function formatRegionalTime(date: Date, settings: Pick<RegionalSettings, 
 }
 
 /**
+ * UTC instant for local midnight of the given calendar date in `timezone`.
+ */
+function zonedMidnight(year: number, month: number, day: number, timezone: string): Date {
+  const tz = isValidTimezone(timezone) ? timezone : 'UTC';
+  const utcMidnight = Date.UTC(year, month - 1, day);
+  let candidate = utcMidnight;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const p = zoneParts(new Date(candidate), tz);
+    const localAtCandidate = Date.UTC(
+      Number(p.year),
+      Number(p.month) - 1,
+      Number(p.day),
+      p.hour,
+      Number(p.minute),
+      Number(p.second),
+    );
+    const desiredLocal = Date.UTC(year, month - 1, day);
+    candidate += desiredLocal - localAtCandidate;
+  }
+  return new Date(candidate);
+}
+
+function parseDateKeyParts(key: string): { year: number; month: number; day: number } {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || '').trim());
+  if (!match) throw new Error(`Invalid date key: ${key}`);
+  return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+}
+
+/**
  * UTC instant corresponding to 00:00 of the calendar day containing `date` in
  * the given IANA timezone. Used for "today" counters so a school in Accra does
  * not see its day roll over at UTC midnight or at the server's local midnight.
@@ -124,29 +153,88 @@ export function startOfDayInTimeZone(date: Date, timezone: string): Date {
   for (const part of dayParts) {
     if (part.type !== 'literal') byType[part.type] = part.value;
   }
-  const year = Number(byType.year);
-  const month = Number(byType.month);
-  const day = Number(byType.day);
-  const utcMidnight = Date.UTC(year, month - 1, day);
+  return zonedMidnight(Number(byType.year), Number(byType.month), Number(byType.day), tz);
+}
 
-  // Find the offset the zone had at that instant and subtract it once. A
-  // second pass settles DST transitions where the offset at UTC midnight
-  // differs from the offset at local midnight.
-  let candidate = utcMidnight;
-  for (let pass = 0; pass < 2; pass += 1) {
-    const p = zoneParts(new Date(candidate), tz);
-    const localAtCandidate = Date.UTC(
-      Number(p.year),
-      Number(p.month) - 1,
-      Number(p.day),
-      p.hour,
-      Number(p.minute),
-      Number(p.second),
-    );
-    const desiredLocal = Date.UTC(year, month - 1, day);
-    candidate += desiredLocal - localAtCandidate;
-  }
-  return new Date(candidate);
+/** Last millisecond of the calendar day containing `date` in `timezone`. */
+export function endOfDayInTimeZone(date: Date, timezone: string): Date {
+  const tz = isValidTimezone(timezone) ? timezone : 'UTC';
+  const p = zoneParts(date, tz);
+  const next = new Date(Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day) + 1));
+  const startOfNext = zonedMidnight(
+    next.getUTCFullYear(),
+    next.getUTCMonth() + 1,
+    next.getUTCDate(),
+    tz,
+  );
+  return new Date(startOfNext.getTime() - 1);
+}
+
+/** Start of the local calendar day for a YYYY-MM-DD key in `timezone`. */
+export function startOfDayForDateKey(key: string, timezone: string): Date {
+  const { year, month, day } = parseDateKeyParts(key);
+  return zonedMidnight(year, month, day, timezone);
+}
+
+/** End of the local calendar day for a YYYY-MM-DD key in `timezone`. */
+export function endOfDayForDateKey(key: string, timezone: string): Date {
+  const { year, month, day } = parseDateKeyParts(key);
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  const startOfNext = zonedMidnight(
+    next.getUTCFullYear(),
+    next.getUTCMonth() + 1,
+    next.getUTCDate(),
+    timezone,
+  );
+  return new Date(startOfNext.getTime() - 1);
+}
+
+/** Start of the local month containing `date`, optionally shifted by months. */
+export function startOfMonthInTimeZone(date: Date, timezone: string, monthOffset = 0): Date {
+  const tz = isValidTimezone(timezone) ? timezone : 'UTC';
+  const p = zoneParts(date, tz);
+  const target = new Date(Date.UTC(Number(p.year), Number(p.month) - 1 + monthOffset, 1));
+  return zonedMidnight(target.getUTCFullYear(), target.getUTCMonth() + 1, 1, tz);
+}
+
+/** Stable YYYY-MM key for the local month containing `date`. */
+export function monthKeyInTimeZone(date: Date, timezone: string): string {
+  const tz = isValidTimezone(timezone) ? timezone : 'UTC';
+  const p = zoneParts(date, tz);
+  return `${p.year}-${p.month}`;
+}
+
+/**
+ * Oldest-to-newest list of the last `count` local months in `timezone`,
+ * anchored on the month containing `date`. Used by monthly trend charts so
+ * grouping and labels always agree across server and browser timezones.
+ */
+export function lastNMonthsInTimeZone(
+  date: Date,
+  timezone: string,
+  count: number,
+): Array<{ key: string; year: number; month: number; label: string; start: Date }> {
+  const tz = isValidTimezone(timezone) ? timezone : 'UTC';
+  const p = zoneParts(date, tz);
+  const baseYear = Number(p.year);
+  const baseMonth = Number(p.month);
+  return Array.from({ length: count }, (_, index) => {
+    const target = new Date(Date.UTC(baseYear, baseMonth - 1 - (count - 1 - index), 1));
+    const year = target.getUTCFullYear();
+    const month = target.getUTCMonth() + 1;
+    const start = zonedMidnight(year, month, 1, tz);
+    const label = new Date(Date.UTC(year, month - 1, 1)).toLocaleString('en-US', {
+      month: 'short',
+      timeZone: 'UTC',
+    });
+    return {
+      key: `${year}-${String(month).padStart(2, '0')}`,
+      year,
+      month,
+      label,
+      start,
+    };
+  });
 }
 
 export function messageDateTimeVariables(

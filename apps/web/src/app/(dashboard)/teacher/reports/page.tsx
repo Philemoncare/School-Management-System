@@ -49,7 +49,12 @@ export default function TeacherReportsPage() {
 
   function exportCsv() {
     if (!summary) return;
-    const rows = [
+    const csvCell = (cell: unknown) => {
+      let text = String(cell ?? '');
+      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const rows: unknown[][] = [
       ['Class', 'Section', 'Subjects', 'Students', 'Attendance Rate (%)', 'Present', 'Absent', 'Late', 'Assignments'],
       ...summary.classes.map((item) => [
         item.className,
@@ -63,7 +68,7 @@ export default function TeacherReportsPage() {
         item.assignments,
       ]),
     ];
-    const csv = rows.map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const csv = `\uFEFF${rows.map((row) => row.map((cell) => csvCell(cell)).join(',')).join('\r\n')}`;
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

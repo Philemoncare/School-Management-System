@@ -1,4 +1,5 @@
-import { Controller, Get, Post, Body, Patch, Param, UseGuards, Query, Delete, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, UseGuards, Query, Delete, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { ReportsService } from './reports.service';
 import { AnalyticsService } from './analytics.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -64,6 +65,22 @@ export class ReportingController {
   @Roles('SCHOOL_ADMIN', 'SUPER_ADMIN')
   getExecutions(@ActiveSchool() schoolId: string, @Query('definitionId') definitionId?: string) {
     return this.reportsService.getExecutions(schoolId, definitionId);
+  }
+
+  @Get('executions/:id/download')
+  @Roles('SCHOOL_ADMIN', 'SUPER_ADMIN')
+  async downloadExecution(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const file = await this.reportsService.downloadExecution(schoolId, id);
+    const safeFilename = file.filename.replace(/["\\\r\n]/g, '_');
+    res.setHeader('Content-Type', file.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(file.buffer);
   }
 
   @Get('schedules')
