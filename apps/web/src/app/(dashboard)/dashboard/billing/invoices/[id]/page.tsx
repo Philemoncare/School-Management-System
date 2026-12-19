@@ -175,7 +175,7 @@ export default function SubscriptionInvoicePage() {
           </div>
         </section>
 
-        <section className="py-6">
+        <section className="overflow-x-auto py-6">
           <table className="w-full">
             <thead>
               <tr className="border-b border-warm-200">

@@ -120,6 +120,7 @@ export default function ScoreEntryPage() {
            </div>
         </div>
 
+        <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-warm-200">
            <thead className="bg-card">
               <tr>
@@ -167,6 +168,7 @@ export default function ScoreEntryPage() {
               ))}
            </tbody>
         </table>
+        </div>
 
         {assessment.scores.length === 0 && (
           <div className="py-20 text-center text-warm-400 uppercase font-semibold tracking-wide text-[11px]">No students found for this class context</div>

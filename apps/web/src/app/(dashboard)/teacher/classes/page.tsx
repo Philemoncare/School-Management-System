@@ -62,6 +62,7 @@ export default function MyClassesPage() {
             </div>
           )}
 
+          <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-warm-200">
             <thead className="bg-ivory-50/50">
               <tr>
@@ -115,6 +116,7 @@ export default function MyClassesPage() {
               ))}
             </tbody>
           </table>
+          </div>
 
           {filtered.length === 0 && !loading && (
             <div className="py-32 text-center">

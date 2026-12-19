@@ -272,7 +272,7 @@ export default function SmsPackagesPage() {
       )}
 
       {/* Table */}
-      <div className="overflow-hidden rounded-3xl border border-warm-200/80 bg-card shadow-xs">
+      <div className="overflow-x-auto rounded-3xl border border-warm-200/80 bg-card shadow-xs">
         {loading ? (
           <div className="flex h-64 items-center justify-center gap-2 text-xs font-bold text-muted-foreground">
             <Loader2 size={24} className="animate-spin text-forest-700" /> Loading SMS package catalogue…

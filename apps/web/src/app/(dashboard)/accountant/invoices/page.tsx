@@ -95,7 +95,7 @@ export default function AccountantInvoicesPage() {
           </div>
         )}
 
-        <div className="relative min-h-[400px]">
+        <div className="relative min-h-[400px] overflow-x-auto">
            {loading && (
              <div className="absolute inset-0 bg-card/60 z-10 flex items-center justify-center">
                 <Loader2 className="animate-spin text-forest-700" size={32} />

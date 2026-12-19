@@ -258,7 +258,7 @@ export default function PlatformOperationsPage() {
               }
             />
           ) : (
-            <div className="rounded-xl border border-warm-200 bg-card shadow-sm overflow-hidden">
+            <div className="overflow-x-auto rounded-xl border border-warm-200 bg-card shadow-sm">
               <table className="min-w-full divide-y divide-warm-200">
                 <thead className="bg-ivory-50/50">
                   <tr>

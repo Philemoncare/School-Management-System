@@ -87,7 +87,7 @@ export default function InvoiceDetailPage() {
                  </div>
               </div>
 
-              <div className="p-10">
+              <div className="overflow-x-auto p-10">
                  <table className="w-full">
                     <thead>
                        <tr className="text-left border-b border-warm-100">
