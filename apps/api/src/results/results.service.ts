@@ -591,13 +591,61 @@ export class ResultsService {
   // Result Management
   async calculateResultsForClass(
     schoolId: string,
-    classId: string,
+    classId: string | null | undefined,
     academicYearId: string,
     termId?: string,
     actorId?: string,
   ) {
-    if (!classId || !academicYearId) {
-      throw new BadRequestException('A class and an academic year are required to calculate results.');
+    if (!academicYearId) {
+      throw new BadRequestException('An academic year is required to calculate results.');
+    }
+
+    if (!classId || classId === 'ALL') {
+      const allClasses = await this.prisma.class.findMany({
+        where: { schoolId },
+        select: { id: true, name: true },
+      });
+      if (allClasses.length === 0) {
+        return {
+          message: 'No classes were found in this school.',
+          students: 0,
+          subjects: 0,
+          subjectResults: 0,
+          overallResults: 0,
+        };
+      }
+
+      let totalStudents = 0;
+      let totalSubjects = 0;
+      let totalSubjectResults = 0;
+      let totalOverallResults = 0;
+
+      for (const k of allClasses) {
+        const res = await this.calculateResultsForClass(
+          schoolId,
+          k.id,
+          academicYearId,
+          termId,
+          actorId,
+        );
+        totalStudents += res.students;
+        totalSubjects += res.subjects;
+        totalSubjectResults += res.subjectResults;
+        totalOverallResults += res.overallResults;
+      }
+
+      return {
+        message:
+          totalStudents === 0
+            ? 'No active students were found across any class for this academic year.'
+            : totalSubjectResults === 0
+              ? 'No published assessment scores were found for any class in this term.'
+              : `Results calculated for ${totalStudents} student${totalStudents === 1 ? '' : 's'} across ${allClasses.length} class${allClasses.length === 1 ? '' : 'es'} (${totalSubjectResults} subject result${totalSubjectResults === 1 ? '' : 's'})`,
+        students: totalStudents,
+        subjects: totalSubjects,
+        subjectResults: totalSubjectResults,
+        overallResults: totalOverallResults,
+      };
     }
 
     const [klass, year] = await Promise.all([
@@ -715,16 +763,82 @@ export class ResultsService {
    */
   async publishResults(
     schoolId: string,
-    classId: string,
+    classId: string | null | undefined,
     academicYearId: string,
     termId: string | null | undefined,
     actorId?: string,
   ) {
-    if (!classId || !academicYearId) {
-      throw new BadRequestException('A class and an academic year are required to publish results.');
+    if (!academicYearId) {
+      throw new BadRequestException('An academic year is required to publish results.');
     }
     if (termId === undefined) {
       throw new BadRequestException('A term is required to publish results. Send null for annual results.');
+    }
+
+    if (!classId || classId === 'ALL') {
+      const publishable: ResultStatus[] = [
+        ResultStatus.DRAFT,
+        ResultStatus.CALCULATED,
+        ResultStatus.UNDER_REVIEW,
+        ResultStatus.APPROVED,
+      ];
+      const where: any = {
+        schoolId,
+        academicYearId,
+        termId: termId ?? null,
+        status: { in: publishable },
+      };
+
+      const now = new Date();
+      const [subjectUpdate, overallUpdate] = await this.prisma.$transaction([
+        this.prisma.subjectResult.updateMany({
+          where,
+          data: { status: ResultStatus.PUBLISHED, approvedAt: now, publishedAt: now },
+        }),
+        this.prisma.overallResult.updateMany({
+          where,
+          data: { status: ResultStatus.PUBLISHED, approvedAt: now, publishedAt: now },
+        }),
+      ]);
+
+      const published = subjectUpdate.count + overallUpdate.count;
+
+      if (published > 0) {
+        await this.outbox.dispatch(
+          new DomainEvent(
+            'RESULT_PUBLISHED',
+            'SCHOOL',
+            schoolId,
+            { academicYearId, termId: termId ?? null, count: published },
+            schoolId,
+            actorId,
+          ),
+        );
+      }
+
+      await this.audit.log({
+        userId: actorId,
+        schoolId,
+        action: 'RESULTS_PUBLISHED',
+        module: 'RESULTS',
+        resourceId: schoolId,
+        metadata: {
+          academicYearId,
+          termId: termId ?? null,
+          subjectResults: subjectUpdate.count,
+          overallResults: overallUpdate.count,
+        },
+      });
+
+      return {
+        published,
+        subjectResults: subjectUpdate.count,
+        overallResults: overallUpdate.count,
+        message:
+          published > 0
+            ? `${subjectUpdate.count} subject result${subjectUpdate.count === 1 ? '' : 's'} and ${overallUpdate.count} overall result${overallUpdate.count === 1 ? '' : 's'} published across all classes`
+            : 'No calculated results are ready to publish for this academic year and term. Click "Calculate Results" first.',
+      };
     }
 
     const [klass, year] = await Promise.all([

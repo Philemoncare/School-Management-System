@@ -230,11 +230,11 @@ export default function ResultsCommandCenterPage() {
     };
   }, [visibleRows]);
 
-  const scopeReady = Boolean(academicYearId && termId && classId);
+  const scopeReady = Boolean(academicYearId && termId);
   const scopeLabel = useMemo(() => {
     const year = years.find((item) => item.id === academicYearId)?.name || 'academic year';
     const term = termId === ANNUAL ? 'annual results' : terms.find((item) => item.id === termId)?.name || 'term';
-    const klass = classes.find((item) => item.id === classId)?.name || 'class';
+    const klass = classId ? classes.find((item) => item.id === classId)?.name || 'class' : 'All classes';
     return `${klass} · ${term} · ${year}`;
   }, [years, terms, classes, academicYearId, termId, classId]);
 
@@ -247,7 +247,7 @@ export default function ResultsCommandCenterPage() {
       const response: any = await apiFetch(action === 'calculate' ? '/results/calculate' : '/results/publish', {
         method: 'POST',
         body: JSON.stringify({
-          classId,
+          classId: classId || null,
           academicYearId,
           termId: termId === ANNUAL ? null : termId,
         }),
@@ -397,13 +397,15 @@ export default function ResultsCommandCenterPage() {
 
             {!scopeReady ? (
               <Alert type="info" compact>
-                Select a class, academic year and term to calculate or publish results. The table below still shows the
-                results that exist for the chosen period.
+                Select an academic year and term to calculate or publish results.
+              </Alert>
+            ) : rows.length === 0 ? (
+              <Alert type="info" compact>
+                No calculated subject results found for <strong>{scopeLabel}</strong>. Click <strong>Calculate results</strong> below to compute subject grades and overall GPA from published assessment scores.
               </Alert>
             ) : (
               <Alert type="warning" compact>
-                Calculating rewrites the stored scores for {scopeLabel} and returns them to the calculated state, so
-                already published results must be published again before students can see them.
+                Calculating rewrites stored scores for <strong>{scopeLabel}</strong> and resets draft results. Once ready, click <strong>Publish results</strong> to release them to students and guardians.
               </Alert>
             )}
 
