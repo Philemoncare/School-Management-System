@@ -114,8 +114,45 @@ export function Tabs({
 }
 
 export function TabsList({ children, className }: { children: ReactNode; className?: string }) {
+  const listRef = useRef<HTMLDivElement>(null);
+
+  function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+    const tabs = Array.from(
+      listRef.current?.querySelectorAll<HTMLButtonElement>(
+        '[role="tab"]:not([disabled])',
+      ) ?? [],
+    );
+    if (tabs.length === 0) return;
+
+    const focusedIndex = tabs.indexOf(document.activeElement as HTMLButtonElement);
+    const currentIndex =
+      focusedIndex >= 0
+        ? focusedIndex
+        : Math.max(
+            0,
+            tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true"),
+          );
+
+    let nextIndex = currentIndex;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabs.length;
+    else if (event.key === "ArrowLeft")
+      nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabs.length - 1;
+
+    event.preventDefault();
+    tabs[nextIndex].focus();
+    tabs[nextIndex].click();
+  }
+
   return (
-    <div role="tablist" className={cn(listClassName, "mb-4", className)}>
+    <div
+      ref={listRef}
+      role="tablist"
+      onKeyDown={onKeyDown}
+      className={cn(listClassName, "mb-4", className)}
+    >
       {children}
     </div>
   );

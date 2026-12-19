@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Select } from "./input";
@@ -60,6 +60,7 @@ export function Pagination({
   const from = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const to = Math.min(total, safePage * pageSize);
   const pages = buildPages(safePage, lastPage);
+  const pageSizeId = useId();
 
   const navButtonClass =
     "inline-flex h-9 items-center justify-center gap-1 rounded-control border border-input bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50";
@@ -89,11 +90,11 @@ export function Pagination({
 
         {onPageSizeChange && (
           <div className="hidden items-center gap-2 sm:flex">
-            <label htmlFor="pagination-page-size" className="text-sm text-muted-foreground">
+            <label htmlFor={pageSizeId} className="text-sm text-muted-foreground">
               Rows
             </label>
             <Select
-              id="pagination-page-size"
+              id={pageSizeId}
               className="h-9 w-20"
               value={String(pageSize)}
               onChange={(event) => onPageSizeChange(Number(event.target.value))}
