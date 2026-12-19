@@ -810,7 +810,7 @@ export class ResultsService {
     });
 
     for (const res of overallResults) {
-      await this.prisma.reportCard.upsert({
+      const reportCard = await this.prisma.reportCard.upsert({
         where: { studentId_academicYearId_termId: { studentId: res.studentId, academicYearId: res.academicYearId, termId: res.termId } },
         update: {
           overallScore: res.totalScore,
@@ -830,32 +830,33 @@ export class ResultsService {
           gpa: res.averageGradePoint,
           rank: res.position,
           status: 'GENERATED'
-        }
+        },
+        select: { id: true },
       });
 
-      // Take snapshots
-      const reportCard = await this.prisma.reportCard.findFirst({
-        where: { studentId: res.studentId, academicYearId: res.academicYearId, termId: res.termId }
-      });
-
-      if (reportCard) {
-        for (const subRes of res.enrollment.subjectResults) {
-          await this.prisma.reportCardSubjectResultSnapshot.upsert({
-            where: { reportCardId_subjectId: { reportCardId: reportCard.id, subjectId: subRes.subjectId } },
-            update: {
-              score: subRes.percentage,
-              grade: subRes.grade,
-              gradePoint: subRes.gradePoint,
-            },
-            create: {
-              reportCardId: reportCard.id,
-              subjectId: subRes.subjectId,
-              score: subRes.percentage,
-              grade: subRes.grade,
-              gradePoint: subRes.gradePoint,
-            }
-          });
-        }
+      // Take snapshots. The upsert already returned the card id, so avoid the
+      // extra lookup per student and write the subject snapshots together.
+      const snapshots = res.enrollment?.subjectResults ?? [];
+      if (snapshots.length > 0) {
+        await Promise.all(
+          snapshots.map((subRes) =>
+            this.prisma.reportCardSubjectResultSnapshot.upsert({
+              where: { reportCardId_subjectId: { reportCardId: reportCard.id, subjectId: subRes.subjectId } },
+              update: {
+                score: subRes.percentage,
+                grade: subRes.grade,
+                gradePoint: subRes.gradePoint,
+              },
+              create: {
+                reportCardId: reportCard.id,
+                subjectId: subRes.subjectId,
+                score: subRes.percentage,
+                grade: subRes.grade,
+                gradePoint: subRes.gradePoint,
+              }
+            }),
+          ),
+        );
       }
     }
 

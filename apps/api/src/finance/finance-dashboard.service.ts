@@ -7,7 +7,8 @@ export class FinanceDashboardService {
   constructor(private prisma: PrismaService) {}
 
   async getFinancialReport(schoolId: string) {
-    await this.markOverdueInvoices(schoolId);
+    // getAccountantMetrics marks overdue invoices first; doing it here too
+    // duplicated the same UPDATE on every report load.
     const [{ metrics }, categoryTotals, recentPayments, paymentMethods] = await Promise.all([
       this.getAccountantMetrics(schoolId),
       this.prisma.invoiceItem.groupBy({
@@ -80,80 +81,63 @@ export class FinanceDashboardService {
     const startOfWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    const [
-      totalBilled,
-      totalCollected,
-      outstanding,
-      overdueCount,
-      paymentsToday,
-      paymentsWeek,
-      paymentsMonth,
-      unpaidInvoices,
-      partiallyPaidInvoices,
-      studentsWithBalance,
-    ] = await Promise.all([
-      // Total Billed
-      this.prisma.invoice.aggregate({
-        _sum: { totalAmount: true },
-        where: { schoolId, status: { notIn: [InvoiceStatus.VOID, InvoiceStatus.CANCELLED] } },
-      }),
-      // Total Collected
-      this.prisma.invoice.aggregate({
-        _sum: { amountPaid: true },
-        where: { schoolId, status: { notIn: [InvoiceStatus.VOID, InvoiceStatus.CANCELLED] } },
-      }),
-      // Outstanding
-      this.prisma.invoice.aggregate({
-        _sum: { balance: true },
-        where: { schoolId, status: { notIn: [InvoiceStatus.VOID, InvoiceStatus.CANCELLED] } },
-      }),
-      // Overdue Invoices
-      this.prisma.invoice.count({
-        where: { schoolId, status: InvoiceStatus.OVERDUE },
-      }),
-      // Payments Today
-      this.prisma.payment.aggregate({
-        _sum: { amount: true },
-        where: { schoolId, status: PaymentStatus.SUCCESS, paymentDate: { gte: startOfToday } },
-      }),
-      // Payments Week
-      this.prisma.payment.aggregate({
-        _sum: { amount: true },
-        where: { schoolId, status: PaymentStatus.SUCCESS, paymentDate: { gte: startOfWeek } },
-      }),
-      // Payments Month
-      this.prisma.payment.aggregate({
-        _sum: { amount: true },
-        where: { schoolId, status: PaymentStatus.SUCCESS, paymentDate: { gte: startOfMonth } },
-      }),
-      // Unpaid Invoices
-      this.prisma.invoice.count({
-        where: { schoolId, status: InvoiceStatus.ISSUED },
-      }),
-      // Partially Paid Invoices
-      this.prisma.invoice.count({
-        where: { schoolId, status: InvoiceStatus.PARTIALLY_PAID },
-      }),
-      // Students with Outstanding Balances
-      this.prisma.student.count({
-        where: {
-          schoolId,
-          invoices: {
-            some: { balance: { gt: 0 }, status: { notIn: [InvoiceStatus.VOID, InvoiceStatus.CANCELLED] } },
+    // One grouped invoice query replaces three aggregates and three counts.
+    const [invoiceGroups, paymentsToday, paymentsWeek, paymentsMonth, studentsWithBalance] =
+      await Promise.all([
+        this.prisma.invoice.groupBy({
+          by: ['status'],
+          where: { schoolId },
+          _sum: { totalAmount: true, amountPaid: true, balance: true },
+          _count: { _all: true },
+        }),
+        this.prisma.payment.aggregate({
+          _sum: { amount: true },
+          where: { schoolId, status: PaymentStatus.SUCCESS, paymentDate: { gte: startOfToday } },
+        }),
+        this.prisma.payment.aggregate({
+          _sum: { amount: true },
+          where: { schoolId, status: PaymentStatus.SUCCESS, paymentDate: { gte: startOfWeek } },
+        }),
+        this.prisma.payment.aggregate({
+          _sum: { amount: true },
+          where: { schoolId, status: PaymentStatus.SUCCESS, paymentDate: { gte: startOfMonth } },
+        }),
+        this.prisma.student.count({
+          where: {
+            schoolId,
+            invoices: {
+              some: { balance: { gt: 0 }, status: { notIn: [InvoiceStatus.VOID, InvoiceStatus.CANCELLED] } },
+            },
           },
-        },
-      }),
-    ]);
+        }),
+      ]);
 
-    const billed = totalBilled._sum.totalAmount || 0;
-    const collected = totalCollected._sum.amountPaid || 0;
+    const activeInvoiceGroups = invoiceGroups.filter(
+      (group) => group.status !== InvoiceStatus.VOID && group.status !== InvoiceStatus.CANCELLED,
+    );
+    const billed = activeInvoiceGroups.reduce(
+      (sum, group) => sum + Number(group._sum.totalAmount || 0),
+      0,
+    );
+    const collected = activeInvoiceGroups.reduce(
+      (sum, group) => sum + Number(group._sum.amountPaid || 0),
+      0,
+    );
+    const outstanding = activeInvoiceGroups.reduce(
+      (sum, group) => sum + Number(group._sum.balance || 0),
+      0,
+    );
+    const countByStatus = new Map(invoiceGroups.map((group) => [group.status, group._count._all]));
+    const overdueCount = countByStatus.get(InvoiceStatus.OVERDUE) || 0;
+    const unpaidInvoices = countByStatus.get(InvoiceStatus.ISSUED) || 0;
+    const partiallyPaidInvoices = countByStatus.get(InvoiceStatus.PARTIALLY_PAID) || 0;
     const collectionRate = Number(billed) > 0 ? (Number(collected) / Number(billed)) * 100 : 0;
 
     return {
       metrics: {
         totalBilled: billed,
         totalCollected: collected,
-        outstanding: outstanding._sum.balance || 0,
+        outstanding,
         overdueCount,
         paymentsToday: paymentsToday._sum.amount || 0,
         paymentsWeek: paymentsWeek._sum.amount || 0,

@@ -160,7 +160,9 @@ export default function SuperAdminSubscriptionsPage() {
       timer = setTimeout(() => void loadSubscriptions(true), 400);
     };
     window.addEventListener('schoolma:platform-billing-updated', onUpdate);
-    const interval = setInterval(() => void loadSubscriptions(true), 30000);
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') void loadSubscriptions(true);
+    }, 30000);
     return () => {
       window.removeEventListener('schoolma:platform-billing-updated', onUpdate);
       if (timer) clearTimeout(timer);

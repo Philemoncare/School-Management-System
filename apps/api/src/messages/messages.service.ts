@@ -979,16 +979,16 @@ export class MessagesService {
 
       // The bell/inbox reads the notifications table, so persist a real
       // notification for each recipient rather than relying on sockets alone.
-      for (const participant of otherParticipants) {
-        await tx.notification.create({
-          data: {
+      if (otherParticipants.length > 0) {
+        await tx.notification.createMany({
+          data: otherParticipants.map((participant) => ({
             schoolId: conversation.schoolId,
             userId: participant.userId,
             notificationType: 'NEW_MESSAGE',
             title: `New message from ${senderName || 'a colleague'}`,
             content: preview,
             status: NotificationStatus.SENT,
-          },
+          })),
         });
       }
 

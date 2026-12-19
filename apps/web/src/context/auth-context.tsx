@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { apiFetch } from "../lib/api/client";
 import {
@@ -42,6 +42,14 @@ export function AuthProvider({
   const router = useRouter();
   const pathname = usePathname();
 
+  // Keep the route check inside auth callbacks reading the latest path without
+  // making logout/loadUser depend on `pathname`. Otherwise every navigation
+  // changed their identity and re-ran the bootstrap `/auth/me` request.
+  const pathnameRef = useRef(pathname);
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
+
   const logout = useCallback(async (redirect = true) => {
     try {
       await apiFetch("/auth/logout", { method: "POST" });
@@ -60,10 +68,10 @@ export function AuthProvider({
       document.cookie = "auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT;";
     }
 
-    if (redirect && !isPublicRoute(pathname)) {
+    if (redirect && !isPublicRoute(pathnameRef.current)) {
       router.push("/login");
     }
-  }, [pathname, router]);
+  }, [router]);
 
   const loadUser = useCallback(async () => {
     try {
@@ -89,7 +97,7 @@ export function AuthProvider({
       }
     } catch (err) {
       // If we're on a public route, don't force logout/redirect
-      if (!isPublicRoute(pathname)) {
+      if (!isPublicRoute(pathnameRef.current)) {
         logout(true);
       } else {
         setUser(null);
@@ -98,7 +106,7 @@ export function AuthProvider({
     } finally {
       setLoading(false);
     }
-  }, [pathname, logout]);
+  }, [logout]);
 
   useEffect(() => {
     loadUser();

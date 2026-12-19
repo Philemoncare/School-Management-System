@@ -136,6 +136,7 @@ export default function SuperAdminRevenue() {
     };
     window.addEventListener('schoolma:platform-billing-updated', refresh);
     const interval = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
       void loadData();
       void loadSummary();
     }, 30000);

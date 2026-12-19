@@ -98,8 +98,9 @@ export class StudentProgressService {
     studentId: string,
     filters: ProgressFilters = {},
     audience: 'student' | 'guardian' | 'staff' = 'student',
+    preloadedStudent?: any,
   ) {
-    const student = await this.loadStudent(schoolId, studentId);
+    const student = preloadedStudent ?? (await this.loadStudent(schoolId, studentId));
     const enrollment: any = student.enrollments?.[0] ?? null;
     const effectiveYearId = filters.academicYearId || enrollment?.academicYearId || null;
     const selectedTermId = filters.termId || null;
@@ -1401,9 +1402,12 @@ export class StudentProgressService {
     studentId: string,
     filters: ProgressFilters = {},
     audience: 'student' | 'guardian' | 'staff' = 'student',
+    preloadedStudent?: any,
   ) {
-    const progress = await this.getProgress(schoolId, studentId, filters, audience);
-    const student = await this.loadStudent(schoolId, studentId);
+    // Load once and reuse for both analytics and the announcement audience,
+    // instead of fetching the student (with enrollment joins) twice per call.
+    const student = preloadedStudent ?? (await this.loadStudent(schoolId, studentId));
+    const progress = await this.getProgress(schoolId, studentId, filters, audience, student);
     const enrollment: any = student.enrollments?.[0] ?? null;
 
     const announcements = await this.prisma.announcement.findMany({

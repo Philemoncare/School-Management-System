@@ -30,14 +30,16 @@ export default function PlatformMonitoring() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    loadAll();
-    const interval = setInterval(loadAll, 30000);
+    void loadAll();
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') void loadAll(true);
+    }, 30000);
     return () => clearInterval(interval);
   }, []);
 
-  async function loadAll() {
-    setLoading(true);
-    setError('');
+  async function loadAll(silent = false) {
+    if (!silent) setLoading(true);
+    if (!silent) setError('');
     try {
       const [healthData, queueData, activityData] = await Promise.all([
         apiFetch('/super-admin/monitoring/health'),

@@ -132,7 +132,8 @@ export class StudentPortalService {
     const enrollment = student.enrollments[0];
     const [extras, development] = await Promise.all([
       this.getProfileExtras(student, schoolId),
-      this.progress.getDevelopment(schoolId, student.id, {}, 'student'),
+      // Reuse the already-loaded student profile inside progress analytics.
+      this.progress.getDevelopment(schoolId, student.id, {}, 'student', student),
     ]);
     const dashboardProgress = {
       summary: development.progress.summary,

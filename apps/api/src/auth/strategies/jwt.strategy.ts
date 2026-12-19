@@ -56,10 +56,43 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException("Session expired. Please sign in again.");
     }
 
-    const session = await this.prisma.userSession.findUnique({
-      where: { id: payload.sid },
-      include: { user: true },
-    });
+    const headerSchoolId =
+      typeof request?.headers?.["x-school-id"] === "string"
+        ? request.headers["x-school-id"]
+        : undefined;
+
+    // The session and role lookup both only depend on the signed token, so run
+    // them concurrently. Only the columns needed for auth are selected (the
+    // previous `include: { user: true }` pulled every user column on every
+    // authenticated request).
+    const [session, roleRows] = await Promise.all([
+      this.prisma.userSession.findUnique({
+        where: { id: payload.sid },
+        select: {
+          id: true,
+          userId: true,
+          status: true,
+          expiresAt: true,
+          user: {
+            select: {
+              id: true,
+              email: true,
+              isActive: true,
+              accountState: true,
+            },
+          },
+        },
+      }),
+      this.prisma.userRole.findMany({
+        where: {
+          userId: payload.sub,
+          ...(headerSchoolId
+            ? { OR: [{ schoolId: headerSchoolId }, { schoolId: null }] }
+            : { schoolId: null }),
+        },
+        include: { role: { select: { name: true } } },
+      }),
+    ]);
 
     if (
       !session ||
@@ -90,24 +123,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException("Your account is unavailable. Please contact your administrator.");
     }
 
-    const headerSchoolId =
-      typeof request?.headers?.["x-school-id"] === "string"
-        ? request.headers["x-school-id"]
-        : undefined;
-
     // Roles are resolved from the database for the active school only. A role held
     // in one school must never grant access in another school. Global roles
     // (schoolId: null) are platform roles and are intentionally included.
-    const roleRows = await this.prisma.userRole.findMany({
-      where: {
-        userId: user.id,
-        ...(headerSchoolId
-          ? { OR: [{ schoolId: headerSchoolId }, { schoolId: null }] }
-          : { schoolId: null }),
-      },
-      include: { role: { select: { name: true } } },
-    });
-
     const persistedRoles = roleRows.map((row) => row.role.name);
     const roles = new Set(expandRoleAliases(persistedRoles));
 

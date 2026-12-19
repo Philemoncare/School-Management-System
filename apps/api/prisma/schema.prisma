@@ -217,6 +217,8 @@ model School {
   learningResources                    LearningResource[]
 
   @@index([smsSenderStatus])
+  @@index([status, createdAt], map: "schools_status_created_idx")
+  @@index([createdAt], map: "schools_created_idx")
   @@map("schools")
 }
 
@@ -346,6 +348,7 @@ model SchoolMembership {
   user      User             @relation(fields: [userId], references: [id])
 
   @@unique([schoolId, userId])
+  @@index([schoolId, status], map: "school_memberships_school_status_idx")
   @@map("school_memberships")
 }
 
@@ -812,6 +815,7 @@ model ClassSubject {
   subject   Subject  @relation(fields: [subjectId], references: [id])
 
   @@unique([classId, sectionId, subjectId])
+  @@index([schoolId, classId, sectionId], map: "class_subjects_school_class_section_idx")
   @@map("class_subjects")
 }
 
@@ -863,6 +867,7 @@ model Assessment {
   scores           StudentAssessmentScore[]
 
   @@unique([schoolId, academicYearId, termId, classId, sectionId, subjectId, code])
+  @@index([schoolId, classId, status], map: "assessments_school_class_status_idx")
   @@map("assessments")
 }
 
@@ -905,6 +910,8 @@ model StudentAssessmentScore {
   student               Student              @relation(fields: [studentId], references: [id])
 
   @@unique([assessmentId, assessmentComponentId, studentId])
+  @@index([schoolId, studentId, status], map: "assessment_scores_school_student_status_idx")
+  @@index([schoolId, assessmentId, status], map: "assessment_scores_school_assessment_status_idx")
   @@map("student_assessment_scores")
 }
 
@@ -953,6 +960,8 @@ model ExaminationSession {
   section       Section?                @relation(fields: [sectionId], references: [id])
   subject       Subject                 @relation(fields: [subjectId], references: [id])
 
+  @@index([examPeriodId, date], map: "exam_sessions_period_date_idx")
+  @@index([classId, date], map: "exam_sessions_class_date_idx")
   @@map("examination_sessions")
 }
 
@@ -1031,6 +1040,8 @@ model SubjectResult {
   term                    Term?                     @relation(fields: [termId], references: [id])
 
   @@unique([enrollmentId, subjectId])
+  @@index([schoolId, studentId, status], map: "subject_results_school_student_status_idx")
+  @@index([schoolId, academicYearId, termId, status], map: "subject_results_school_year_term_status_idx")
   @@map("subject_results")
 }
 
@@ -1065,6 +1076,8 @@ model OverallResult {
   term              Term?        @relation(fields: [termId], references: [id])
 
   @@unique([enrollmentId, academicYearId, termId])
+  @@index([schoolId, studentId, status], map: "overall_results_school_student_status_idx")
+  @@index([schoolId, classId, academicYearId, termId, status], map: "overall_results_school_class_year_term_idx")
   @@map("overall_results")
 }
 
@@ -1129,6 +1142,8 @@ model ReportCard {
   term              Term?                             @relation(fields: [termId], references: [id])
 
   @@unique([studentId, academicYearId, termId])
+  @@index([schoolId, studentId, status], map: "report_cards_school_student_status_idx")
+  @@index([schoolId, status, publishedAt], map: "report_cards_school_status_published_idx")
   @@map("report_cards")
 }
 
@@ -1232,6 +1247,7 @@ model FeeStructure {
   subject        Subject?           @relation(fields: [subjectId], references: [id])
   term           Term?              @relation(fields: [termId], references: [id])
 
+  @@index([schoolId, academicYearId, termId, status], map: "fee_structures_school_year_term_status_idx")
   @@map("fee_structures")
 }
 
@@ -1274,6 +1290,8 @@ model Invoice {
   @@index([schoolId, status])
   @@index([studentId])
   @@index([dueDate])
+  @@index([schoolId, status, dueDate], map: "invoices_school_status_due_idx")
+  @@index([schoolId, studentId, status], map: "invoices_school_student_status_idx")
   @@map("invoices")
 }
 
@@ -1313,6 +1331,7 @@ model Payment {
   receipts          Receipt[]
   refunds           Refund[]
 
+  @@index([schoolId, status, paymentDate], map: "payments_school_status_date_idx")
   @@map("payments")
 }
 
@@ -1365,6 +1384,8 @@ model LedgerEntry {
   school          School                @relation(fields: [schoolId], references: [id])
   student         Student?              @relation(fields: [studentId], references: [id])
 
+  @@index([schoolId, createdAt], map: "ledger_entries_school_created_idx")
+  @@index([schoolId, studentId, createdAt], map: "ledger_entries_school_student_created_idx")
   @@map("ledger_entries")
 }
 
@@ -1387,6 +1408,7 @@ model FinancialAdjustment {
   school     School           @relation(fields: [schoolId], references: [id])
   student    Student          @relation(fields: [studentId], references: [id])
 
+  @@index([schoolId, status], map: "financial_adjustments_school_status_idx")
   @@map("financial_adjustments")
 }
 
@@ -1405,6 +1427,7 @@ model Refund {
   updatedAt  DateTime     @updatedAt @map("updated_at")
   payment    Payment      @relation(fields: [paymentId], references: [id])
 
+  @@index([schoolId, status], map: "refunds_school_status_idx")
   @@map("refunds")
 }
 
@@ -1426,6 +1449,8 @@ model BillingRun {
   updatedAt         DateTime         @updatedAt @map("updated_at")
   school            School           @relation(fields: [schoolId], references: [id])
 
+  @@index([schoolId, status], map: "billing_runs_school_status_idx")
+  @@index([schoolId, createdAt], map: "billing_runs_school_created_idx")
   @@map("billing_runs")
 }
 
@@ -1456,6 +1481,8 @@ model Enrollment {
   @@index([schoolId])
   @@index([studentId])
   @@index([status])
+  @@index([schoolId, classId, sectionId, status], map: "enrollments_school_class_section_status_idx")
+  @@index([schoolId, status], map: "enrollments_school_status_idx")
   @@map("enrollments")
 }
 
@@ -1549,6 +1576,8 @@ model StudentAttendance {
 
   @@unique([attendanceSessionId, studentId])
   @@index([schoolId, source])
+  @@index([studentId, schoolId], map: "student_attendance_student_school_idx")
+  @@index([schoolId, createdAt], map: "student_attendance_school_created_idx")
   @@map("student_attendance")
 }
 
@@ -1711,6 +1740,9 @@ model Notification {
   templateVersion   NotificationTemplateVersion? @relation(fields: [templateVersionId], references: [id])
   user              User                         @relation(fields: [userId], references: [id])
 
+  @@index([userId, createdAt], map: "notifications_user_created_idx")
+  @@index([userId, readAt], map: "notifications_user_read_idx")
+  @@index([schoolId, createdAt], map: "notifications_school_created_idx")
   @@map("notifications")
 }
 
@@ -1744,6 +1776,8 @@ model NotificationDelivery {
   notification     Notification         @relation(fields: [notificationId], references: [id])
 
   @@index([smsSenderId])
+  @@index([status, channel, lastAttemptAt], map: "notification_deliveries_status_channel_attempt_idx")
+  @@index([status, failedAt], map: "notification_deliveries_status_failed_idx")
   @@map("notification_deliveries")
 }
 
@@ -1832,6 +1866,7 @@ model Announcement {
   school        School?                @relation(fields: [schoolId], references: [id])
   notifications Notification[]
 
+  @@index([schoolId, status, createdAt], map: "announcements_school_status_created_idx")
   @@map("announcements")
 }
 
@@ -1912,6 +1947,7 @@ model CommunicationCampaign {
   school         School                      @relation(fields: [schoolId], references: [id])
   communications Communication[]
 
+  @@index([schoolId, status, createdAt], map: "comm_campaigns_school_status_created_idx")
   @@map("communication_campaigns")
 }
 
@@ -2037,6 +2073,8 @@ model GuardianMessageRecipient {
   @@index([attendanceId])
   @@index([studentId])
   @@index([scheduledFor])
+  @@index([messageId, status], map: "guardian_msg_recipients_message_status_idx")
+  @@index([userId], map: "guardian_msg_recipients_user_idx")
   @@map("guardian_message_recipients")
 }
 
@@ -2052,6 +2090,7 @@ model Conversation {
   school        School                    @relation(fields: [schoolId], references: [id])
   messages      Message[]
 
+  @@index([schoolId, lastMessageAt], map: "conversations_school_last_message_idx")
   @@map("conversations")
 }
 
@@ -2079,6 +2118,7 @@ model Message {
   conversation   Conversation        @relation(fields: [conversationId], references: [id])
   sender         User                @relation("SentMessages", fields: [senderId], references: [id])
 
+  @@index([conversationId, createdAt], map: "messages_conversation_created_idx")
   @@map("messages")
 }
 
@@ -2106,6 +2146,7 @@ model MessageReadStatus {
   user      User      @relation(fields: [userId], references: [id])
 
   @@unique([messageId, userId])
+  @@index([userId, isRead], map: "message_read_status_user_read_idx")
   @@map("message_read_status")
 }
 
@@ -2273,6 +2314,8 @@ model LibraryLoan {
   membership   LibraryMembership @relation(fields: [membershipId], references: [id])
   school       School            @relation(fields: [schoolId], references: [id])
 
+  @@index([schoolId, status, dueDate], map: "library_loans_school_status_due_idx")
+  @@index([membershipId, status], map: "library_loans_membership_status_idx")
   @@map("library_loans")
 }
 
@@ -2288,6 +2331,7 @@ model LibraryReservation {
   membership   LibraryMembership @relation(fields: [membershipId], references: [id])
   school       School            @relation(fields: [schoolId], references: [id])
 
+  @@index([schoolId, status], map: "library_reservations_school_status_idx")
   @@map("library_reservations")
 }
 
@@ -2308,6 +2352,7 @@ model LibraryFine {
   membership   LibraryMembership @relation(fields: [membershipId], references: [id])
   school       School            @relation(fields: [schoolId], references: [id])
 
+  @@index([schoolId, status], map: "library_fines_school_status_idx")
   @@map("library_fines")
 }
 
@@ -2452,6 +2497,8 @@ model TransportAssignment {
   Vehicle       Vehicle?                  @relation(fields: [vehicleId], references: [id])
 
   @@unique([studentId, routeId, status])
+  @@index([schoolId, studentId, status], map: "transport_assignments_school_student_status_idx")
+  @@index([schoolId, routeId, status], map: "transport_assignments_school_route_status_idx")
   @@map("transport_assignments")
 }
 
@@ -2477,6 +2524,8 @@ model TransportTrip {
   school          School                @relation(fields: [schoolId], references: [id])
   vehicle         Vehicle               @relation(fields: [vehicleId], references: [id])
 
+  @@index([schoolId, date], map: "transport_trips_school_date_idx")
+  @@index([schoolId, status], map: "transport_trips_school_status_idx")
   @@map("transport_trips")
 }
 
@@ -2664,6 +2713,7 @@ model SchoolSubscription {
   school              School               @relation(fields: [schoolId], references: [id])
   credits             SubscriptionCredit[]
 
+  @@index([status, currentPeriodEnd], map: "school_subscriptions_status_period_end_idx")
   @@map("school_subscriptions")
 }
 
@@ -2694,6 +2744,8 @@ model PlatformInvoice {
   subscription       SchoolSubscription    @relation(fields: [subscriptionId], references: [id])
   payments           PlatformPayment[]
 
+  @@index([schoolId, status], map: "platform_invoices_school_status_idx")
+  @@index([status, dueDate], map: "platform_invoices_status_due_idx")
   @@map("platform_invoices")
 }
 
@@ -2728,6 +2780,8 @@ model PlatformPayment {
   school                School                @relation(fields: [schoolId], references: [id])
   subscription          SchoolSubscription    @relation(fields: [subscriptionId], references: [id])
 
+  @@index([status, paymentDate], map: "platform_payments_status_date_idx")
+  @@index([schoolId, status, paymentDate], map: "platform_payments_school_status_date_idx")
   @@map("platform_payments")
 }
 
@@ -2798,6 +2852,8 @@ model SmsCreditPurchase {
   completedAt       DateTime?      @map("completed_at")
   school            School         @relation(fields: [schoolId], references: [id])
 
+  @@index([schoolId, status], map: "sms_purchases_school_status_idx")
+  @@index([status], map: "sms_purchases_status_idx")
   @@map("sms_credit_purchases")
 }
 
@@ -3161,6 +3217,9 @@ model AuditLog {
 
   @@index([schoolId])
   @@index([userId])
+  @@index([schoolId, createdAt], map: "audit_logs_school_created_idx")
+  @@index([schoolId, module, createdAt], map: "audit_logs_school_module_created_idx")
+  @@index([createdAt], map: "audit_logs_created_idx")
   @@map("audit_logs")
 }
 
@@ -3321,6 +3380,8 @@ model TimetableEntry {
   term                Term?                     @relation(fields: [termId], references: [id])
   version             TimetableVersion?         @relation(fields: [versionId], references: [id])
 
+  @@index([schoolId, classId, sectionId, dayOfWeek], map: "timetable_school_class_section_day_idx")
+  @@index([schoolId, teacherId, dayOfWeek], map: "timetable_school_teacher_day_idx")
   @@map("timetable_entries")
 }
 
@@ -3356,6 +3417,8 @@ model TeacherTask {
   academicYear   AcademicYear?     @relation(fields: [academicYearId], references: [id])
   term           Term?             @relation(fields: [termId], references: [id])
 
+  @@index([schoolId, assignedToId, status], map: "teacher_tasks_school_assignee_status_idx")
+  @@index([schoolId, status, dueDate], map: "teacher_tasks_school_status_due_idx")
   @@map("teacher_tasks")
 }
 
@@ -3422,6 +3485,8 @@ model ClassAssignment {
   teacher        Teacher                     @relation(fields: [teacherId], references: [id])
   term           Term?                       @relation(fields: [termId], references: [id])
 
+  @@index([schoolId, classId, sectionId, status, dueDate], map: "class_assignments_class_due_idx")
+  @@index([schoolId, teacherId, status], map: "class_assignments_teacher_status_idx")
   @@map("class_assignments")
 }
 
@@ -3665,6 +3730,9 @@ model LeaveRequest {
   staff        Staff?             @relation(fields: [staffId], references: [id])
   teacher      Teacher?           @relation(fields: [teacherId], references: [id])
 
+  @@index([schoolId, status], map: "leave_requests_school_status_idx")
+  @@index([schoolId, teacherId, status], map: "leave_requests_school_teacher_status_idx")
+  @@index([schoolId, staffId, status], map: "leave_requests_school_staff_status_idx")
   @@map("leave_requests")
 }
 
@@ -3931,6 +3999,7 @@ model AdmissionOffer {
   class          Class                @relation(fields: [classId], references: [id])
   school         School               @relation(fields: [schoolId], references: [id])
 
+  @@index([schoolId, status], map: "admission_offers_school_status_idx")
   @@map("admission_offers")
 }
 
@@ -4031,6 +4100,7 @@ model OutboxEvent {
   createdAt   DateTime     @default(now()) @map("created_at")
 
   @@index([status])
+  @@index([status, createdAt], map: "outbox_events_status_created_idx")
   @@map("outbox_events")
 }
 
@@ -4123,6 +4193,7 @@ model ReportExecution {
   reportVersion      ReportVersion?   @relation(fields: [reportVersionId], references: [id])
   school             School           @relation(fields: [schoolId], references: [id])
 
+  @@index([schoolId, status, createdAt], map: "report_executions_school_status_created_idx")
   @@map("report_executions")
 }
 
@@ -4341,6 +4412,7 @@ model SecurityIncident {
   updatedAt    DateTime         @updatedAt @map("updated_at")
   school       School?          @relation(fields: [schoolId], references: [id])
 
+  @@index([schoolId, status, detectedAt], map: "security_incidents_school_status_detected_idx")
   @@map("security_incidents")
 }
 

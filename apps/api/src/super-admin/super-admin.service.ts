@@ -757,6 +757,15 @@ export class SuperAdminService {
         where,
         skip,
         take,
+        // Registry listings only need light metadata. Base64 logos, workspace
+        // backgrounds and print signatures can be hundreds of KB per school,
+        // so keep them on the detail endpoint instead of every list row.
+        omit: {
+          logo: true,
+          backgroundImage: true,
+          signatureUrl: true,
+          stampUrl: true,
+        },
         include: {
           subscription: { include: { plan: true } },
           schoolSettings: {
