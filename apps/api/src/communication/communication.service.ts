@@ -50,7 +50,11 @@ export type ArkeselTemplate =
 
 import { NotificationProcessor } from './processors/notification.processor';
 import { SettingsService } from '../settings/settings.service';
-import { messageDateTimeVariables, autoRegionalSettings } from '../common/utils/localization';
+import {
+  messageDateTimeVariables,
+  autoRegionalSettings,
+  startOfDayInTimeZone,
+} from '../common/utils/localization';
 
 const ADMIN_ROLES = [
   'SCHOOL_ADMIN',
@@ -60,6 +64,15 @@ const ADMIN_ROLES = [
   'PLATFORM_SUPER_ADMIN',
 ];
 const HR_ROLES = ['HR', 'HR_OFFICER'];
+// Channels the provider/processor layer can actually deliver. PUSH and
+// INTERNAL_MESSAGE exist in the database enum but no sender handles them, so
+// accepting them would create deliveries that can only ever fail.
+const SUPPORTED_COMMUNICATION_CHANNELS: CommunicationChannel[] = [
+  CommunicationChannel.SMS,
+  CommunicationChannel.EMAIL,
+  CommunicationChannel.IN_APP,
+  CommunicationChannel.WEBSOCKET,
+];
 
 @Injectable()
 export class CommunicationService {
@@ -81,12 +94,14 @@ export class CommunicationService {
   ) {}
 
   async getDashboardStats(schoolId: string) {
+    const localization = await this.settingsService.getLocalization(schoolId);
+    const startOfToday = startOfDayInTimeZone(new Date(), localization.timezone);
     const [sentToday, failedToday, scheduledCount, activeAnnouncements] = await Promise.all([
       this.prisma.notification.count({
-        where: { schoolId, createdAt: { gte: new Date(new Date().setHours(0, 0, 0, 0)) }, status: 'SENT' }
+        where: { schoolId, createdAt: { gte: startOfToday }, status: { in: ['SENT', 'DELIVERED'] } }
       }),
       this.prisma.notificationDelivery.count({
-        where: { notification: { schoolId }, failedAt: { gte: new Date(new Date().setHours(0, 0, 0, 0)) }, status: 'FAILED' }
+        where: { notification: { schoolId }, failedAt: { gte: startOfToday }, status: 'FAILED' }
       }),
       this.prisma.scheduledCommunication.count({
         where: { communication: { schoolId }, status: 'PENDING' }
@@ -105,7 +120,9 @@ export class CommunicationService {
       failedToday,
       scheduledCount,
       activeAnnouncements,
-      usage
+      usage,
+      timezone: localization.timezone,
+      dayStartedAt: startOfToday.toISOString(),
     };
   }
 
@@ -212,6 +229,101 @@ export class CommunicationService {
     }
 
     return scope;
+  }
+
+  /**
+   * Teachers may only send a direct SMS/email to a contact of a student in a
+   * class they teach (or to that student's saved contact details). Office and
+   * administrative roles keep school-wide reach. Internal callers without a
+   * user context (automations) are not restricted here.
+   */
+  private async assertDirectTargetAllowed(
+    schoolId: string,
+    user: { id: string; roles?: string[] } | undefined,
+    channel: 'SMS' | 'EMAIL',
+    target: string,
+  ) {
+    if (!user?.id) return;
+    const roles = new Set(
+      (user.roles ?? []).map((role) => String(role).toUpperCase()),
+    );
+    const schoolWide = [
+      ...ADMIN_ROLES,
+      'RECEPTIONIST',
+      'ACCOUNTANT',
+      'HR',
+      'HR_OFFICER',
+    ].some((role) => roles.has(role));
+    if (schoolWide) return;
+
+    const teacher = await this.prisma.teacher.findFirst({
+      where: { schoolId, userId: user.id },
+      select: {
+        assignments: {
+          where: { status: 'ACTIVE' },
+          select: { sectionId: true, section: { select: { classId: true } } },
+        },
+      },
+    });
+    if (!teacher) {
+      throw new ForbiddenException(
+        'You do not have permission to send direct messages.',
+      );
+    }
+    const classIds = Array.from(
+      new Set(
+        teacher.assignments
+          .map((assignment) => assignment.section?.classId)
+          .filter((value): value is string => Boolean(value)),
+      ),
+    );
+    if (classIds.length === 0) {
+      throw new ForbiddenException(
+        'You can only message contacts of students in classes you teach.',
+      );
+    }
+
+    const links = await this.prisma.studentGuardian.findMany({
+      where: {
+        student: {
+          schoolId,
+          status: 'ACTIVE',
+          enrollments: {
+            some: {
+              status: 'ACTIVE',
+              classId: { in: classIds },
+            },
+          },
+        },
+      },
+      select: {
+        guardian: { select: { phone: true, email: true } },
+        student: { select: { contactPhone: true, contactEmail: true } },
+      },
+    });
+
+    const normalizePhone = (value?: string | null) =>
+      (value || '').replace(/\D/g, '').replace(/^0+/, '').slice(-9);
+    const wantedPhone = normalizePhone(target);
+    const wantedEmail = target.trim().toLowerCase();
+    const allowed = links.some((link) => {
+      if (channel === 'SMS') {
+        return (
+          (wantedPhone.length >= 7 &&
+            (normalizePhone(link.guardian?.phone) === wantedPhone ||
+              normalizePhone(link.student?.contactPhone) === wantedPhone))
+        );
+      }
+      return (
+        (link.guardian?.email || '').trim().toLowerCase() === wantedEmail ||
+        (link.student?.contactEmail || '').trim().toLowerCase() === wantedEmail
+      );
+    });
+    if (!allowed) {
+      throw new ForbiddenException(
+        'You can only message contacts of students in classes you teach.',
+      );
+    }
   }
 
   private audienceClassIds(config: any): string[] {
@@ -336,12 +448,24 @@ export class CommunicationService {
     if (!title) throw new BadRequestException('A communication title is required.');
     if (!content) throw new BadRequestException('Message content is required.');
 
-    const validChannels = Object.values(CommunicationChannel) as string[];
-    const channels = Array.isArray(dto?.channels)
-      ? Array.from(new Set(dto.channels.filter((channel: any) => validChannels.includes(String(channel)))))
-      : [];
+    if (!Array.isArray(dto?.channels) || dto.channels.length === 0) {
+      throw new BadRequestException('Select at least one delivery channel.');
+    }
+    const channels = Array.from(
+      new Set(
+        dto.channels.map((channel: any) => String(channel).trim().toUpperCase()),
+      ),
+    ) as CommunicationChannel[];
     if (channels.length === 0) {
       throw new BadRequestException('Select at least one delivery channel.');
+    }
+    const unsupported = channels.filter(
+      (channel) => !SUPPORTED_COMMUNICATION_CHANNELS.includes(channel),
+    );
+    if (unsupported.length > 0) {
+      throw new BadRequestException(
+        `Unsupported delivery channel(s): ${unsupported.join(', ')}. Choose SMS, Email, In-app or WebSocket.`,
+      );
     }
 
     const audienceType = String(dto?.audienceConfig?.type ?? '').toUpperCase();
@@ -407,7 +531,7 @@ export class CommunicationService {
     });
     if (
       !scope.privileged &&
-      channels.some((channel) => channel === 'SMS' || channel === 'WHATSAPP')
+      channels.some((channel) => channel === CommunicationChannel.SMS)
     ) {
       throw new ForbiddenException(
         'Teachers can send class announcements in-app or by email. Use Guardian Messages to reach parents by SMS.',
@@ -493,6 +617,15 @@ export class CommunicationService {
     if (comm.status === CommunicationStatus.SENDING || comm.status === CommunicationStatus.SENT) {
       throw new BadRequestException('Communication already processed or in progress');
     }
+    if (
+      comm.status !== CommunicationStatus.DRAFT &&
+      comm.status !== CommunicationStatus.SCHEDULED &&
+      comm.status !== CommunicationStatus.APPROVED
+    ) {
+      throw new BadRequestException(
+        `Communication in status ${comm.status} cannot be sent.`,
+      );
+    }
 
     // 1. Resolve audience into portal accounts and contact-only records.
     // Imported staff, students and guardians often have no login yet; they are
@@ -516,28 +649,55 @@ export class CommunicationService {
       );
     }
 
-    // Send contact-only recipients through the guardian/contact rail. This is
-    // done before the communication is marked SENDING so a validation failure
-    // (for example insufficient SMS credits) leaves the draft untouched.
+    const totalJobs = userIds.length * comm.channels.length;
+    const previousStatus = comm.status;
+
+    // Claim the campaign atomically before dispatching anything. Two workers,
+    // a scheduler tick and a manual click, or two API instances can all race
+    // here; only the one whose conditional update matches moves it to SENDING.
+    const claim = await this.prisma.communication.updateMany({
+      where: {
+        id: communicationId,
+        schoolId,
+        status: { in: [CommunicationStatus.DRAFT, CommunicationStatus.SCHEDULED, CommunicationStatus.APPROVED] },
+      },
+      data: { status: CommunicationStatus.SENDING, totalJobs },
+    });
+    if (claim.count === 0) {
+      throw new BadRequestException('Communication already processed or in progress');
+    }
+
+    // Send contact-only recipients through the guardian/contact rail. This
+    // happens after the claim so a second request cannot fan out twice; if a
+    // validation failure occurs (for example insufficient SMS credits) the
+    // claim is released back to its previous state so the draft stays usable.
     let contactResult: { id: string; recipients: number } | null = null;
     if (contactRows.length > 0) {
-      contactResult = await this.guardianMessaging.sendContactCampaign(
-        schoolId,
-        comm.authorId,
-        {
-          subject: comm.subject || comm.title,
-          content: comm.content,
-          audienceType: String(
-            (comm.audienceConfig as any)?.type ?? 'ALL',
-          ).toUpperCase(),
-          audienceMeta: {
-            ...(comm.audienceConfig as any),
-            communicationId,
-            title: comm.title,
+      try {
+        contactResult = await this.guardianMessaging.sendContactCampaign(
+          schoolId,
+          comm.authorId,
+          {
+            subject: comm.subject || comm.title,
+            content: comm.content,
+            audienceType: String(
+              (comm.audienceConfig as any)?.type ?? 'ALL',
+            ).toUpperCase(),
+            audienceMeta: {
+              ...(comm.audienceConfig as any),
+              communicationId,
+              title: comm.title,
+            },
+            rows: contactRows,
           },
-          rows: contactRows,
-        },
-      );
+        );
+      } catch (contactError) {
+        await this.prisma.communication.updateMany({
+          where: { id: communicationId, status: CommunicationStatus.SENDING },
+          data: { status: previousStatus, totalJobs: 0 },
+        });
+        throw contactError;
+      }
       if (contactResult?.id) {
         await this.prisma.communication.update({
           where: { id: communicationId },
@@ -566,7 +726,6 @@ export class CommunicationService {
     // messages are only enqueued. We publish the total job count and move to
     // SENDING; the NotificationProcessor advances it to SENT / PARTIALLY_SENT /
     // FAILED once every job has actually settled with a provider.
-    const totalJobs = userIds.length * comm.channels.length;
     const deliverInline = async () => {
       for (const userId of userIds) {
         for (const channel of comm.channels) {
@@ -591,11 +750,6 @@ export class CommunicationService {
     };
 
     try {
-      await this.prisma.communication.update({
-        where: { id: communicationId },
-        data: { totalJobs, status: CommunicationStatus.SENDING },
-      });
-
       if (!(await isQueueReady(this.notificationQueue))) {
         throw queueUnavailableError();
       }
@@ -734,28 +888,74 @@ export class CommunicationService {
   }
 
   async createAnnouncement(schoolId: string, authorId: string, dto: any) {
+    const title = typeof dto?.title === 'string' ? dto.title.trim() : '';
+    const content = typeof dto?.content === 'string' ? dto.content.trim() : '';
+    if (!title) throw new BadRequestException('Announcement title is required.');
+    if (!content) throw new BadRequestException('Announcement content is required.');
+    if (title.length > 200) {
+      throw new BadRequestException('Keep the announcement title under 200 characters.');
+    }
+
+    if (!Array.isArray(dto?.audiences) || dto.audiences.length === 0) {
+      throw new BadRequestException('Select at least one announcement audience.');
+    }
+    const validAudienceTypes = Object.values(AudienceType) as string[];
+    const audiences = dto.audiences.map((aud: any) => {
+      const audienceType = String(aud?.type ?? aud?.audienceType ?? '').trim().toUpperCase();
+      if (!validAudienceTypes.includes(audienceType)) {
+        throw new BadRequestException('Select a valid announcement audience type.');
+      }
+      return {
+        audienceType: audienceType as AudienceType,
+        classId: aud?.classId || null,
+        sectionId: aud?.sectionId || null,
+        roleId: aud?.roleId || null,
+      };
+    });
+
+    const now = new Date();
+    let publishAt: Date | null = dto?.publishAt ? new Date(dto.publishAt) : null;
+    if (publishAt && Number.isNaN(publishAt.getTime())) {
+      throw new BadRequestException('Enter a valid publish date.');
+    }
+    let expiresAt: Date | null = dto?.expiresAt ? new Date(dto.expiresAt) : null;
+    if (expiresAt && Number.isNaN(expiresAt.getTime())) {
+      throw new BadRequestException('Enter a valid expiry date.');
+    }
+
+    let status: AnnouncementStatus = AnnouncementStatus.DRAFT;
+    if (dto?.publishImmediately) {
+      status = AnnouncementStatus.PUBLISHED;
+      publishAt = now;
+    } else if (publishAt && publishAt.getTime() > now.getTime()) {
+      // A future publish date is a schedule, not a draft nobody will pick up.
+      status = AnnouncementStatus.SCHEDULED;
+    } else if (publishAt) {
+      status = AnnouncementStatus.PUBLISHED;
+      publishAt = now;
+    }
+    if (expiresAt && publishAt && expiresAt <= publishAt) {
+      throw new BadRequestException('Expiry must be after the publish date.');
+    }
+    if (expiresAt && expiresAt <= now && status !== AnnouncementStatus.DRAFT) {
+      throw new BadRequestException('Expiry must be in the future.');
+    }
+
     const announcement = await this.prisma.announcement.create({
       data: {
         schoolId,
         authorId,
-        title: dto.title,
-        content: dto.content,
+        title,
+        content,
         priority: dto.priority || NotificationPriority.NORMAL,
-        status: dto.publishImmediately ? AnnouncementStatus.PUBLISHED : AnnouncementStatus.DRAFT,
-        publishAt: dto.publishAt ? new Date(dto.publishAt) : (dto.publishImmediately ? new Date() : null),
-        expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
-        audiences: {
-          create: dto.audiences.map((aud: any) => ({
-            audienceType: aud.type,
-            classId: aud.classId,
-            sectionId: aud.sectionId,
-            roleId: aud.roleId
-          }))
-        }
-      }
+        status,
+        publishAt,
+        expiresAt,
+        audiences: { create: audiences },
+      },
     });
 
-    if (dto.publishImmediately) {
+    if (status === AnnouncementStatus.PUBLISHED) {
       this.gateway.broadcastToSchool(schoolId, 'announcement', {
         id: announcement.id,
         title: announcement.title,
@@ -770,18 +970,19 @@ export class CommunicationService {
   async getAnnouncements(schoolId: string, user: any, category?: string) {
     const isAdmin = user.roles?.some((r: string) => ['ADMIN', 'SUPER_ADMIN', 'PRINCIPAL', 'SCHOOL_ADMIN'].includes(r));
 
+    const now = new Date();
     const where: any = {
       schoolId,
       status: AnnouncementStatus.PUBLISHED,
-      publishAt: { lte: new Date() },
+      publishAt: { lte: now },
       OR: [
         { expiresAt: null },
-        { expiresAt: { gte: new Date() } }
+        { expiresAt: { gte: now } }
       ]
     };
 
     if (!isAdmin) {
-      const userRoles: string[] = Array.isArray(user?.roles) ? user.roles : [];
+      const userRoles: string[] = (Array.isArray(user?.roles) ? user.roles : []).map((r: string) => String(r).toUpperCase());
       const audienceTypes: AudienceType[] = [AudienceType.ALL];
 
       if (userRoles.some((r: string) => ['TEACHER', 'ACADEMIC_COORDINATOR', 'INSTRUCTOR'].includes(r))) {
@@ -797,24 +998,72 @@ export class CommunicationService {
         audienceTypes.push(AudienceType.STUDENTS);
       }
 
-      let studentClassIds: string[] = [];
-      let studentSectionIds: string[] = [];
+      const classIds = new Set<string>();
+      const sectionIds = new Set<string>();
+      const studentIds = new Set<string>();
+
       if (userRoles.includes('STUDENT') && user?.id) {
         const student = await this.prisma.student.findFirst({
           where: { userId: user.id, schoolId },
           select: {
+            id: true,
             enrollments: {
+              where: { schoolId, status: 'ACTIVE' },
               select: { classId: true, sectionId: true },
               take: 1,
               orderBy: { createdAt: 'desc' },
             },
           },
         });
-        if (student?.enrollments?.[0]) {
-          studentClassIds.push(student.enrollments[0].classId);
-          if (student.enrollments[0].sectionId) {
-            studentSectionIds.push(student.enrollments[0].sectionId);
+        if (student) {
+          studentIds.add(student.id);
+          student.enrollments.forEach((enrollment) => {
+            if (enrollment.classId) classIds.add(enrollment.classId);
+            if (enrollment.sectionId) sectionIds.add(enrollment.sectionId);
+          });
+        }
+      }
+
+      if (userRoles.some((r: string) => ['PARENT', 'GUARDIAN'].includes(r)) && user?.id) {
+        const guardianLinks = await this.prisma.studentGuardian.findMany({
+          where: {
+            guardian: { userId: user.id },
+            student: { schoolId, status: 'ACTIVE' },
+          },
+          select: {
+            studentId: true,
+            student: {
+              select: {
+                enrollments: {
+                  where: { schoolId, status: 'ACTIVE' },
+                  select: { classId: true, sectionId: true },
+                },
+              },
+            },
+          },
+        });
+        for (const link of guardianLinks) {
+          studentIds.add(link.studentId);
+          for (const enrollment of link.student?.enrollments ?? []) {
+            if (enrollment.classId) classIds.add(enrollment.classId);
+            if (enrollment.sectionId) sectionIds.add(enrollment.sectionId);
           }
+        }
+      }
+
+      if (userRoles.some((r: string) => ['TEACHER', 'ACADEMIC_COORDINATOR', 'INSTRUCTOR'].includes(r)) && user?.id) {
+        const teacher = await this.prisma.teacher.findFirst({
+          where: { schoolId, userId: user.id },
+          select: {
+            assignments: {
+              where: { status: 'ACTIVE' },
+              select: { sectionId: true, section: { select: { classId: true } } },
+            },
+          },
+        });
+        for (const assignment of teacher?.assignments ?? []) {
+          if (assignment.section?.classId) classIds.add(assignment.section.classId);
+          if (assignment.sectionId) sectionIds.add(assignment.sectionId);
         }
       }
 
@@ -824,8 +1073,9 @@ export class CommunicationService {
             { audienceType: { in: audienceTypes } },
             { userId: user?.id },
             { role: { name: { in: userRoles } } },
-            ...(studentClassIds.length ? [{ classId: { in: studentClassIds } }] : []),
-            ...(studentSectionIds.length ? [{ sectionId: { in: studentSectionIds } }] : []),
+            ...(studentIds.size ? [{ studentId: { in: Array.from(studentIds) } }] : []),
+            ...(classIds.size ? [{ classId: { in: Array.from(classIds) } }] : []),
+            ...(sectionIds.size ? [{ sectionId: { in: Array.from(sectionIds) } }] : []),
           ]
         }
       };
@@ -958,10 +1208,19 @@ export class CommunicationService {
       }
     }
 
-    // Reset status to PENDING and re-add to queue
-    await this.prisma.notificationDelivery.update({
-      where: { id: deliveryId },
-      data: { status: 'PENDING', errorMessage: null, errorCode: null, failedAt: null }
+    // Reset status to PENDING atomically so two concurrent retry clicks cannot
+    // both enqueue the same delivery.
+    const claimed = await this.prisma.notificationDelivery.updateMany({
+      where: { id: deliveryId, status: DeliveryStatus.FAILED },
+      data: { status: 'PENDING', errorMessage: null, errorCode: null, failedAt: null },
+    });
+    if (claimed.count === 0) {
+      throw new BadRequestException('This delivery is already being retried or has already been processed.');
+    }
+
+    await this.prisma.notification.updateMany({
+      where: { id: delivery.notificationId, status: { in: ['FAILED', 'PENDING', 'QUEUED'] } },
+      data: { status: 'PENDING' },
     });
 
     try {
@@ -986,8 +1245,8 @@ export class CommunicationService {
       this.logger.warn(
         `Unable to queue delivery retry ${deliveryId}: ${(error as Error).message}`,
       );
-      await this.prisma.notificationDelivery.update({
-        where: { id: deliveryId },
+      await this.prisma.notificationDelivery.updateMany({
+        where: { id: deliveryId, status: 'PENDING' },
         data: {
           status: 'FAILED',
           errorMessage: 'Background queue unavailable; retry was not queued.',
@@ -1117,7 +1376,7 @@ export class CommunicationService {
           channel,
           recipientId: userId,
           templateVersionId: version.id,
-          data,
+          data: sendData,
         }, {
           priority: this.getQueuePriority(priority),
           attempts: 3,
@@ -1148,8 +1407,14 @@ export class CommunicationService {
    * address (e.g. from a student's guardian contact). Records the delivery
    * attempt and routes through the configured provider.
    */
-  async sendDirectMessage(schoolId: string, authorId: string, dto: any) {
+  async sendDirectMessage(
+    schoolId: string,
+    authorId: string,
+    dto: any,
+    user?: { id: string; roles?: string[] },
+  ) {
     const { to, channel, subject, recipientName, studentId } = dto;
+    const cleanTo = typeof to === 'string' ? to.trim() : '';
     const dateVars = await this.settingsService.getMessageDateTimeVariables(schoolId);
     const content = this.templateService.render(String(dto.content ?? ''), dateVars);
 
@@ -1158,17 +1423,20 @@ export class CommunicationService {
     if (!validChannels.includes(ch as any)) {
       throw new BadRequestException('Channel must be SMS or EMAIL.');
     }
-    if (!to || !to.trim()) {
+    if (!cleanTo) {
       throw new BadRequestException('A recipient address is required.');
     }
     if (!content || !content.trim()) {
       throw new BadRequestException('Message content is required.');
     }
+    if (content.length > 4000) {
+      throw new BadRequestException('Keep the message under 4000 characters.');
+    }
 
     // Basic recipient validation
     if (ch === 'SMS') {
       const phoneRegex = /^\+?[\d\s\-()]{7,}$/;
-      if (!phoneRegex.test(to.trim())) {
+      if (!phoneRegex.test(cleanTo)) {
         throw new BadRequestException('Enter a valid phone number.');
       }
 
@@ -1191,8 +1459,38 @@ export class CommunicationService {
       }
     } else {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(to.trim())) {
+      if (!emailRegex.test(cleanTo)) {
         throw new BadRequestException('Enter a valid email address.');
+      }
+    }
+
+    await this.assertDirectTargetAllowed(
+      schoolId,
+      user,
+      ch as 'SMS' | 'EMAIL',
+      cleanTo,
+    );
+
+    // Optional caller-supplied idempotency key prevents duplicate clicks or
+    // client retries from sending the same direct message twice.
+    let idempotencyKey: string | null = null;
+    if (typeof dto?.idempotencyKey === 'string' && dto.idempotencyKey.trim()) {
+      const rawKey = dto.idempotencyKey.trim();
+      if (rawKey.length > 128) {
+        throw new BadRequestException('Idempotency key is too long.');
+      }
+      idempotencyKey = `direct:${schoolId}:${authorId}:${rawKey}`;
+      try {
+        await this.prisma.communicationIdempotencyRecord.create({
+          data: { key: idempotencyKey },
+        });
+      } catch (idemError: any) {
+        if (idemError?.code === 'P2002') {
+          throw new BadRequestException(
+            'This message was already submitted. Check Message History before sending it again.',
+          );
+        }
+        throw idemError;
       }
     }
 
@@ -1235,7 +1533,7 @@ export class CommunicationService {
           body: content.trim(),
         },
         // Store the actual target address for direct sends
-        directTarget: to.trim(),
+        directTarget: cleanTo,
         directRecipientName: recipientName?.trim() || undefined,
         directStudentId: studentId?.trim() || undefined,
       }, {
@@ -1243,11 +1541,8 @@ export class CommunicationService {
         backoff: { type: 'exponential', delay: 5000 },
       });
 
-      await this.prisma.notification.update({
-        where: { id: notification.id },
-        data: { status: NotificationStatus.SENT },
-      });
-
+      // The notification stays PENDING until the processor records the real
+      // provider outcome; queuing is not a delivery confirmation.
       return { notificationId: notification.id, deliveryId: delivery.id, status: 'queued' };
     } catch (queueError) {
       this.logger.warn(`Unable to queue direct message ${delivery.id}: ${(queueError as Error).message}`);
@@ -1273,7 +1568,7 @@ export class CommunicationService {
 
         if (ch === CommunicationChannel.EMAIL) {
           result = await this.emailProvider.send({
-            to: to.trim(),
+            to: cleanTo,
             subject: subject?.trim() || 'Message from your school',
             body: content.trim(),
             schoolId,
@@ -1281,7 +1576,7 @@ export class CommunicationService {
         } else if (ch === CommunicationChannel.SMS) {
           smsSegments = smsSegmentCount(content.trim()).segments;
           result = await this.smsProvider.send({
-            to: to.trim(),
+            to: cleanTo,
             message: content.trim(),
             schoolId,
           });
@@ -1307,7 +1602,6 @@ export class CommunicationService {
             ...(ch === CommunicationChannel.SMS
               ? {
                   smsSegments,
-                  smsCreditsCost: smsSegments,
                   smsSenderId: result.senderId ?? null,
                 }
               : {}),
@@ -1350,6 +1644,15 @@ export class CommunicationService {
           failedAt: new Date(),
         },
       });
+      await this.prisma.notification.update({
+        where: { id: notification.id },
+        data: { status: NotificationStatus.FAILED },
+      });
+      if (idempotencyKey) {
+        await this.prisma.communicationIdempotencyRecord
+          .deleteMany({ where: { key: idempotencyKey } })
+          .catch(() => undefined);
+      }
       throw new ServiceUnavailableException('Messaging queue is temporarily unavailable. Your message was not sent.');
     }
   }
@@ -1484,7 +1787,7 @@ export class CommunicationService {
         channel: CommunicationChannel.SMS,
         recipientId: userId,
         templateVersionId: version.id,
-        data,
+        data: sendData,
       }, {
         attempts: 3,
         backoff: { type: 'exponential', delay: 5000 },
@@ -1511,11 +1814,26 @@ export class CommunicationService {
 
       const phone = data?.phone || (await this.prisma.user.findUnique({ where: { id: userId } })).phone;
       if (phone) {
-        result = await this.smsProvider.send({
-          to: phone,
-          message: content,
-          schoolId,
+        const smsSegments = smsSegmentCount(content).segments;
+        const school = await this.prisma.school.findUnique({
+          where: { id: schoolId },
+          select: { smsCreditBalance: true },
         });
+        const available = Number(school?.smsCreditBalance ?? 0);
+        if (available < smsSegments) {
+          result = {
+            success: false,
+            reference: '',
+            error: `This message needs ${smsSegments} SMS credit${smsSegments === 1 ? '' : 's'}, but the school balance is ${available}.`,
+            code: 'INSUFFICIENT_SMS_CREDITS',
+          };
+        } else {
+          result = await this.smsProvider.send({
+            to: phone,
+            message: content,
+            schoolId,
+          });
+        }
 
         const finalStatus = !result.success
           ? 'FAILED'
@@ -1530,10 +1848,42 @@ export class CommunicationService {
             errorMessage: result.error,
             providerStatus: result.providerStatus ?? null,
             providerResponse: result.providerResponse ?? null,
+            smsSegments,
             smsSenderId: result.senderId ?? null,
             sentAt: result.success ? new Date() : null,
             failedAt: !result.success ? new Date() : null,
           },
+        });
+
+        if (result.success && result.code !== 'INSUFFICIENT_SMS_CREDITS') {
+          await this.smsService.chargeSmsDelivery({
+            schoolId,
+            credits: smsSegments,
+            deliveryId: delivery.id,
+            segments: smsSegments,
+          }).catch((chargeError: any) => {
+            this.logger.error(
+              `Failed to record SMS charge for system notification ${delivery.id}: ${chargeError?.message}`,
+            );
+          });
+        }
+        await this.prisma.notification.update({
+          where: { id: notification.id },
+          data: { status: result.success ? NotificationStatus.SENT : NotificationStatus.FAILED },
+        });
+      } else {
+        await this.prisma.notificationDelivery.update({
+          where: { id: delivery.id },
+          data: {
+            status: 'FAILED',
+            errorCode: 'MISSING_PHONE',
+            errorMessage: 'Recipient has no phone number on record.',
+            failedAt: new Date(),
+          },
+        });
+        await this.prisma.notification.update({
+          where: { id: notification.id },
+          data: { status: NotificationStatus.FAILED },
         });
       }
 

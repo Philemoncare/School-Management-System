@@ -180,6 +180,17 @@ describe('GuardianDeliveryService', () => {
     expect(updateData.errorCode).toBe('INSUFFICIENT_SMS_CREDITS');
   });
 
+  it('does not call the provider when a concurrent worker already claimed the row', async () => {
+    const h = harness();
+    h.prisma.guardianMessageRecipient.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    const result = await h.service.deliver('rec-1');
+
+    expect(result).toEqual({ success: false, code: 'DELIVERY_IN_PROGRESS' });
+    expect(h.smsProvider.send).not.toHaveBeenCalled();
+    expect(h.smsService.chargeSmsCredits).not.toHaveBeenCalled();
+  });
+
   it('skips a recipient that was already sent', async () => {
     const h = harness({
       recipient: { ...baseRecipient, status: DeliveryStatus.SENT, sentAt: new Date() },

@@ -55,7 +55,7 @@ export default function DeliveryLogsPage() {
       if (status) params.set('status', status);
       if (debouncedSearch) params.set('search', debouncedSearch);
       const data = await apiFetch(`/communications/delivery-logs?${params.toString()}`);
-      setLogs(Array.isArray(data) ? data : []);
+      setLogs(Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : []);
     } catch (err: any) {
       setLogs([]);
       setError(err?.message || 'Could not load delivery logs.');
@@ -219,7 +219,14 @@ export default function DeliveryLogsPage() {
                         )}
                       </td>
                       <td className="whitespace-nowrap px-5 py-5 text-xs font-bold text-warm-400">
-                        {log.createdAt ? new Date(log.createdAt).toLocaleString() : '—'}
+                        {(() => {
+                          const stamp =
+                            log.lastAttemptAt ||
+                            log.sentAt ||
+                            log.failedAt ||
+                            log.notification?.createdAt;
+                          return stamp ? new Date(stamp).toLocaleString() : '-';
+                        })()}
                       </td>
                       <td className="px-5 py-5 text-right">
                         {['FAILED', 'BOUNCED'].includes(String(log.status)) ? (

@@ -107,6 +107,48 @@ export function formatRegionalTime(date: Date, settings: Pick<RegionalSettings, 
   return `${String(p.hour).padStart(2, '0')}:${p.minute}`;
 }
 
+/**
+ * UTC instant corresponding to 00:00 of the calendar day containing `date` in
+ * the given IANA timezone. Used for "today" counters so a school in Accra does
+ * not see its day roll over at UTC midnight or at the server's local midnight.
+ */
+export function startOfDayInTimeZone(date: Date, timezone: string): Date {
+  const tz = isValidTimezone(timezone) ? timezone : 'UTC';
+  const dayParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const byType: Record<string, string> = {};
+  for (const part of dayParts) {
+    if (part.type !== 'literal') byType[part.type] = part.value;
+  }
+  const year = Number(byType.year);
+  const month = Number(byType.month);
+  const day = Number(byType.day);
+  const utcMidnight = Date.UTC(year, month - 1, day);
+
+  // Find the offset the zone had at that instant and subtract it once. A
+  // second pass settles DST transitions where the offset at UTC midnight
+  // differs from the offset at local midnight.
+  let candidate = utcMidnight;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const p = zoneParts(new Date(candidate), tz);
+    const localAtCandidate = Date.UTC(
+      Number(p.year),
+      Number(p.month) - 1,
+      Number(p.day),
+      p.hour,
+      Number(p.minute),
+      Number(p.second),
+    );
+    const desiredLocal = Date.UTC(year, month - 1, day);
+    candidate += desiredLocal - localAtCandidate;
+  }
+  return new Date(candidate);
+}
+
 export function messageDateTimeVariables(
   settings: Pick<RegionalSettings, 'dateFormat' | 'timeFormat' | 'timezone'>,
   now = new Date(),

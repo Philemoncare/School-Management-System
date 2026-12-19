@@ -48,7 +48,26 @@ export class NotificationProcessor extends WorkerHost {
     });
 
     if (!comm) return;
+    if (comm.status === 'CANCELLED') return;
 
+    // Idempotency: BullMQ can redeliver a job, and the inline fallback can run
+    // the same recipient/channel twice if a request is retried. If a delivery
+    // for this communication/user/channel already exists, skip creating a
+    // second notification and sending a duplicate message.
+    const existing = await this.prisma.notification.findFirst({
+      where: {
+        communicationId,
+        userId,
+        notificationType: 'OPERATIONAL_COMMUNICATION',
+        deliveries: { some: { channel } },
+      },
+      select: { id: true },
+    });
+    if (existing) {
+      return { skipped: true, notificationId: existing.id };
+    }
+
+    const renderVars = variables ?? {};
     // Create a notification record linked to the communication intent
     const notification = await this.prisma.notification.create({
       data: {
@@ -56,8 +75,8 @@ export class NotificationProcessor extends WorkerHost {
         userId,
         communicationId,
         notificationType: 'OPERATIONAL_COMMUNICATION',
-        title: this.templateService.render(comm.title, variables),
-        content: this.templateService.render(comm.content, variables),
+        title: this.templateService.render(comm.title, renderVars),
+        content: this.templateService.render(comm.content, renderVars),
         priority: comm.priority,
         status: 'PENDING'
       }
@@ -77,10 +96,10 @@ export class NotificationProcessor extends WorkerHost {
       channel,
       recipientId: userId,
       templateVersionId: comm.templateVersionId, // Might be null if manual content
-      data: variables,
+      data: renderVars,
       manualContent: {
-        subject: comm.subject ? this.templateService.render(comm.subject, variables) : undefined,
-        body: this.templateService.render(comm.content, variables)
+        subject: comm.subject ? this.templateService.render(comm.subject, renderVars) : undefined,
+        body: this.templateService.render(comm.content, renderVars)
       }
     });
   }
@@ -97,20 +116,45 @@ export class NotificationProcessor extends WorkerHost {
       templateVersionId ? this.prisma.notificationTemplateVersion.findUnique({ where: { id: templateVersionId } }) : Promise.resolve(null),
     ]);
 
-    if (!delivery || !recipient || (!templateVersion && !manualContent)) {
+    if (!delivery || !recipient) {
       this.logger.error(`Missing data for delivery ${deliveryId}`);
       return;
+    }
+    if (!templateVersion && !manualContent) {
+      this.logger.error(`Missing template or manual content for delivery ${deliveryId}`);
+      return;
+    }
+    if (delivery.status === DeliveryStatus.SENT || delivery.status === DeliveryStatus.DELIVERED) {
+      return { success: true, skipped: true };
+    }
+
+    // Atomic claim: only one worker may move a delivery out of PENDING (or
+    // recover a QUEUED row whose worker crashed more than five minutes ago).
+    // This closes the duplicate-send window when BullMQ retries or two workers
+    // pick up the same job. Legacy direct "QUEUED" rows are claimed if stale.
+    const staleBefore = new Date(Date.now() - 5 * 60 * 1000);
+    const claim = await this.prisma.notificationDelivery.updateMany({
+      where: {
+        id: deliveryId,
+        OR: [
+          { status: DeliveryStatus.PENDING },
+          { status: DeliveryStatus.QUEUED, lastAttemptAt: { lt: staleBefore } },
+        ],
+      },
+      data: {
+        status: DeliveryStatus.QUEUED,
+        attemptCount: { increment: 1 },
+        lastAttemptAt: new Date(),
+      },
+    });
+    if (claim.count === 0) {
+      return { success: true, skipped: true };
     }
 
     const schoolId = delivery.notification?.schoolId ?? null;
     const communicationId = delivery.notification?.communicationId ?? null;
 
     try {
-      await this.prisma.notificationDelivery.update({
-        where: { id: deliveryId },
-        data: { attemptCount: { increment: 1 }, lastAttemptAt: new Date() },
-      });
-
       let result: {
         success: boolean;
         reference?: string;
@@ -119,14 +163,15 @@ export class NotificationProcessor extends WorkerHost {
         senderId?: string;
         providerStatus?: number;
         providerResponse?: string;
+        retryable?: boolean;
       } = {
         success: false,
         reference: '',
         error: '',
       };
 
-      const body = manualContent?.body || this.templateService.render(templateVersion!.body, variables);
-      const subject = manualContent?.subject || (templateVersion?.subject ? this.templateService.render(templateVersion.subject, variables) : undefined);
+      const body = manualContent?.body || this.templateService.render(templateVersion!.body, variables ?? {});
+      const subject = manualContent?.subject || (templateVersion?.subject ? this.templateService.render(templateVersion.subject, variables ?? {}) : undefined);
 
       // For direct messages, the target address is stored in directTarget.
       // Otherwise, use the recipient user's contact details.
@@ -154,11 +199,29 @@ export class NotificationProcessor extends WorkerHost {
           const seg = smsSegmentCount(body);
           smsSegments = seg.segments;
           smsCreditsCost = seg.segments; // 1 credit per segment; refine per provider rate card
-          result = await this.smsProvider.send({
-            to: phone,
-            message: body,
-            ...(schoolId ? { schoolId } : {}),
-          });
+
+          // Never hand a message to the provider the school cannot pay for:
+          // the post-send ledger charge would refuse it, giving away a free SMS.
+          const school = schoolId
+            ? await this.prisma.school.findUnique({
+                where: { id: schoolId },
+                select: { smsCreditBalance: true },
+              })
+            : null;
+          const available = Number(school?.smsCreditBalance ?? 0);
+          if (schoolId && available < smsSegments) {
+            result = {
+              success: false,
+              code: 'INSUFFICIENT_SMS_CREDITS',
+              error: `This message needs ${smsSegments} SMS credit${smsSegments === 1 ? '' : 's'}, but the school balance is ${available}. Purchase SMS credits before sending.`,
+            };
+          } else {
+            result = await this.smsProvider.send({
+              to: phone,
+              message: body,
+              ...(schoolId ? { schoolId } : {}),
+            });
+          }
         }
       } else if (channel === CommunicationChannel.WEBSOCKET) {
         // A real socket push is a genuine delivery once acknowledged by the gateway.
@@ -166,6 +229,12 @@ export class NotificationProcessor extends WorkerHost {
       } else if (channel === CommunicationChannel.IN_APP) {
         // In-app is "delivered" as soon as it's in the database.
         result = { success: true, reference: 'db-record' };
+      } else {
+        result = {
+          success: false,
+          code: 'UNSUPPORTED_CHANNEL',
+          error: `Channel ${channel} is not supported for delivery.`,
+        };
       }
 
       // A provider (SMS/email) handing a message to the network only proves
@@ -195,7 +264,6 @@ export class NotificationProcessor extends WorkerHost {
           ...(channel === CommunicationChannel.SMS
             ? {
                 smsSegments,
-                smsCreditsCost,
                 smsSenderId: result.senderId ?? null,
               }
             : {}),
@@ -230,6 +298,8 @@ export class NotificationProcessor extends WorkerHost {
         }
       }
 
+      await this.syncNotificationStatus(delivery.notificationId);
+
       // Maintain truthful campaign-level progress when this delivery belongs to
       // a bulk communication.
       if (communicationId) {
@@ -246,15 +316,21 @@ export class NotificationProcessor extends WorkerHost {
 
       return result;
     } catch (error: any) {
+      // Record the failure and do NOT rethrow. Rethrowing asks BullMQ to retry
+      // automatically, but at this point we do not know whether the provider
+      // accepted the request (for example a timeout after submission), so an
+      // automatic retry risks a duplicate SMS/email. Failed deliveries remain
+      // visible in the delivery log for an explicit, audited manual retry.
       this.logger.error(`Failed to process delivery ${deliveryId}: ${error.message}`);
-      await this.prisma.notificationDelivery.update({
-        where: { id: deliveryId },
+      await this.prisma.notificationDelivery.updateMany({
+        where: { id: deliveryId, status: DeliveryStatus.QUEUED },
         data: {
           status: 'FAILED',
           errorMessage: error.message,
           failedAt: new Date(),
         },
       });
+      await this.syncNotificationStatus(delivery.notificationId);
       if (communicationId) {
         await this.prisma.communication.update({
           where: { id: communicationId },
@@ -262,8 +338,32 @@ export class NotificationProcessor extends WorkerHost {
         });
         await this.maybeFinalizeCommunication(communicationId);
       }
-      throw error; // Let BullMQ handle retry
+      return { success: false, error: error.message };
     }
+  }
+
+  /**
+   * Derives the parent Notification status from its delivery rows. An external
+   * channel only reaches SENT after provider acceptance; a Notification with
+   * at least one accepted/channel-confirmed delivery is SENT, one whose
+   * deliveries have all terminally failed is FAILED, otherwise it stays PENDING.
+   */
+  private async syncNotificationStatus(notificationId: string) {
+    const deliveries = await this.prisma.notificationDelivery.findMany({
+      where: { notificationId },
+      select: { status: true },
+    });
+    if (deliveries.length === 0) return;
+    let status: 'SENT' | 'FAILED' | 'PENDING' = 'PENDING';
+    if (deliveries.some((d) => d.status === DeliveryStatus.SENT || d.status === DeliveryStatus.DELIVERED)) {
+      status = 'SENT';
+    } else if (deliveries.every((d) => d.status === DeliveryStatus.FAILED)) {
+      status = 'FAILED';
+    }
+    await this.prisma.notification.updateMany({
+      where: { id: notificationId, status: { not: status } },
+      data: { status },
+    });
   }
 
   /**
@@ -320,9 +420,10 @@ export class NotificationProcessor extends WorkerHost {
       status = 'SENT';
     }
 
-    await this.prisma.communication.update({
-      where: { id: communicationId },
+    const finalized = await this.prisma.communication.updateMany({
+      where: { id: communicationId, status: 'SENDING' },
       data: { status, sentAt: new Date() },
     });
+    if (finalized.count === 0) return;
   }
 }

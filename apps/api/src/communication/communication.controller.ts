@@ -333,6 +333,6 @@ export class CommunicationController {
     @CurrentUser() user: any,
     @Body() dto: any,
   ) {
-    return this.communicationService.sendDirectMessage(schoolId, user.id, dto);
+    return this.communicationService.sendDirectMessage(schoolId, user.id, dto, user);
   }
 }

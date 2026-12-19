@@ -16,6 +16,7 @@ import {
 } from '@prisma/client';
 import { EmailProvider } from '../communication/providers/email.provider';
 import { SmsProvider } from '../communication/providers/sms.provider';
+import { randomUUID } from 'crypto';
 import { SmsService } from '../sms/sms.service';
 import { smsSegmentCount } from '../common/utils/sms-segments';
 
@@ -101,14 +102,25 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
     }
 
     let status = dto.status || AnnouncementStatus.DRAFT;
-    if (status === AnnouncementStatus.PUBLISHED && publishAt && publishAt > new Date()) {
+    if (status === AnnouncementStatus.SCHEDULED) {
+      if (!publishAt) {
+        throw new BadRequestException('Choose a publish date for a scheduled announcement.');
+      }
+      if (publishAt <= new Date()) {
+        status = AnnouncementStatus.PUBLISHED;
+      }
+    } else if (status === AnnouncementStatus.PUBLISHED && publishAt && publishAt > new Date()) {
       status = AnnouncementStatus.SCHEDULED;
+    }
+    if (expiresAt && expiresAt <= new Date() && status !== AnnouncementStatus.DRAFT) {
+      throw new BadRequestException('Expiry must be in the future.');
     }
 
     const audienceTypes = this.resolveAudienceTypes(dto);
     if (audienceTypes.length === 0) {
       throw new BadRequestException('Select at least one audience.');
     }
+    await this.assertAudienceTargets(schoolId, audienceTypes, dto);
 
     const announcement = await this.prisma.announcement.create({
       data: {
@@ -177,7 +189,7 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
             select: {
               id: true,
               enrollments: {
-                where: { status: 'ACTIVE' },
+                where: { status: 'ACTIVE', schoolId },
                 select: { classId: true, sectionId: true },
                 take: 1,
                 orderBy: { createdAt: 'desc' },
@@ -187,7 +199,62 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
         : null;
       const enrollment = student?.enrollments?.[0];
 
+      const studentIds = new Set<string>();
+      const classIds = new Set<string>();
+      const sectionIds = new Set<string>();
+      if (student) {
+        studentIds.add(student.id);
+        if (enrollment?.classId) classIds.add(enrollment.classId);
+        if (enrollment?.sectionId) sectionIds.add(enrollment.sectionId);
+      }
+
+      if (roles.some((r) => ['PARENT', 'GUARDIAN'].includes(r))) {
+        const guardianLinks = await this.prisma.studentGuardian.findMany({
+          where: {
+            guardian: { userId: viewer.userId },
+            student: { schoolId, status: 'ACTIVE' },
+          },
+          select: {
+            studentId: true,
+            student: {
+              select: {
+                enrollments: {
+                  where: { schoolId, status: 'ACTIVE' },
+                  select: { classId: true, sectionId: true },
+                },
+              },
+            },
+          },
+        });
+        for (const link of guardianLinks) {
+          studentIds.add(link.studentId);
+          for (const e of link.student?.enrollments ?? []) {
+            if (e.classId) classIds.add(e.classId);
+            if (e.sectionId) sectionIds.add(e.sectionId);
+          }
+        }
+      }
+
+      if (roles.some((r) => ['TEACHER', 'ACADEMIC_COORDINATOR', 'INSTRUCTOR'].includes(r))) {
+        const teacher = await this.prisma.teacher.findFirst({
+          where: { schoolId, userId: viewer.userId },
+          select: {
+            assignments: {
+              where: { status: 'ACTIVE' },
+              select: { sectionId: true, section: { select: { classId: true } } },
+            },
+          },
+        });
+        for (const assignment of teacher?.assignments ?? []) {
+          if (assignment.section?.classId) classIds.add(assignment.section.classId);
+          if (assignment.sectionId) sectionIds.add(assignment.sectionId);
+        }
+      }
+
       const now = new Date();
+      // Non-managers can only ever see published announcements, even if a
+      // caller passes a different status filter.
+      where.status = AnnouncementStatus.PUBLISHED;
       where.AND = [
         { OR: [{ publishAt: null }, { publishAt: { lte: now } }] },
         { OR: [{ expiresAt: null }, { expiresAt: { gte: now } }] },
@@ -199,9 +266,9 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
             { audienceType: { in: audienceTypes } },
             { userId: viewer.userId },
             { role: { name: { in: roles } } },
-            ...(student ? [{ studentId: student.id }] : []),
-            ...(enrollment ? [{ classId: enrollment.classId }] : []),
-            ...(enrollment?.sectionId ? [{ sectionId: enrollment.sectionId }] : []),
+            ...(studentIds.size ? [{ studentId: { in: Array.from(studentIds) } }] : []),
+            ...(classIds.size ? [{ classId: { in: Array.from(classIds) } }] : []),
+            ...(sectionIds.size ? [{ sectionId: { in: Array.from(sectionIds) } }] : []),
           ],
         },
       };
@@ -245,6 +312,7 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
       if (audienceTypes.length === 0) {
         throw new BadRequestException('Select at least one audience.');
       }
+      await this.assertAudienceTargets(schoolId, audienceTypes, dto);
       await this.prisma.announcementAudience.deleteMany({ where: { announcementId: id } });
       data.audiences = {
         create: audienceTypes.map((audienceType) => ({
@@ -277,11 +345,25 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
       throw new BadRequestException('Cancelled or expired announcements cannot be published.');
     }
 
-    const announcement = await this.prisma.announcement.update({
-      where: { id },
+    // Conditional transition prevents a manual publish and the scheduled
+    // sweeper (or two admins) from both publishing and notifying recipients.
+    const claimed = await this.prisma.announcement.updateMany({
+      where: {
+        id,
+        schoolId,
+        status: { in: [AnnouncementStatus.DRAFT, AnnouncementStatus.SCHEDULED] },
+      },
       data: { status: AnnouncementStatus.PUBLISHED, publishAt: new Date() },
+    });
+    if (claimed.count === 0) {
+      throw new BadRequestException('This announcement has already been published or cancelled.');
+    }
+
+    const announcement = await this.prisma.announcement.findFirst({
+      where: { id, schoolId },
       include: { audiences: true, author: { select: { id: true, firstName: true, lastName: true, email: true } } },
     });
+    if (!announcement) throw new NotFoundException('Announcement not found');
 
     const delivered = await this.triggerNotifications(announcement);
     return { ...announcement, deliveredCount: delivered };
@@ -323,6 +405,48 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.announcementAudience.deleteMany({ where: { announcementId: id } });
     await this.prisma.announcement.delete({ where: { id } });
     return { deleted: true };
+  }
+
+  /**
+   * Validates that class/section/role targets exist and belong to the school
+   * before writing an audience row. Without this an admin could post an
+   * announcement addressed to another school's class id.
+   */
+  private async assertAudienceTargets(
+    schoolId: string,
+    audienceTypes: AudienceType[],
+    dto: AnnouncementInput,
+  ) {
+    if (audienceTypes.includes(AudienceType.CLASS)) {
+      if (!dto.classId) {
+        throw new BadRequestException('Select the class that should receive this announcement.');
+      }
+      const clazz = await this.prisma.class.findFirst({
+        where: { id: dto.classId, schoolId },
+        select: { id: true },
+      });
+      if (!clazz) throw new BadRequestException('Select a class from this school.');
+    }
+    if (audienceTypes.includes(AudienceType.SECTION)) {
+      if (!dto.sectionId) {
+        throw new BadRequestException('Select the section that should receive this announcement.');
+      }
+      const section = await this.prisma.section.findFirst({
+        where: { id: dto.sectionId, class: { schoolId } },
+        select: { id: true },
+      });
+      if (!section) throw new BadRequestException('Select a section from this school.');
+    }
+    if (audienceTypes.includes(AudienceType.ROLE)) {
+      if (!dto.roleId) {
+        throw new BadRequestException('Select the role that should receive this announcement.');
+      }
+      const role = await this.prisma.role.findFirst({
+        where: { id: dto.roleId, OR: [{ schoolId }, { schoolId: null }] },
+        select: { id: true },
+      });
+      if (!role) throw new BadRequestException('Select a role from this school.');
+    }
   }
 
   private resolveAudienceTypes(dto: AnnouncementInput): AudienceType[] {
@@ -385,6 +509,11 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
         case AudienceType.TEACHERS:
         case AudienceType.STAFF:
         case AudienceType.ROLE: {
+          if (audience.audienceType === AudienceType.ROLE && !audience.roleId) {
+            // Missing role id used to fall through to an unfiltered query and
+            // notify the whole school; skip instead.
+            break;
+          }
           const roleNames =
             audience.audienceType === AudienceType.TEACHERS
               ? ['TEACHER']
@@ -395,7 +524,7 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
             where: {
               user: { memberships: { some: { schoolId: announcement.schoolId, status: 'ACTIVE' } } },
               ...(audience.audienceType === AudienceType.ROLE
-                ? { roleId: audience.roleId || undefined }
+                ? { roleId: audience.roleId }
                 : {
                     role: {
                       name: { in: roleNames },
@@ -435,6 +564,7 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
         }
         case AudienceType.CLASS:
         case AudienceType.SECTION: {
+          if (!audience.classId && !audience.sectionId) break;
           const enrollments = await this.prisma.enrollment.findMany({
             where: {
               schoolId: announcement.schoolId,
@@ -586,7 +716,6 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
                   errorCode: 'INSUFFICIENT_SMS_CREDITS',
                   errorMessage: `This message needs ${smsSegments} SMS credit${smsSegments === 1 ? '' : 's'}, but the school balance is ${availableCredits}. Purchase SMS credits before sending.`,
                   smsSegments,
-                  smsCreditsCost: smsSegments,
                   failedAt: new Date(),
                   attemptCount: 1,
                   lastAttemptAt: new Date(),
@@ -608,7 +737,6 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
                   errorMessage: smsResult.error,
                   smsSenderId: smsResult.senderId ?? null,
                   smsSegments,
-                  smsCreditsCost: smsSegments,
                   sentAt: smsResult.success ? new Date() : null,
                   failedAt: !smsResult.success ? new Date() : null,
                   attemptCount: 1,
@@ -657,11 +785,38 @@ export class AnnouncementsService implements OnModuleInit, OnModuleDestroy {
       }
       if (contact.phone) {
         try {
-          await this.smsProvider.send({
+          const smsBody = `[Announcement] ${announcement.title}\n${announcement.content}`;
+          const smsSegments = smsSegmentCount(smsBody).segments;
+          const school = await this.prisma.school.findUnique({
+            where: { id: announcement.schoolId },
+            select: { smsCreditBalance: true },
+          });
+          const availableCredits = Number(school?.smsCreditBalance ?? 0);
+          if (availableCredits < smsSegments) {
+            this.logger.warn(
+              `Skipped guardian SMS for announcement ${announcement.id}: needs ${smsSegments} credit(s), balance ${availableCredits}.`,
+            );
+            continue;
+          }
+          const smsResult = await this.smsProvider.send({
             to: contact.phone,
-            message: `[Announcement] ${announcement.title}\n${announcement.content}`,
+            message: smsBody,
             schoolId: announcement.schoolId,
           });
+          if (smsResult.success) {
+            const charge = await this.smsService.chargeSmsCredits({
+              schoolId: announcement.schoolId,
+              credits: smsSegments,
+              resourceId: `announcement:${announcement.id}:guardian:${guardianId}:${randomUUID()}`,
+              resourceType: 'ANNOUNCEMENT_GUARDIAN_SMS',
+              segments: smsSegments,
+            });
+            if (!charge.charged) {
+              this.logger.warn(
+                `Guardian announcement SMS to ${guardianId} was accepted by the provider but could not be charged: ${charge.reason}`,
+              );
+            }
+          }
         } catch (e: any) {
           this.logger.error(`Failed SMS announcement to guardian ${guardianId}: ${e?.message}`);
         }

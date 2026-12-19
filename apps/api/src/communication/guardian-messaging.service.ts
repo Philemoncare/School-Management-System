@@ -599,8 +599,14 @@ export class GuardianMessagingService {
       throw new BadRequestException('Only failed recipients can be retried.');
     }
 
-    await this.prisma.guardianMessageRecipient.update({
-      where: { id: recipientId },
+    // Claim the retry atomically so two clicks cannot both enqueue the row.
+    const claimed = await this.prisma.guardianMessageRecipient.updateMany({
+      where: {
+        id: recipientId,
+        messageId,
+        status: DeliveryStatus.FAILED,
+        sentAt: null,
+      },
       data: {
         status: DeliveryStatus.PENDING,
         errorCode: null,
@@ -608,6 +614,11 @@ export class GuardianMessagingService {
         failedAt: null,
       },
     });
+    if (claimed.count === 0) {
+      throw new BadRequestException(
+        'This recipient is already being retried or has already been processed.',
+      );
+    }
 
     try {
       if (!(await isQueueReady(this.notificationQueue))) {

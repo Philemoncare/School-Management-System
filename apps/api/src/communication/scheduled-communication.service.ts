@@ -60,20 +60,37 @@ export class ScheduledCommunicationService
         if (this.inFlight.has(item.id)) continue;
         this.inFlight.add(item.id);
         try {
-          await this.communicationService.triggerSend(item.schoolId, item.id);
-          await this.prisma.scheduledCommunication.updateMany({
+          // Claim the scheduled row itself atomically. TriggerSend also
+          // atomically claims the Communication; this second guard ensures
+          // another API instance cannot overwrite a completed dispatch with
+          // FAILED just because it lost the Communication claim.
+          const pendingJob = await this.prisma.scheduledCommunication.findFirst({
             where: { communicationId: item.id, status: JobStatus.PENDING },
-            data: { status: JobStatus.COMPLETED },
+            select: { id: true },
           });
-          this.logger.log(`Scheduled communication ${item.id} dispatched.`);
-        } catch (error: any) {
-          this.logger.error(
-            `Scheduled communication ${item.id} failed: ${error?.message ?? error}`,
-          );
-          await this.prisma.scheduledCommunication.updateMany({
-            where: { communicationId: item.id, status: JobStatus.PENDING },
-            data: { status: JobStatus.FAILED },
+          if (!pendingJob) continue;
+          const jobClaim = await this.prisma.scheduledCommunication.updateMany({
+            where: { id: pendingJob.id, status: JobStatus.PENDING },
+            data: { status: JobStatus.PROCESSING },
           });
+          if (jobClaim.count === 0) continue;
+
+          try {
+            await this.communicationService.triggerSend(item.schoolId, item.id);
+            await this.prisma.scheduledCommunication.updateMany({
+              where: { id: pendingJob.id, status: JobStatus.PROCESSING },
+              data: { status: JobStatus.COMPLETED },
+            });
+            this.logger.log(`Scheduled communication ${item.id} dispatched.`);
+          } catch (error: any) {
+            this.logger.error(
+              `Scheduled communication ${item.id} failed: ${error?.message ?? error}`,
+            );
+            await this.prisma.scheduledCommunication.updateMany({
+              where: { id: pendingJob.id, status: JobStatus.PROCESSING },
+              data: { status: JobStatus.FAILED },
+            });
+          }
         } finally {
           this.inFlight.delete(item.id);
         }

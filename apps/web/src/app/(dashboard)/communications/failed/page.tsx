@@ -26,7 +26,11 @@ export default function FailedDeliveriesPage() {
     setError('');
     try {
       const response = await apiFetch('/communications/delivery-logs?status=FAILED&limit=100');
-      const list = Array.isArray(response) ? response : [];
+      const list = Array.isArray(response)
+        ? response
+        : Array.isArray(response?.items)
+          ? response.items
+          : [];
       setLogs(list.filter((log: any) => log.status === 'FAILED'));
     } catch (err: any) {
       setLogs([]);

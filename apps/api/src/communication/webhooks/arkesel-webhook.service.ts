@@ -312,7 +312,13 @@ export class ArkeselWebhookService {
         channel: CommunicationChannel.SMS,
         status: DeliveryStatus.SENT,
         sentAt: { gte: new Date(Date.now() - PHONE_FALLBACK_WINDOW_MS) },
-        notification: { user: { phone: { not: null } } },
+        // Direct messages have their external address on the queue job, not
+        // the Notification user, so a phone fallback would compare against the
+        // sender's own number. Only providerRef can identify those safely.
+        notification: {
+          notificationType: { not: 'DIRECT_MESSAGE' },
+          user: { phone: { not: null } },
+        },
       },
       orderBy: { sentAt: 'desc' },
       take: PHONE_FALLBACK_LIMIT,

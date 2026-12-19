@@ -49,13 +49,25 @@ export class GuardianDeliveryService {
       return { success: recipient.status !== DeliveryStatus.FAILED };
     }
 
-    const message = recipient.message;
-    const isSmsChannel = recipient.channel === CommunicationChannel.SMS;
-
-    await this.prisma.guardianMessageRecipient.update({
-      where: { id: recipientId },
+    // Optimistic claim on attemptCount: only one worker can advance the row
+    // from the attemptCount it just read, so two concurrent queue consumers or
+    // a retry racing a worker cannot both call the provider for the same row.
+    const claim = await this.prisma.guardianMessageRecipient.updateMany({
+      where: {
+        id: recipientId,
+        sentAt: null,
+        attemptCount: recipient.attemptCount,
+        status: { in: [DeliveryStatus.PENDING, DeliveryStatus.QUEUED, DeliveryStatus.FAILED] },
+      },
       data: { attemptCount: { increment: 1 } },
     });
+    if (claim.count === 0) {
+      this.logger.warn(`Guardian recipient ${recipientId} is already being delivered; skipping duplicate worker.`);
+      return { success: false, code: 'DELIVERY_IN_PROGRESS' };
+    }
+
+    const message = recipient.message;
+    const isSmsChannel = recipient.channel === CommunicationChannel.SMS;
 
     let result: {
       success: boolean;
