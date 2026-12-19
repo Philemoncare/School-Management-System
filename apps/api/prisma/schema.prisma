@@ -349,6 +349,7 @@ model SchoolMembership {
 
   @@unique([schoolId, userId])
   @@index([schoolId, status], map: "school_memberships_school_status_idx")
+  @@index([userId], map: "school_memberships_user_idx")
   @@map("school_memberships")
 }
 
@@ -1332,6 +1333,7 @@ model Payment {
   refunds           Refund[]
 
   @@index([schoolId, status, paymentDate], map: "payments_school_status_date_idx")
+  @@index([studentId], map: "payments_student_idx")
   @@map("payments")
 }
 
@@ -1409,6 +1411,7 @@ model FinancialAdjustment {
   student    Student          @relation(fields: [studentId], references: [id])
 
   @@index([schoolId, status], map: "financial_adjustments_school_status_idx")
+  @@index([studentId], map: "financial_adjustments_student_idx")
   @@map("financial_adjustments")
 }
 
@@ -1428,6 +1431,7 @@ model Refund {
   payment    Payment      @relation(fields: [paymentId], references: [id])
 
   @@index([schoolId, status], map: "refunds_school_status_idx")
+  @@index([paymentId], map: "refunds_payment_idx")
   @@map("refunds")
 }
 
@@ -1778,6 +1782,7 @@ model NotificationDelivery {
   @@index([smsSenderId])
   @@index([status, channel, lastAttemptAt], map: "notification_deliveries_status_channel_attempt_idx")
   @@index([status, failedAt], map: "notification_deliveries_status_failed_idx")
+  @@index([notificationId], map: "notification_deliveries_notification_idx")
   @@map("notification_deliveries")
 }
 
@@ -2103,6 +2108,7 @@ model ConversationParticipant {
   user           User         @relation(fields: [userId], references: [id])
 
   @@unique([conversationId, userId])
+  @@index([userId], map: "conversation_participants_user_idx")
   @@map("conversation_participants")
 }
 
@@ -2316,6 +2322,7 @@ model LibraryLoan {
 
   @@index([schoolId, status, dueDate], map: "library_loans_school_status_due_idx")
   @@index([membershipId, status], map: "library_loans_membership_status_idx")
+  @@index([bookCopyId], map: "library_loans_book_copy_idx")
   @@map("library_loans")
 }
 
@@ -2332,6 +2339,8 @@ model LibraryReservation {
   school       School            @relation(fields: [schoolId], references: [id])
 
   @@index([schoolId, status], map: "library_reservations_school_status_idx")
+  @@index([membershipId], map: "library_reservations_membership_idx")
+  @@index([bookId], map: "library_reservations_book_idx")
   @@map("library_reservations")
 }
 
@@ -2353,6 +2362,8 @@ model LibraryFine {
   school       School            @relation(fields: [schoolId], references: [id])
 
   @@index([schoolId, status], map: "library_fines_school_status_idx")
+  @@index([membershipId], map: "library_fines_membership_idx")
+  @@index([loanId], map: "library_fines_loan_idx")
   @@map("library_fines")
 }
 
@@ -2746,6 +2757,7 @@ model PlatformInvoice {
 
   @@index([schoolId, status], map: "platform_invoices_school_status_idx")
   @@index([status, dueDate], map: "platform_invoices_status_due_idx")
+  @@index([subscriptionId], map: "platform_invoices_subscription_idx")
   @@map("platform_invoices")
 }
 
@@ -2782,6 +2794,7 @@ model PlatformPayment {
 
   @@index([status, paymentDate], map: "platform_payments_status_date_idx")
   @@index([schoolId, status, paymentDate], map: "platform_payments_school_status_date_idx")
+  @@index([subscriptionId], map: "platform_payments_subscription_idx")
   @@map("platform_payments")
 }
 
@@ -4000,6 +4013,7 @@ model AdmissionOffer {
   school         School               @relation(fields: [schoolId], references: [id])
 
   @@index([schoolId, status], map: "admission_offers_school_status_idx")
+  @@index([applicationId], map: "admission_offers_application_idx")
   @@map("admission_offers")
 }
 

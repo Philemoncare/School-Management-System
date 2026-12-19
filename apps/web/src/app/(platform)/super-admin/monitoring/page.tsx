@@ -92,7 +92,7 @@ export default function PlatformMonitoring() {
           <Button
             variant="outline"
             size="sm"
-            onClick={loadAll}
+            onClick={() => void loadAll()}
             disabled={loading}
             className="gap-2 font-bold shadow-2xs"
           >
@@ -107,7 +107,7 @@ export default function PlatformMonitoring() {
           <span className="flex items-center gap-2">
             <AlertTriangle size={16} /> {error}
           </span>
-          <Button variant="outline" size="sm" onClick={loadAll}>Retry</Button>
+          <Button variant="outline" size="sm" onClick={() => void loadAll()}>Retry</Button>
         </div>
       )}
 

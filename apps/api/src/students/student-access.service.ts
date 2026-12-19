@@ -17,6 +17,7 @@ export class StudentAccessService {
             academicYear: true,
             term: true,
           },
+          orderBy: { createdAt: 'desc' },
           take: 1,
         },
       },

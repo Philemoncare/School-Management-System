@@ -886,17 +886,17 @@ export class StudentPortalService {
   }
   async getProgress(userId: string, schoolId: string, filters: ProgressFilters = {}) {
     const student = await this.studentAccess.getStudentProfile(userId, schoolId);
-    return this.progress.getProgress(schoolId, student.id, filters, 'student');
+    return this.progress.getProgress(schoolId, student.id, filters, 'student', student);
   }
 
   async getDevelopment(userId: string, schoolId: string, filters: ProgressFilters = {}) {
     const student = await this.studentAccess.getStudentProfile(userId, schoolId);
-    return this.progress.getDevelopment(schoolId, student.id, filters, 'student');
+    return this.progress.getDevelopment(schoolId, student.id, filters, 'student', student);
   }
 
   async getGoals(userId: string, schoolId: string) {
     const student = await this.studentAccess.getStudentProfile(userId, schoolId);
-    const progress = await this.progress.getProgress(schoolId, student.id, {}, 'student');
+    const progress = await this.progress.getProgress(schoolId, student.id, {}, 'student', student);
     return progress.goals;
   }
 

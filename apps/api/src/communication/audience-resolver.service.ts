@@ -121,35 +121,37 @@ export class AudienceResolverService {
         userIds = teachers.map((t) => t.userId as string);
         break;
 
-      case AudienceType.STAFF:
-        const staff = await this.prisma.staff.findMany({
-          where: {
-            schoolId,
-            userId: { not: null },
-            status: 'ACTIVE',
-            ...(config.departmentId ? { departmentId: config.departmentId } : {}),
-          },
-          select: { userId: true },
-        });
-        userIds = staff.map((s) => s.userId as string);
-        if (config.departmentId) {
-          // A department can contain teachers too; include them so a department
-          // broadcast reaches everybody in it, not only non-teaching staff.
-          const departmentTeachers = await this.prisma.teacher.findMany({
+      case AudienceType.STAFF: {
+        const [staff, departmentTeachers] = await Promise.all([
+          this.prisma.staff.findMany({
             where: {
               schoolId,
-              departmentId: config.departmentId,
               userId: { not: null },
               status: 'ACTIVE',
+              ...(config.departmentId ? { departmentId: config.departmentId } : {}),
             },
             select: { userId: true },
-          });
-          userIds = [
-            ...userIds,
-            ...departmentTeachers.map((teacher) => teacher.userId as string),
-          ];
-        }
+          }),
+          // A department can contain teachers too; include them so a department
+          // broadcast reaches everybody in it, not only non-teaching staff.
+          config.departmentId
+            ? this.prisma.teacher.findMany({
+                where: {
+                  schoolId,
+                  departmentId: config.departmentId,
+                  userId: { not: null },
+                  status: 'ACTIVE',
+                },
+                select: { userId: true },
+              })
+            : Promise.resolve([]),
+        ]);
+        userIds = [
+          ...staff.map((s) => s.userId as string),
+          ...departmentTeachers.map((teacher) => teacher.userId as string),
+        ];
         break;
+      }
 
       case AudienceType.CLASS:
         if (classIds.length === 0) break;
@@ -177,24 +179,26 @@ export class AudienceResolverService {
 
       case AudienceType.DEPARTMENT:
         if (!config.departmentId) break;
-        const deptStaff = await this.prisma.staff.findMany({
-          where: {
-            schoolId,
-            departmentId: config.departmentId,
-            userId: { not: null },
-            status: 'ACTIVE',
-          },
-          select: { userId: true },
-        });
-        const deptTeachers = await this.prisma.teacher.findMany({
-          where: {
-            schoolId,
-            departmentId: config.departmentId,
-            userId: { not: null },
-            status: 'ACTIVE',
-          },
-          select: { userId: true },
-        });
+        const [deptStaff, deptTeachers] = await Promise.all([
+          this.prisma.staff.findMany({
+            where: {
+              schoolId,
+              departmentId: config.departmentId,
+              userId: { not: null },
+              status: 'ACTIVE',
+            },
+            select: { userId: true },
+          }),
+          this.prisma.teacher.findMany({
+            where: {
+              schoolId,
+              departmentId: config.departmentId,
+              userId: { not: null },
+              status: 'ACTIVE',
+            },
+            select: { userId: true },
+          }),
+        ]);
         userIds = [
           ...deptStaff.map((s) => s.userId as string),
           ...deptTeachers.map((t) => t.userId as string),

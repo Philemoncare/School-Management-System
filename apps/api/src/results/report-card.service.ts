@@ -751,10 +751,18 @@ export class ReportCardService {
 
   // ---------- PDF ----------
 
-  private async hydrateCardData(card: any) {
-    const liveSchool = await this.schoolSnapshot(card.schoolId);
-    const liveTemplate = await this.getTemplate(card.schoolId);
-    const liveGrading = await this.gradingKey(card.schoolId);
+  private async hydrateSchoolContext(schoolId: string) {
+    const [liveSchool, liveTemplate, liveGrading] = await Promise.all([
+      this.schoolSnapshot(schoolId),
+      this.getTemplate(schoolId),
+      this.gradingKey(schoolId),
+    ]);
+    return { liveSchool, liveTemplate, liveGrading };
+  }
+
+  private async hydrateCardData(card: any, context?: any) {
+    const { liveSchool, liveTemplate, liveGrading } =
+      context ?? (await this.hydrateSchoolContext(card.schoolId));
     const snapshotSchool = (card.schoolSnapshot as any) || {};
     const snapshotTemplate = (card.templateSnapshot as any) || {};
     const school = {
@@ -763,12 +771,16 @@ export class ReportCardService {
       gradingKey: snapshotSchool.gradingKey || liveGrading,
     };
     const template = { ...liveTemplate, ...snapshotTemplate };
-    const info = await this.sectionNameFor(card.schoolId, card.studentId, card.academicYearId, card.termId);
+    const [info, overall] = await Promise.all([
+      this.sectionNameFor(card.schoolId, card.studentId, card.academicYearId, card.termId),
+      this.prisma.overallResult.findFirst({
+        where: { schoolId: card.schoolId, studentId: card.studentId, academicYearId: card.academicYearId, ...(card.termId ? { termId: card.termId } : {}) },
+        select: { totalStudents: true },
+      }),
+    ]);
     return this.cardFixtures(card, school, template, {
       sectionName: info.sectionName,
-      totalStudents: (await this.prisma.overallResult.findFirst({
-        where: { schoolId: card.schoolId, studentId: card.studentId, academicYearId: card.academicYearId, ...(card.termId ? { termId: card.termId } : {}) },
-      }))?.totalStudents,
+      totalStudents: overall?.totalStudents,
       gradingKey: school.gradingKey,
     });
   }
@@ -804,8 +816,22 @@ export class ReportCardService {
       orderBy: [{ class: { name: 'asc' } }, { student: { lastName: 'asc' } }],
     });
     if (cards.length === 0) throw new BadRequestException('No report cards found for the selected batch.');
-    const dataList = [];
-    for (const card of cards) dataList.push(await this.hydrateCardData(card));
+    // School branding, template and grading key are identical for every card
+    // in the batch, and card hydration is mostly I/O. Load the shared context
+    // once and hydrate with bounded concurrency so large batches neither repeat
+    // those three queries per student nor open an unbounded number of them.
+    const context = await this.hydrateSchoolContext(schoolId);
+    const dataList = new Array(cards.length);
+    let cursor = 0;
+    const workerCount = Math.min(6, cards.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (cursor < cards.length) {
+          const index = cursor++;
+          dataList[index] = await this.hydrateCardData(cards[index], context);
+        }
+      }),
+    );
     const buffer = await this.pdf.renderReportCardsPdf(dataList);
     return { buffer, filename: `report-cards-${new Date().toISOString().slice(0, 10)}.pdf`, count: cards.length };
   }

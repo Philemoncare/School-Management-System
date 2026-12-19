@@ -48,6 +48,7 @@ export class SchoolDashboardService {
         where: { schoolId },
         orderBy: { createdAt: 'desc' },
         take: 5,
+        select: { id: true, action: true, module: true, userId: true, createdAt: true },
       }),
 
       // Announcements

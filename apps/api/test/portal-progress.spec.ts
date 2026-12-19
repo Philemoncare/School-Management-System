@@ -82,13 +82,22 @@ describe('StudentPortalService progress wrappers', () => {
 
     await service.getProgress('user-1', 'school-1', filters);
     expect(studentAccess.getStudentProfile).toHaveBeenCalledWith('user-1', 'school-1');
-    expect(progress.getProgress).toHaveBeenCalledWith('school-1', 'student-1', filters, 'student');
+    expect(progress.getProgress).toHaveBeenCalledWith('school-1', 'student-1', filters, 'student', {
+      id: 'student-1',
+      schoolId: 'school-1',
+    });
 
     await service.getDevelopment('user-1', 'school-1', filters);
-    expect(progress.getDevelopment).toHaveBeenCalledWith('school-1', 'student-1', filters, 'student');
+    expect(progress.getDevelopment).toHaveBeenCalledWith('school-1', 'student-1', filters, 'student', {
+      id: 'student-1',
+      schoolId: 'school-1',
+    });
 
     await service.getGoals('user-1', 'school-1');
-    expect(progress.getProgress).toHaveBeenLastCalledWith('school-1', 'student-1', {}, 'student');
+    expect(progress.getProgress).toHaveBeenLastCalledWith('school-1', 'student-1', {}, 'student', {
+      id: 'student-1',
+      schoolId: 'school-1',
+    });
 
     await service.createGoal('user-1', 'school-1', { title: 'My goal', category: 'GENERAL' });
     expect(progress.createGoal).toHaveBeenCalledWith('school-1', 'student-1', 'user-1', { title: 'My goal', category: 'GENERAL' });
