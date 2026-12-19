@@ -14,6 +14,7 @@ import { GenerateReportCardsDto } from './dto/report-card.dto';
 import { ResultStatus, ExamPeriodStatus } from '@prisma/client';
 import { OutboxService } from '../workflow/events/outbox.service';
 import { DomainEvent } from '../workflow/events/domain-event';
+import { gradeForPercentage, loadGradingRuleSet } from '../common/utils/grading';
 
 @Injectable()
 export class ResultsService {
@@ -606,28 +607,75 @@ export class ResultsService {
     if (!klass) throw new NotFoundException('Class not found in this school');
     if (!year) throw new NotFoundException('Academic year not found in this school');
 
-    const enrollments = await this.prisma.enrollment.findMany({
-      where: { schoolId, classId, academicYearId, termId, status: 'ACTIVE' }
-    });
+    const enrollmentWhere: any = {
+      schoolId,
+      classId,
+      academicYearId,
+      status: 'ACTIVE',
+    };
+    // Enrollments are commonly annual (termId = null) while assessments and
+    // results are term-scoped. Include annual enrollments when a term is
+    // selected, and fall back to every active enrollment for annual results.
+    if (termId) {
+      enrollmentWhere.OR = [{ termId }, { termId: null }];
+    } else {
+      enrollmentWhere.termId = null;
+    }
 
-    // Class subjects must never be read across tenants, otherwise a foreign
-    // class id could inject subjects into this school's calculation run.
-    const subjects = await this.prisma.classSubject.findMany({
-      where: { classId, schoolId }
-    });
+    let enrollments = await this.prisma.enrollment.findMany({ where: enrollmentWhere });
+    if (enrollments.length === 0) {
+      enrollments = await this.prisma.enrollment.findMany({
+        where: { schoolId, classId, academicYearId, status: 'ACTIVE' },
+      });
+    }
+
+    // Class subjects are the usual source, but assessments can exist for a
+    // subject that was never linked to the class. Include every subject with a
+    // published assessment in this scope so results are not silently skipped.
+    const [classSubjects, assessmentSubjects] = await Promise.all([
+      this.prisma.classSubject.findMany({
+        where: { classId, schoolId },
+        select: { subjectId: true },
+      }),
+      this.prisma.assessment.findMany({
+        where: {
+          schoolId,
+          classId,
+          academicYearId,
+          status: 'PUBLISHED',
+          ...(termId ? { termId } : {}),
+        },
+        select: { subjectId: true },
+        distinct: ['subjectId'],
+      }),
+    ]);
+    const subjectIds = Array.from(
+      new Set([
+        ...classSubjects.map((item) => item.subjectId),
+        ...assessmentSubjects.map((item) => item.subjectId),
+      ]),
+    );
 
     let subjectResults = 0;
     let overallResults = 0;
     for (const enrollment of enrollments) {
-      for (const subject of subjects) {
-        await this.calculation.calculateSubjectResult(enrollment.id, subject.subjectId);
-        subjectResults += 1;
+      for (const subjectId of subjectIds) {
+        const result = await this.calculation.calculateSubjectResult(enrollment.id, subjectId, {
+          termId: termId ?? null,
+          academicYearId,
+          classId,
+        });
+        if (result) subjectResults += 1;
       }
-      const overall = await this.calculation.calculateOverallResult(enrollment.id);
+      const overall = await this.calculation.calculateOverallResult(enrollment.id, {
+        termId: termId ?? null,
+        academicYearId,
+        classId,
+      });
       if (overall) overallResults += 1;
     }
 
-    await this.calculation.rankStudents(schoolId, classId, academicYearId, termId);
+    await this.calculation.rankStudents(schoolId, classId, academicYearId, termId ?? null);
 
     await this.audit.log({
       userId: actorId,
@@ -640,14 +688,21 @@ export class ResultsService {
         academicYearId,
         termId: termId ?? null,
         students: enrollments.length,
+        subjects: subjectIds.length,
         subjectResults,
         overallResults,
       },
     });
 
     return {
-      message: `Results calculated for ${enrollments.length} student${enrollments.length === 1 ? '' : 's'}`,
+      message:
+        enrollments.length === 0
+          ? 'No active students were found for this class and academic year.'
+          : subjectIds.length === 0
+            ? 'No subjects or published assessments were found for this class and period.'
+            : `Results calculated for ${enrollments.length} student${enrollments.length === 1 ? '' : 's'}`,
       students: enrollments.length,
+      subjects: subjectIds.length,
       subjectResults,
       overallResults,
     };
@@ -744,7 +799,7 @@ export class ResultsService {
       message:
         published > 0
           ? `${subjectUpdate.count} subject result${subjectUpdate.count === 1 ? '' : 's'} and ${overallUpdate.count} overall result${overallUpdate.count === 1 ? '' : 's'} published`
-          : 'No unpublished results matched this class, academic year and term.',
+          : 'No results are ready to publish for this class, academic year and term. Calculate results first, then publish again.',
     };
   }
 
@@ -1135,25 +1190,8 @@ export class ResultsService {
   }
 
   private async resolveGrade(schoolId: string, percentage: number) {
-    const gradingScale = await this.prisma.gradingScale.findFirst({
-      where: { schoolId, status: true },
-      include: { gradeBands: { orderBy: { minimumPercentage: 'desc' } } },
-    });
-
-    let grade = 'F';
-    let gradePoint = 0;
-    let remark = 'Fail';
-    if (gradingScale) {
-      for (const band of gradingScale.gradeBands) {
-        if (percentage >= band.minimumPercentage) {
-          grade = band.grade;
-          gradePoint = band.gradePoint || 0;
-          remark = band.remark || '';
-          break;
-        }
-      }
-    }
-    return { grade, gradePoint, remark };
+    const gradingRules = await loadGradingRuleSet(this.prisma, schoolId);
+    return gradeForPercentage(gradingRules.bands, percentage);
   }
 
   async approveCorrectionRequest(schoolId: string, id: string, actorId: string, comments?: string) {
@@ -1177,7 +1215,11 @@ export class ResultsService {
       },
     });
 
-    await this.calculation.calculateOverallResult(request.subjectResult.enrollmentId);
+    await this.calculation.calculateOverallResult(request.subjectResult.enrollmentId, {
+      termId: request.subjectResult.termId,
+      academicYearId: request.subjectResult.academicYearId,
+      classId: request.subjectResult.classId,
+    });
     await this.calculation.rankStudents(
       schoolId,
       request.subjectResult.classId,

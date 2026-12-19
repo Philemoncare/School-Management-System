@@ -252,7 +252,13 @@ export default function ResultsCommandCenterPage() {
           termId: termId === ANNUAL ? null : termId,
         }),
       });
-      showFeedback('SUCCESS', response?.message || (action === 'calculate' ? 'Results calculated' : 'Results published'));
+      const nothingHappened =
+        (action === 'publish' && Number(response?.published ?? 0) === 0) ||
+        (action === 'calculate' && Number(response?.subjectResults ?? 0) === 0);
+      showFeedback(
+        nothingHappened ? 'WARNING' : 'SUCCESS',
+        response?.message || (action === 'calculate' ? 'Results calculated' : 'Results published'),
+      );
       setConfirmAction(null);
       await loadResults();
     } catch (err) {

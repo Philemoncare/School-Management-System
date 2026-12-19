@@ -3,11 +3,22 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ScoreStatus, ResultStatus } from '@prisma/client';
 import { gradeForPercentage, loadGradingRuleSet } from '../common/utils/grading';
 
+export interface ResultCalculationScope {
+  /** Term selected in the results workspace. `null` means annual results. */
+  termId?: string | null;
+  academicYearId?: string;
+  classId?: string;
+}
+
 @Injectable()
 export class ResultCalculationService {
   constructor(private prisma: PrismaService) {}
 
-  async calculateSubjectResult(enrollmentId: string, subjectId: string) {
+  async calculateSubjectResult(
+    enrollmentId: string,
+    subjectId: string,
+    scope: ResultCalculationScope = {},
+  ) {
     const enrollment = await this.prisma.enrollment.findUnique({
       where: { id: enrollmentId },
       include: { student: true }
@@ -15,15 +26,24 @@ export class ResultCalculationService {
 
     if (!enrollment) throw new Error('Enrollment not found');
 
-    // Fetch all assessments for this subject and class
+    const academicYearId = scope.academicYearId ?? enrollment.academicYearId;
+    const classId = scope.classId ?? enrollment.classId;
+    // Enrollments are often annual (termId = null) while assessments are
+    // recorded against a specific term. The selected term must therefore come
+    // from the calculation scope, not from the enrollment row.
+    const termId = scope.termId !== undefined ? scope.termId ?? null : enrollment.termId ?? null;
+
+    // Fetch all published assessments for this subject and class. When a term
+    // is selected, only assessments for that term contribute. Annual results
+    // (termId = null) aggregate every published assessment in the year.
     const assessments = await this.prisma.assessment.findMany({
       where: {
         schoolId: enrollment.schoolId,
-        academicYearId: enrollment.academicYearId,
-        termId: enrollment.termId,
-        classId: enrollment.classId,
+        academicYearId,
+        classId,
         subjectId,
-        status: 'PUBLISHED'
+        status: 'PUBLISHED',
+        ...(termId ? { termId } : {}),
       },
       include: {
         scores: {
@@ -31,6 +51,11 @@ export class ResultCalculationService {
         }
       }
     });
+
+    // Do not manufacture a zero/F result for a subject that has no published
+    // assessment. This keeps an empty calculation from looking like a real
+    // failing grade.
+    if (assessments.length === 0) return null;
 
     let totalWeightedScore = 0;
     let totalWeight = 0;
@@ -41,7 +66,10 @@ export class ResultCalculationService {
 
       if (score.status === ScoreStatus.EXEMPTED) continue;
 
-      const percentage = (score.rawScore / assessment.totalMarks) * 100;
+      const totalMarks = Number(assessment.totalMarks) || 0;
+      if (totalMarks <= 0) continue;
+
+      const percentage = (score.rawScore / totalMarks) * 100;
       const weightedScore = (percentage * assessment.weight) / 100;
 
       totalWeightedScore += weightedScore;
@@ -63,6 +91,9 @@ export class ResultCalculationService {
     return this.prisma.subjectResult.upsert({
       where: { enrollmentId_subjectId: { enrollmentId, subjectId } },
       update: {
+        academicYearId,
+        termId,
+        classId,
         weightedScore: totalWeightedScore,
         percentage: finalPercentage,
         grade,
@@ -72,12 +103,12 @@ export class ResultCalculationService {
       },
       create: {
         schoolId: enrollment.schoolId,
-        academicYearId: enrollment.academicYearId,
-        termId: enrollment.termId,
+        academicYearId,
+        termId,
         enrollmentId,
         studentId: enrollment.studentId,
         subjectId,
-        classId: enrollment.classId,
+        classId,
         weightedScore: totalWeightedScore,
         percentage: finalPercentage,
         grade,
@@ -88,9 +119,23 @@ export class ResultCalculationService {
     });
   }
 
-  async calculateOverallResult(enrollmentId: string) {
+  async calculateOverallResult(
+    enrollmentId: string,
+    scope: ResultCalculationScope = {},
+  ) {
+    const enrollment = await this.prisma.enrollment.findUnique({ where: { id: enrollmentId } });
+    if (!enrollment) return null;
+
+    const academicYearId = scope.academicYearId ?? enrollment.academicYearId;
+    const classId = scope.classId ?? enrollment.classId;
+    const termId = scope.termId !== undefined ? scope.termId ?? null : enrollment.termId ?? null;
+
     const subjectResults = await this.prisma.subjectResult.findMany({
-      where: { enrollmentId }
+      where: {
+        enrollmentId,
+        academicYearId,
+        ...(termId ? { termId } : {}),
+      }
     });
 
     if (subjectResults.length === 0) return null;
@@ -100,12 +145,10 @@ export class ResultCalculationService {
     const totalGradePoints = subjectResults.reduce((acc, curr) => acc + (curr.gradePoint || 0), 0);
     const averageGradePoint = totalGradePoints / subjectResults.length;
 
-    const enrollment = await this.prisma.enrollment.findUnique({ where: { id: enrollmentId } });
-    if (!enrollment) return null;
-
     return this.prisma.overallResult.upsert({
-      where: { enrollmentId_academicYearId_termId: { enrollmentId, academicYearId: enrollment.academicYearId, termId: enrollment.termId } },
+      where: { enrollmentId_academicYearId_termId: { enrollmentId, academicYearId, termId } },
       update: {
+        classId,
         totalScore,
         averagePercentage,
         totalGradePoints,
@@ -114,11 +157,11 @@ export class ResultCalculationService {
       },
       create: {
         schoolId: enrollment.schoolId,
-        academicYearId: enrollment.academicYearId,
-        termId: enrollment.termId,
+        academicYearId,
+        termId,
         enrollmentId,
         studentId: enrollment.studentId,
-        classId: enrollment.classId,
+        classId,
         totalScore,
         averagePercentage,
         totalGradePoints,
