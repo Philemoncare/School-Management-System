@@ -321,8 +321,8 @@ export default function ResultsCommandCenterPage() {
           <CardHeader>
             <CardTitle>Result processing</CardTitle>
             <CardDescription>
-              Choose the class, academic year and term you want to calculate or publish. Both actions apply to that
-              scope only.
+              Choose an academic year and term. Leave Class as All classes to calculate or publish across the school,
+              or select one class to narrow the scope.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -366,7 +366,7 @@ export default function ResultsCommandCenterPage() {
                   loading={referenceLoading}
                   onChange={(event) => setClassId(event.target.value)}
                   options={classes.map((item) => ({ value: item.id, label: item.name }))}
-                  placeholder="All classes"
+                  placeholder="All classes (optional)"
                 />
               </div>
               <div className="w-full sm:w-56">
@@ -421,7 +421,7 @@ export default function ResultsCommandCenterPage() {
               </Button>
               <Button
                 variant="primary"
-                disabled={!scopeReady}
+                disabled={!scopeReady || summary.awaiting === 0}
                 isLoading={processing && confirmAction === 'publish'}
                 leftIcon={<UploadCloud className="h-4 w-4" />}
                 onClick={() => setConfirmAction('publish')}
@@ -429,7 +429,11 @@ export default function ResultsCommandCenterPage() {
                 Publish results
               </Button>
               {scopeReady ? (
-                <span className="text-xs text-muted-foreground">Scope: {scopeLabel}</span>
+                <span className="text-xs text-muted-foreground">
+                  {summary.awaiting === 0
+                    ? 'No results are awaiting publication. Calculate results first.'
+                    : `Scope: ${scopeLabel}`}
+                </span>
               ) : null}
             </div>
           </CardContent>
