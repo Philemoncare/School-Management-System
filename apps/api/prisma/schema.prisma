@@ -13,6 +13,7 @@ model School {
   code                                 String                    @unique
   slug                                 String                    @unique
   logo                                 String?
+  logoAssetId                          String?                   @map("logo_asset_id")
   address                              String?
   phone                                String?
   email                                String?
@@ -20,9 +21,11 @@ model School {
   // Both are optional: a school can print without them, but when present they
   // are shown on every official card. `principalName` labels the signature.
   signatureUrl                         String?                   @map("signature_url")
+  signatureAssetId                     String?                   @map("signature_asset_id")
   principalName                        String?                   @map("principal_name")
   motto                                String?
   stampUrl                             String?                   @map("stamp_url")
+  stampAssetId                         String?                   @map("stamp_asset_id")
   // Attendance policy shared by manual roll call and fingerprint devices.
   // `attendanceStartTime` is the school clock local to `timezone` and
   // `attendanceLateGraceMinutes` is how long after it a pupil is still early.
@@ -55,6 +58,7 @@ model School {
   // Tenant-scoped dashboard appearance. Stored on the school so two schools can
   // never share a background, logo or palette.
   backgroundImage                      String?                   @map("background_image")
+  backgroundAssetId                    String?                   @map("background_asset_id")
   backgroundPosition                   String                    @default("center") @map("background_position")
   backgroundOverlay                    Int                       @default(78) @map("background_overlay")
   primaryColor                         String?                   @default("#174d3c") @map("primary_color")
@@ -301,6 +305,8 @@ model User {
   recordedVitals            VitalSign[]
   teacherTasksAssignedBy    TeacherTask[]              @relation("TeacherTaskAssignedBy")
   teacherTasksAssignedTo    TeacherTask[]              @relation("TeacherTaskAssignedTo")
+  uploadedFileAssets        FileAsset[]                @relation("FileAssetUploadedBy")
+  ownedFileAssets           FileAsset[]                @relation("FileAssetOwner")
 
   @@map("users")
 }
@@ -419,6 +425,7 @@ model Student {
   gender                     String?
   // Official portrait used on student ID cards and report cards.
   photoUrl                   String?                     @map("photo_url")
+  photoAssetId               String?                     @map("photo_asset_id")
   // Personal contact details the learner may maintain from the student portal.
   // Official identity/academic fields stay school-controlled.
   contactPhone               String?                     @map("contact_phone")
@@ -517,6 +524,7 @@ model Teacher {
   address                 String?
   nationalId              String?                   @map("national_id")
   photoUrl                String?                   @map("photo_url")
+  photoAssetId            String?                   @map("photo_asset_id")
   dateOfJoining           DateTime?                 @map("date_of_joining")
   yearsOfExperience       Int?
   emergencyContactName    String?                   @map("emergency_contact_name")
@@ -599,6 +607,7 @@ model Staff {
   gender                       String?
   dateOfBirth                  DateTime? @map("date_of_birth") @db.Date
   photoUrl                     String?   @map("photo_url")
+  photoAssetId                 String?   @map("photo_asset_id")
   emergencyContactName         String?   @map("emergency_contact_name")
   emergencyContactPhone        String?   @map("emergency_contact_phone")
   emergencyContactRelationship String?   @map("emergency_contact_relationship")
@@ -2334,6 +2343,7 @@ model MessageAttachment {
   fileSize   Int      @map("file_size")
   fileUrl    String   @map("file_url")
   storageKey String   @map("storage_key")
+  assetId    String?  @map("asset_id")
   createdAt  DateTime @default(now()) @map("created_at")
   message    Message  @relation(fields: [messageId], references: [id])
 
@@ -2421,6 +2431,7 @@ model Book {
   language        String               @default("English")
   description     String?
   coverImage      String?              @map("cover_image")
+  coverAssetId    String?              @map("cover_asset_id")
   categoryId      String?              @map("category_id")
   publisherId     String?              @map("publisher_id")
   createdAt       DateTime             @default(now()) @map("created_at")
@@ -2810,6 +2821,7 @@ model DriverDocument {
   issueDate      DateTime? @map("issue_date")
   expiryDate     DateTime? @map("expiry_date")
   fileUrl        String    @map("file_url")
+  assetId        String?   @map("asset_id")
   verified       Boolean   @default(false)
   driver         Driver    @relation(fields: [driverId], references: [id])
 
@@ -3617,6 +3629,7 @@ model TeacherTask {
   completedAt    DateTime?         @map("completed_at")
   completionNote String?           @map("completion_note")
   attachmentUrl  String?           @map("attachment_url")
+  attachmentAssetId String?        @map("attachment_asset_id")
   createdAt      DateTime          @default(now()) @map("created_at")
   updatedAt      DateTime          @updatedAt @map("updated_at")
   school         School            @relation(fields: [schoolId], references: [id])
@@ -3806,6 +3819,7 @@ model StaffDocument {
   title              String
   fileUrl            String             @map("file_url")
   storageKey         String             @map("storage_key")
+  fileAssetId        String?            @map("file_asset_id")
   issueDate          DateTime?          @map("issue_date")
   expiryDate         DateTime?          @map("expiry_date")
   verificationStatus VerificationStatus @default(PENDING) @map("verification_status")
@@ -4127,6 +4141,7 @@ model AdmissionApplicationDocument {
   title              String
   fileUrl            String               @map("file_url")
   storageKey         String               @map("storage_key")
+  fileAssetId        String?              @map("file_asset_id")
   isRequired         Boolean              @default(true) @map("is_required")
   verificationStatus VerificationStatus   @default(PENDING) @map("verification_status")
   rejectionReason    String?              @map("rejection_reason")
@@ -5354,6 +5369,7 @@ model HealthDocument {
   title              String
   fileUrl            String               @map("file_url")
   storageKey         String               @map("storage_key")
+  fileAssetId        String?              @map("file_asset_id")
   issueDate          DateTime?            @map("issue_date")
   expiryDate         DateTime?            @map("expiry_date")
   verificationStatus VerificationStatus   @default(PENDING) @map("verification_status")
