@@ -1,6 +1,6 @@
 /**
  * Temporary: deletes leftover fixtures from crashed verify-storage.cjs runs.
- * Targets only schools with slugs storage-a-st*/storage-b-st* and their
+ * Targets only schools with slugs starting storage- and their
  * dependent rows. Safe: these fixtures never exist outside verification runs.
  */
 require('reflect-metadata');

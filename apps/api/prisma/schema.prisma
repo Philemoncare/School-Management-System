@@ -7090,7 +7090,7 @@ model AiProviderConfig {
   lastProbeError      String?   @map("last_probe_error")
   consecutiveFailures Int       @default(0) @map("consecutive_failures")
   createdAt           DateTime  @default(now()) @map("created_at")
-  updatedAt           DateTime  @updatedAt
+  updatedAt           DateTime  @updatedAt @map("updated_at")
 
   models       AiModel[]
   usageRecords AiUsageRecord[]
@@ -7114,7 +7114,7 @@ model AiModel {
   capabilities          Json?
   enabled               Boolean @default(true)
   createdAt             DateTime @default(now()) @map("created_at")
-  updatedAt             DateTime @updatedAt
+  updatedAt             DateTime @updatedAt @map("updated_at")
 
   provider AiProviderConfig @relation(fields: [providerConfigId], references: [id], onDelete: Cascade)
 
@@ -7144,7 +7144,7 @@ model AiTaskRoute {
   limits           Json?
   enabled          Boolean  @default(true)
   createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   primaryModel  AiModel? @relation("AiRoutePrimary", fields: [primaryModelId], references: [id], onDelete: SetNull)
   fallbackModel AiModel? @relation("AiRouteFallback", fields: [fallbackModelId], references: [id], onDelete: SetNull)
@@ -7165,7 +7165,7 @@ model AiPlatformSettings {
   options                     Json?
   updatedById                 String?  @map("updated_by_id")
   createdAt                   DateTime @default(now()) @map("created_at")
-  updatedAt                   DateTime @updatedAt
+  updatedAt                   DateTime @updatedAt @map("updated_at")
   @@map("ai_platform_settings")
 }
 
@@ -7184,7 +7184,7 @@ model AiSchoolConfig {
   createdById               String?  @map("created_by_id")
   updatedById               String?  @map("updated_by_id")
   createdAt                 DateTime @default(now()) @map("created_at")
-  updatedAt                 DateTime @updatedAt
+  updatedAt                 DateTime @updatedAt @map("updated_at")
 
   @@index([schoolId])
   @@map("ai_school_configs")
@@ -7234,7 +7234,7 @@ model AiUsagePeriod {
   costMicros   Int      @default(0) @map("cost_micros")
   lastUsedAt   DateTime @default(now()) @map("last_used_at")
   createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt
+  updatedAt    DateTime @updatedAt @map("updated_at")
 
   @@unique([schoolId, periodKey])
   @@map("ai_usage_periods")
@@ -7252,7 +7252,7 @@ model AiConversation {
   lastMessageAt DateTime? @map("last_message_at")
   deletedAt     DateTime? @map("deleted_at")
   createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt
+  updatedAt     DateTime  @updatedAt @map("updated_at")
 
   messages AiMessage[]
   runs     AiRun[]
@@ -7348,7 +7348,7 @@ model AiActionProposal {
   errorMessage     String?   @map("error_message")
   rejectionReason  String?   @map("rejection_reason")
   createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
   @@unique([schoolId, idempotencyKey])
   @@index([schoolId, status, expiresAt])

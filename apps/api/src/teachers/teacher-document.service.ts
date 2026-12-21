@@ -69,7 +69,7 @@ export class TeacherDocumentService {
           teacherId,
           title: dto.title || dto.fileName || 'Document',
           documentType: dto.documentType || dto.category || 'GENERAL',
-          fileUrl: asset ? null : dto.fileUrl || dto.filePath || '',
+          fileUrl: asset ? asset.storageKey : dto.fileUrl || dto.filePath || '',
           storageKey: asset ? asset.storageKey : dto.storageKey || dto.fileName || '',
           fileAssetId: asset ? asset.id : null,
           ...(dto.description ? { description: dto.description.trim() || null } : {}),

@@ -383,8 +383,7 @@ var replacedInto = null;
     assert(dl.body.isPublic === false, 'must not be public locally');
     const obj = await api
       .get(dl.body.url.replace(/^\/?api\/v1/, '/api/v1'))
-      .buffer()
-      .parse(() => undefined);
+      .buffer();
     expectStatus(obj, 200, 'signed object GET');
     const body = Buffer.isBuffer(obj.body) ? obj.body : Buffer.from(obj.text || '');
     assert(Buffer.compare(body, PNG_BUFFER) === 0, 'downloaded bytes differ from original');
@@ -561,8 +560,9 @@ var replacedInto = null;
     expectStatus(put, 200, 'replace PUT');
     const done = await complete(authA, rep.body.assetId);
     expectStatus(done, 201, 'replace complete');
+    console.log(`[dbg T16] photoAssetId=${photoAssetId} newAssetId=${rep.body.assetId} doneStatus=${done.body?.status}`);
     const old = await prisma.fileAsset.findUnique({ where: { id: photoAssetId } });
-    assert(old.status === 'RETIRING', `old asset status ${old.status}`);
+    assert(old && old.status === 'RETIRING', `old asset status ${old ? old.status : 'ROW MISSING'}`);
     const refreshed = await prisma.student.findUnique({ where: { id: student.id } });
     assert(refreshed.photoAssetId === rep.body.assetId, 'student pointer moved to replacement');
     replacedInto = rep.body.assetId;
@@ -593,17 +593,19 @@ var replacedInto = null;
       where: { id: init.body.assetId },
       data: { expiresAt: new Date(Date.now() - 60_000) },
     });
-    const retiringOld = await prisma.fileAsset.findUnique({ where: { id: replacedInto } });
+    console.log(`[dbg T18] photoAssetId=${photoAssetId} pendingAssetId=${init.body.assetId}`);
+    const retiringOld = await prisma.fileAsset.findUnique({ where: { id: photoAssetId } });
+    assert(retiringOld, `T16 photo asset row missing at T18 (photoAssetId=${photoAssetId})`);
     await prisma.fileAsset.update({
-      where: { id: replacedInto },
-      data: { metadata: { ...(retiringOld.metadata || {}), retireAt: new Date(Date.now() - 60_000) } },
+      where: { id: photoAssetId },
+      data: { metadata: { ...(retiringOld.metadata || {}), retireAt: new Date(Date.now() - 60_000).toISOString() } },
     });
     const summary = await storage.cleanupExpired();
     assert(summary.removedPending >= 1, `removedPending ${summary.removedPending}`);
     assert(summary.removedRetiring >= 1, `removedRetiring ${summary.removedRetiring}`);
     const gone = await prisma.fileAsset.findUnique({ where: { id: init.body.assetId } });
     assert(gone.status === 'DELETED', 'expired pending tombstoned');
-    const retireGone = await prisma.fileAsset.findUnique({ where: { id: replacedInto } });
+    const retireGone = await prisma.fileAsset.findUnique({ where: { id: photoAssetId } });
     assert(retireGone.status === 'DELETED', 'due retiring asset purged');
   });
 

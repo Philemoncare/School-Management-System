@@ -200,6 +200,9 @@ export class StorageService {
       if (old.purpose !== validated.purpose) {
         throw new BadRequestException('Replacement file purpose must match the original file.');
       }
+      if (old.status !== 'READY') {
+        throw new BadRequestException('Only a completed file can be replaced.');
+      }
       await this.assertCanManage(schoolId, user, old);
       replacesAssetId = old.id;
     }
@@ -481,6 +484,13 @@ export class StorageService {
             } as Prisma.InputJsonValue,
           },
         });
+        const replacesAssetId =
+          typeof previousMetadata.replacesAssetId === 'string'
+            ? previousMetadata.replacesAssetId
+            : null;
+        if (replacesAssetId && replacesAssetId !== asset.id) {
+          await this.transferReferencesToReplacement(tx, schoolId, replacesAssetId, asset);
+        }
       });
 
       await this.audit.log({
@@ -907,6 +917,132 @@ export class StorageService {
     }
 
     return { removedPending, removedRetiring };
+  }
+
+  private async transferReferencesToReplacement(
+    tx: Prisma.TransactionClient,
+    schoolId: string,
+    oldAssetId: string,
+    replacement: AssetWithVariants,
+  ) {
+    const oldAsset = await tx.fileAsset.findFirst({
+      where: { id: oldAssetId, schoolId },
+    });
+    if (!oldAsset) {
+      throw new BadRequestException('Original file could not be found for replacement.');
+    }
+    if (oldAsset.purpose !== replacement.purpose) {
+      throw new BadRequestException('Replacement file purpose must match the original file.');
+    }
+    if (oldAsset.status === 'DELETED' || oldAsset.status === 'RETIRING') {
+      throw new BadRequestException('Original file has already been retired.');
+    }
+
+    const fileFields = {
+      fileAssetId: replacement.id,
+      fileUrl: replacement.storageKey,
+      storageKey: replacement.storageKey,
+    };
+    await Promise.all([
+      tx.school.updateMany({
+        where: { id: schoolId, logoAssetId: oldAsset.id },
+        data: { logoAssetId: replacement.id, logo: null },
+      }),
+      tx.school.updateMany({
+        where: { id: schoolId, signatureAssetId: oldAsset.id },
+        data: { signatureAssetId: replacement.id, signatureUrl: null },
+      }),
+      tx.school.updateMany({
+        where: { id: schoolId, stampAssetId: oldAsset.id },
+        data: { stampAssetId: replacement.id, stampUrl: null },
+      }),
+      tx.school.updateMany({
+        where: { id: schoolId, backgroundAssetId: oldAsset.id },
+        data: { backgroundAssetId: replacement.id, backgroundImage: null },
+      }),
+      tx.student.updateMany({
+        where: { schoolId, photoAssetId: oldAsset.id },
+        data: { photoAssetId: replacement.id, photoUrl: null },
+      }),
+      tx.teacher.updateMany({
+        where: { schoolId, photoAssetId: oldAsset.id },
+        data: { photoAssetId: replacement.id, photoUrl: null },
+      }),
+      tx.staff.updateMany({
+        where: { schoolId, photoAssetId: oldAsset.id },
+        data: { photoAssetId: replacement.id, photoUrl: null },
+      }),
+      tx.book.updateMany({
+        where: { schoolId, coverAssetId: oldAsset.id },
+        data: { coverAssetId: replacement.id, coverImage: null },
+      }),
+      tx.teacherTask.updateMany({
+        where: { schoolId, attachmentAssetId: oldAsset.id },
+        data: { attachmentAssetId: replacement.id, attachmentUrl: null },
+      }),
+      tx.messageAttachment.updateMany({
+        where: {
+          fileAssetId: oldAsset.id,
+          message: { conversation: { schoolId } },
+        },
+        data: fileFields,
+      }),
+      tx.staffDocument.updateMany({
+        where: {
+          fileAssetId: oldAsset.id,
+          OR: [{ staff: { schoolId } }, { teacher: { schoolId } }],
+        },
+        data: fileFields,
+      }),
+      tx.healthDocument.updateMany({
+        where: { schoolId, fileAssetId: oldAsset.id },
+        data: fileFields,
+      }),
+      tx.admissionApplicationDocument.updateMany({
+        where: {
+          fileAssetId: oldAsset.id,
+          application: { schoolId },
+        },
+        data: fileFields,
+      }),
+      tx.vehicleDocument.updateMany({
+        where: {
+          fileAssetId: oldAsset.id,
+          vehicle: { schoolId },
+        },
+        data: { fileAssetId: replacement.id, fileUrl: replacement.storageKey },
+      }),
+      tx.driverDocument.updateMany({
+        where: {
+          fileAssetId: oldAsset.id,
+          driver: { schoolId },
+        },
+        data: { fileAssetId: replacement.id, fileUrl: replacement.storageKey },
+      }),
+      tx.schoolBackup.updateMany({
+        where: { schoolId, fileAssetId: oldAsset.id },
+        data: { fileAssetId: replacement.id },
+      }),
+    ]);
+
+    const retireAt = new Date(
+      Date.now() + Math.max(0, this.config.retirementGraceMinutes) * 60_000,
+    );
+    const oldMetadata =
+      oldAsset.metadata && typeof oldAsset.metadata === 'object'
+        ? (oldAsset.metadata as Record<string, unknown>)
+        : {};
+    await tx.fileAsset.update({
+      where: { id: oldAsset.id },
+      data: {
+        status: 'RETIRING',
+        metadata: {
+          ...oldMetadata,
+          retireAt: retireAt.toISOString(),
+          replacedByAssetId: replacement.id,
+        } as Prisma.InputJsonValue,
+      },
+    });
   }
 
   async findReferences(assetId: string) {

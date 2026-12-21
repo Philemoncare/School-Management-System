@@ -1234,7 +1234,7 @@ export class HRService {
         teacherId: dto.teacherId ?? null,
         documentType: dto.documentType.trim(),
         title: dto.title.trim(),
-        fileUrl: asset ? null : dto.fileUrl.trim(),
+        fileUrl: asset ? asset.storageKey : dto.fileUrl.trim(),
         storageKey: asset ? asset.storageKey : dto.storageKey.trim(),
         fileAssetId: asset ? asset.id : null,
         expiryDate: dto.expiryDate ?? null,

@@ -538,7 +538,7 @@ export class HealthService {
             profileId: profile.id,
             documentType: dto.documentType,
             title: dto.title,
-            fileUrl: asset ? null : dto.fileUrl!,
+            fileUrl: asset ? asset.storageKey : dto.fileUrl!,
             storageKey: asset ? asset.storageKey : dto.storageKey!,
             fileAssetId: asset ? asset.id : null,
             issueDate: dto.issueDate,
