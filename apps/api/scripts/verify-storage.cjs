@@ -194,7 +194,6 @@ async function buildFixtures() {
 var photoAssetId = null;
 var logoAssetId = null;
 var attachmentAssetId = null;
-var replacedInto = null;
 
 (async () => {
   console.log('[boot] building image fixtures...');
@@ -560,12 +559,10 @@ var replacedInto = null;
     expectStatus(put, 200, 'replace PUT');
     const done = await complete(authA, rep.body.assetId);
     expectStatus(done, 201, 'replace complete');
-    console.log(`[dbg T16] photoAssetId=${photoAssetId} newAssetId=${rep.body.assetId} doneStatus=${done.body?.status}`);
     const old = await prisma.fileAsset.findUnique({ where: { id: photoAssetId } });
     assert(old && old.status === 'RETIRING', `old asset status ${old ? old.status : 'ROW MISSING'}`);
     const refreshed = await prisma.student.findUnique({ where: { id: student.id } });
     assert(refreshed.photoAssetId === rep.body.assetId, 'student pointer moved to replacement');
-    replacedInto = rep.body.assetId;
   });
 
   await check('T17 delete after reference cleared purges objects and tombstones row', async () => {
@@ -593,7 +590,6 @@ var replacedInto = null;
       where: { id: init.body.assetId },
       data: { expiresAt: new Date(Date.now() - 60_000) },
     });
-    console.log(`[dbg T18] photoAssetId=${photoAssetId} pendingAssetId=${init.body.assetId}`);
     const retiringOld = await prisma.fileAsset.findUnique({ where: { id: photoAssetId } });
     assert(retiringOld, `T16 photo asset row missing at T18 (photoAssetId=${photoAssetId})`);
     await prisma.fileAsset.update({
