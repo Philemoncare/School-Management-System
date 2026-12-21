@@ -13,6 +13,7 @@ describe('StaffService data integrity (unit)', () => {
   let audit: any;
   let outbox: any;
   let settings: any;
+  let storage: any;
   let service: StaffService;
 
   beforeEach(() => {
@@ -56,7 +57,17 @@ describe('StaffService data integrity (unit)', () => {
     audit = { log: jest.fn().mockResolvedValue(undefined) };
     outbox = { dispatch: jest.fn().mockResolvedValue(undefined) };
     settings = { generateNextNumber: jest.fn().mockResolvedValue('STA-2026-000007') };
-    service = new StaffService(prisma, audit, outbox, settings);
+    storage = {
+      bindAsset: jest.fn(async (_schoolId: string, assetId: string) => ({
+        id: assetId,
+        storageKey: `schools/school-1/test/${assetId}/original.jpg`,
+        mimeType: 'image/jpeg',
+        sizeBytes: 1024,
+        originalFileName: 'photo.jpg',
+      })),
+      retireIfUnreferenced: jest.fn().mockResolvedValue(true),
+    };
+    service = new StaffService(prisma, audit, outbox, settings, storage);
   });
 
   it('maps and normalises contact + employment fields onto the staff row', async () => {

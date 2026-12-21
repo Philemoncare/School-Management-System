@@ -47,6 +47,7 @@ type Workspace = {
     phone?: string | null;
     specialization?: string | null;
     photoUrl?: string | null;
+    photoAssetId?: string | null;
     status?: string;
     dateOfJoining?: string | null;
     department?: { id: string; name: string } | null;
@@ -120,13 +121,18 @@ export default function TeacherProfilePage() {
     [assignments],
   );
 
-  async function updatePhoto(photoUrl: string | null) {
+  async function updatePhoto(photoAssetId: string | null, photoUrl: string | null) {
     await apiFetch('/teacher-portal/photo', {
       method: 'PATCH',
-      body: JSON.stringify({ photoUrl }),
+      body: JSON.stringify({ photoAssetId: photoAssetId ?? '' }),
     });
     setWorkspace((current) =>
-      current ? { ...current, teacher: { ...current.teacher, photoUrl } } : current,
+      current
+        ? {
+            ...current,
+            teacher: { ...current.teacher, photoUrl, photoAssetId: photoAssetId ?? null },
+          }
+        : current,
     );
     showFeedback('SUCCESS', photoUrl ? 'Profile photo updated.' : 'Profile photo removed.');
   }
@@ -176,6 +182,7 @@ export default function TeacherProfilePage() {
           <div className="-mt-12 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-end gap-4">
               <AvatarUploader
+                purpose="TEACHER_PHOTO"
                 photoUrl={teacher.photoUrl}
                 firstName={teacher.firstName}
                 lastName={teacher.lastName}

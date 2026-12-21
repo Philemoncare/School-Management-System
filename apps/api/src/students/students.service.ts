@@ -15,6 +15,7 @@ import { EnrollmentStatus, Prisma, StudentStatus } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service';
 import { TeacherAccessService } from '../common/access/teacher-access.service';
 import { IdCardsService } from '../id-cards/id-cards.service';
+import { StorageService } from '../storage/storage.service';
 
 const STUDENT_ENROLLMENT_INCLUDE = {
   class: { include: { department: true } },
@@ -47,6 +48,7 @@ export class StudentsService {
     private notifications: NotificationsService,
     private access: TeacherAccessService,
     private idCards: IdCardsService,
+    private storage: StorageService,
   ) {}
 
   /**
@@ -54,7 +56,11 @@ export class StudentsService {
    * in the same transaction so a half-registered student can never exist.
    */
   async create(schoolId: string, dto: CreateStudentDto, actorId: string) {
-    const { academicYearId, termId, classId, sectionId, ...studentFields } = dto;
+    const { academicYearId, termId, classId, sectionId, photoAssetId, photoUrl, ...studentFields } = dto;
+    if (typeof photoUrl === 'string' && photoUrl.trim().toLowerCase().startsWith('data:')) {
+      throw new BadRequestException('Inline image data is not accepted. Upload the photo to storage first.');
+    }
+    if (photoAssetId) await this.storage.bindAsset(schoolId, photoAssetId, 'STUDENT_PHOTO', { id: actorId });
     const wantsEnrollment = Boolean(
       academicYearId || termId || classId || sectionId,
     );
@@ -127,6 +133,8 @@ export class StudentsService {
       const student = await tx.student.create({
         data: {
           ...studentFields,
+          photoUrl: photoAssetId ? null : photoUrl?.trim() || null,
+          ...(photoAssetId ? { photoAssetId } : {}),
           studentNumber,
           status: studentFields.status ?? StudentStatus.ACTIVE,
           schoolId,
@@ -568,6 +576,11 @@ export class StudentsService {
     const optionalText = (value: string | null | undefined) =>
       value === undefined ? undefined : value?.trim() ? value.trim() : null;
 
+    if (typeof dto.photoUrl === 'string' && dto.photoUrl.trim().toLowerCase().startsWith('data:')) {
+      throw new BadRequestException('Inline image data is not accepted. Upload the photo to storage first.');
+    }
+    if (dto.photoAssetId) await this.storage.bindAsset(schoolId, dto.photoAssetId, 'STUDENT_PHOTO', { id: actorId });
+    const previousPhotoAssetId = student.photoAssetId;
     const updated = await this.prisma.student.update({
       where: { id: student.id },
       data: {
@@ -578,8 +591,10 @@ export class StudentsService {
         admissionDate: dto.admissionDate,
         dateOfBirth: dto.dateOfBirth,
         gender: optionalText(dto.gender),
-        ...(dto.photoUrl !== undefined
-          ? { photoUrl: dto.photoUrl.trim() || null }
+        ...(dto.photoAssetId !== undefined
+          ? { photoAssetId: dto.photoAssetId || null, photoUrl: null }
+          : dto.photoUrl !== undefined
+          ? { photoUrl: dto.photoUrl.trim() || null, photoAssetId: null }
           : {}),
         status: dto.status,
         userId: dto.userId,
@@ -595,6 +610,9 @@ export class StudentsService {
       metadata: dto as Record<string, unknown>,
     });
 
+    if (previousPhotoAssetId && previousPhotoAssetId !== updated.photoAssetId) {
+      await this.storage.retireIfUnreferenced(schoolId, previousPhotoAssetId);
+    }
     this.gateway.broadcastToSchool(schoolId, 'STUDENT_UPDATED', updated);
 
     return updated;

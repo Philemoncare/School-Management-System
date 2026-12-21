@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CommunicationService } from '../communication/communication.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { StorageService } from '../storage/storage.service';
 import {
   HealthSeverity,
   StudentHealthProfile,
@@ -35,6 +36,7 @@ export class HealthService {
     private audit: AuditService,
     private communication: CommunicationService,
     private inventory: InventoryService,
+    private storage: StorageService,
   ) {}
 
   // --- DASHBOARD ---
@@ -520,6 +522,15 @@ export class HealthService {
   // --- DOCUMENTS ---
   async uploadDocument(schoolId: string, actorId: string, dto: CreateHealthDocumentDto) {
     const profile = await this.getOrCreateProfile(schoolId, dto.studentId);
+    if (typeof dto.fileUrl === 'string' && dto.fileUrl.trim().toLowerCase().startsWith('data:')) {
+      throw new BadRequestException('Inline file data is not accepted. Upload the file to storage first.');
+    }
+    const asset = dto.fileAssetId
+      ? await this.storage.bindAsset(schoolId, dto.fileAssetId, 'HEALTH_DOCUMENT', { id: actorId })
+      : null;
+    if (!asset && !(dto.fileUrl && dto.storageKey)) {
+      throw new BadRequestException('fileAssetId is required to attach a document.');
+    }
 
     const doc = await this.prisma.healthDocument.create({
         data: {
@@ -527,8 +538,9 @@ export class HealthService {
             profileId: profile.id,
             documentType: dto.documentType,
             title: dto.title,
-            fileUrl: dto.fileUrl,
-            storageKey: dto.storageKey,
+            fileUrl: asset ? null : dto.fileUrl!,
+            storageKey: asset ? asset.storageKey : dto.storageKey!,
+            fileAssetId: asset ? asset.id : null,
             issueDate: dto.issueDate,
             expiryDate: dto.expiryDate,
             uploadedById: actorId

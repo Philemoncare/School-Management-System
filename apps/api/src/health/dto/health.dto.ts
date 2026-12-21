@@ -115,8 +115,9 @@ export class CreateHealthDocumentDto {
   @IsUUID() studentId: string;
   @IsString() documentType: string;
   @IsString() title: string;
-  @IsString() fileUrl: string;
-  @IsString() storageKey: string;
+  @IsString() @IsOptional() fileUrl?: string;
+  @IsString() @IsOptional() storageKey?: string;
+  @IsString() @IsOptional() fileAssetId?: string;
   @IsDate() @Type(() => Date) @IsOptional() issueDate?: Date;
   @IsDate() @Type(() => Date) @IsOptional() expiryDate?: Date;
 }

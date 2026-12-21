@@ -54,6 +54,11 @@ export class CreateStudentDto {
   @MaxLength(2_000_000)
   photoUrl?: string;
 
+  @IsString()
+  @IsOptional()
+  @MaxLength(64)
+  photoAssetId?: string;
+
   @IsEnum(StudentStatus)
   @IsOptional()
   status?: StudentStatus;

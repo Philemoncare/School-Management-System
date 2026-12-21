@@ -26,6 +26,7 @@ import * as argon2 from "argon2";
 import { isValidPhone, normalizePhone } from "../common/utils/phone";
 import { isUniqueViolation } from "../common/utils/prisma-errors";
 import { UpdateSchoolsMeDto } from "./dto/update-school.dto";
+import { StorageService } from "../storage/storage.service";
 
 @UseGuards(JwtAuthGuard, TenantGuard, RolesGuard)
 @Roles("SCHOOL_ADMIN", "PRINCIPAL", "SUPER_ADMIN")
@@ -37,6 +38,7 @@ export class SchoolsMeController {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly authService: AuthService,
+    private readonly storage: StorageService,
   ) {}
 
   private extractSchoolId(req: any): string {
@@ -101,13 +103,17 @@ export class SchoolsMeController {
       timezone,
       currency,
       logo,
+      logoAssetId,
       signatureUrl,
+      signatureAssetId,
       principalName,
       motto,
       stampUrl,
+      stampAssetId,
       attendanceStartTime,
       attendanceLateGraceMinutes,
       backgroundImage,
+      backgroundAssetId,
       backgroundPosition,
       backgroundOverlay,
       primaryColor,
@@ -167,6 +173,31 @@ export class SchoolsMeController {
     const nextPrimary = hexColor(primaryColor);
     const nextSecondary = hexColor(secondaryColor);
 
+    const bindBrand = async (assetId: string | undefined, url: string | undefined, purpose: string) => {
+      if (typeof url === 'string' && url.trim().toLowerCase().startsWith('data:')) {
+        throw new BadRequestException('Inline image data is not accepted. Upload the image to storage first.');
+      }
+      if (assetId !== undefined) {
+        const id = String(assetId || '').trim() || null;
+        if (id) await this.storage.bindAsset(schoolId, id, purpose, req.user);
+        return { assetId: id, clearUrl: true };
+      }
+      return null;
+    };
+    const logoBinding = await bindBrand(logoAssetId, logo, 'SCHOOL_LOGO');
+    const signatureBinding = await bindBrand(signatureAssetId, signatureUrl, 'SCHOOL_SIGNATURE');
+    const stampBinding = await bindBrand(stampAssetId, stampUrl, 'SCHOOL_STAMP');
+    const backgroundBinding = await bindBrand(backgroundAssetId, backgroundImage, 'SCHOOL_BACKGROUND');
+
+    const previousBrand = await this.prisma.school.findUnique({
+      where: { id: schoolId },
+      select: {
+        logoAssetId: true,
+        signatureAssetId: true,
+        stampAssetId: true,
+        backgroundAssetId: true,
+      },
+    });
     const customSettingValues = customSettings as Record<string, unknown>;
     const updatedSchool = await this.prisma.school.update({
       where: { id: schoolId },
@@ -177,36 +208,59 @@ export class SchoolsMeController {
         ...(email !== undefined ? { email: String(email).trim() || null } : {}),
         ...(timezone ? { timezone } : {}),
         ...(currency ? { currency } : {}),
-        ...(logo !== undefined ? { logo: logo || null } : {}),
+        ...(logoBinding
+          ? { logoAssetId: logoBinding.assetId, logo: null }
+          : logo !== undefined
+            ? { logo: logo || null, logoAssetId: null }
+            : {}),
         // Branding for printed report cards and student ID cards. Empty strings
         // clear the value so a school can remove a stale signature or name.
-        ...(signatureUrl !== undefined
-          ? { signatureUrl: String(signatureUrl || "").trim() || null }
-          : {}),
+        ...(signatureBinding
+          ? { signatureAssetId: signatureBinding.assetId, signatureUrl: null }
+          : signatureUrl !== undefined
+            ? { signatureUrl: String(signatureUrl || "").trim() || null, signatureAssetId: null }
+            : {}),
         ...(principalName !== undefined
           ? { principalName: String(principalName || "").trim() || null }
           : {}),
         ...(motto !== undefined
           ? { motto: String(motto || "").trim() || null }
           : {}),
-        ...(stampUrl !== undefined
-          ? { stampUrl: String(stampUrl || "").trim() || null }
-          : {}),
+        ...(stampBinding
+          ? { stampAssetId: stampBinding.assetId, stampUrl: null }
+          : stampUrl !== undefined
+            ? { stampUrl: String(stampUrl || "").trim() || null, stampAssetId: null }
+            : {}),
         ...(nextAttendanceStart !== undefined
           ? { attendanceStartTime: nextAttendanceStart }
           : {}),
         ...(nextAttendanceGrace !== undefined
           ? { attendanceLateGraceMinutes: nextAttendanceGrace }
           : {}),
-        ...(backgroundImage !== undefined
-          ? { backgroundImage: String(backgroundImage || "").trim() || null }
-          : {}),
+        ...(backgroundBinding
+          ? { backgroundAssetId: backgroundBinding.assetId, backgroundImage: null }
+          : backgroundImage !== undefined
+            ? { backgroundImage: String(backgroundImage || "").trim() || null, backgroundAssetId: null }
+            : {}),
         ...(nextPosition !== undefined ? { backgroundPosition: nextPosition } : {}),
         ...(nextOverlay !== undefined ? { backgroundOverlay: Math.round(nextOverlay) } : {}),
         ...(nextPrimary !== undefined ? { primaryColor: nextPrimary } : {}),
         ...(nextSecondary !== undefined ? { secondaryColor: nextSecondary } : {}),
       },
     });
+    if (previousBrand) {
+      const changedAssets = [
+        [previousBrand.logoAssetId, updatedSchool.logoAssetId],
+        [previousBrand.signatureAssetId, updatedSchool.signatureAssetId],
+        [previousBrand.stampAssetId, updatedSchool.stampAssetId],
+        [previousBrand.backgroundAssetId, updatedSchool.backgroundAssetId],
+      ] as const;
+      for (const [previousAssetId, nextAssetId] of changedAssets) {
+        if (previousAssetId && previousAssetId !== nextAssetId) {
+          await this.storage.retireIfUnreferenced(schoolId, previousAssetId);
+        }
+      }
+    }
 
     // Save remaining profile settings into SchoolSetting
     for (const [key, value] of Object.entries(customSettingValues)) {
@@ -374,7 +428,18 @@ export class SchoolsMeController {
   @Post("students")
   async createStudent(@Request() req: any, @Body() body: any) {
     const schoolId = this.extractSchoolId(req);
-    const { firstName, lastName, studentNumber, admissionNumber, dateOfBirth, gender, photoUrl, classId, sectionId } = body;
+    const { firstName, lastName, studentNumber, admissionNumber, dateOfBirth, gender, photoUrl, photoAssetId, classId, sectionId } = body;
+    if (typeof photoUrl === 'string' && photoUrl.trim().toLowerCase().startsWith('data:')) {
+      throw new BadRequestException('Inline image data is not accepted. Upload the photo to storage first.');
+    }
+    if (photoAssetId) {
+      await this.storage.bindAsset(
+        schoolId,
+        String(photoAssetId),
+        'STUDENT_PHOTO',
+        req.user,
+      );
+    }
 
     const generatedNumber = studentNumber || `STD${Date.now().toString().slice(-6)}`;
     const student = await this.prisma.student.create({
@@ -387,7 +452,11 @@ export class SchoolsMeController {
         admissionDate: new Date(),
         dateOfBirth: dateOfBirth ? new Date(dateOfBirth) : new Date("2012-01-01"),
         gender: gender || "OTHER",
-        ...(photoUrl ? { photoUrl: String(photoUrl).trim() || null } : {}),
+        ...(photoAssetId
+          ? { photoAssetId: String(photoAssetId), photoUrl: null }
+          : photoUrl
+            ? { photoUrl: String(photoUrl).trim() || null }
+            : {}),
         status: "ACTIVE",
       },
     });

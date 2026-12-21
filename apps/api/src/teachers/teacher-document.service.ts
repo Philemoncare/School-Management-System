@@ -1,12 +1,14 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { StorageService } from '../storage/storage.service';
 
 @Injectable()
 export class TeacherDocumentService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private storage: StorageService,
   ) {}
 
   async findAll(schoolId: string, teacherId: string, category?: string) {
@@ -45,9 +47,15 @@ export class TeacherDocumentService {
     dto: any,
     actorId: string,
   ) {
-    if (!dto.fileName || !dto.filePath) {
-      throw new BadRequestException('fileName and filePath are required');
+    if (typeof dto?.fileUrl === 'string' && dto.fileUrl.trim().toLowerCase().startsWith('data:')) {
+      throw new BadRequestException('Inline file data is not accepted. Upload the file to storage first.');
     }
+    if (!dto?.fileAssetId && (!dto?.fileName || !dto?.filePath)) {
+      throw new BadRequestException('fileAssetId or fileName and filePath are required');
+    }
+    const asset = dto?.fileAssetId
+      ? await this.storage.bindAsset(schoolId, dto.fileAssetId, 'TEACHER_DOCUMENT', { id: actorId })
+      : null;
 
     const teacher = await this.prisma.teacher.findFirst({
       where: { id: teacherId, schoolId },
@@ -61,8 +69,9 @@ export class TeacherDocumentService {
           teacherId,
           title: dto.title || dto.fileName || 'Document',
           documentType: dto.documentType || dto.category || 'GENERAL',
-          fileUrl: dto.fileUrl || dto.filePath || '',
-          storageKey: dto.storageKey || dto.fileName || '',
+          fileUrl: asset ? null : dto.fileUrl || dto.filePath || '',
+          storageKey: asset ? asset.storageKey : dto.storageKey || dto.fileName || '',
+          fileAssetId: asset ? asset.id : null,
           ...(dto.description ? { description: dto.description.trim() || null } : {}),
           uploadedById: actorId,
         },
@@ -117,6 +126,9 @@ export class TeacherDocumentService {
       });
     });
 
+    if (existing.fileAssetId) {
+      await this.storage.retireIfUnreferenced(schoolId, existing.fileAssetId);
+    }
     return { success: true };
   }
 }

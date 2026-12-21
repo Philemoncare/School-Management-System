@@ -51,6 +51,11 @@ class StaffDetailsDto {
 
   @IsString()
   @IsOptional()
+  @MaxLength(64)
+  photoAssetId?: string;
+
+  @IsString()
+  @IsOptional()
   @MaxLength(120)
   emergencyContactName?: string;
 

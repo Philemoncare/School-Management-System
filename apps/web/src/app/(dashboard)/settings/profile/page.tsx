@@ -28,7 +28,8 @@ import {
   PenTool,
   Palette,
 } from 'lucide-react';
-import { backgroundToDataUrl, fileToDataUrl, initialsOf } from '@/lib/image';
+import { initialsOf } from '@/lib/image';
+import { uploadFileToStorage } from '@/lib/storage';
 import { useAuth } from '@/context/auth-context';
 
 /** Keys persisted in the SchoolSetting table (PATCH /schools/me stores extras as KV). */
@@ -132,7 +133,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * uncontrolled-to-controlled switch. Keeping the keys present with empty values
  * means the input is controlled for its whole life.
  */
-const EMPTY_FORM: Record<string, string> = EXTRA_KEYS.reduce(
+const EMPTY_FORM: Record<string, any> = EXTRA_KEYS.reduce(
   (acc, key) => ({ ...acc, [key]: '' }),
   {
     name: '',
@@ -142,11 +143,15 @@ const EMPTY_FORM: Record<string, string> = EXTRA_KEYS.reduce(
     timezone: 'UTC',
     currency: 'USD',
     logo: '',
+    logoAssetId: undefined,
     signatureUrl: '',
+    signatureAssetId: undefined,
     principalName: '',
     motto: '',
     stampUrl: '',
+    stampAssetId: undefined,
     backgroundImage: '',
+    backgroundAssetId: undefined,
     backgroundPosition: 'center',
     backgroundOverlay: '78',
     primaryColor: '#174d3c',
@@ -209,8 +214,12 @@ export default function SchoolProfilePage() {
     setBackgroundError('');
     setBackgroundBusy(true);
     try {
-      const dataUrl = await backgroundToDataUrl(file);
-      setForm((previous: any) => ({ ...previous, backgroundImage: dataUrl }));
+      const uploaded = await uploadFileToStorage(file, { purpose: 'SCHOOL_BACKGROUND' });
+      setForm((previous: any) => ({
+        ...previous,
+        backgroundImage: uploaded.url,
+        backgroundAssetId: uploaded.assetId,
+      }));
     } catch (err: any) {
       setBackgroundError(err?.message || 'Could not use that image.');
     } finally {
@@ -224,8 +233,12 @@ export default function SchoolProfilePage() {
     setLogoError('');
     setLogoBusy(true);
     try {
-      const dataUrl = await fileToDataUrl(file, { maxSize: 256, quality: 0.9 });
-      setForm((previous: any) => ({ ...previous, logo: dataUrl }));
+      const uploaded = await uploadFileToStorage(file, { purpose: 'SCHOOL_LOGO' });
+      setForm((previous: any) => ({
+        ...previous,
+        logo: uploaded.url,
+        logoAssetId: uploaded.assetId,
+      }));
     } catch (err: any) {
       setLogoError(err?.message || 'Could not use that image.');
     } finally {
@@ -239,9 +252,12 @@ export default function SchoolProfilePage() {
     setSignatureError('');
     setSignatureBusy(true);
     try {
-      // Signatures are wide, so keep more width than the square logo.
-      const dataUrl = await fileToDataUrl(file, { maxSize: 480, quality: 0.9 });
-      setForm((previous: any) => ({ ...previous, signatureUrl: dataUrl }));
+      const uploaded = await uploadFileToStorage(file, { purpose: 'SCHOOL_SIGNATURE' });
+      setForm((previous: any) => ({
+        ...previous,
+        signatureUrl: uploaded.url,
+        signatureAssetId: uploaded.assetId,
+      }));
     } catch (err: any) {
       setSignatureError(err?.message || 'Could not use that image.');
     } finally {
@@ -255,8 +271,12 @@ export default function SchoolProfilePage() {
     setStampError('');
     setStampBusy(true);
     try {
-      const dataUrl = await fileToDataUrl(file, { maxSize: 320, quality: 0.9 });
-      setForm((previous: any) => ({ ...previous, stampUrl: dataUrl }));
+      const uploaded = await uploadFileToStorage(file, { purpose: 'SCHOOL_STAMP' });
+      setForm((previous: any) => ({
+        ...previous,
+        stampUrl: uploaded.url,
+        stampAssetId: uploaded.assetId,
+      }));
     } catch (err: any) {
       setStampError(err?.message || 'Could not use that image.');
     } finally {
@@ -275,11 +295,15 @@ export default function SchoolProfilePage() {
       timezone: school.timezone || 'UTC',
       currency: school.currency || 'USD',
       logo: school.logo || '',
+      logoAssetId: undefined,
       signatureUrl: school.signatureUrl || '',
+      signatureAssetId: undefined,
       principalName: school.principalName || '',
       motto: school.motto || '',
       stampUrl: school.stampUrl || '',
+      stampAssetId: undefined,
       backgroundImage: school.backgroundImage || '',
+      backgroundAssetId: undefined,
       backgroundPosition: school.backgroundPosition || 'center',
       backgroundOverlay: String(school.backgroundOverlay ?? 78),
       primaryColor: school.primaryColor || '#174d3c',
@@ -497,7 +521,9 @@ export default function SchoolProfilePage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => setForm((previous: any) => ({ ...previous, logo: '' }))}
+                      onClick={() =>
+                        setForm((previous: any) => ({ ...previous, logo: '', logoAssetId: '' }))
+                      }
                       leftIcon={<Trash2 className="h-3.5 w-3.5" />}
                     >
                       Remove
@@ -551,7 +577,11 @@ export default function SchoolProfilePage() {
                       variant="ghost"
                       size="sm"
                       onClick={() =>
-                        setForm((previous: any) => ({ ...previous, backgroundImage: '' }))
+                        setForm((previous: any) => ({
+                          ...previous,
+                          backgroundImage: '',
+                          backgroundAssetId: '',
+                        }))
                       }
                       leftIcon={<Trash2 className="h-3.5 w-3.5" />}
                     >
@@ -822,7 +852,7 @@ export default function SchoolProfilePage() {
                       variant="ghost"
                       size="sm"
                       onClick={() =>
-                        setForm((previous: any) => ({ ...previous, signatureUrl: '' }))
+                        setForm((previous: any) => ({ ...previous, signatureUrl: '', signatureAssetId: '' }))
                       }
                       leftIcon={<Trash2 className="h-3.5 w-3.5" />}
                     >
@@ -876,7 +906,9 @@ export default function SchoolProfilePage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => setForm((previous: any) => ({ ...previous, stampUrl: '' }))}
+                      onClick={() =>
+                  setForm((previous: any) => ({ ...previous, stampUrl: '', stampAssetId: '' }))
+                }
                       leftIcon={<Trash2 className="h-3.5 w-3.5" />}
                     >
                       Remove

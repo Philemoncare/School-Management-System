@@ -5,6 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import { StudentProgressService, ProgressFilters } from '../student-progress/student-progress.service';
 import { ReportCardService } from '../results/report-card.service';
 import { PdfService } from '../common/pdf/pdf.service';
+import { StorageService } from '../storage/storage.service';
 import { summarizeAttendanceRecords } from '../attendance/attendance-summary';
 import { parseDateKey } from '../attendance/biometric.utils';
 import { Prisma } from '@prisma/client';
@@ -20,6 +21,7 @@ export class StudentPortalService {
     private progress: StudentProgressService,
     private reportCards: ReportCardService,
     private pdf: PdfService,
+    private storage: StorageService,
   ) {}
 
   private dayOfWeekInSchoolTimezone(timezone?: string | null) {
@@ -263,6 +265,7 @@ export class StudentPortalService {
           name: true,
           code: true,
           logo: true,
+          logoAssetId: true,
           address: true,
           phone: true,
           email: true,
@@ -293,6 +296,7 @@ export class StudentPortalService {
                   email: true,
                   phone: true,
                   photoUrl: true,
+                  photoAssetId: true,
                   specialization: true,
                 },
               },
@@ -318,6 +322,7 @@ export class StudentPortalService {
           email: teacher.email || null,
           phone: teacher.phone || null,
           photoUrl: teacher.photoUrl || null,
+          photoAssetId: teacher.photoAssetId || null,
           specialization: teacher.specialization || null,
           designation: classTeacherAssignment?.designation || 'CLASS_TEACHER',
         }
@@ -335,7 +340,7 @@ export class StudentPortalService {
       : null;
 
     const completionItems = [
-      { key: 'photoUrl', label: 'Profile photo', completed: Boolean(student.photoUrl), editable: true, note: 'You can replace this from your profile.' },
+      { key: 'photoUrl', label: 'Profile photo', completed: Boolean(student.photoUrl || student.photoAssetId), editable: true, note: 'You can replace this from your profile.' },
       { key: 'fullName', label: 'Full name', completed: Boolean(student.firstName && student.lastName), editable: false, note: 'Official record managed by your school.' },
       { key: 'studentNumber', label: 'Student ID', completed: Boolean(student.studentNumber), editable: false, note: 'Official record managed by your school.' },
       { key: 'dateOfBirth', label: 'Date of birth', completed: Boolean(student.dateOfBirth), editable: false, note: 'Official record managed by your school.' },
@@ -427,22 +432,31 @@ export class StudentPortalService {
     return { ...student, ...extras };
   }
 
-  async updateProfilePhoto(userId: string, schoolId: string, photoUrl: string | null) {
+  async updateProfilePhoto(userId: string, schoolId: string, input: string | null | { photoUrl?: string | null; photoAssetId?: string | null }) {
     const student = await this.studentAccess.getStudentProfile(userId, schoolId);
-
-    const value = typeof photoUrl === 'string' ? photoUrl.trim() : '';
-    if (value && !/^https?:\/\//i.test(value) && !/^data:image\//i.test(value)) {
-      throw new BadRequestException('Photo must be an image URL or an uploaded image.');
+    const raw = typeof input === 'string' || input == null ? { photoUrl: input, photoAssetId: null } : input;
+    const value = typeof raw.photoUrl === 'string' ? raw.photoUrl.trim() : '';
+    if (value.toLowerCase().startsWith('data:')) {
+      throw new BadRequestException('Inline image data is not accepted. Upload the photo to storage first.');
+    }
+    if (value && !/^https?:\/\//i.test(value)) {
+      throw new BadRequestException('Photo must be a hosted image URL or an uploaded asset id.');
     }
     if (value.length > 2_500_000) {
       throw new BadRequestException('That photo is too large. Please use one under 2 MB.');
     }
+    const photoAssetId = raw.photoAssetId ? String(raw.photoAssetId).trim() : '';
+    if (photoAssetId) await this.storage.bindAsset(schoolId, photoAssetId, 'STUDENT_PHOTO', { id: userId });
+    const previous = (await this.prisma.student.findFirst({ where: { id: student.id, schoolId }, select: { photoAssetId: true } }))?.photoAssetId;
 
     const updated = await this.prisma.student.update({
       where: { id: student.id },
-      data: { photoUrl: value || null },
-      select: { id: true, photoUrl: true },
+      data: photoAssetId ? { photoAssetId, photoUrl: null } : { photoAssetId: null, photoUrl: value || null },
+      select: { id: true, photoUrl: true, photoAssetId: true },
     });
+    if (previous && previous !== updated.photoAssetId) {
+      await this.storage.retireIfUnreferenced(schoolId, previous);
+    }
 
     await this.audit.log({
       userId,
@@ -746,12 +760,16 @@ export class StudentPortalService {
       include: {
         school: {
           select: {
+            id: true,
             name: true,
             address: true,
             phone: true,
             email: true,
             logo: true,
+            logoAssetId: true,
             stampUrl: true,
+            stampAssetId: true,
+            signatureAssetId: true,
             primaryColor: true,
           },
         },
@@ -935,6 +953,7 @@ export class StudentPortalService {
         name: true,
         code: true,
         logo: true,
+        logoAssetId: true,
         address: true,
         phone: true,
         email: true,

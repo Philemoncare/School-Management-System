@@ -7,6 +7,7 @@ import { UpdateSchoolDto, UpdateSchoolStatusDto } from './dto/update-school.dto'
 import { AccountState, SchoolStatus, MembershipStatus } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import * as argon2 from 'argon2';
+import { StorageService } from '../storage/storage.service';
 
 @Injectable()
 export class SchoolsService {
@@ -16,6 +17,7 @@ export class SchoolsService {
     private prisma: PrismaService,
     private audit: AuditService,
     private authService: AuthService,
+    private storage: StorageService,
   ) {}
 
   async create(dto: CreateSchoolDto, actorId: string) {
@@ -155,9 +157,11 @@ export class SchoolsService {
         id: true,
         name: true,
         logo: true,
+        logoAssetId: true,
         ...(includeBackground
           ? {
               backgroundImage: true,
+              backgroundAssetId: true,
               backgroundPosition: true,
               backgroundOverlay: true,
             }
@@ -172,10 +176,52 @@ export class SchoolsService {
   }
 
   async update(id: string, dto: UpdateSchoolDto, actorId: string) {
+    const data: any = { ...dto };
+    const previousSchool = await this.prisma.school.findUnique({
+      where: { id },
+      select: {
+        logoAssetId: true,
+        signatureAssetId: true,
+        stampAssetId: true,
+        backgroundAssetId: true,
+      },
+    });
+    for (const [urlField, assetField, purpose] of [
+      ['logo', 'logoAssetId', 'SCHOOL_LOGO'],
+      ['signatureUrl', 'signatureAssetId', 'SCHOOL_SIGNATURE'],
+      ['stampUrl', 'stampAssetId', 'SCHOOL_STAMP'],
+      ['backgroundImage', 'backgroundAssetId', 'SCHOOL_BACKGROUND'],
+    ] as const) {
+      if (typeof data[urlField] === 'string' && data[urlField].trim().toLowerCase().startsWith('data:')) {
+        throw new BadRequestException('Inline image data is not accepted. Upload the image to storage first.');
+      }
+      if (data[assetField] !== undefined) {
+        const assetId = String(data[assetField] || '').trim() || null;
+        if (assetId) await this.storage.bindAsset(id, assetId, purpose, { id: actorId });
+        data[assetField] = assetId;
+        data[urlField] = null;
+      } else if (data[urlField] !== undefined) {
+        data[assetField] = null;
+      }
+      if (data[urlField] === '') data[urlField] = null;
+    }
     const school = await this.prisma.school.update({
       where: { id },
-      data: dto,
+      data,
     });
+    if (previousSchool) {
+      const changedAssets = [
+        [previousSchool.logoAssetId, school.logoAssetId],
+        [previousSchool.signatureAssetId, school.signatureAssetId],
+        [previousSchool.stampAssetId, school.stampAssetId],
+        [previousSchool.backgroundAssetId, school.backgroundAssetId],
+      ] as const;
+      for (const [previousAssetId, nextAssetId] of changedAssets) {
+        if (previousAssetId && previousAssetId !== nextAssetId) {
+          await this.storage.retireIfUnreferenced(id, previousAssetId);
+        }
+      }
+    }
 
     await this.audit.log({
       userId: actorId,

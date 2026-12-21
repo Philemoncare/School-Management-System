@@ -264,7 +264,7 @@ export class StudentProgressService {
               : {}),
         },
         include: {
-          teacher: { select: { id: true, firstName: true, lastName: true, photoUrl: true } },
+          teacher: { select: { id: true, firstName: true, lastName: true, photoUrl: true, photoAssetId: true } },
           subject: { select: { id: true, name: true, code: true } },
         },
         orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
@@ -1280,6 +1280,7 @@ export class StudentProgressService {
         fullName: `${student.firstName} ${student.lastName}`.trim(),
         studentNumber: student.studentNumber,
         photoUrl: student.photoUrl || null,
+        photoAssetId: student.photoAssetId || null,
         className: enrollment?.class?.name || null,
         sectionName: enrollment?.section?.name || null,
         academicYearName: enrollment?.academicYear?.name || enrollment?.academicYear?.name || null,

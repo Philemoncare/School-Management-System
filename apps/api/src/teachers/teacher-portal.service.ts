@@ -2,12 +2,14 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import { AssessmentStatus } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
+import { StorageService } from '../storage/storage.service';
 
 @Injectable()
 export class TeacherPortalService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private storage: StorageService,
   ) {}
 
   /**
@@ -15,26 +17,34 @@ export class TeacherPortalService {
    * URL or a small inline data URL (the web client downsizes before upload),
    * and clear the photo when null/empty is sent.
    */
-  async updateMyPhoto(userId: string, schoolId: string, photoUrl: string | null) {
+  async updateMyPhoto(userId: string, schoolId: string, input: { photoUrl?: string | null; photoAssetId?: string | null }) {
     const teacher = await this.prisma.teacher.findFirst({
       where: { userId, schoolId },
-      select: { id: true },
+      select: { id: true, photoAssetId: true },
     });
     if (!teacher) throw new NotFoundException('Teacher profile not found');
 
-    const value = typeof photoUrl === 'string' ? photoUrl.trim() : '';
-    if (value && !/^https?:\/\//i.test(value) && !/^data:image\//i.test(value)) {
-      throw new BadRequestException('Photo must be an image URL or an uploaded image.');
+    const photoAssetId = input?.photoAssetId ? String(input.photoAssetId).trim() : '';
+    const photoUrl = typeof input?.photoUrl === 'string' ? input.photoUrl.trim() : '';
+    if (photoUrl.toLowerCase().startsWith('data:')) {
+      throw new BadRequestException('Inline image data is not accepted. Upload the photo to storage first.');
     }
-    if (value.length > 2_500_000) {
+    if (photoUrl && !/^https?:\/\//i.test(photoUrl)) {
+      throw new BadRequestException('Photo must be a hosted image URL or an uploaded asset id.');
+    }
+    if (photoUrl.length > 2_500_000) {
       throw new BadRequestException('That photo is too large. Please use one under 2 MB.');
     }
+    if (photoAssetId) await this.storage.bindAsset(schoolId, photoAssetId, 'TEACHER_PHOTO', { id: userId });
 
     const updated = await this.prisma.teacher.update({
       where: { id: teacher.id },
-      data: { photoUrl: value || null },
-      select: { id: true, photoUrl: true },
+      data: photoAssetId ? { photoAssetId, photoUrl: null } : { photoAssetId: null, photoUrl: photoUrl || null },
+      select: { id: true, photoUrl: true, photoAssetId: true },
     });
+    if (teacher.photoAssetId && teacher.photoAssetId !== updated.photoAssetId) {
+      await this.storage.retireIfUnreferenced(schoolId, teacher.photoAssetId);
+    }
     await this.audit.log({
       userId,
       schoolId,

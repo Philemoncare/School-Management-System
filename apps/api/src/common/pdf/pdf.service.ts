@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import * as QRCode from 'qrcode';
 import { PdfImageSet, clean, fmtDate } from './pdf-kit';
 import { drawReportCard } from './report-card-design';
@@ -6,6 +6,10 @@ import { drawIdCardSide, idCardDimensions } from './id-card-design';
 import { drawReceipt } from './receipt-design';
 import { drawTranscript } from './transcript-design';
 import { PythonClientService } from '../python/python-client.service';
+import { StorageService } from '../../storage/storage.service';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const sharp: any = require('sharp');
 
 let PdfDocumentCtor: any = null;
 function getPdfDocumentCtor() {
@@ -21,7 +25,10 @@ type Img = Buffer | null;
 
 @Injectable()
 export class PdfService {
-  constructor(private readonly python?: PythonClientService) {}
+  constructor(
+    @Optional() private readonly python?: PythonClientService,
+    @Optional() private readonly storage?: StorageService,
+  ) {}
 
   async loadImage(src?: string | null): Promise<Img> {
     if (!src || typeof src !== 'string') return null;
@@ -49,18 +56,65 @@ export class PdfService {
     return null;
   }
 
-  async loadImages(input: { logo?: string | null; photo?: string | null; signature?: string | null; stamp?: string | null }): Promise<PdfImageSet> {
-    const [logo, photo, signature, stamp] = await Promise.all([
-      this.loadImage(input.logo),
-      this.loadImage(input.photo),
-      this.loadImage(input.signature),
-      this.loadImage(input.stamp),
-    ]);
-    const result: PdfImageSet = { logo, photo, signature, stamp };
-    for (const key of ['logo', 'photo', 'signature', 'stamp'] as const) {
-      if (result[key] && !this.isDrawableImage(result[key] as Buffer)) result[key] = null;
+  private async loadAssetImage(
+    schoolId: string | null | undefined,
+    assetId: string | null | undefined,
+  ): Promise<Img> {
+    if (!schoolId || !assetId || !this.storage) return null;
+    try {
+      return await this.storage.readAssetBufferForServer(schoolId, assetId, 'DISPLAY');
+    } catch {
+      return null;
     }
-    return result;
+  }
+
+  private async normalizeForPdf(buffer: Buffer | null): Promise<Img> {
+    if (!buffer || !buffer.length) return null;
+    if (this.isDrawableImage(buffer)) return buffer;
+    try {
+      const png = await sharp(buffer, { failOn: 'error', limitInputPixels: 40_000_000 })
+        .rotate()
+        .png()
+        .toBuffer();
+      return this.isDrawableImage(png) ? png : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async loadImages(input: {
+    logo?: string | null;
+    photo?: string | null;
+    signature?: string | null;
+    stamp?: string | null;
+    logoAssetId?: string | null;
+    photoAssetId?: string | null;
+    signatureAssetId?: string | null;
+    stampAssetId?: string | null;
+    schoolId?: string | null;
+  }): Promise<PdfImageSet> {
+    const resolve = async (
+      assetId: string | null | undefined,
+      src: string | null | undefined,
+    ): Promise<Img> => {
+      const fromStorage = await this.loadAssetImage(input.schoolId, assetId);
+      if (fromStorage) return fromStorage;
+      return this.loadImage(src);
+    };
+    const [logo, photo, signature, stamp] = await Promise.all([
+      resolve(input.logoAssetId, input.logo),
+      resolve(input.photoAssetId, input.photo),
+      resolve(input.signatureAssetId, input.signature),
+      resolve(input.stampAssetId, input.stamp),
+    ]);
+    const normalized = await Promise.all([
+      this.normalizeForPdf(logo),
+      this.normalizeForPdf(photo),
+      this.normalizeForPdf(signature),
+      this.normalizeForPdf(stamp),
+    ]);
+    const [safeLogo, safePhoto, safeSignature, safeStamp] = normalized;
+    return { logo: safeLogo, photo: safePhoto, signature: safeSignature, stamp: safeStamp };
   }
 
   private isDrawableImage(buffer: Buffer) {
@@ -100,18 +154,26 @@ export class PdfService {
 
   async renderReportCardPdf(data: any): Promise<Buffer> {
     const images = await this.loadImages({
+      schoolId: data.school?.id || data.schoolId,
       logo: data.school?.logo,
+      logoAssetId: data.school?.logoAssetId,
       photo: data.student?.photoUrl,
+      photoAssetId: data.student?.photoAssetId,
       signature: data.school?.signatureUrl,
+      signatureAssetId: data.school?.signatureAssetId,
       stamp: data.school?.stampUrl,
+      stampAssetId: data.school?.stampAssetId,
     });
     return this.renderToBuffer((doc) => drawReportCard(doc, data, images));
   }
 
   async renderReceiptPdf(data: any): Promise<Buffer> {
     const images = await this.loadImages({
+      schoolId: data.school?.id || data.schoolId,
       logo: data.school?.logo,
+      logoAssetId: data.school?.logoAssetId,
       stamp: data.school?.stampUrl,
+      stampAssetId: data.school?.stampAssetId,
     });
     return this.renderToBuffer((doc) => drawReceipt(doc, data, images));
   }
@@ -120,10 +182,15 @@ export class PdfService {
     const prepared: { data: any; images: PdfImageSet }[] = [];
     for (const data of list) {
       const images = await this.loadImages({
+        schoolId: data.school?.id || data.schoolId,
         logo: data.school?.logo,
+        logoAssetId: data.school?.logoAssetId,
         photo: data.student?.photoUrl,
+        photoAssetId: data.student?.photoAssetId,
         signature: data.school?.signatureUrl,
+        signatureAssetId: data.school?.signatureAssetId,
         stamp: data.school?.stampUrl,
+        stampAssetId: data.school?.stampAssetId,
       });
       prepared.push({ data, images });
     }
@@ -137,9 +204,13 @@ export class PdfService {
 
   async renderTranscriptPdf(data: any): Promise<Buffer> {
     const images = await this.loadImages({
+      schoolId: data.school?.id || data.schoolId,
       logo: data.school?.logo,
+      logoAssetId: data.school?.logoAssetId,
       signature: data.school?.signatureUrl,
+      signatureAssetId: data.school?.signatureAssetId,
       stamp: data.school?.stampUrl,
+      stampAssetId: data.school?.stampAssetId,
     });
     return this.renderToBuffer((doc) => drawTranscript(doc, data, images));
   }
@@ -159,10 +230,15 @@ export class PdfService {
     const prepared: any[] = [];
     for (const card of cards) {
       const images = await this.loadImages({
+        schoolId: school?.id,
         logo: school?.logo,
+        logoAssetId: school?.logoAssetId,
         photo: card.student?.photoUrl,
+        photoAssetId: card.student?.photoAssetId,
         signature: school?.signatureUrl,
+        signatureAssetId: school?.signatureAssetId,
         stamp: school?.stampUrl,
+        stampAssetId: school?.stampAssetId,
       });
       const verifyUrl = card.verifyUrl || (verifyBase && card.verificationToken ? `${verifyBase}/verify/student-card/${card.verificationToken}` : '');
       if (template?.showQr !== false && verifyUrl) {
@@ -475,7 +551,10 @@ export class PdfService {
 
   async renderPerformanceSummaryPdf(snapshot: any): Promise<Buffer> {
     const data = snapshot || {};
-    const logo = await this.loadImage(data.school?.logo);
+    const logo = await this.normalizeForPdf(
+      (await this.loadAssetImage(data.school?.id || data.schoolId, data.school?.logoAssetId)) ||
+        (await this.loadImage(data.school?.logo)),
+    );
     const accent =
       /^#[0-9a-fA-F]{6}$/.test(String(data.school?.primaryColor || ''))
         ? String(data.school.primaryColor)
@@ -755,8 +834,11 @@ export class PdfService {
     const guardian = data.guardian || null;
 
     const images = await this.loadImages({
+      schoolId: school.id,
       logo: school.logo,
+      logoAssetId: school.logoAssetId,
       signature: school.signatureUrl,
+      signatureAssetId: school.signatureAssetId,
     });
     const accent = /^#[0-9a-fA-F]{6}$/.test(String(school.primaryColor || ''))
       ? String(school.primaryColor)

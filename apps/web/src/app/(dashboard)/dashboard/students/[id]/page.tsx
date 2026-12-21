@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { showFeedback } from '@/components/layout/global-feedback';
-import { fileToDataUrl } from '@/lib/image';
+import { uploadFileToStorage } from '@/lib/storage';
 import {
   ArrowLeft,
   BookOpen,
@@ -142,16 +142,16 @@ export default function StudentProfilePage() {
     load();
   }, [load]);
 
-  async function savePhoto(photoUrl: string) {
+  async function savePhoto(photoAssetId: string) {
     if (!studentId) return;
     setPhotoBusy(true);
     setPhotoError('');
     try {
       await apiFetch(`/students/${studentId}`, {
         method: 'PATCH',
-        body: JSON.stringify({ photoUrl }),
+        body: JSON.stringify({ photoAssetId }),
       });
-      showFeedback('SUCCESS', photoUrl ? 'Student photo updated.' : 'Student photo removed.');
+      showFeedback('SUCCESS', photoAssetId ? 'Student photo updated.' : 'Student photo removed.');
       await load();
     } catch (err: any) {
       const message = err?.message || 'Could not update the student photo.';
@@ -167,9 +167,8 @@ export default function StudentProfilePage() {
     if (!file) return;
     setPhotoError('');
     try {
-      // Square head-and-shoulders portrait, small enough to store inline.
-      const dataUrl = await fileToDataUrl(file, { maxSize: 400, quality: 0.85 });
-      await savePhoto(dataUrl);
+      const uploaded = await uploadFileToStorage(file, { purpose: 'STUDENT_PHOTO' });
+      await savePhoto(uploaded.assetId);
     } catch (err: any) {
       const message = err?.message || 'Could not use that image.';
       setPhotoError(message);
@@ -1030,6 +1029,7 @@ function EditStudentModal({
     admissionNumber: student.admissionNumber ?? '',
   });
   const [photoUrl, setPhotoUrl] = useState<string>(student.photoUrl ?? '');
+  const [photoAssetId, setPhotoAssetId] = useState<string | null>(student.photoAssetId ?? null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const editPhotoInput = useRef<HTMLInputElement | null>(null);
@@ -1041,8 +1041,9 @@ function EditStudentModal({
     setPhotoError('');
     setPhotoBusy(true);
     try {
-      const dataUrl = await fileToDataUrl(file, { maxSize: 400, quality: 0.85 });
-      setPhotoUrl(dataUrl);
+      const uploaded = await uploadFileToStorage(file, { purpose: 'STUDENT_PHOTO' });
+      setPhotoUrl(uploaded.url);
+      setPhotoAssetId(uploaded.assetId);
     } catch (err: any) {
       setPhotoError(err?.message || 'Could not use that image.');
     } finally {
@@ -1071,7 +1072,7 @@ function EditStudentModal({
           dateOfBirth: form.dateOfBirth || undefined,
           admissionDate: form.admissionDate || undefined,
           admissionNumber: form.admissionNumber.trim() || undefined,
-          photoUrl: photoUrl || '',
+          ...(photoAssetId !== null ? { photoAssetId } : {}),
         }),
       });
       showFeedback('SUCCESS', 'Student details updated.');
@@ -1130,7 +1131,10 @@ function EditStudentModal({
               {photoUrl && (
                 <button
                   type="button"
-                  onClick={() => setPhotoUrl('')}
+                  onClick={() => {
+                    setPhotoUrl('');
+                    setPhotoAssetId('');
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-warm-500 transition hover:text-danger-600"
                 >
                   <Trash2 size={13} /> Remove

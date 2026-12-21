@@ -7,7 +7,7 @@ import { ArrowLeft, GraduationCap, RefreshCw, Save, Upload, Users } from 'lucide
 import { apiFetch, ApiError } from '@/lib/api/client';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
-import { fileToDataUrl } from '@/lib/image';
+import { uploadFileToStorage } from '@/lib/storage';
 import { PageHeader } from '@/components/layout/page-header';
 import { showFeedback } from '@/components/layout/global-feedback';
 import { Alert } from '@/components/ui/alert';
@@ -85,6 +85,7 @@ export default function NewStudentPage() {
     admissionDate: today(),
     studentNumber: '',
     photoUrl: '',
+    photoAssetId: '',
     academicYearId: '',
     termId: '',
     classId: '',
@@ -226,8 +227,9 @@ export default function NewStudentPage() {
     setPhotoError('');
     setPhotoBusy(true);
     try {
-      const dataUrl = await fileToDataUrl(file, { maxSize: 400, quality: 0.85 });
-      set('photoUrl', dataUrl);
+      const uploaded = await uploadFileToStorage(file, { purpose: 'STUDENT_PHOTO' });
+      set('photoUrl', uploaded.url);
+      set('photoAssetId', uploaded.assetId);
     } catch (err) {
       const message = ApiError.getStandardErrorMessage(err);
       setPhotoError(message);
@@ -309,7 +311,7 @@ export default function NewStudentPage() {
       if (form.middleName.trim()) payload.middleName = form.middleName.trim();
       if (form.admissionNumber.trim()) payload.admissionNumber = form.admissionNumber.trim();
       if (form.studentNumber.trim()) payload.studentNumber = form.studentNumber.trim();
-      if (form.photoUrl) payload.photoUrl = form.photoUrl;
+      if (form.photoAssetId) payload.photoAssetId = form.photoAssetId;
 
       const created: any = await apiFetch('/students', {
         method: 'POST',
@@ -512,6 +514,7 @@ export default function NewStudentPage() {
                           className="mt-2"
                           onClick={() => {
                             set('photoUrl', '');
+                            set('photoAssetId', '');
                             setPhotoResetKey((key) => key + 1);
                           }}
                         >

@@ -317,6 +317,7 @@ export class PerformanceService {
               lastName: true,
               studentNumber: true,
               photoUrl: true,
+              photoAssetId: true,
             },
           },
           class: { select: { id: true, name: true } },
@@ -377,6 +378,7 @@ export class PerformanceService {
         name: studentName(row.student),
         studentNumber: row.student?.studentNumber || null,
         photoUrl: row.student?.photoUrl || null,
+        photoAssetId: row.student?.photoAssetId || null,
         classId: row.classId,
         className: row.class?.name || 'Class',
         sectionId: row.sectionId,
@@ -537,6 +539,7 @@ export class PerformanceService {
         studentNumber: true,
         admissionNumber: true,
         photoUrl: true,
+        photoAssetId: true,
         status: true,
       },
     });
@@ -796,6 +799,7 @@ export class PerformanceService {
         studentNumber: student.studentNumber,
         admissionNumber: student.admissionNumber,
         photoUrl: student.photoUrl,
+        photoAssetId: student.photoAssetId,
         status: student.status,
         className: enrollment?.class?.name || null,
         sectionName: enrollment?.section?.name || null,
@@ -1131,6 +1135,7 @@ export class PerformanceService {
         name: school.name,
         brandName: school.brandName || school.name,
         logo: school.logo || null,
+        logoAssetId: school.logoAssetId || null,
         motto: school.motto || null,
         address: school.address || null,
         phone: school.phone || null,
@@ -1419,6 +1424,16 @@ export class PerformanceService {
       select: { viewCount: true, expiresAt: true, createdAt: true, period: true, snapshot: true, token: true },
     });
     const snapshot = (updated.snapshot || {}) as any;
+    if (snapshot?.school) {
+      const logo = await this.storage.resolvePublicUrlForCapability(
+        share.schoolId,
+        snapshot.school.logoAssetId,
+        'SCHOOL_LOGO',
+      );
+      if (logo) {
+        snapshot.school = { ...snapshot.school, logo };
+      }
+    }
     return {
       token: updated.token,
       period: updated.period,

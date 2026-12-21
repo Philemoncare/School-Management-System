@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { StorageService } from '../storage/storage.service';
 import {
   CreateBookDto,
   CreateBookCopyDto,
@@ -24,6 +25,7 @@ export class LibraryService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private storage: StorageService,
     private settings: SettingsService,
   ) {}
 
@@ -70,7 +72,17 @@ export class LibraryService {
 
   // Catalog
   async createBook(schoolId: string, dto: CreateBookDto, actorId: string) {
-    const { authorIds, ...data } = dto;
+    const { authorIds, coverAssetId, coverImage, ...rest } = dto as any;
+    const authorIdList: string[] = Array.isArray(authorIds) ? authorIds : [];
+    if (typeof coverImage === 'string' && coverImage.trim().toLowerCase().startsWith('data:')) {
+      throw new BadRequestException('Inline image data is not accepted. Upload the cover to storage first.');
+    }
+    let coverAsset: any = null;
+    if (coverAssetId) coverAsset = await this.storage.bindAsset(schoolId, coverAssetId, 'BOOK_COVER', { id: actorId });
+    const data = {
+      ...rest,
+      ...(coverAsset ? { coverAssetId: coverAsset.id, coverImage: null } : { coverImage: coverImage?.trim() || null }),
+    };
 
     if (data.categoryId) {
       const category = await this.prisma.bookCategory.findFirst({
@@ -86,7 +98,7 @@ export class LibraryService {
       });
       if (!publisher) throw new BadRequestException('Select a publisher from this school.');
     }
-    const uniqueAuthorIds = Array.from(new Set((authorIds ?? []).filter(Boolean)));
+    const uniqueAuthorIds = Array.from(new Set(authorIdList.filter(Boolean)));
     if (uniqueAuthorIds.length > 0) {
       const authors = await this.prisma.author.findMany({
         where: { id: { in: uniqueAuthorIds }, schoolId },

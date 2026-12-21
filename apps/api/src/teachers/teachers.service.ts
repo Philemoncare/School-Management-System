@@ -17,6 +17,7 @@ import { AccountState, InvitationStatus, Role } from '@prisma/client';
 import { EmailProvider } from '../communication/providers/email.provider';
 import { isValidPhone, normalizePhone } from '../common/utils/phone';
 import { isUniqueViolation } from '../common/utils/prisma-errors';
+import { StorageService } from '../storage/storage.service';
 
 const INVITE_TTL_DAYS = 7;
 
@@ -33,9 +34,14 @@ export class TeachersService {
     private outbox: OutboxService,
     @Inject(forwardRef(() => EmailProvider))
     private emailProvider: EmailProvider,
+    private storage: StorageService,
   ) {}
 
   async create(schoolId: string, dto: CreateTeacherDto, actorId: string) {
+    if (typeof dto.photoUrl === 'string' && dto.photoUrl.trim().toLowerCase().startsWith('data:')) {
+      throw new BadRequestException('Inline image data is not accepted. Upload the photo to storage first.');
+    }
+    const photoAssetId = dto.photoAssetId ? (await this.storage.bindAsset(schoolId, dto.photoAssetId, 'TEACHER_PHOTO', { id: actorId })).id : null;
     let employeeId = dto.employeeId;
     if (!employeeId) {
       const [staffCount, teacherCount] = await Promise.all([
@@ -127,6 +133,7 @@ export class TeachersService {
           bankName: dto.bankName || null,
           schoolId,
           userId: null,
+          ...(photoAssetId ? { photoAssetId, photoUrl: null } : { photoUrl: dto.photoUrl?.trim() || null }),
         },
       });
 
@@ -371,6 +378,11 @@ export class TeachersService {
       }
     }
 
+    if (typeof dto.photoUrl === 'string' && dto.photoUrl.trim().toLowerCase().startsWith('data:')) {
+      throw new BadRequestException('Inline image data is not accepted. Upload the photo to storage first.');
+    }
+    if (dto.photoAssetId) await this.storage.bindAsset(schoolId, dto.photoAssetId, 'TEACHER_PHOTO', { id: actorId });
+    const previousPhotoAssetId = (await this.prisma.teacher.findFirst({ where: { id, schoolId }, select: { photoAssetId: true } }))?.photoAssetId;
     let updated;
     try {
       updated = await this.prisma.teacher.update({
@@ -387,8 +399,10 @@ export class TeachersService {
           : {}),
         ...(departmentId !== undefined ? { departmentId } : {}),
         ...(positionId !== undefined ? { positionId } : {}),
-        ...(dto.photoUrl !== undefined
-          ? { photoUrl: dto.photoUrl?.trim() || null }
+        ...(dto.photoAssetId !== undefined
+          ? { photoAssetId: dto.photoAssetId || null, photoUrl: null }
+          : dto.photoUrl !== undefined
+          ? { photoUrl: dto.photoUrl?.trim() || null, photoAssetId: null }
           : {}),
         ...(email ? { email } : {}),
         ...(phone !== undefined ? { phone } : {}),
@@ -422,6 +436,9 @@ export class TeachersService {
       }
     }
 
+    if (previousPhotoAssetId && previousPhotoAssetId !== updated.photoAssetId) {
+      await this.storage.retireIfUnreferenced(schoolId, previousPhotoAssetId);
+    }
     await this.audit.log({
       userId: actorId,
       schoolId,

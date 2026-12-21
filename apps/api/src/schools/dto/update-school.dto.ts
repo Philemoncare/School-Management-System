@@ -40,6 +40,11 @@ export class UpdateSchoolDto {
   name?: string = undefined;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  logoAssetId?: string = undefined;
+
+  @IsOptional()
   @ValidateIf((_, value) => value !== '')
   @IsString()
   @MaxLength(MAX_IMAGE_DATA_LENGTH, { message: 'That image is too large.' })
@@ -71,6 +76,11 @@ export class UpdateSchoolDto {
   currency?: string = undefined;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  signatureAssetId?: string = undefined;
+
+  @IsOptional()
   @ValidateIf((_, value) => value !== '')
   @IsString()
   @MaxLength(MAX_IMAGE_DATA_LENGTH, { message: 'That image is too large.' })
@@ -85,6 +95,11 @@ export class UpdateSchoolDto {
   @IsString()
   @MaxLength(200)
   motto?: string = undefined;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  stampAssetId?: string = undefined;
 
   @IsOptional()
   @ValidateIf((_, value) => value !== '')
@@ -103,6 +118,11 @@ export class UpdateSchoolDto {
   @Min(0)
   @Max(180)
   attendanceLateGraceMinutes?: number = undefined;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  backgroundAssetId?: string = undefined;
 
   @IsOptional()
   @ValidateIf((_, value) => value !== '')

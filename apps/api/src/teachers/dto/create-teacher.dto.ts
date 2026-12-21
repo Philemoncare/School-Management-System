@@ -92,4 +92,13 @@ export class CreateTeacherDto {
   @IsString()
   @IsOptional()
   bankName?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(64)
+  photoAssetId?: string;
+
+  @IsString()
+  @IsOptional()
+  photoUrl?: string;
 }

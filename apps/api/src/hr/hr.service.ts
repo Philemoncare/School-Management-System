@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { StorageService } from '../storage/storage.service';
 import {
   CreateDepartmentDto,
   UpdateDepartmentDto,
@@ -20,6 +21,7 @@ export class HRService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private storage: StorageService,
   ) {}
 
   async getDashboardMetrics(schoolId: string) {
@@ -1212,14 +1214,29 @@ export class HRService {
       if (!teacher) throw new BadRequestException('Teacher not found in this school.');
     }
 
+    if (typeof dto.fileUrl === 'string' && dto.fileUrl.trim().toLowerCase().startsWith('data:')) {
+      throw new BadRequestException('Inline file data is not accepted. Upload the file to storage first.');
+    }
+    const asset = dto.fileAssetId
+      ? await this.storage.bindAsset(
+          schoolId,
+          dto.fileAssetId,
+          dto.teacherId ? 'TEACHER_DOCUMENT' : 'STAFF_DOCUMENT',
+          { id: actorId },
+        )
+      : null;
+    if (!asset && !(dto.fileUrl && dto.storageKey)) {
+      throw new BadRequestException('fileAssetId is required to attach a document.');
+    }
     return this.prisma.staffDocument.create({
       data: {
         staffId: dto.staffId ?? null,
         teacherId: dto.teacherId ?? null,
         documentType: dto.documentType.trim(),
         title: dto.title.trim(),
-        fileUrl: dto.fileUrl.trim(),
-        storageKey: dto.storageKey.trim(),
+        fileUrl: asset ? null : dto.fileUrl.trim(),
+        storageKey: asset ? asset.storageKey : dto.storageKey.trim(),
+        fileAssetId: asset ? asset.id : null,
         expiryDate: dto.expiryDate ?? null,
         uploadedById: actorId,
       },

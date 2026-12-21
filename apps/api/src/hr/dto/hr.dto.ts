@@ -240,12 +240,16 @@ export class CreateStaffDocumentDto {
   title: string;
 
   @IsString()
-  @IsNotEmpty()
-  fileUrl: string;
+  @IsOptional()
+  fileUrl?: string;
 
   @IsString()
-  @IsNotEmpty()
-  storageKey: string;
+  @IsOptional()
+  storageKey?: string;
+
+  @IsString()
+  @IsOptional()
+  fileAssetId?: string;
 
   @IsDate()
   @IsOptional()

@@ -18,6 +18,7 @@ import {
   User,
 } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api/client';
+import { uploadFileToStorage } from '@/lib/storage';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
 import { PageHeader } from '@/components/layout/page-header';
@@ -140,51 +141,6 @@ function toDateInput(value: unknown) {
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
 }
 
-function resizeImageToDataUrl(file: File, maxDimension = 600): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const result = String(event.target?.result ?? '');
-      const image = new Image();
-      image.onload = () => {
-        let { width, height } = image;
-        if (width > maxDimension || height > maxDimension) {
-          if (width > height) {
-            height = Math.round((height * maxDimension) / width);
-            width = maxDimension;
-          } else {
-            width = Math.round((width * maxDimension) / height);
-            height = maxDimension;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const context = canvas.getContext('2d');
-        if (context) {
-          context.drawImage(image, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', 0.85));
-        } else {
-          resolve(result);
-        }
-      };
-      image.onerror = () => resolve(result);
-      image.src = result;
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
 export default function StaffProfilePage() {
   const { staffId } = useParams<{ staffId: string }>();
   const { user, activeSchoolId } = useAuth();
@@ -299,10 +255,12 @@ export default function StaffProfilePage() {
     }
     setUploadingPhoto(true);
     try {
-      const dataUrl = await resizeImageToDataUrl(file, 600);
+      const uploaded = await uploadFileToStorage(file, {
+        purpose: entityType === 'TEACHER' ? 'TEACHER_PHOTO' : 'STAFF_PHOTO',
+      });
       await apiFetch(entityType === 'TEACHER' ? `/teachers/${data.profile.id}` : `/staff/${data.profile.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ photoUrl: dataUrl }),
+        body: JSON.stringify({ photoAssetId: uploaded.assetId }),
       });
       showFeedback('SUCCESS', 'Profile photo updated.');
       await loadProfile();
@@ -1134,6 +1092,7 @@ function EditDetailsModal({
     contractEndDate: toDateInput(record?.contractEndDate),
     responsibilities: record?.responsibilities ?? '',
     photoUrl: record?.photoUrl ?? '',
+    photoAssetId: (record?.photoAssetId ?? null) as string | null,
   });
   const [departments, setDepartments] = useState<any[]>([]);
   const [positions, setPositions] = useState<any[]>([]);
@@ -1237,8 +1196,8 @@ function EditDetailsModal({
         // An empty string clears the department / position on both endpoints.
         departmentId: form.departmentId,
         positionId: form.positionId,
-        // Always sent so "Remove photo" really clears the stored image.
-        photoUrl: form.photoUrl.trim(),
+        // Sent when the photo was changed or cleared; asset ids keep binaries out of the DB.
+        ...(form.photoAssetId !== null ? { photoAssetId: form.photoAssetId } : {}),
       };
       if (form.middleName.trim()) payload.middleName = form.middleName.trim();
       if (form.employeeId.trim()) payload.employeeId = form.employeeId.trim();
@@ -1343,8 +1302,18 @@ function EditDetailsModal({
                       showFeedback('WARNING', 'Select an image file (JPG, PNG or WEBP).');
                       return;
                     }
-                    const dataUrl = await resizeImageToDataUrl(file, 600);
-                    setForm((previous) => ({ ...previous, photoUrl: dataUrl }));
+                    try {
+                      const uploaded = await uploadFileToStorage(file, {
+                        purpose: entityType === 'TEACHER' ? 'TEACHER_PHOTO' : 'STAFF_PHOTO',
+                      });
+                      setForm((previous) => ({
+                        ...previous,
+                        photoUrl: uploaded.url,
+                        photoAssetId: uploaded.assetId,
+                      }));
+                    } catch (err) {
+                      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
+                    }
                   }}
                 />
               </label>
@@ -1352,7 +1321,9 @@ function EditDetailsModal({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setForm((previous) => ({ ...previous, photoUrl: '' }))}
+                  onClick={() =>
+                    setForm((previous) => ({ ...previous, photoUrl: '', photoAssetId: '' }))
+                  }
                 >
                   Remove photo
                 </Button>
@@ -1565,6 +1536,8 @@ function UploadDocumentModal({
   const [title, setTitle] = useState('');
   const [documentType, setDocumentType] = useState('Contract');
   const [fileUrl, setFileUrl] = useState('');
+  const [fileAssetId, setFileAssetId] = useState('');
+  const [uploading, setUploading] = useState(false);
   const [selectedFileName, setSelectedFileName] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
   const [saving, setSaving] = useState(false);
@@ -1573,7 +1546,7 @@ function UploadDocumentModal({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    if (!title.trim() || !fileUrl.trim()) {
+    if (!title.trim() || (!fileAssetId && !fileUrl.trim())) {
       setError('Enter a document title and attach the file.');
       return;
     }
@@ -1587,8 +1560,9 @@ function UploadDocumentModal({
           teacherId,
           title: title.trim(),
           documentType,
-          fileUrl: fileUrl.trim(),
-          storageKey: selectedFileName || fileUrl.trim(),
+          ...(fileAssetId
+            ? { fileAssetId }
+            : { fileUrl: fileUrl.trim(), storageKey: selectedFileName || fileUrl.trim() }),
           expiryDate: expiryDate ? new Date(`${expiryDate}T00:00:00Z`).toISOString() : undefined,
         }),
       });
@@ -1611,7 +1585,7 @@ function UploadDocumentModal({
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" form="employee-document-form" isLoading={saving}>
+          <Button type="submit" form="employee-document-form" isLoading={saving} disabled={uploading}>
             Add document
           </Button>
         </>
@@ -1654,23 +1628,36 @@ function UploadDocumentModal({
                     setError('The file must be 6 MB or smaller.');
                     return;
                   }
-                  const dataUrl = await fileToDataUrl(file);
-                  setFileUrl(dataUrl);
-                  setSelectedFileName(file.name);
-                  setTitle((current) => current.trim() || file.name);
-                  setError(null);
+                  setUploading(true);
+                  try {
+                    const uploaded = await uploadFileToStorage(file, {
+                      purpose: teacherId ? 'TEACHER_DOCUMENT' : 'STAFF_DOCUMENT',
+                    });
+                    setFileAssetId(uploaded.assetId);
+                    setFileUrl('');
+                    setSelectedFileName(file.name);
+                    setTitle((current) => current.trim() || file.name);
+                    setError(null);
+                  } catch (err) {
+                    setError(ApiError.getStandardErrorMessage(err));
+                  } finally {
+                    setUploading(false);
+                  }
                 }}
               />
             </label>
             {selectedFileName && (
-              <p className="text-sm text-muted-foreground">Attached: {selectedFileName}</p>
+              <p className="text-sm text-muted-foreground">
+                {uploading ? 'Uploading' : 'Attached'}: {selectedFileName}
+              </p>
             )}
             <Input
               label="Or paste an external link"
               type="url"
               placeholder="https://…"
-              value={fileUrl.startsWith('data:') ? '' : fileUrl}
+              value={fileUrl}
               onChange={(event) => {
+                setFileAssetId('');
                 setFileUrl(event.target.value);
                 setSelectedFileName('');
               }}

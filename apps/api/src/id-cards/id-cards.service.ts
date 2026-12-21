@@ -404,6 +404,7 @@ export class IdCardsService {
           studentNumber: student.studentNumber,
           admissionNumber: student.admissionNumber,
           photoUrl: student.photoUrl || null,
+          photoAssetId: student.photoAssetId || null,
           gender: student.gender || null,
           status: student.status,
         },
@@ -590,7 +591,7 @@ export class IdCardsService {
   private async schoolProfile(schoolId: string) {
     const school = await this.prisma.school.findUnique({
       where: { id: schoolId },
-      select: { id: true, name: true, code: true, logo: true, address: true, phone: true, email: true, motto: true, principalName: true, signatureUrl: true, stampUrl: true },
+      select: { id: true, name: true, code: true, logo: true, logoAssetId: true, address: true, phone: true, email: true, motto: true, principalName: true, signatureUrl: true, signatureAssetId: true, stampUrl: true, stampAssetId: true },
     });
     if (!school) throw new NotFoundException('School not found');
     return school;
@@ -722,7 +723,7 @@ export class IdCardsService {
       include: {
         student: true,
         academicYear: true,
-        school: { select: { id: true, name: true, logo: true, address: true, phone: true, email: true, motto: true } },
+        school: { select: { id: true, name: true, logo: true, logoAssetId: true, address: true, phone: true, email: true, motto: true } },
       },
     });
     if (!card) throw new NotFoundException('No student ID card matches this verification code.');
@@ -748,6 +749,18 @@ export class IdCardsService {
     const reason = verified ? null : status === 'EXPIRED' ? 'This card has expired.' : status === 'REVOKED' ? 'This card has been revoked.' : 'This card has been replaced.';
     const snapshot = (card.templateSnapshot || {}) as any;
     const academicYearName = card.academicYear?.name || null;
+    const [logo, photoUrl] = await Promise.all([
+      this.storage.resolvePublicUrlForCapability(
+        card.schoolId,
+        (card.school as any).logoAssetId,
+        'SCHOOL_LOGO',
+      ),
+      this.storage.resolvePublicUrlForCapability(
+        card.schoolId,
+        student.photoAssetId,
+        'STUDENT_PHOTO',
+      ),
+    ]);
 
     return {
       verified,
@@ -770,11 +783,14 @@ export class IdCardsService {
         studentNumber: student.studentNumber,
         className: enrollment?.class?.name || null,
         sectionName: enrollment?.section?.name || null,
-        photoUrl: student.photoUrl || null,
+        photoUrl: photoUrl ?? (student.photoUrl || null),
         gender: student.gender || null,
         academicYear: academicYearName,
       },
-      school: card.school,
+      school: {
+        ...card.school,
+        logo: logo ?? card.school.logo,
+      },
     };
   }
 }

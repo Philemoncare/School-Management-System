@@ -9,6 +9,7 @@ import { NotificationStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CommunicationGateway } from '../communication/gateways/communication.gateway';
 import { AudienceDirectoryService } from '../communication/audience-directory.service';
+import { StorageService } from '../storage/storage.service';
 
 /**
  * Direct messaging is deliberately separate from broadcasts:
@@ -35,6 +36,7 @@ interface RecipientEntry {
   kind: RecipientKind;
   subtitle: string | null;
   photoUrl: string | null;
+  photoAssetId?: string | null;
   sectionIds: string[];
   /** False for imported people who have a record but no login yet. */
   canChat?: boolean;
@@ -44,6 +46,7 @@ interface AttachmentInput {
   fileName?: string;
   fileType?: string;
   dataUrl?: string;
+  assetId?: string;
 }
 
 const ADMIN_ROLES = new Set([
@@ -104,6 +107,7 @@ export class MessagesService {
     private prisma: PrismaService,
     private gateway: CommunicationGateway,
     private audienceDirectory: AudienceDirectoryService,
+    private storage: StorageService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -315,6 +319,7 @@ export class MessagesService {
         kind: 'TEACHER',
         subtitle: teacher.department?.name || (canChat ? 'Teacher' : 'Teacher · no portal account'),
         photoUrl: teacher.photoUrl ?? null,
+        photoAssetId: teacher.photoAssetId ?? null,
         sectionIds: (teacher.assignments ?? []).map((a) => a.sectionId),
         canChat,
       });
@@ -341,6 +346,7 @@ export class MessagesService {
         kind: teaching ? 'TEACHER' : 'STAFF',
         subtitle: staff.designation || staff.department?.name || (canChat ? 'Staff' : 'Staff · no portal account'),
         photoUrl: staff.photoUrl ?? null,
+        photoAssetId: staff.photoAssetId ?? null,
         sectionIds: [],
         canChat,
       });
@@ -372,6 +378,7 @@ export class MessagesService {
         kind: 'GUARDIAN',
         subtitle: canChat ? label : `${label} · no portal account`,
         photoUrl: null,
+        photoAssetId: null,
         sectionIds,
         canChat,
       });
@@ -400,6 +407,7 @@ export class MessagesService {
         kind: 'STUDENT',
         subtitle: canChat ? label : `${label} · no portal account`,
         photoUrl: null,
+        photoAssetId: null,
         sectionIds,
         canChat,
       });
@@ -860,6 +868,7 @@ export class MessagesService {
             fileType: true,
             fileSize: true,
             fileUrl: true,
+            fileAssetId: true,
             createdAt: true,
           },
         },
@@ -925,7 +934,7 @@ export class MessagesService {
         `Keep messages under ${MAX_CONTENT_LENGTH.toLocaleString()} characters.`,
       );
     }
-    const normalizedAttachments = this.normalizeAttachments(attachments);
+    const normalizedAttachments = await this.normalizeAttachments(conversation.schoolId, attachments, userId);
 
     const otherParticipants = conversation.participants.filter((p) => p.userId !== userId);
 
@@ -942,6 +951,7 @@ export class MessagesService {
               fileSize: attachment.fileSize,
               fileUrl: attachment.fileUrl,
               storageKey: attachment.storageKey,
+              fileAssetId: attachment.fileAssetId,
             })),
           },
         },
@@ -954,6 +964,7 @@ export class MessagesService {
               fileType: true,
               fileSize: true,
               fileUrl: true,
+              fileAssetId: true,
               createdAt: true,
             },
           },
@@ -1025,7 +1036,7 @@ export class MessagesService {
   // Attachments
   // ---------------------------------------------------------------------------
 
-  private normalizeAttachments(input: AttachmentInput[]) {
+  private async normalizeAttachments(schoolId: string, input: AttachmentInput[], userId: string) {
     if (!Array.isArray(input) || input.length === 0) return [];
     if (input.length > MAX_ATTACHMENTS) {
       throw new BadRequestException(
@@ -1034,40 +1045,51 @@ export class MessagesService {
     }
 
     let totalBytes = 0;
-    return input.map((attachment) => {
-      const fileName = String(attachment?.fileName ?? 'attachment').trim().slice(0, 180);
-      const dataUrl = String(attachment?.dataUrl ?? '');
-      const match = /^data:([-\w.+]+\/[-\w.+]+);base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUrl);
-      if (!match) {
-        throw new BadRequestException('One of the attachments is not a valid file.');
+    const normalized: Array<{
+      fileName: string;
+      fileType: string;
+      fileSize: number;
+      fileUrl: string;
+      storageKey: string;
+      fileAssetId: string;
+    }> = [];
+    for (const attachment of input) {
+      if (attachment?.dataUrl) {
+        throw new BadRequestException(
+          'Inline attachments are not accepted. Upload the file to storage first.',
+        );
       }
-      const fileType = match[1].toLowerCase();
+      if (!attachment?.assetId) {
+        throw new BadRequestException('One of the attachments is missing its uploaded file id.');
+      }
+      const asset: any = await this.storage.bindAsset(
+        schoolId,
+        attachment.assetId,
+        'MESSAGE_ATTACHMENT',
+        { id: userId },
+      );
+      const fileType = String(asset.mimeType || '').toLowerCase();
       if (!ALLOWED_ATTACHMENT_TYPES.has(fileType)) {
         throw new BadRequestException(
           'Attach images, PDFs, Word, Excel, PowerPoint, text, CSV, or ZIP files only.',
         );
       }
-      const buffer = Buffer.from(match[2], 'base64');
-      if (buffer.byteLength === 0) {
-        throw new BadRequestException('One of the attachments is empty.');
-      }
-      if (buffer.byteLength > MAX_ATTACHMENT_BYTES) {
+      if (asset.sizeBytes > MAX_ATTACHMENT_BYTES) {
         throw new BadRequestException('Each attachment must be 2 MB or smaller.');
       }
-      totalBytes += buffer.byteLength;
+      totalBytes += asset.sizeBytes;
       if (totalBytes > MAX_ATTACHMENTS_TOTAL_BYTES) {
         throw new BadRequestException('Attachments must total 5 MB or less.');
       }
-      return {
-        fileName: fileName || 'attachment',
+      normalized.push({
+        fileName: String(attachment.fileName || asset.originalFileName || 'attachment').slice(0, 180),
         fileType,
-        fileSize: buffer.byteLength,
-        // Stored inline because SchoolMA does not run a separate object store.
-        // The URL is a data URL, so it is portable and access-controlled by the
-        // conversation endpoint that returns it.
-        fileUrl: dataUrl,
-        storageKey: `inline:${randomUUID()}`,
-      };
-    });
+        fileSize: asset.sizeBytes,
+        fileUrl: asset.storageKey,
+        storageKey: asset.storageKey,
+        fileAssetId: asset.id,
+      });
+    }
+    return normalized;
   }
 }

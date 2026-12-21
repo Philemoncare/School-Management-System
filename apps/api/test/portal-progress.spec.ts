@@ -15,7 +15,11 @@ function studentPortalHarness() {
   };
   const reportCards: any = { renderSinglePdf: jest.fn() };
   const pdf: any = { renderReceiptPdf: jest.fn() };
-  const service = new StudentPortalService(prisma, studentAccess, audit, progress, reportCards, pdf);
+  const storage: any = {
+    bindAsset: jest.fn(async (_schoolId: string, assetId: string) => ({ id: assetId })),
+    retireIfUnreferenced: jest.fn().mockResolvedValue(true),
+  };
+  const service = new StudentPortalService(prisma, studentAccess, audit, progress, reportCards, pdf, storage);
   return { service, prisma, studentAccess, audit, progress };
 }
 

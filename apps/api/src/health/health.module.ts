@@ -5,13 +5,15 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { AuditModule } from '../audit/audit.module';
 import { CommunicationModule } from '../communication/communication.module';
 import { InventoryModule } from '../inventory/inventory.module';
+import { StorageModule } from '../storage/storage.module';
 
 @Module({
   imports: [
     PrismaModule,
     AuditModule,
     CommunicationModule,
-    InventoryModule
+    InventoryModule,
+    StorageModule
   ],
   providers: [HealthService],
   controllers: [HealthController],

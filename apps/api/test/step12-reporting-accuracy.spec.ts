@@ -408,7 +408,7 @@ describe('Step 12 reporting accuracy, security and exports', () => {
         libraryLoan: { count: jest.fn().mockResolvedValue(2) },
         libraryMembership: { count: jest.fn().mockResolvedValue(5) },
       };
-      const service = new LibraryService(prisma, {} as any, {} as any);
+      const service = new LibraryService(prisma, {} as any, {} as any, {} as any);
       const result: any = await service.getDashboardMetrics('school-1');
       expect(result.metrics.todayDateKey).toBe('2026-03-10');
       expect(result.metrics.overdueLoans).toBe(2);

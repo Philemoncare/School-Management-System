@@ -203,7 +203,7 @@ export class AdmissionsService {
       },
       include: {
         academicYear: true,
-        school: { select: { name: true, slug: true, logo: true, currency: true } },
+        school: { select: { name: true, slug: true, logo: true, logoAssetId: true, currency: true } },
       },
     });
 
@@ -217,7 +217,17 @@ export class AdmissionsService {
       orderBy: [{ level: 'asc' }, { name: 'asc' }],
     });
 
-    return { ...campaign, classes: sortClasses(classes) };
+    const logo = await this.storage.resolvePublicUrlForCapability(
+      campaign.schoolId,
+      campaign.school.logoAssetId,
+      'SCHOOL_LOGO',
+    );
+
+    return {
+      ...campaign,
+      school: { ...campaign.school, logo: logo ?? campaign.school.logo },
+      classes: sortClasses(classes),
+    };
   }
 
   async submitPublicApplication(slug: string, dto: SubmitApplicationDto) {
@@ -856,14 +866,18 @@ export class AdmissionsService {
 
     const buffer = await this.pdf.renderAdmissionLetterPdf({
       school: {
+        id: school.id,
         name: school.name,
         address: school.address,
         phone: school.phone,
         email: school.email,
         logo: school.logo,
+        logoAssetId: school.logoAssetId,
         motto: school.motto,
         principalName: school.principalName,
         signatureUrl: school.signatureUrl,
+        signatureAssetId: school.signatureAssetId,
+        stampAssetId: school.stampAssetId,
         primaryColor: (school as any).primaryColor,
       },
       application: {

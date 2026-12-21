@@ -52,6 +52,11 @@ export class UpdateTeacherDto {
   @IsOptional()
   photoUrl?: string;
 
+  @IsString()
+  @IsOptional()
+  @MaxLength(64)
+  photoAssetId?: string;
+
   @IsEnum(StaffStatus)
   @IsOptional()
   status?: StaffStatus;

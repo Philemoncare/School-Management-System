@@ -41,6 +41,14 @@ export class CreateBookDto {
   @IsArray()
   @IsOptional()
   authorIds?: string[];
+
+  @IsString()
+  @IsOptional()
+  coverImage?: string;
+
+  @IsString()
+  @IsOptional()
+  coverAssetId?: string;
 }
 
 export class CreateBookCopyDto {

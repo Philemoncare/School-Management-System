@@ -138,7 +138,7 @@ export class ReportCardService {
   private async schoolSnapshot(schoolId: string) {
     const school = await this.prisma.school.findUnique({
       where: { id: schoolId },
-      select: { id: true, name: true, code: true, logo: true, address: true, phone: true, email: true, motto: true, principalName: true, signatureUrl: true, stampUrl: true },
+      select: { id: true, name: true, code: true, logo: true, logoAssetId: true, address: true, phone: true, email: true, motto: true, principalName: true, signatureUrl: true, signatureAssetId: true, stampUrl: true, stampAssetId: true },
     });
     if (!school) throw new NotFoundException('School not found');
     return school;
@@ -1093,11 +1093,15 @@ export class ReportCardService {
 
     const data = {
       school: {
+        id: schoolId,
         name: context.liveSchool?.name || 'School',
         motto: context.liveSchool?.motto || null,
         logo: context.liveSchool?.logo || null,
+        logoAssetId: context.liveSchool?.logoAssetId || null,
         signatureUrl: context.liveSchool?.signatureUrl || null,
+        signatureAssetId: context.liveSchool?.signatureAssetId || null,
         stampUrl: context.liveSchool?.stampUrl || null,
+        stampAssetId: context.liveSchool?.stampAssetId || null,
       },
       studentName: [student.firstName, student.lastName].filter(Boolean).join(' '),
       studentNumber: student.studentNumber,

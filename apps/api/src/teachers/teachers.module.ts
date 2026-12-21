@@ -12,6 +12,7 @@ import { TeacherTaskController } from './teacher-task.controller';
 import { TeacherQualificationModule } from './teacher-qualification.module';
 import { TeacherCertificationModule } from './teacher-certification.module';
 import { TeacherDocumentModule } from './teacher-document.module';
+import { StorageModule } from '../storage/storage.module';
 
 @Module({
   controllers: [
@@ -29,6 +30,7 @@ import { TeacherDocumentModule } from './teacher-document.module';
     TeacherTaskService,
   ],
   imports: [
+    StorageModule,
     TeacherQualificationModule,
     TeacherCertificationModule,
     TeacherDocumentModule,

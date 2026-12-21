@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
+import { uploadFileToStorage } from '@/lib/storage';
 import { useRealtime, useRealtimeEvent } from '@/hooks/use-realtime';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
@@ -39,7 +40,7 @@ const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
 interface ChatAttachment {
   fileName: string;
   fileType: string;
-  dataUrl: string;
+  assetId: string;
   size: number;
 }
 
@@ -80,29 +81,17 @@ function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function fileToAttachment(file: File): Promise<ChatAttachment> {
-  return new Promise((resolve, reject) => {
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      reject(new Error(`${file.name} is larger than 2 MB.`));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
-    reader.onload = () => {
-      const dataUrl = String(reader.result ?? '');
-      if (!dataUrl.startsWith('data:')) {
-        reject(new Error(`Could not read ${file.name}.`));
-        return;
-      }
-      resolve({
-        fileName: file.name,
-        fileType: file.type || 'application/octet-stream',
-        dataUrl,
-        size: file.size,
-      });
-    };
-    reader.readAsDataURL(file);
-  });
+async function fileToAttachment(file: File): Promise<ChatAttachment> {
+  if (file.size > MAX_ATTACHMENT_BYTES) {
+    throw new Error(`${file.name} is larger than 2 MB.`);
+  }
+  const uploaded = await uploadFileToStorage(file, { purpose: 'MESSAGE_ATTACHMENT' });
+  return {
+    fileName: file.name,
+    fileType: file.type || 'application/octet-stream',
+    assetId: uploaded.assetId,
+    size: file.size,
+  };
 }
 
 export function ChatPanel({ currentUserId }: { currentUserId: string }) {
@@ -195,7 +184,7 @@ export function ChatPanel({ currentUserId }: { currentUserId: string }) {
           attachments: attachments.map((attachment) => ({
             fileName: attachment.fileName,
             fileType: attachment.fileType,
-            dataUrl: attachment.dataUrl,
+            assetId: attachment.assetId,
           })),
         }),
       });
@@ -562,11 +551,17 @@ export function ChatPanel({ currentUserId }: { currentUserId: string }) {
                       <button
                         type="button"
                         aria-label={`Remove ${attachment.fileName}`}
-                        onClick={() =>
+                        onClick={() => {
+                          const removed = attachments[index];
                           setAttachments((previous) =>
                             previous.filter((_, itemIndex) => itemIndex !== index),
-                          )
-                        }
+                          );
+                          if (removed?.assetId) {
+                            apiFetch(`/storage/assets/${removed.assetId}`, { method: 'DELETE' }).catch(
+                              () => undefined,
+                            );
+                          }
+                        }}
                         className="rounded-full p-0.5 text-warm-400 hover:bg-warm-200 hover:text-charcoal-800"
                       >
                         <X size={12} />

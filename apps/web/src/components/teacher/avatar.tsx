@@ -3,7 +3,8 @@
 import React, { useRef, useState } from 'react';
 import { Camera, Loader2, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { fileToDataUrl, initialsOf } from '@/lib/image';
+import { initialsOf } from '@/lib/image';
+import { uploadFileToStorage } from '@/lib/storage';
 
 export function TeacherAvatar({
   photoUrl,
@@ -39,13 +40,14 @@ export function TeacherAvatar({
 
 /**
  * Round photo control with camera overlay. The parent owns the value; this
- * component only turns a picked file into a small JPEG data URL.
+ * component uploads the picked file directly to R2 and reports the asset id.
  */
 export function AvatarUploader({
   photoUrl,
   firstName,
   lastName,
   onChange,
+  purpose = 'TEACHER_PHOTO',
   disabled = false,
   size = 96,
   label = 'Change photo',
@@ -53,7 +55,8 @@ export function AvatarUploader({
   photoUrl?: string | null;
   firstName?: string | null;
   lastName?: string | null;
-  onChange: (value: string | null) => Promise<void> | void;
+  purpose?: string;
+  onChange: (photoAssetId: string | null, photoUrl: string | null) => Promise<void> | void;
   disabled?: boolean;
   size?: number;
   label?: string;
@@ -67,8 +70,8 @@ export function AvatarUploader({
     setError('');
     setBusy(true);
     try {
-      const dataUrl = await fileToDataUrl(file);
-      await onChange(dataUrl);
+      const uploaded = await uploadFileToStorage(file, { purpose });
+      await onChange(uploaded.assetId, uploaded.url);
     } catch (err: any) {
       setError(err?.message || 'Could not use that photo.');
     } finally {
@@ -111,7 +114,7 @@ export function AvatarUploader({
           {photoUrl && (
             <button
               type="button"
-              onClick={() => onChange(null)}
+              onClick={() => onChange(null, null)}
               className="inline-flex items-center gap-1 text-warm-500 hover:text-danger-600"
             >
               <Trash2 className="h-3 w-3" /> Remove

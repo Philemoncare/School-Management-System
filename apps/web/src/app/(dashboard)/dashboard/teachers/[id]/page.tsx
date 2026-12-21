@@ -22,6 +22,7 @@ import {
   User,
 } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api/client';
+import { uploadFileToStorage } from '@/lib/storage';
 import { useAuth } from '@/context/auth-context';
 import { collectUserRoles } from '@/lib/auth/roles';
 import { PageHeader } from '@/components/layout/page-header';
@@ -118,51 +119,6 @@ function toDateInput(value: unknown) {
   if (!value) return '';
   const date = new Date(value as string);
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
-}
-
-function resizeImageToDataUrl(file: File, maxDimension = 600): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const result = String(event.target?.result ?? '');
-      const image = new Image();
-      image.onload = () => {
-        let { width, height } = image;
-        if (width > maxDimension || height > maxDimension) {
-          if (width > height) {
-            height = Math.round((height * maxDimension) / width);
-            width = maxDimension;
-          } else {
-            width = Math.round((width * maxDimension) / height);
-            height = maxDimension;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const context = canvas.getContext('2d');
-        if (context) {
-          context.drawImage(image, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', 0.85));
-        } else {
-          resolve(result);
-        }
-      };
-      image.onerror = () => resolve(result);
-      image.src = result;
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-}
-
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
 }
 
 export default function TeacherProfilePage() {
@@ -323,10 +279,10 @@ export default function TeacherProfilePage() {
     }
     setUploadingPhoto(true);
     try {
-      const dataUrl = await resizeImageToDataUrl(file, 600);
+      const uploaded = await uploadFileToStorage(file, { purpose: 'TEACHER_PHOTO' });
       await apiFetch(`/teachers/${teacher.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ photoUrl: dataUrl }),
+        body: JSON.stringify({ photoAssetId: uploaded.assetId }),
       });
       showFeedback('SUCCESS', 'Profile photo updated.');
       await load();
@@ -1187,6 +1143,7 @@ function EditTeacherModal({
     positionId: teacher?.positionId ?? teacher?.position?.id ?? '',
     status: teacher?.status ?? 'ACTIVE',
     photoUrl: teacher?.photoUrl ?? '',
+    photoAssetId: (teacher?.photoAssetId ?? null) as string | null,
   });
   const [departments, setDepartments] = useState<any[]>([]);
   const [positions, setPositions] = useState<any[]>([]);
@@ -1289,7 +1246,7 @@ function EditTeacherModal({
           // Empty strings clear the department, position and photo.
           departmentId: form.departmentId,
           positionId: form.positionId,
-          photoUrl: form.photoUrl.trim(),
+          ...(form.photoAssetId !== null ? { photoAssetId: form.photoAssetId } : {}),
         }),
       });
       onSaved();
@@ -1358,8 +1315,16 @@ function EditTeacherModal({
                       showFeedback('WARNING', 'Select an image file (JPG, PNG or WEBP).');
                       return;
                     }
-                    const dataUrl = await resizeImageToDataUrl(file, 600);
-                    setForm((previous) => ({ ...previous, photoUrl: dataUrl }));
+                    try {
+                      const uploaded = await uploadFileToStorage(file, { purpose: 'TEACHER_PHOTO' });
+                      setForm((previous) => ({
+                        ...previous,
+                        photoUrl: uploaded.url,
+                        photoAssetId: uploaded.assetId,
+                      }));
+                    } catch (err) {
+                      showFeedback('ERROR', ApiError.getStandardErrorMessage(err));
+                    }
                   }}
                 />
               </label>
@@ -1367,7 +1332,9 @@ function EditTeacherModal({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setForm((previous) => ({ ...previous, photoUrl: '' }))}
+                  onClick={() =>
+                    setForm((previous) => ({ ...previous, photoUrl: '', photoAssetId: '' }))
+                  }
                 >
                   Remove photo
                 </Button>
@@ -1986,6 +1953,8 @@ function DocumentModal({
   const [documentType, setDocumentType] = useState('GENERAL');
   const [fileName, setFileName] = useState('');
   const [filePath, setFilePath] = useState('');
+  const [fileAssetId, setFileAssetId] = useState('');
+  const [uploading, setUploading] = useState(false);
   const [expiryDate, setExpiryDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1993,7 +1962,11 @@ function DocumentModal({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (saving) return;
-    if (!fileName.trim() || !filePath.trim()) {
+    if (!title.trim() && !fileName.trim()) {
+      setError('Enter a document title or attach a file.');
+      return;
+    }
+    if (!fileAssetId && !filePath.trim()) {
       setError('Attach a file or paste a link to the document.');
       return;
     }
@@ -2003,13 +1976,16 @@ function DocumentModal({
       await apiFetch(`/teachers/${teacherId}/documents`, {
         method: 'POST',
         body: JSON.stringify({
-          // The API requires fileName and filePath.
-          fileName: fileName.trim(),
-          filePath: filePath.trim(),
-          title: title.trim() || fileName.trim(),
+          ...(fileAssetId
+            ? { fileAssetId }
+            : {
+                fileName: fileName.trim(),
+                filePath: filePath.trim(),
+                fileUrl: filePath.trim(),
+                storageKey: fileName.trim(),
+              }),
+          title: title.trim() || fileName.trim() || 'Document',
           documentType,
-          fileUrl: filePath.trim(),
-          storageKey: fileName.trim(),
           ...(expiryDate ? { expiryDate: new Date(`${expiryDate}T00:00:00Z`).toISOString() } : {}),
         }),
       });
@@ -2034,7 +2010,7 @@ function DocumentModal({
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" form="teacher-document-form" isLoading={saving}>
+          <Button type="submit" form="teacher-document-form" isLoading={saving} disabled={uploading}>
             Add document
           </Button>
         </>
@@ -2077,21 +2053,36 @@ function DocumentModal({
                     setError('The file must be 6 MB or smaller.');
                     return;
                   }
-                  const dataUrl = await fileToDataUrl(file);
-                  setFileName(file.name);
-                  setFilePath(dataUrl);
-                  setTitle((current) => current.trim() || file.name);
-                  setError(null);
+                  setUploading(true);
+                  try {
+                    const uploaded = await uploadFileToStorage(file, {
+                      purpose: 'TEACHER_DOCUMENT',
+                    });
+                    setFileName(file.name);
+                    setFileAssetId(uploaded.assetId);
+                    setFilePath('');
+                    setTitle((current) => current.trim() || file.name);
+                    setError(null);
+                  } catch (err) {
+                    setError(ApiError.getStandardErrorMessage(err));
+                  } finally {
+                    setUploading(false);
+                  }
                 }}
               />
             </label>
-            {fileName && <p className="text-sm text-muted-foreground">Attached: {fileName}</p>}
+            {fileName && (
+              <p className="text-sm text-muted-foreground">
+                {uploading ? 'Uploading' : 'Attached'}: {fileName}
+              </p>
+            )}
             <Input
               label="Or paste an external link"
               type="url"
               placeholder="https://…"
-              value={filePath.startsWith('data:') ? '' : filePath}
+              value={filePath}
               onChange={(event) => {
+                setFileAssetId('');
                 setFilePath(event.target.value);
                 setFileName(event.target.value ? event.target.value.split('/').pop() || 'Document' : '');
               }}

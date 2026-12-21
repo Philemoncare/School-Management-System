@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
+import { StorageModule } from '../storage/storage.module';
 import { SchoolsService } from './schools.service';
 import { SchoolDashboardService } from './school-dashboard.service';
 import { SchoolSearchService } from './school-search.service';
@@ -12,7 +13,7 @@ import { MembershipsController } from './memberships.controller';
 import { PublicSchoolsController } from './public-schools.controller';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, StorageModule],
   controllers: [
     // Register the literal /schools/me route before the /schools/:id route.
     SchoolsMeController,

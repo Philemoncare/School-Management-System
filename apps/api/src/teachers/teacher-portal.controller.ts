@@ -32,9 +32,9 @@ export class TeacherPortalController {
   updatePhoto(
     @CurrentUser() user: any,
     @ActiveSchool() schoolId: string,
-    @Body() body: { photoUrl?: string | null },
+    @Body() body: { photoUrl?: string | null; photoAssetId?: string | null },
   ) {
-    return this.teacherPortalService.updateMyPhoto(user.id, schoolId, body?.photoUrl ?? null);
+    return this.teacherPortalService.updateMyPhoto(user.id, schoolId, body || {});
   }
 
   @Get('assignments')

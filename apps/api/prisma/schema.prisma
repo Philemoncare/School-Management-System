@@ -223,6 +223,7 @@ model School {
   learningResources                    LearningResource[]
   lessonNotes                          LessonNote[]
   studentElectiveChoices               StudentElectiveChoice[]
+  fileAssets                           FileAsset[]
 
   @@index([smsSenderStatus])
   @@index([status, createdAt], map: "schools_status_created_idx")
@@ -652,42 +653,42 @@ model Staff {
 }
 
 model AcademicYear {
-  id                   String                 @id @default(uuid())
-  schoolId             String                 @map("school_id")
-  name                 String
-  code                 String
-  startDate            DateTime               @map("start_date")
-  endDate              DateTime               @map("end_date")
-  isCurrent            Boolean                @default(false) @map("is_current")
-  status               AcademicYearStatus     @default(UPCOMING)
-  createdAt            DateTime               @default(now()) @map("created_at")
-  updatedAt            DateTime               @updatedAt @map("updated_at")
-  AcademicCalendar     AcademicCalendar[]
-  school               School                 @relation(fields: [schoolId], references: [id])
-  AdmissionApplication AdmissionApplication[]
-  AdmissionCampaign    AdmissionCampaign[]
-  AdmissionOffer       AdmissionOffer[]
-  assessments          Assessment[]
-  attendanceSessions   AttendanceSession[]
-  BellSchedule         BellSchedule[]
-  classAssignments     ClassAssignment[]
-  enrollments          Enrollment[]
-  ExaminationPeriod    ExaminationPeriod[]
-  feeStructures        FeeStructure[]
-  invoices             Invoice[]
-  overallResults       OverallResult[]
-  ReportCard           ReportCard[]
-  studentIdCards       StudentIdCard[]
-  subjectResults       SubjectResult[]
-  teacherAssignments   TeacherAssignment[]
-  terms                Term[]
-  timetableEntries     TimetableEntry[]
-  TimetableVersion     TimetableVersion[]
-  teacherTasks         TeacherTask[]
-  lessonNotes          LessonNote[]
+  id                     String                  @id @default(uuid())
+  schoolId               String                  @map("school_id")
+  name                   String
+  code                   String
+  startDate              DateTime                @map("start_date")
+  endDate                DateTime                @map("end_date")
+  isCurrent              Boolean                 @default(false) @map("is_current")
+  status                 AcademicYearStatus      @default(UPCOMING)
+  createdAt              DateTime                @default(now()) @map("created_at")
+  updatedAt              DateTime                @updatedAt @map("updated_at")
+  AcademicCalendar       AcademicCalendar[]
+  school                 School                  @relation(fields: [schoolId], references: [id])
+  AdmissionApplication   AdmissionApplication[]
+  AdmissionCampaign      AdmissionCampaign[]
+  AdmissionOffer         AdmissionOffer[]
+  assessments            Assessment[]
+  attendanceSessions     AttendanceSession[]
+  BellSchedule           BellSchedule[]
+  classAssignments       ClassAssignment[]
+  enrollments            Enrollment[]
+  ExaminationPeriod      ExaminationPeriod[]
+  feeStructures          FeeStructure[]
+  invoices               Invoice[]
+  overallResults         OverallResult[]
+  ReportCard             ReportCard[]
+  studentIdCards         StudentIdCard[]
+  subjectResults         SubjectResult[]
+  teacherAssignments     TeacherAssignment[]
+  terms                  Term[]
+  timetableEntries       TimetableEntry[]
+  TimetableVersion       TimetableVersion[]
+  teacherTasks           TeacherTask[]
+  lessonNotes            LessonNote[]
   studentElectiveChoices StudentElectiveChoice[]
-  promotionsFrom       StudentPromotion[]     @relation("PromotionsFromYear")
-  promotionsTo         StudentPromotion[]     @relation("PromotionsToYear")
+  promotionsFrom         StudentPromotion[]      @relation("PromotionsFromYear")
+  promotionsTo           StudentPromotion[]      @relation("PromotionsToYear")
 
   @@unique([schoolId, code])
   @@map("academic_years")
@@ -1328,15 +1329,15 @@ model AssessmentStructure {
 }
 
 model PromotionPolicy {
-  id               String             @id @default(uuid())
-  schoolId         String             @map("school_id")
-  name             String
-  description      String?
-  isActive         Boolean            @default(true) @map("is_active")
-  createdAt        DateTime           @default(now()) @map("created_at")
-  updatedAt        DateTime           @updatedAt @map("updated_at")
-  school           School             @relation(fields: [schoolId], references: [id])
-  rules            PromotionRule[]
+  id                String             @id @default(uuid())
+  schoolId          String             @map("school_id")
+  name              String
+  description       String?
+  isActive          Boolean            @default(true) @map("is_active")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+  school            School             @relation(fields: [schoolId], references: [id])
+  rules             PromotionRule[]
   studentPromotions StudentPromotion[]
 
   @@index([schoolId, isActive], map: "promotion_policies_school_active_idx")
@@ -2336,16 +2337,16 @@ model Message {
 }
 
 model MessageAttachment {
-  id         String   @id @default(uuid())
-  messageId  String   @map("message_id")
-  fileName   String   @map("file_name")
-  fileType   String   @map("file_type")
-  fileSize   Int      @map("file_size")
-  fileUrl    String   @map("file_url")
-  storageKey String   @map("storage_key")
-  assetId    String?  @map("asset_id")
-  createdAt  DateTime @default(now()) @map("created_at")
-  message    Message  @relation(fields: [messageId], references: [id])
+  id          String   @id @default(uuid())
+  messageId   String   @map("message_id")
+  fileName    String   @map("file_name")
+  fileType    String   @map("file_type")
+  fileSize    Int      @map("file_size")
+  fileUrl     String   @map("file_url")
+  storageKey  String   @map("storage_key")
+  fileAssetId String?  @map("file_asset_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  message     Message  @relation(fields: [messageId], references: [id])
 
   @@map("message_attachments")
 }
@@ -2807,6 +2808,7 @@ model VehicleDocument {
   issueDate      DateTime? @map("issue_date")
   expiryDate     DateTime? @map("expiry_date")
   fileUrl        String    @map("file_url")
+  fileAssetId    String?   @map("file_asset_id")
   verified       Boolean   @default(false)
   vehicle        Vehicle   @relation(fields: [vehicleId], references: [id])
 
@@ -2821,7 +2823,7 @@ model DriverDocument {
   issueDate      DateTime? @map("issue_date")
   expiryDate     DateTime? @map("expiry_date")
   fileUrl        String    @map("file_url")
-  assetId        String?   @map("asset_id")
+  fileAssetId    String?   @map("file_asset_id")
   verified       Boolean   @default(false)
   driver         Driver    @relation(fields: [driverId], references: [id])
 
@@ -3609,37 +3611,37 @@ model TimetableEntry {
 }
 
 model TeacherTask {
-  id             String            @id @default(uuid())
-  schoolId       String            @map("school_id")
-  title          String
-  description    String?
-  category       String
-  priority       String            @default("MEDIUM") @map("priority")
-  status         TeacherTaskStatus @default(ASSIGNED) @map("status")
-  instructions   String?
-  assignedById   String            @map("assigned_by_id")
-  assignedToId   String            @map("assigned_to_id")
-  classId        String?           @map("class_id")
-  sectionId      String?           @map("section_id")
-  subjectId      String?           @map("subject_id")
-  academicYearId String?           @map("academic_year_id")
-  termId         String?           @map("term_id")
-  startDate      DateTime          @map("start_date")
-  dueDate        DateTime          @map("due_date")
-  completedAt    DateTime?         @map("completed_at")
-  completionNote String?           @map("completion_note")
-  attachmentUrl  String?           @map("attachment_url")
-  attachmentAssetId String?        @map("attachment_asset_id")
-  createdAt      DateTime          @default(now()) @map("created_at")
-  updatedAt      DateTime          @updatedAt @map("updated_at")
-  school         School            @relation(fields: [schoolId], references: [id])
-  assignedBy     User              @relation("TeacherTaskAssignedBy", fields: [assignedById], references: [id])
-  assignedTo     User              @relation("TeacherTaskAssignedTo", fields: [assignedToId], references: [id])
-  class          Class?            @relation(fields: [classId], references: [id])
-  section        Section?          @relation(fields: [sectionId], references: [id])
-  subject        Subject?          @relation(fields: [subjectId], references: [id])
-  academicYear   AcademicYear?     @relation(fields: [academicYearId], references: [id])
-  term           Term?             @relation(fields: [termId], references: [id])
+  id                String            @id @default(uuid())
+  schoolId          String            @map("school_id")
+  title             String
+  description       String?
+  category          String
+  priority          String            @default("MEDIUM") @map("priority")
+  status            TeacherTaskStatus @default(ASSIGNED) @map("status")
+  instructions      String?
+  assignedById      String            @map("assigned_by_id")
+  assignedToId      String            @map("assigned_to_id")
+  classId           String?           @map("class_id")
+  sectionId         String?           @map("section_id")
+  subjectId         String?           @map("subject_id")
+  academicYearId    String?           @map("academic_year_id")
+  termId            String?           @map("term_id")
+  startDate         DateTime          @map("start_date")
+  dueDate           DateTime          @map("due_date")
+  completedAt       DateTime?         @map("completed_at")
+  completionNote    String?           @map("completion_note")
+  attachmentUrl     String?           @map("attachment_url")
+  attachmentAssetId String?           @map("attachment_asset_id")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+  school            School            @relation(fields: [schoolId], references: [id])
+  assignedBy        User              @relation("TeacherTaskAssignedBy", fields: [assignedById], references: [id])
+  assignedTo        User              @relation("TeacherTaskAssignedTo", fields: [assignedToId], references: [id])
+  class             Class?            @relation(fields: [classId], references: [id])
+  section           Section?          @relation(fields: [sectionId], references: [id])
+  subject           Subject?          @relation(fields: [subjectId], references: [id])
+  academicYear      AcademicYear?     @relation(fields: [academicYearId], references: [id])
+  term              Term?             @relation(fields: [termId], references: [id])
 
   @@index([schoolId, assignedToId, status], map: "teacher_tasks_school_assignee_status_idx")
   @@index([schoolId, status, dueDate], map: "teacher_tasks_school_status_due_idx")
@@ -6923,36 +6925,36 @@ model ReportShare {
 }
 
 model LessonNote {
-  id              String   @id @default(uuid())
-  schoolId        String   @map("school_id")
-  teacherId       String   @map("teacher_id")
-  subjectId       String   @map("subject_id")
-  classId         String   @map("class_id")
-  academicYearId  String   @map("academic_year_id")
-  termId          String?  @map("term_id")
-  weekNumber      Int      @map("week_number")
-  date            DateTime
-  topic           String
-  objectives      String?
-  content         String?
-  materials       String?
-  activities      String?
-  assessment      String?
-  homework        String?
-  remarks         String?
-  status          String   @default("DRAFT")
-  submittedAt     DateTime? @map("submitted_at")
-  approvedAt      DateTime? @map("approved_at")
-  approvedById    String?  @map("approved_by_id")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
+  id             String    @id @default(uuid())
+  schoolId       String    @map("school_id")
+  teacherId      String    @map("teacher_id")
+  subjectId      String    @map("subject_id")
+  classId        String    @map("class_id")
+  academicYearId String    @map("academic_year_id")
+  termId         String?   @map("term_id")
+  weekNumber     Int       @map("week_number")
+  date           DateTime
+  topic          String
+  objectives     String?
+  content        String?
+  materials      String?
+  activities     String?
+  assessment     String?
+  homework       String?
+  remarks        String?
+  status         String    @default("DRAFT")
+  submittedAt    DateTime? @map("submitted_at")
+  approvedAt     DateTime? @map("approved_at")
+  approvedById   String?   @map("approved_by_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  school          School        @relation(fields: [schoolId], references: [id])
-  teacher         Teacher       @relation(fields: [teacherId], references: [id])
-  subject         Subject       @relation(fields: [subjectId], references: [id])
-  class           Class         @relation(fields: [classId], references: [id])
-  academicYear    AcademicYear  @relation(fields: [academicYearId], references: [id])
-  term            Term?         @relation(fields: [termId], references: [id])
+  school       School       @relation(fields: [schoolId], references: [id])
+  teacher      Teacher      @relation(fields: [teacherId], references: [id])
+  subject      Subject      @relation(fields: [subjectId], references: [id])
+  class        Class        @relation(fields: [classId], references: [id])
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id])
+  term         Term?        @relation(fields: [termId], references: [id])
 
   @@unique([schoolId, teacherId, subjectId, classId, weekNumber, academicYearId])
   @@index([schoolId, teacherId])
@@ -6961,24 +6963,102 @@ model LessonNote {
 }
 
 model StudentElectiveChoice {
-  id              String   @id @default(uuid())
-  schoolId        String   @map("school_id")
-  studentId       String   @map("student_id")
-  academicYearId  String   @map("academic_year_id")
-  choices         Json
-  status          String   @default("PENDING")
-  submittedAt     DateTime? @map("submitted_at")
-  reviewedAt      DateTime? @map("reviewed_at")
-  reviewedById    String?  @map("reviewed_by_id")
-  reviewNotes     String?  @map("review_notes")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
+  id             String    @id @default(uuid())
+  schoolId       String    @map("school_id")
+  studentId      String    @map("student_id")
+  academicYearId String    @map("academic_year_id")
+  choices        Json
+  status         String    @default("PENDING")
+  submittedAt    DateTime? @map("submitted_at")
+  reviewedAt     DateTime? @map("reviewed_at")
+  reviewedById   String?   @map("reviewed_by_id")
+  reviewNotes    String?   @map("review_notes")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  school          School        @relation(fields: [schoolId], references: [id])
-  student         Student       @relation(fields: [studentId], references: [id])
-  academicYear    AcademicYear  @relation(fields: [academicYearId], references: [id])
+  school       School       @relation(fields: [schoolId], references: [id])
+  student      Student      @relation(fields: [studentId], references: [id])
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id])
 
   @@unique([schoolId, studentId, academicYearId])
   @@index([schoolId, studentId])
   @@map("student_elective_choices")
+}
+
+enum FileAssetStatus {
+  PENDING_UPLOAD
+  PROCESSING
+  READY
+  FAILED
+  RETIRING
+  DELETED
+}
+
+enum FileAssetVisibility {
+  PRIVATE
+  PUBLIC
+}
+
+enum FileAssetVariantKind {
+  ORIGINAL
+  DISPLAY
+  THUMBNAIL
+}
+
+/// Metadata for every object stored in Cloudflare R2 (or the local test
+/// provider). Binary data never lives in PostgreSQL columns: only asset IDs,
+/// object keys, ownership and processing metadata are persisted.
+model FileAsset {
+  id               String              @id @default(uuid())
+  schoolId         String              @map("school_id")
+  uploadedById     String?             @map("uploaded_by_id")
+  ownerUserId      String?             @map("owner_user_id")
+  purpose          String
+  category         String
+  originalFileName String              @map("original_file_name")
+  provider         String
+  bucket           String
+  storageKey       String              @unique @map("storage_key")
+  mimeType         String              @map("mime_type")
+  sizeBytes        Int                 @map("size_bytes")
+  checksumSha256   String?             @map("checksum_sha256")
+  width            Int?
+  height           Int?
+  status           FileAssetStatus     @default(PENDING_UPLOAD)
+  visibility       FileAssetVisibility @default(PRIVATE)
+  metadata         Json?
+  expiresAt        DateTime?           @map("expires_at")
+  deletedAt        DateTime?           @map("deleted_at")
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime            @updatedAt @map("updated_at")
+  school           School              @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  uploadedBy       User?               @relation("FileAssetUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  owner            User?               @relation("FileAssetOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  variants         FileAssetVariant[]
+
+  @@index([schoolId, purpose])
+  @@index([schoolId, createdAt])
+  @@index([status, expiresAt])
+  @@map("file_assets")
+}
+
+model FileAssetVariant {
+  id             String               @id @default(uuid())
+  fileAssetId    String               @map("file_asset_id")
+  variant        FileAssetVariantKind
+  provider       String
+  bucket         String
+  storageKey     String               @unique @map("storage_key")
+  mimeType       String               @map("mime_type")
+  sizeBytes      Int                  @map("size_bytes")
+  width          Int?
+  height         Int?
+  checksumSha256 String?              @map("checksum_sha256")
+  cacheControl   String               @map("cache_control")
+  isPublic       Boolean              @default(false) @map("is_public")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  fileAsset      FileAsset            @relation(fields: [fileAssetId], references: [id], onDelete: Cascade)
+
+  @@index([fileAssetId])
+  @@map("file_asset_variants")
 }

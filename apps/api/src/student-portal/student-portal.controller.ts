@@ -47,9 +47,9 @@ export class StudentPortalController {
   updateProfilePhoto(
     @CurrentUser() user: any,
     @ActiveSchool() schoolId: string,
-    @Body('photoUrl') photoUrl: string | null,
+    @Body() body: { photoUrl?: string | null; photoAssetId?: string | null },
   ) {
-    return this.studentPortalService.updateProfilePhoto(user.id, schoolId, photoUrl ?? null);
+    return this.studentPortalService.updateProfilePhoto(user.id, schoolId, body || {});
   }
 
   @Get('progress')

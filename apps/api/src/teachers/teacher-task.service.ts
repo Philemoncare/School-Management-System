@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { StorageService } from '../storage/storage.service';
 import {
   TeacherTaskStatus,
   Prisma,
@@ -26,6 +27,7 @@ export interface CreateTeacherTaskDto {
   termId?: string;
   startDate: string;
   dueDate: string;
+  attachmentAssetId?: string;
 }
 
 export interface UpdateTeacherTaskDto {
@@ -43,6 +45,7 @@ export interface UpdateTeacherTaskDto {
   startDate?: string;
   dueDate?: string;
   completionNote?: string;
+  attachmentAssetId?: string | null;
 }
 
 export interface TaskFilter {
@@ -65,6 +68,7 @@ export class TeacherTaskService {
     private prisma: PrismaService,
     private audit: AuditService,
     private notifications: NotificationsService,
+    private storage: StorageService,
   ) {}
 
   async create(
@@ -130,6 +134,9 @@ export class TeacherTaskService {
       if (!subject) throw new NotFoundException('Subject not found in this school');
     }
 
+    const attachmentAssetId = dto.attachmentAssetId
+      ? (await this.storage.bindAsset(schoolId, dto.attachmentAssetId, 'TEACHER_TASK_ATTACHMENT', { id: actorId })).id
+      : null;
     const startDate = new Date(dto.startDate);
     const dueDate = new Date(dto.dueDate);
     if (Number.isNaN(startDate.getTime()) || Number.isNaN(dueDate.getTime())) {
@@ -158,6 +165,8 @@ export class TeacherTaskService {
           termId: dto.termId || null,
           startDate,
           dueDate,
+          attachmentAssetId,
+          attachmentUrl: null,
         },
       });
 
@@ -397,6 +406,19 @@ export class TeacherTaskService {
       throw new BadRequestException('Invalid due date');
     }
 
+    const nextAttachmentAssetId =
+      dto.attachmentAssetId !== undefined
+        ? dto.attachmentAssetId
+          ? (
+              await this.storage.bindAsset(
+                schoolId,
+                dto.attachmentAssetId,
+                'TEACHER_TASK_ATTACHMENT',
+                { id: actorId },
+              )
+            ).id
+          : null
+        : undefined;
     const updated = await this.prisma.$transaction(async (tx) => {
       const result = await tx.teacherTask.update({
         where: { id },
@@ -430,6 +452,9 @@ export class TeacherTaskService {
             ? { academicYearId: dto.academicYearId || null }
             : {}),
           ...(dto.termId !== undefined ? { termId: dto.termId || null } : {}),
+          ...(nextAttachmentAssetId !== undefined
+            ? { attachmentAssetId: nextAttachmentAssetId, attachmentUrl: null }
+            : {}),
         },
         include: {
           assignedBy: { select: { id: true, firstName: true, lastName: true } },
@@ -454,6 +479,10 @@ export class TeacherTaskService {
 
       return result;
     });
+
+    if (task.attachmentAssetId && task.attachmentAssetId !== updated.attachmentAssetId) {
+      await this.storage.retireIfUnreferenced(schoolId, task.attachmentAssetId);
+    }
 
     // Notify assignee if status changed
     if (dto.status && dto.status !== task.status) {
@@ -520,6 +549,9 @@ export class TeacherTaskService {
       });
     });
 
+    if (task.attachmentAssetId) {
+      await this.storage.retireIfUnreferenced(schoolId, task.attachmentAssetId);
+    }
     return { success: true };
   }
 

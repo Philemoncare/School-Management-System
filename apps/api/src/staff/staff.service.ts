@@ -14,6 +14,7 @@ import { CreateStaffDto, UpdateStaffDto, GENDER_VALUES, EMPLOYMENT_TYPES } from 
 import { computeStaffCompletion, deriveAccountStatus } from './staff-profile.util';
 import { isValidPhone, normalizePhone } from '../common/utils/phone';
 import { isUniqueViolation } from '../common/utils/prisma-errors';
+import { StorageService } from '../storage/storage.service';
 
 @Injectable()
 export class StaffService {
@@ -22,6 +23,7 @@ export class StaffService {
     private audit: AuditService,
     private outbox: OutboxService,
     private settings: SettingsService,
+    private storage: StorageService,
   ) {}
 
   /** Trim a string, treating empty as null. */
@@ -29,6 +31,17 @@ export class StaffService {
     if (value === undefined || value === null) return null;
     const trimmed = String(value).trim();
     return trimmed.length ? trimmed : null;
+  }
+
+  private cleanHostedUrl(value: string | null | undefined, fieldName = 'photoUrl'): string | null {
+    const cleaned = this.clean(value);
+    if (!cleaned) return null;
+    if (cleaned.toLowerCase().startsWith('data:')) {
+      throw new BadRequestException(
+        `Inline file data is not accepted for ${fieldName}. Upload the file to storage first.`,
+      );
+    }
+    return cleaned;
   }
 
   /** Parse an optional ISO date string into a Date, or null when empty/invalid. */
@@ -79,7 +92,7 @@ export class StaffService {
       address: this.clean(dto.address),
       gender: this.normalizeGender(dto.gender),
       dateOfBirth: this.parseDate(dto.dateOfBirth),
-      photoUrl: this.clean(dto.photoUrl),
+      ...(dto.photoAssetId ? { photoAssetId: dto.photoAssetId, photoUrl: null } : { photoUrl: this.cleanHostedUrl(dto.photoUrl), photoAssetId: null }),
       emergencyContactName: this.clean(dto.emergencyContactName),
       emergencyContactPhone: this.clean(dto.emergencyContactPhone),
       emergencyContactRelationship: this.clean(dto.emergencyContactRelationship),
@@ -103,7 +116,14 @@ export class StaffService {
     if (dto.address !== undefined) data.address = this.clean(dto.address);
     if (dto.gender !== undefined) data.gender = this.normalizeGender(dto.gender);
     if (dto.dateOfBirth !== undefined) data.dateOfBirth = this.parseDate(dto.dateOfBirth);
-    if (dto.photoUrl !== undefined) data.photoUrl = this.clean(dto.photoUrl);
+    if (dto.photoUrl !== undefined) data.photoUrl = this.cleanHostedUrl(dto.photoUrl);
+    if (dto.photoUrl !== undefined) {
+      data.photoAssetId = null;
+    }
+    if (dto.photoAssetId !== undefined) {
+      data.photoAssetId = String(dto.photoAssetId || '').trim() || null;
+      data.photoUrl = null;
+    }
     if (dto.emergencyContactName !== undefined)
       data.emergencyContactName = this.clean(dto.emergencyContactName);
     if (dto.emergencyContactPhone !== undefined)
@@ -276,6 +296,7 @@ export class StaffService {
 
     const supervisorStaffId = await this.validateSupervisor(schoolId, dto.supervisorStaffId);
 
+    if (dto.photoAssetId) await this.storage.bindAsset(schoolId, dto.photoAssetId, 'STAFF_PHOTO', { id: actorId });
     const details = this.buildCreateDetails(dto);
     if (details.phone && !isValidPhone(details.phone)) {
       throw new BadRequestException('Enter a valid phone number (7 to 15 digits).');
@@ -403,6 +424,8 @@ export class StaffService {
     const commencementDate = this.parseDate(dto.commencementDate);
     const contractEndDate = this.parseDate(dto.contractEndDate);
     const responsibilities = this.clean(dto.responsibilities);
+    if (dto.photoAssetId) await this.storage.bindAsset(schoolId, dto.photoAssetId, 'TEACHER_PHOTO', { id: actorId });
+    this.cleanHostedUrl(dto.photoUrl);
 
     let teacher;
     try {
@@ -423,7 +446,9 @@ export class StaffService {
           address: this.clean(dto.address),
           gender: this.normalizeGender(dto.gender),
           dateOfBirth: this.parseDate(dto.dateOfBirth),
-          photoUrl: this.clean(dto.photoUrl),
+          ...(dto.photoAssetId
+            ? { photoAssetId: dto.photoAssetId, photoUrl: null }
+            : { photoUrl: this.cleanHostedUrl(dto.photoUrl), photoAssetId: null }),
           emergencyContactName: this.clean(dto.emergencyContactName),
           emergencyContactPhone: this.clean(dto.emergencyContactPhone),
           dateOfJoining: appointmentDate ?? commencementDate,
@@ -582,6 +607,8 @@ export class StaffService {
         : null;
     }
 
+    if (dto.photoAssetId) await this.storage.bindAsset(schoolId, dto.photoAssetId, 'STAFF_PHOTO', { id: actorId });
+    const previousPhotoAssetId = (await this.prisma.staff.findFirst({ where: { id, schoolId }, select: { photoAssetId: true } }))?.photoAssetId;
     const details = this.buildUpdateDetails(dto);
 
     if (dto.phone !== undefined && details.phone && !isValidPhone(details.phone as string)) {
@@ -617,6 +644,9 @@ export class StaffService {
       include: { department: true, position: true, user: true },
     });
 
+    if (previousPhotoAssetId && previousPhotoAssetId !== updated.photoAssetId) {
+      await this.storage.retireIfUnreferenced(schoolId, previousPhotoAssetId);
+    }
     await this.audit.log({
       userId: actorId,
       schoolId,

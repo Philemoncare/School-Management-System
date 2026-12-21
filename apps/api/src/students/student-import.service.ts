@@ -687,7 +687,9 @@ export class StudentImportService {
   private normalizePhotoUrl(value: unknown): string | null {
     const raw = text(value);
     if (!raw) return null;
-    if (/^https?:\/\//i.test(raw) || /^data:image\//i.test(raw)) {
+    // Inline base64 images are not stored in the database; photos must be
+    // uploaded to object storage and referenced by asset id.
+    if (/^https?:\/\//i.test(raw)) {
       return raw.length <= 2_000_000 ? raw : null;
     }
     return null;
