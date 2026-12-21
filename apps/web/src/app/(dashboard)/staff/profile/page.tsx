@@ -139,7 +139,7 @@ export default function StaffOwnProfile() {
             <InfoField icon={<Briefcase size={14} />} label="Employment type" value={formatValue(staff.employmentType)} />
             <InfoField icon={<Calendar size={14} />} label="Commencement date" value={formatDate(staff.commencementDate)} />
             <InfoField icon={<Calendar size={14} />} label="Contract end date" value={formatDate(staff.contractEndDate)} />
-            <InfoField icon={<ShieldCheck size={14} />} label="Employment status" value={formatValue(staff.status, '—')} />
+            <InfoField icon={<ShieldCheck size={14} />} label="Employment status" value={formatValue(staff.status, '-')} />
             <InfoField
               icon={<ShieldCheck size={14} />}
               label="Login account status"
@@ -155,9 +155,9 @@ export default function StaffOwnProfile() {
             <AlertTriangle size={16} className="text-terracotta-600" /> Emergency contact
           </h3>
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-            <InfoField icon={<User size={14} />} label="Name" value={formatValue(staff.emergencyContactName, '—')} />
-            <InfoField icon={<Phone size={14} />} label="Phone" value={formatValue(staff.emergencyContactPhone, '—')} />
-            <InfoField icon={<ShieldCheck size={14} />} label="Relationship" value={formatValue(staff.emergencyContactRelationship, '—')} />
+            <InfoField icon={<User size={14} />} label="Name" value={formatValue(staff.emergencyContactName, '-')} />
+            <InfoField icon={<Phone size={14} />} label="Phone" value={formatValue(staff.emergencyContactPhone, '-')} />
+            <InfoField icon={<ShieldCheck size={14} />} label="Relationship" value={formatValue(staff.emergencyContactRelationship, '-')} />
           </div>
         </section>
       ) : null}

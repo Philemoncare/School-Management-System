@@ -194,7 +194,7 @@ export default function NewInventoryItemPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[11px] font-medium text-warm-500">
                   {categories.length === 0 && !loadingCategories
-                    ? 'No categories yet — create one to continue.'
+                    ? 'No categories yet - create one to continue.'
                     : `${categories.length} categor${categories.length === 1 ? 'y' : 'ies'} available.`}
                 </p>
                 <Button

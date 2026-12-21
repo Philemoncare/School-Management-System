@@ -146,7 +146,7 @@ export class SearchService {
 
   /**
    * Type-ahead titles. Suggestions are drawn from the same school-wide index
-   * as global search, so they must go through the identical role filter —
+   * as global search, so they must go through the identical role filter -
    * otherwise a student could enumerate every student, invoice and staff title
    * in the school one prefix at a time.
    */
@@ -298,7 +298,7 @@ export class SearchService {
 
     // Announcements and conversations are indexed with their full body and
     // participant names, so every non-manager role is narrowed to the records
-    // it is actually entitled to read — not only students.
+    // it is actually entitled to read - not only students.
     const [visibleAnnouncements, ownConversations, teacherScope] = await Promise.all([
       this.visibleAnnouncementIds(schoolId, userId, names),
       this.ownConversationIds(schoolId, userId),

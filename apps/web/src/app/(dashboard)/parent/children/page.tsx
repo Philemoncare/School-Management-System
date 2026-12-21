@@ -99,7 +99,7 @@ function ChildCard({ child, onSelect }: { child: any; onSelect: () => void }) {
           </div>
           <div className="flex items-center gap-3 text-warm-500">
             <UserCheck size={16} className="shrink-0" />
-            <span className="truncate text-sm font-medium">Student No: {child.studentNumber || '—'}</span>
+            <span className="truncate text-sm font-medium">Student No: {child.studentNumber || '-'}</span>
           </div>
         </div>
 

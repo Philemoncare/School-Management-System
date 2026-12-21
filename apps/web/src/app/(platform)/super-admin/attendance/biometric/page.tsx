@@ -133,7 +133,7 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 function fmt(value?: string | null) {
-  return value ? new Date(value).toLocaleString() : '—';
+  return value ? new Date(value).toLocaleString() : '-';
 }
 
 export default function SuperAdminBiometricPage() {
@@ -376,9 +376,9 @@ export default function SuperAdminBiometricPage() {
                 Schools covered
               </p>
               <p className="mt-1 text-3xl font-black text-charcoal-900">
-                {overview?.schools?.withDevices ?? '—'}
+                {overview?.schools?.withDevices ?? '-'}
                 <span className="ml-1 text-sm font-bold text-warm-400">
-                  / {overview?.schools?.total ?? '—'}
+                  / {overview?.schools?.total ?? '-'}
                 </span>
               </p>
               <p className="mt-2 text-[11px] font-medium text-warm-500">
@@ -390,7 +390,7 @@ export default function SuperAdminBiometricPage() {
                 Device events (24h)
               </p>
               <p className="mt-1 text-3xl font-black text-charcoal-900">
-                {overview?.punchesLast24h ?? '—'}
+                {overview?.punchesLast24h ?? '-'}
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {Object.entries(overview?.punchStatusLast24h || {}).map(([status, count]) => (
@@ -410,7 +410,7 @@ export default function SuperAdminBiometricPage() {
                 Active devices
               </p>
               <p className="mt-1 text-3xl font-black text-charcoal-900">
-                {deviceStats?.active ?? '—'}
+                {deviceStats?.active ?? '-'}
               </p>
               <p className="mt-2 text-[11px] font-medium text-warm-500">
                 Online when the device has synchronised within {integration?.onlineWindowMinutes ?? 15} minutes.
@@ -558,8 +558,8 @@ export default function SuperAdminBiometricPage() {
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      <p className="text-xs font-semibold text-warm-700">{device.model || '—'}</p>
-                      <p className="text-[10px] font-medium text-warm-400">{device.protocol || '—'}</p>
+                      <p className="text-xs font-semibold text-warm-700">{device.model || '-'}</p>
+                      <p className="text-[10px] font-medium text-warm-400">{device.protocol || '-'}</p>
                     </td>
                     <td className="px-4 py-3">
                       <span
@@ -596,7 +596,7 @@ export default function SuperAdminBiometricPage() {
                           </p>
                         </>
                       ) : (
-                        <span className="text-warm-300">—</span>
+                        <span className="text-warm-300">-</span>
                       )}
                     </td>
                     <td className="px-4 py-3 text-[11px] font-semibold text-warm-600">
@@ -693,9 +693,9 @@ export default function SuperAdminBiometricPage() {
                         {fmt(log.createdAt)}
                       </td>
                       <td className="px-4 py-2.5">
-                        <p className="text-xs font-bold text-charcoal-900">{log.school?.name || '—'}</p>
+                        <p className="text-xs font-bold text-charcoal-900">{log.school?.name || '-'}</p>
                         <p className="text-[10px] font-medium text-warm-400">
-                          {log.device?.name || '—'} {log.device?.serialNumber ? `· ${log.device.serialNumber}` : ''}
+                          {log.device?.name || '-'} {log.device?.serialNumber ? `· ${log.device.serialNumber}` : ''}
                         </p>
                       </td>
                       <td className="px-4 py-2.5 text-[11px] font-semibold text-warm-700">
@@ -715,7 +715,7 @@ export default function SuperAdminBiometricPage() {
                         {log.recordsFailed ?? 0} failed
                       </td>
                       <td className="max-w-[280px] px-4 py-2.5 text-[11px] font-medium text-warm-600">
-                        {log.message || '—'}
+                        {log.message || '-'}
                       </td>
                     </tr>
                   ))}
@@ -733,7 +733,7 @@ export default function SuperAdminBiometricPage() {
 
           <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
             <div className="border-b border-warm-100 bg-ivory-50/50 px-5 py-3 text-xs font-extrabold uppercase tracking-wider text-warm-500">
-              Device events (mapping ID and timestamp only — no fingerprint images)
+              Device events (mapping ID and timestamp only - no fingerprint images)
             </div>
             <div className="max-h-[360px] overflow-auto">
               <table className="min-w-full divide-y divide-warm-100 text-sm">
@@ -754,9 +754,9 @@ export default function SuperAdminBiometricPage() {
                         {fmt(punch.punchedAt)}
                       </td>
                       <td className="px-4 py-2.5">
-                        <p className="text-xs font-bold text-charcoal-900">{punch.school?.name || '—'}</p>
+                        <p className="text-xs font-bold text-charcoal-900">{punch.school?.name || '-'}</p>
                         <p className="text-[10px] font-medium text-warm-400">
-                          {punch.device?.name || '—'}
+                          {punch.device?.name || '-'}
                         </p>
                       </td>
                       <td className="px-4 py-2.5 font-mono text-[11px] font-semibold text-warm-700">
@@ -765,7 +765,7 @@ export default function SuperAdminBiometricPage() {
                       <td className="px-4 py-2.5 text-[11px] font-semibold text-warm-700">
                         {punch.student
                           ? `${punch.student.firstName} ${punch.student.lastName} (${punch.student.studentNumber})`
-                          : '—'}
+                          : '-'}
                       </td>
                       <td className="px-4 py-2.5">
                         <span
@@ -777,7 +777,7 @@ export default function SuperAdminBiometricPage() {
                         </span>
                       </td>
                       <td className="max-w-[260px] px-4 py-2.5 text-[11px] font-medium text-warm-600">
-                        {punch.lastError || punch.error || '—'}
+                        {punch.lastError || punch.error || '-'}
                       </td>
                     </tr>
                   ))}
@@ -1071,13 +1071,13 @@ export default function SuperAdminBiometricPage() {
                         {school.name}
                       </td>
                       <td className="px-2 py-2 text-xs font-medium text-warm-600">
-                        {school.timezone || '—'}
+                        {school.timezone || '-'}
                       </td>
                       <td className="px-2 py-2 text-xs font-medium text-warm-600">
-                        {school.attendanceStartTime || '—'}
+                        {school.attendanceStartTime || '-'}
                       </td>
                       <td className="px-2 py-2 text-xs font-medium text-warm-600">
-                        {school.attendanceDeadlineTime || '—'}
+                        {school.attendanceDeadlineTime || '-'}
                       </td>
                       <td className="px-2 py-2 text-xs font-medium text-warm-600">
                         {school.attendanceAutoAbsentEnabled ? 'Enabled' : 'Off'}
@@ -1121,7 +1121,7 @@ export default function SuperAdminBiometricPage() {
               </p>
               <p>
                 <span className="font-extrabold uppercase text-warm-400">Model:</span>{' '}
-                <span className="font-semibold text-charcoal-900">{detail.model || '—'}</span>
+                <span className="font-semibold text-charcoal-900">{detail.model || '-'}</span>
               </p>
               <p>
                 <span className="font-extrabold uppercase text-warm-400">Token hint:</span>{' '}
@@ -1150,7 +1150,7 @@ export default function SuperAdminBiometricPage() {
                         {log.event}{' '}
                         <span className="font-semibold text-warm-500">· {log.status}</span>
                       </p>
-                      <p className="font-medium text-warm-500">{log.message || '—'}</p>
+                      <p className="font-medium text-warm-500">{log.message || '-'}</p>
                     </div>
                     <span className="shrink-0 font-semibold text-warm-400">{fmt(log.createdAt)}</span>
                   </div>
@@ -1209,7 +1209,7 @@ function StatTile({
   return (
     <div className="rounded-2xl border border-warm-200 bg-card p-4 shadow-sm">
       <p className="text-[10px] font-extrabold uppercase tracking-wider text-warm-400">{label}</p>
-      <p className={`mt-1 text-2xl font-black ${tone}`}>{value ?? '—'}</p>
+      <p className={`mt-1 text-2xl font-black ${tone}`}>{value ?? '-'}</p>
     </div>
   );
 }

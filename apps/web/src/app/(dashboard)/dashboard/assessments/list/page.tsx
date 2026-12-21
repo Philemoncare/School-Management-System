@@ -46,7 +46,7 @@ import {
 } from 'lucide-react';
 
 const PAGE_SIZE = 10;
-const NOT_PROVIDED = '—';
+const NOT_PROVIDED = '-';
 
 /**
  * Mirrors `EDITABLE_STATUSES` in apps/api/src/assessments/assessments.service.ts
@@ -577,7 +577,7 @@ export default function AssessmentsListPage() {
           onClose={() => setPending(null)}
           onConfirm={() => void runStatusAction(pending.action, pending.assessment)}
           title={ACTION_COPY[pending.action].title}
-          description={`${pending.assessment.name} — ${ACTION_COPY[pending.action].description}`}
+          description={`${pending.assessment.name} - ${ACTION_COPY[pending.action].description}`}
           confirmLabel={ACTION_COPY[pending.action].confirmLabel}
           isLoading={busyId === pending.assessment.id}
         />
@@ -963,7 +963,7 @@ function AssessmentFormModal({
                   disabled={!form.classId || availableSubjects.length === 0}
                   helperText={
                     form.classId && classSubjectIds && classSubjectIds.length === 0
-                      ? 'This class has no assigned subjects yet — showing every active subject.'
+                      ? 'This class has no assigned subjects yet - showing every active subject.'
                       : undefined
                   }
                   onChange={(event) => setForm({ ...form, subjectId: event.target.value })}

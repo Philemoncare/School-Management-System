@@ -226,7 +226,7 @@ export class FinanceService {
 
       if (dto.allocations) {
         for (const alloc of dto.allocations) {
-          const invoice = await tx.invoice.findUnique({ where: { id: alloc.invoiceId } });
+          const invoice = await tx.invoice.findFirst({ where: { id: alloc.invoiceId, schoolId } });
           if (!invoice) continue;
 
           const allocAmount = new Prisma.Decimal(alloc.amount);

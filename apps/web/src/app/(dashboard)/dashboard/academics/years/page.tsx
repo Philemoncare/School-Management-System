@@ -78,7 +78,7 @@ const TERM_STATUSES = [
 ];
 
 const formatDate = (value?: string | null) =>
-  value ? new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '—';
+  value ? new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '-';
 
 const toInputDate = (value?: string | null) =>
   value ? new Date(value).toISOString().slice(0, 10) : '';
@@ -281,7 +281,7 @@ export default function AcademicYearsPage() {
                           {year.code}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-muted-foreground">
-                          {formatDate(year.startDate)} – {formatDate(year.endDate)}
+                          {formatDate(year.startDate)} - {formatDate(year.endDate)}
                         </TableCell>
                         <TableCell>
                           <span className="inline-flex items-center gap-1.5 text-sm text-foreground">
@@ -634,7 +634,7 @@ function TermsModal({
         isOpen
         onClose={onClose}
         title={`Terms · ${year.name}`}
-        description={`${formatDate(year.startDate)} – ${formatDate(year.endDate)}. Term dates must fall inside the academic year and cannot overlap.`}
+        description={`${formatDate(year.startDate)} - ${formatDate(year.endDate)}. Term dates must fall inside the academic year and cannot overlap.`}
         size="xl"
       >
         <div className="space-y-5">
@@ -680,7 +680,7 @@ function TermsModal({
                           {term.code}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-muted-foreground">
-                          {formatDate(term.startDate)} – {formatDate(term.endDate)}
+                          {formatDate(term.startDate)} - {formatDate(term.endDate)}
                         </TableCell>
                         <TableCell>
                           <StatusBadge status={term.status} />
@@ -696,7 +696,7 @@ function TermsModal({
                               Edit
                             </Button>
                           ) : (
-                            <span className="text-sm text-muted-foreground">—</span>
+                            <span className="text-sm text-muted-foreground">-</span>
                           )}
                         </TableCell>
                       </TableRow>

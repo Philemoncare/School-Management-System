@@ -25,7 +25,7 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 function formatDate(value: unknown) {
-  if (!value) return '—';
+  if (!value) return '-';
   try {
     return new Date(String(value)).toLocaleDateString(undefined, {
       day: 'numeric',
@@ -33,7 +33,7 @@ function formatDate(value: unknown) {
       year: 'numeric',
     });
   } catch {
-    return '—';
+    return '-';
   }
 }
 

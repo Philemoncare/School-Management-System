@@ -589,7 +589,7 @@ export default function SchoolDetailPage() {
                 </span>
                 {smsBalance === 0 && (
                   <span className="text-xs font-bold text-terracotta-600 bg-terracotta-50 px-2 py-1 rounded">
-                    No credits — SMS sending disabled
+                    No credits - SMS sending disabled
                   </span>
                 )}
                 {smsBalance > 0 && smsBalance < 10 && (
@@ -831,7 +831,7 @@ export default function SchoolDetailPage() {
             <option value="">Select a package</option>
             {smsPackages.map((pkg) => (
               <option key={pkg.id} value={pkg.id}>
-                {pkg.name} ({pkg.code}) — {pkg.credits} credits @ {pkg.currency} {Number(pkg.price).toFixed(2)}
+                {pkg.name} ({pkg.code}) - {pkg.credits} credits @ {pkg.currency} {Number(pkg.price).toFixed(2)}
               </option>
             ))}
           </Select>

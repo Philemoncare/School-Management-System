@@ -114,7 +114,7 @@ export function FeeCategoryModal({ category, onClose, onSaved }: Props) {
             onChange={(event) => setForm({ ...form, isActive: event.target.checked })}
           />
           <span className="text-xs font-medium text-warm-600">
-            Active — available when creating fee items and invoices.
+            Active - available when creating fee items and invoices.
           </span>
         </label>
       </form>

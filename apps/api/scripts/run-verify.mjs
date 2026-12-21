@@ -19,7 +19,7 @@ require('dotenv').config({ path: join(dirname(fileURLToPath(import.meta.url)), '
 const PORT = Number(process.env.PORT || 4000);
 const PROBE_URL = `http://127.0.0.1:${PORT}/api/v1/super-admin/dashboard/metrics`;
 
-// If something is already listening, it may be an older build — verifying it
+// If something is already listening, it may be an older build - verifying it
 // would produce a green result about code that is no longer on disk.
 const preexisting = await fetch(PROBE_URL).catch(() => null);
 if (preexisting && !process.env.ALLOW_EXISTING) {

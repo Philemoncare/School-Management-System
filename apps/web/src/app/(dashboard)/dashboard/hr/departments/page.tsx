@@ -79,7 +79,7 @@ function personName(person: any) {
 }
 
 function percent(value: unknown) {
-  return value == null ? '—' : `${value}%`;
+  return value == null ? '-' : `${value}%`;
 }
 
 export default function DepartmentsPage() {
@@ -773,14 +773,14 @@ export default function DepartmentsPage() {
                               <TableCell>
                                 <p className="font-medium text-foreground">{personName(member)}</p>
                                 <p className="text-xs text-muted-foreground">
-                                  {member.employeeId || '—'}
+                                  {member.employeeId || '-'}
                                 </p>
                               </TableCell>
                               <TableCell className="text-muted-foreground">
                                 {member.memberType === 'TEACHER' ? 'Teacher' : 'Staff'}
                               </TableCell>
                               <TableCell className="text-muted-foreground">
-                                {member.specialization || member.designation || '—'}
+                                {member.specialization || member.designation || '-'}
                               </TableCell>
                               <TableCell>
                                 <StatusBadge status={member.status} />

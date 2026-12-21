@@ -79,9 +79,9 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
@@ -1172,8 +1172,8 @@ export default function StudentIdCardsPage() {
               </p>
               <p className="mt-1 text-forest-700">
                 Every card&apos;s QR code points to a public verification page that displays the
-                student&apos;s ID card details — photo, name, student number, class, academic year,
-                gender, card number, issue/expiry dates and card status — never contact details,
+                student&apos;s ID card details - photo, name, student number, class, academic year,
+                gender, card number, issue/expiry dates and card status - never contact details,
                 guardian information or academic records.
               </p>
             </div>

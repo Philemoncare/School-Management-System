@@ -291,7 +291,7 @@ export default function InventoryItemPage() {
                         {balance.location?.name ?? 'Unknown location'}
                       </p>
                       <p className="font-mono text-[11px] font-semibold uppercase text-warm-400">
-                        {balance.location?.code ?? '—'}
+                        {balance.location?.code ?? '-'}
                       </p>
                     </td>
                     <td className="px-4 py-3.5 text-sm font-bold text-charcoal-900 sm:px-6">

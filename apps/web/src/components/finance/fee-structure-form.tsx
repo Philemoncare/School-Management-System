@@ -230,7 +230,7 @@ export function FeeStructureForm({ structure, onSaved, onCancel }: Props) {
       <Input
         label="Fee item name *"
         required
-        placeholder="e.g. Term 1 Tuition — JHS 1"
+        placeholder="e.g. Term 1 Tuition - JHS 1"
         value={form.name}
         onChange={(event) => setForm({ ...form, name: event.target.value })}
       />
@@ -274,7 +274,7 @@ export function FeeStructureForm({ structure, onSaved, onCancel }: Props) {
             loadingTerms
               ? 'Loading terms…'
               : form.academicYearId && terms.length === 0
-                ? 'No terms defined for this year — the fee applies to the full year.'
+                ? 'No terms defined for this year - the fee applies to the full year.'
                 : 'Leave blank to bill across the full year.'
           }
           options={[
@@ -340,7 +340,7 @@ export function FeeStructureForm({ structure, onSaved, onCancel }: Props) {
           onChange={(event) => setForm({ ...form, isMandatory: event.target.checked })}
         />
         <span className="text-xs font-medium text-warm-600">
-          Mandatory fee — this item is expected from every student in scope.
+          Mandatory fee - this item is expected from every student in scope.
         </span>
       </label>
 

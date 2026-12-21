@@ -2,7 +2,7 @@ import "./globals.css";
 import { AuthProvider } from "../context/auth-context";
 
 export const metadata = {
-  title: "SchooMA — School Operations",
+  title: "SchooMA - School Operations",
   description:
     "SchooMA is a school operating system for admissions, academics, fees, communication and daily operations.",
 };

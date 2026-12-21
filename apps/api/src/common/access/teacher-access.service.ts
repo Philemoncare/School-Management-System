@@ -37,6 +37,8 @@ export interface AssignmentTarget {
   classId?: string | null;
   sectionId?: string | null;
   subjectId?: string | null;
+  academicYearId?: string | null;
+  termId?: string | null;
 }
 
 /**
@@ -73,7 +75,7 @@ export class TeacherAccessService {
 
     // A school admin can explicitly grant a teacher whole-school performance
     // access without promoting them to a manager role (see spec 2.D). This is
-    // checked against the school-scoped Role/RolePermission rows only — never
+    // checked against the school-scoped Role/RolePermission rows only - never
     // inferred from the role name alone.
     let hasWholeSchoolPerformanceGrant = false;
     if (isTeacher && !isManager && actorId) {
@@ -149,7 +151,9 @@ export class TeacherAccessService {
       (a) =>
         (!target.classId || a.classId === target.classId) &&
         (!target.subjectId || a.subjectId === target.subjectId) &&
-        (!target.sectionId || a.sectionId === target.sectionId),
+        (!target.sectionId || a.sectionId === target.sectionId) &&
+        (!target.academicYearId || a.academicYearId === target.academicYearId) &&
+        (!target.termId || a.termId === null || a.termId === target.termId),
     );
   }
 
@@ -168,6 +172,7 @@ export class TeacherAccessService {
     scope: TeacherScope,
     studentId: string,
     message = 'You can only access students in classes assigned to you.',
+    options?: { academicYearId?: string | null; termId?: string | null },
   ) {
     if (scope.unrestricted) return;
     if (scope.sectionIds.length === 0) throw new ForbiddenException(message);
@@ -176,10 +181,23 @@ export class TeacherAccessService {
         schoolId,
         studentId,
         sectionId: { in: scope.sectionIds },
+        ...(options?.academicYearId ? { academicYearId: options.academicYearId } : {}),
       },
-      select: { id: true },
+      select: { id: true, sectionId: true, classId: true, academicYearId: true },
     });
     if (!enrollment) throw new ForbiddenException(message);
+    // Confirm the enrollment is covered by an assignment for the same year
+    // (and term when the calling context is term-scoped), not merely a section
+    // id that happens to be reused by an assignment from another period.
+    const yearMatches = !options?.academicYearId || enrollment.academicYearId === options.academicYearId;
+    const assignmentMatches = scope.assignments.some(
+      (a) =>
+        a.sectionId === enrollment.sectionId &&
+        a.classId === enrollment.classId &&
+        (!options?.academicYearId || a.academicYearId === options.academicYearId) &&
+        (!options?.termId || a.termId === null || a.termId === options.termId),
+    );
+    if (!yearMatches || !assignmentMatches) throw new ForbiddenException(message);
   }
 
   private async hasPermission(schoolId: string, userId: string, permissionName: string): Promise<boolean> {

@@ -10,7 +10,7 @@ interface CardProps {
   hoverable?: boolean;
   /**
    * `default` is the standard raised surface. `plain` drops the shadow for
-   * dense layouts — use it for tables and lists that should not read as cards.
+   * dense layouts - use it for tables and lists that should not read as cards.
    */
   variant?: "default" | "plain";
 }

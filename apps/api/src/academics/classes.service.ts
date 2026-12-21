@@ -101,6 +101,14 @@ export class ClassesService {
       }
     }
 
+    // Verify the class belongs to this school before updating
+    const verification = await this.prisma.class.findFirst({
+      where: { id, schoolId },
+    });
+    if (!verification) {
+      throw new NotFoundException('Class not found in this school');
+    }
+
     const updated = await this.prisma.class.update({
       where: { id },
       data: {

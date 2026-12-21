@@ -657,7 +657,7 @@ export function CommunicationComposer({
             <div>
               <h2 className="text-base font-bold leading-tight text-charcoal-900">{heading}</h2>
               <p className="text-[11px] font-medium text-warm-500">
-                Step {step} of 3 —{' '}
+                Step {step} of 3 -{' '}
                 {step === 1 ? 'Audience & Channels' : step === 2 ? 'Message Content' : 'Review & Dispatch'}
               </p>
             </div>
@@ -1231,7 +1231,7 @@ export function CommunicationComposer({
                   Broadcast summary
                 </h4>
                 <div className="divide-y divide-warm-100 text-xs">
-                  <SummaryItem label="Title" value={formData.title || (isGuardianAudience ? 'Guardian Message' : '—')} />
+                  <SummaryItem label="Title" value={formData.title || (isGuardianAudience ? 'Guardian Message' : '-')} />
                   <SummaryItem
                     label="Audience"
                     value={AUDIENCE_LABELS[formData.audienceConfig.type] ?? formData.audienceConfig.type}

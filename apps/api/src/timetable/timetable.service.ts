@@ -8,7 +8,8 @@ import {
   CreateTimetableEntryDto,
   CreateTimetableVersionDto,
   CreateSubstitutionDto,
-  CreateCalendarEventDto
+  CreateCalendarEventDto,
+  UpdateCalendarEventDto
 } from './dto/timetable.dto';
 
 @Injectable()
@@ -649,6 +650,89 @@ export class TimetableService {
       where: { schoolId, academicYearId },
       orderBy: { startDate: 'asc' }
     });
+  }
+
+  async updateCalendarEvent(schoolId: string, eventId: string, dto: UpdateCalendarEventDto, actorId: string) {
+    const event = await this.prisma.academicCalendar.findFirst({
+      where: { id: eventId, schoolId },
+    });
+    if (!event) {
+      throw new NotFoundException('Calendar event not found.');
+    }
+
+    if (dto.academicYearId) {
+      const year = await this.prisma.academicYear.findFirst({
+        where: { id: dto.academicYearId, schoolId },
+        select: { id: true },
+      });
+      if (!year) throw new BadRequestException('Select an academic year from this school.');
+    }
+
+    if (dto.termId) {
+      const yearId = dto.academicYearId || event.academicYearId;
+      const term = await this.prisma.term.findFirst({
+        where: { id: dto.termId, academicYearId: yearId },
+        select: { id: true },
+      });
+      if (!term) throw new BadRequestException('Select a term that belongs to the academic year.');
+    }
+
+    const startDate = dto.startDate instanceof Date ? dto.startDate : dto.startDate ? new Date(String(dto.startDate)) : undefined;
+    const endDate = dto.endDate instanceof Date ? dto.endDate : dto.endDate ? new Date(String(dto.endDate)) : undefined;
+    if (startDate && Number.isNaN(startDate.getTime())) throw new BadRequestException('Enter a valid start date.');
+    if (endDate && Number.isNaN(endDate.getTime())) throw new BadRequestException('Enter a valid end date.');
+
+    const effectiveEnd = endDate || event.endDate;
+    const effectiveStart = startDate || event.startDate;
+    if (effectiveEnd < effectiveStart) {
+      throw new BadRequestException('The event cannot end before it starts.');
+    }
+
+    const updated = await this.prisma.academicCalendar.update({
+      where: { id: eventId },
+      data: {
+        ...(dto.academicYearId ? { academicYearId: dto.academicYearId } : {}),
+        ...(dto.termId !== undefined ? { termId: dto.termId || null } : {}),
+        ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
+        ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
+        ...(startDate ? { startDate } : {}),
+        ...(endDate ? { endDate } : {}),
+        ...(dto.type ? { type: dto.type } : {}),
+      },
+    });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'CALENDAR_EVENT_UPDATED',
+      module: 'TIMETABLE',
+      resourceId: eventId,
+      metadata: { title: updated.title, type: updated.type },
+    });
+
+    return updated;
+  }
+
+  async deleteCalendarEvent(schoolId: string, eventId: string, actorId: string) {
+    const event = await this.prisma.academicCalendar.findFirst({
+      where: { id: eventId, schoolId },
+    });
+    if (!event) {
+      throw new NotFoundException('Calendar event not found.');
+    }
+
+    await this.prisma.academicCalendar.delete({ where: { id: eventId } });
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'CALENDAR_EVENT_DELETED',
+      module: 'TIMETABLE',
+      resourceId: eventId,
+      metadata: { title: event.title, type: event.type },
+    });
+
+    return { deleted: true };
   }
 
   // Dashboard Metrics

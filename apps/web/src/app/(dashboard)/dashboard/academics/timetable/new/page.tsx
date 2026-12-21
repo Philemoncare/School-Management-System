@@ -348,7 +348,7 @@ export default function NewTimetableEntryPage() {
       if (!samePeriod && !timesOverlap(form.startTime, form.endTime, entry.startTime, entry.endTime)) {
         continue;
       }
-      const when = `${DAY_NAMES[Number(entry.dayOfWeek)]} ${entry.startTime}–${entry.endTime}`;
+      const when = `${DAY_NAMES[Number(entry.dayOfWeek)]} ${entry.startTime}-${entry.endTime}`;
       if (form.teacherId && entry.teacherId === form.teacherId) {
         found.push(
           `${teacherName(entry.teacher as NamedOption)} already teaches ${
@@ -527,7 +527,7 @@ export default function NewTimetableEntryPage() {
                       { value: '', label: periods.length ? 'Custom time' : 'No bell schedule' },
                       ...periods.map((period) => ({
                         value: period.id,
-                        label: `${period.name ?? 'Period'} (${period.startTime}–${period.endTime})`,
+                        label: `${period.name ?? 'Period'} (${period.startTime}-${period.endTime})`,
                       })),
                     ]}
                     helperText="Choosing a period fills in its start and end time."
@@ -616,7 +616,7 @@ export default function NewTimetableEntryPage() {
                     }))}
                     helperText={
                       form.classId && classSubjectIds && classSubjectIds.length === 0
-                        ? 'This class has no subject allocations yet — showing every active subject.'
+                        ? 'This class has no subject allocations yet - showing every active subject.'
                         : undefined
                     }
                     onChange={(event) => setForm({ ...form, subjectId: event.target.value })}

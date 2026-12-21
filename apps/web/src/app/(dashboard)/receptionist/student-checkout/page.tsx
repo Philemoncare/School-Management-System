@@ -209,7 +209,7 @@ export default function StudentCheckoutPage() {
                       {new Date(checkout.checkedOutAt).toLocaleString()}
                     </td>
                     <td className="max-w-xs px-4 py-3.5 text-[11px] text-warm-500 sm:px-6">
-                      {checkout.notes || '—'}
+                      {checkout.notes || '-'}
                     </td>
                   </tr>
                 ))}

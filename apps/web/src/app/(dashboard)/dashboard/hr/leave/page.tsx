@@ -56,7 +56,7 @@ interface LeaveType {
 function formatDate(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? '—'
+    ? '-'
     : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
@@ -326,7 +326,7 @@ export default function LeaveManagementPage() {
                               {request.leaveType?.name || 'Leave'}
                             </p>
                             <p className="text-xs text-muted-foreground">
-                              {formatDate(request.startDate)} – {formatDate(request.endDate)} ·{' '}
+                              {formatDate(request.startDate)} - {formatDate(request.endDate)} ·{' '}
                               {request.totalDays} day{request.totalDays === 1 ? '' : 's'}
                             </p>
                           </TableCell>
@@ -488,7 +488,7 @@ export default function LeaveManagementPage() {
         {rejecting && employeeOf(rejecting) && (
           <p className="text-sm text-muted-foreground">
             {employeeOf(rejecting)?.firstName} {employeeOf(rejecting)?.lastName} ·{' '}
-            {formatDate(rejecting.startDate)} – {formatDate(rejecting.endDate)}
+            {formatDate(rejecting.startDate)} - {formatDate(rejecting.endDate)}
           </p>
         )}
         <Textarea

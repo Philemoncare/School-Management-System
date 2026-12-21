@@ -52,9 +52,9 @@ const STATUS_STYLES: Record<string, string> = {
 const LIFECYCLE_STATUSES = ['ACTIVE', 'SUSPENDED', 'WITHDRAWN', 'GRADUATED', 'TRANSFERRED'];
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
@@ -510,7 +510,7 @@ export default function StudentProfilePage() {
                         {enrollment.section ? ` · ${enrollment.section.name}` : ''}
                       </p>
                       <p className="text-xs text-warm-500">
-                        {enrollment.academicYear?.name ?? '—'}
+                        {enrollment.academicYear?.name ?? '-'}
                         {enrollment.term?.name ? ` · ${enrollment.term.name}` : ''}
                       </p>
                     </div>
@@ -635,10 +635,10 @@ export default function StudentProfilePage() {
               <Detail label="Date of birth" value={formatDate(student.dateOfBirth)} />
               <Detail label="Admission date" value={formatDate(student.admissionDate)} />
               <Detail label="Student number" value={student.studentNumber} mono />
-              <Detail label="Admission number" value={student.admissionNumber || '—'} mono />
+              <Detail label="Admission number" value={student.admissionNumber || '-'} mono />
               <Detail label="Linked account" value={student.user?.email || 'No portal account'} />
-              <Detail label="Account status" value={student.user ? (student.user.isActive ? 'Active' : 'Suspended') : '—'} />
-              <Detail label="Gender" value={student.gender || '—'} />
+              <Detail label="Account status" value={student.user ? (student.user.isActive ? 'Active' : 'Suspended') : '-'} />
+              <Detail label="Gender" value={student.gender || '-'} />
               <Detail label="Created" value={formatDate(student.createdAt)} />
             </dl>
           </section>
@@ -664,10 +664,10 @@ export default function StudentProfilePage() {
                   <tbody className="divide-y divide-warm-100">
                     {results.subjects.map((result: any) => (
                       <tr key={result.id}>
-                        <td className="px-3 py-2.5 font-semibold text-charcoal-900">{result.subject?.name ?? '—'}</td>
+                        <td className="px-3 py-2.5 font-semibold text-charcoal-900">{result.subject?.name ?? '-'}</td>
                         <td className="px-3 py-2.5">{Number(result.percentage).toFixed(1)}%</td>
                         <td className="px-3 py-2.5">{result.grade}</td>
-                        <td className="px-3 py-2.5 text-warm-600">{result.remark || '—'}</td>
+                        <td className="px-3 py-2.5 text-warm-600">{result.remark || '-'}</td>
                         <td className="px-3 py-2.5 text-xs font-bold uppercase text-warm-600">{result.status}</td>
                       </tr>
                     ))}
@@ -1530,7 +1530,7 @@ function MoveClassModal({
         <p className="text-xs text-warm-500">
           Current placement:{' '}
           <strong>
-            {enrollment?.class?.name ?? '—'}
+            {enrollment?.class?.name ?? '-'}
             {enrollment?.section ? ` · ${enrollment.section.name}` : ''}
           </strong>
           . The current enrollment is marked as transferred and a new active enrollment is created

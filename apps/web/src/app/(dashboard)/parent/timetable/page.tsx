@@ -117,7 +117,7 @@ export default function ParentTimetable() {
                       <p className="text-xs font-bold text-charcoal-900">{entry.subject?.name || 'Subject'}</p>
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-warm-500">
                         <Clock size={12} />
-                        <span>{entry.startTime} – {entry.endTime}</span>
+                        <span>{entry.startTime} - {entry.endTime}</span>
                       </div>
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-warm-500">
                         <MapPin size={12} />

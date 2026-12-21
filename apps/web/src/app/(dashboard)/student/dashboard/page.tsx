@@ -236,7 +236,7 @@ export default function StudentDashboard() {
           <div className="bg-card p-4 sm:p-5">
             <p className="text-overline">Overall average</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
-              {summary.hasAcademicData ? formatPercent(summary.overallAverage, 1) : '—'}
+              {summary.hasAcademicData ? formatPercent(summary.overallAverage, 1) : '-'}
             </p>
             {summary.hasAcademicData ? (
               <div className="mt-1.5"><TrendPill direction={summary.trend} delta={summary.change} label={summary.trendLabel} /></div>
@@ -247,7 +247,7 @@ export default function StudentDashboard() {
           <div className="bg-card p-4 sm:p-5">
             <p className="text-overline">Attendance</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
-              {attendance.available ? formatPercent(attendance.rate, 1) : '—'}
+              {attendance.available ? formatPercent(attendance.rate, 1) : '-'}
             </p>
             <p className="mt-1 text-xs font-medium text-muted-foreground">
               {attendance.available ? `${attendance.present} present · ${attendance.late} late · ${attendance.absent} absent · ${attendance.excused} excused` : 'No attendance records yet'}
@@ -406,7 +406,7 @@ export default function StudentDashboard() {
                       </p>
                     </div>
                     <span className="rounded-control border border-border bg-muted px-2.5 py-1 text-xs font-medium tabular-nums text-foreground">
-                      {entry.startTime}–{entry.endTime}
+                      {entry.startTime}-{entry.endTime}
                     </span>
                   </li>
                 ))}
@@ -675,6 +675,6 @@ export default function StudentDashboard() {
 }
 
 function expression(value: number | null | undefined) {
-  if (value === null || value === undefined) return '—';
+  if (value === null || value === undefined) return '-';
   return Math.round(Number(value));
 }

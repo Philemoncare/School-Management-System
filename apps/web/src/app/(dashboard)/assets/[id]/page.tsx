@@ -133,9 +133,9 @@ const NON_ASSIGNABLE_STATUSES = ['ASSIGNED', 'DISPOSED'];
  * amount is shown without a symbol rather than with a guessed one.
  */
 function formatMoney(value: unknown, currency: string | null | undefined) {
-  if (value === null || value === undefined || value === '') return '—';
+  if (value === null || value === undefined || value === '') return '-';
   const amount = Number(value);
-  if (!Number.isFinite(amount)) return '—';
+  if (!Number.isFinite(amount)) return '-';
 
   const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
   if (code) {
@@ -144,7 +144,7 @@ function formatMoney(value: unknown, currency: string | null | undefined) {
         amount,
       );
     } catch {
-      // Not a currency code Intl understands — fall through to a plain amount.
+      // Not a currency code Intl understands - fall through to a plain amount.
     }
   }
 
@@ -155,9 +155,9 @@ function formatMoney(value: unknown, currency: string | null | undefined) {
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString();
 }
 
 function personName(person?: { firstName?: string | null; lastName?: string | null } | null) {
@@ -349,7 +349,7 @@ export default function AssetDetailPage() {
                 Serial number
               </dt>
               <dd className="mt-1 font-mono text-sm text-foreground">
-                {asset.serialNumber || '—'}
+                {asset.serialNumber || '-'}
               </dd>
             </div>
             <div>
@@ -365,14 +365,14 @@ export default function AssetDetailPage() {
               <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Supplier
               </dt>
-              <dd className="mt-1 text-sm text-foreground">{asset.supplier?.name || '—'}</dd>
+              <dd className="mt-1 text-sm text-foreground">{asset.supplier?.name || '-'}</dd>
             </div>
             <div>
               <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Linked inventory item
               </dt>
               <dd className="mt-1 text-sm text-foreground">
-                {asset.item?.name || '—'}
+                {asset.item?.name || '-'}
                 {asset.item?.code ? (
                   <span className="text-xs text-muted-foreground"> ({asset.item.code})</span>
                 ) : null}
@@ -383,7 +383,7 @@ export default function AssetDetailPage() {
                 Useful life
               </dt>
               <dd className="mt-1 text-sm text-foreground">
-                {asset.usefulLife ? `${asset.usefulLife} months` : '—'}
+                {asset.usefulLife ? `${asset.usefulLife} months` : '-'}
               </dd>
             </div>
           </dl>
@@ -486,7 +486,7 @@ export default function AssetDetailPage() {
                         </p>
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
-                        {assignment.location?.name || '—'}
+                        {assignment.location?.name || '-'}
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
                         {formatDate(assignment.assignmentDate)}
@@ -510,7 +510,7 @@ export default function AssetDetailPage() {
                         </span>
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
-                        {personName(assignment.issuedBy) || '—'}
+                        {personName(assignment.issuedBy) || '-'}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -574,7 +574,7 @@ export default function AssetDetailPage() {
                       </TableCell>
                       <TableCell align="right">
                         {entry.cost === null || entry.cost === undefined
-                          ? '—'
+                          ? '-'
                           : formatMoney(entry.cost, currency)}
                       </TableCell>
                     </TableRow>

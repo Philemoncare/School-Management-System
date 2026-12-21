@@ -97,16 +97,16 @@ function money(value: unknown, currency?: string | null) {
     try {
       return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(safe);
     } catch {
-      // Unknown ISO code — fall through to a plain amount.
+      // Unknown ISO code - fall through to a plain amount.
     }
   }
   return safe.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
@@ -503,7 +503,7 @@ export default function FinanceDashboardPage() {
                               )}
                             </TableCell>
                             <TableCell>
-                              {invoice.academicYear?.name ?? '—'}
+                              {invoice.academicYear?.name ?? '-'}
                               {invoice.term?.name ? ` · ${invoice.term.name}` : ''}
                             </TableCell>
                             <TableCell>{formatDate(invoice.dueDate)}</TableCell>

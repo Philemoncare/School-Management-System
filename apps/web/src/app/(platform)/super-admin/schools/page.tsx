@@ -587,7 +587,7 @@ export default function SuperAdminSchools() {
         } else {
           parts.push('SMS delivery failed');
         }
-        setNotice(`${school.name} is approved — ${parts.join('; ')}.`);
+        setNotice(`${school.name} is approved - ${parts.join('; ')}.`);
       } else {
         showFeedback('SUCCESS', `${school.name} status changed to ${status}.`, {
           title: 'School status updated',
@@ -656,7 +656,7 @@ export default function SuperAdminSchools() {
       }
 
       setNotice(
-        `${approvalTarget.name} is approved${parts.length ? ` — ${parts.join('; ')}` : ''}.`,
+        `${approvalTarget.name} is approved${parts.length ? ` - ${parts.join('; ')}` : ''}.`,
       );
       setApprovalTarget(null);
       await loadSchools();

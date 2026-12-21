@@ -5,6 +5,8 @@ import { AuditService } from '../audit/audit.service';
 import { StudentProgressService, ProgressFilters } from '../student-progress/student-progress.service';
 import { ReportCardService } from '../results/report-card.service';
 import { PdfService } from '../common/pdf/pdf.service';
+import { summarizeAttendanceRecords } from '../attendance/attendance-summary';
+import { parseDateKey } from '../attendance/biometric.utils';
 import { Prisma } from '@prisma/client';
 
 const RESOURCE_PREVIEWABLE_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg', '.gif', '.webp'];
@@ -500,9 +502,66 @@ export class StudentPortalService {
     const student = await this.studentAccess.getStudentProfile(userId, schoolId);
     return this.prisma.studentAttendance.findMany({
       where: { studentId: student.id, schoolId },
-      include: { session: { include: { subject: true } } },
+      include: {
+        session: {
+          include: {
+            subject: true,
+            class: { select: { id: true, name: true } },
+            section: { select: { id: true, name: true } },
+          },
+        },
+      },
       orderBy: { session: { date: 'desc' } },
     });
+  }
+
+  async getAttendanceSummary(userId: string, schoolId: string, filters: any = {}) {
+    const student = await this.studentAccess.getStudentProfile(userId, schoolId);
+    const dateFilter: any = {};
+    if (typeof filters.startDate === 'string' && filters.startDate.trim()) {
+      const start = parseDateKey(filters.startDate);
+      if (!Number.isNaN(start.getTime())) dateFilter.gte = start;
+    }
+    if (typeof filters.endDate === 'string' && filters.endDate.trim()) {
+      const end = parseDateKey(filters.endDate);
+      if (!Number.isNaN(end.getTime())) dateFilter.lte = end;
+    }
+    const records = await this.prisma.studentAttendance.findMany({
+      where: {
+        studentId: student.id,
+        schoolId,
+        session: {
+          schoolId,
+          ...(typeof filters.academicYearId === 'string' && filters.academicYearId.trim()
+            ? { academicYearId: filters.academicYearId.trim() }
+            : {}),
+          ...(typeof filters.termId === 'string' && filters.termId.trim()
+            ? { termId: filters.termId.trim() }
+            : {}),
+          ...(Object.keys(dateFilter).length ? { date: dateFilter } : {}),
+        },
+      },
+      include: {
+        session: {
+          include: {
+            subject: true,
+            class: { select: { id: true, name: true } },
+            section: { select: { id: true, name: true } },
+          },
+        },
+      },
+      orderBy: { session: { date: 'desc' } },
+    });
+    return {
+      student: {
+        id: student.id,
+        firstName: student.firstName,
+        lastName: student.lastName,
+        studentNumber: student.studentNumber,
+      },
+      summary: summarizeAttendanceRecords(records),
+      records,
+    };
   }
 
   async getAssessments(userId: string, schoolId: string) {

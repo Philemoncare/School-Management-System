@@ -148,12 +148,12 @@ export default function AttendanceDashboardPage() {
   );
 
   const stats = [
-    { label: 'Attendance rate', value: summary ? `${summary.attendanceRate}%` : '—' },
-    { label: 'Records marked', value: summary ? summary.totalRecords : '—' },
-    { label: 'Present', value: summary ? summary.present : '—' },
-    { label: 'Late', value: summary ? summary.late : '—' },
-    { label: 'Absent', value: summary ? summary.absent : '—' },
-    { label: 'Excused', value: summary ? summary.excused : '—' },
+    { label: 'Attendance rate', value: summary ? `${summary.attendanceRate}%` : '-' },
+    { label: 'Records marked', value: summary ? summary.totalRecords : '-' },
+    { label: 'Present', value: summary ? summary.present : '-' },
+    { label: 'Late', value: summary ? summary.late : '-' },
+    { label: 'Absent', value: summary ? summary.absent : '-' },
+    { label: 'Excused', value: summary ? summary.excused : '-' },
   ];
 
   return (
@@ -316,7 +316,7 @@ export default function AttendanceDashboardPage() {
                     <TableRow key={session.id}>
                       <TableCell className="whitespace-nowrap">{formatDateOnly(session.date)}</TableCell>
                       <TableCell>
-                        {session.class?.name ?? '—'}
+                        {session.class?.name ?? '-'}
                         {session.section?.name ? ` · ${session.section.name}` : ''}
                       </TableCell>
                       <TableCell>{session.subject?.name ?? 'General roll call'}</TableCell>
@@ -326,7 +326,7 @@ export default function AttendanceDashboardPage() {
                           : 'Not assigned'}
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
-                        {session.academicYear?.name ?? '—'}
+                        {session.academicYear?.name ?? '-'}
                         {session.term?.name ? ` · ${session.term.name}` : ''}
                       </TableCell>
                       <TableCell align="right">{session._count?.records ?? 0}</TableCell>

@@ -25,7 +25,7 @@ import {
  * Academic configuration.
  *
  * Read-only overview of the school's academic structure plus links into the
- * pages that own each entity. This page never edits academic data itself — the
+ * pages that own each entity. This page never edits academic data itself - the
  * academics module is the single owner (Settings standard).
  */
 export default function AcademicConfigPage() {

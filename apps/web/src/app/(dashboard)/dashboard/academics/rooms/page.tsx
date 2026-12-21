@@ -271,7 +271,7 @@ export default function RoomManagementPage() {
                           </span>
                         </TableCell>
                         <TableCell className="text-muted-foreground">
-                          {[room.building, room.floor].filter(Boolean).join(' · ') || '—'}
+                          {[room.building, room.floor].filter(Boolean).join(' · ') || '-'}
                         </TableCell>
                         <TableCell>
                           <StatusBadge status={room.status ? 'ACTIVE' : 'INACTIVE'} />
@@ -287,7 +287,7 @@ export default function RoomManagementPage() {
                               Edit
                             </Button>
                           ) : (
-                            <span className="text-sm text-muted-foreground">—</span>
+                            <span className="text-sm text-muted-foreground">-</span>
                           )}
                         </TableCell>
                       </TableRow>

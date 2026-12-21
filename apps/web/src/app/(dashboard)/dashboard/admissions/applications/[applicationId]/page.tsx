@@ -39,20 +39,20 @@ const DECIDABLE_STATUSES = [
 ];
 
 function formatDate(value: unknown) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value as string);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString();
 }
 
 function formatDateTime(value: unknown) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value as string);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString();
 }
 
 function personName(person: any) {
-  if (!person) return '—';
-  return `${person.firstName ?? ''} ${person.lastName ?? ''}`.trim() || person.email || '—';
+  if (!person) return '-';
+  return `${person.firstName ?? ''} ${person.lastName ?? ''}`.trim() || person.email || '-';
 }
 
 export default function ApplicationDetailPage() {
@@ -359,8 +359,8 @@ export default function ApplicationDetailPage() {
                     </div>
                     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                       <div className="mr-2 text-right">
-                        <p className="text-[11px] font-semibold text-charcoal-900">{guardian.email || '—'}</p>
-                        <p className="text-[11px] font-bold uppercase text-warm-400">{guardian.phone || '—'}</p>
+                        <p className="text-[11px] font-semibold text-charcoal-900">{guardian.email || '-'}</p>
+                        <p className="text-[11px] font-bold uppercase text-warm-400">{guardian.phone || '-'}</p>
                       </div>
                       {guardian.email && (
                         <a
@@ -573,7 +573,7 @@ function ProfileField({ label, value }: { label: string; value?: string | null }
   return (
     <div className="space-y-1.5">
       <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">{label}</p>
-      <p className="text-base font-semibold text-charcoal-900">{value || '—'}</p>
+      <p className="text-base font-semibold text-charcoal-900">{value || '-'}</p>
     </div>
   );
 }

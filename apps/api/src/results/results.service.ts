@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { TeacherAccessService } from '../common/access/teacher-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -11,10 +11,16 @@ import {
 } from './dto/examination.dto';
 import { CreateGradingScaleDto, CreateGradingPolicyDto } from './dto/grading.dto';
 import { GenerateReportCardsDto } from './dto/report-card.dto';
+import { ValidateImportResultsDto, ImportResultsDto } from './dto/result-import.dto';
 import { ResultStatus, ExamPeriodStatus } from '@prisma/client';
 import { OutboxService } from '../workflow/events/outbox.service';
 import { DomainEvent } from '../workflow/events/domain-event';
-import { gradeForPercentage, loadGradingRuleSet } from '../common/utils/grading';
+import {
+  bandsFromPolicySnapshot,
+  gradeForPercentage,
+  loadGradingRuleSet,
+  resolveGradingPolicy,
+} from '../common/utils/grading';
 
 @Injectable()
 export class ResultsService {
@@ -708,39 +714,62 @@ export class ResultsService {
     let overallResults = 0;
     for (const enrollment of enrollments) {
       for (const subjectId of subjectIds) {
-        const result = await this.calculation.calculateSubjectResult(enrollment.id, subjectId, {
+        try {
+          const result = await this.calculation.calculateSubjectResult(enrollment.id, subjectId, {
+            termId: termId ?? null,
+            academicYearId,
+            classId,
+          });
+          if (result) subjectResults += 1;
+        } catch (error) {
+          console.error('[Results] Error calculating subject result:', {
+            enrollmentId: enrollment.id,
+            subjectId,
+            error: error.message,
+          });
+        }
+      }
+      try {
+        const overall = await this.calculation.calculateOverallResult(enrollment.id, {
           termId: termId ?? null,
           academicYearId,
           classId,
         });
-        if (result) subjectResults += 1;
+        if (overall) overallResults += 1;
+      } catch (error) {
+        console.error('[Results] Error calculating overall result:', {
+          enrollmentId: enrollment.id,
+          error: error.message,
+        });
       }
-      const overall = await this.calculation.calculateOverallResult(enrollment.id, {
-        termId: termId ?? null,
-        academicYearId,
-        classId,
-      });
-      if (overall) overallResults += 1;
     }
 
-    await this.calculation.rankStudents(schoolId, classId, academicYearId, termId ?? null);
+    try {
+      await this.calculation.rankStudents(schoolId, classId, academicYearId, termId ?? null);
+    } catch (error) {
+      console.error('[Results] Error ranking students:', { error: error.message });
+    }
 
-    await this.audit.log({
-      userId: actorId,
-      schoolId,
-      action: 'RESULTS_CALCULATED',
-      module: 'RESULTS',
-      resourceId: classId,
-      metadata: {
-        classId,
-        academicYearId,
-        termId: termId ?? null,
-        students: enrollments.length,
-        subjects: subjectIds.length,
-        subjectResults,
-        overallResults,
-      },
-    });
+    try {
+      await this.audit.log({
+        userId: actorId,
+        schoolId,
+        action: 'RESULTS_CALCULATED',
+        module: 'RESULTS',
+        resourceId: classId,
+        metadata: {
+          classId,
+          academicYearId,
+          termId: termId ?? null,
+          students: enrollments.length,
+          subjects: subjectIds.length,
+          subjectResults,
+          overallResults,
+        },
+      });
+    } catch (error) {
+      console.error('[Results] Error logging audit:', { error: error.message });
+    }
 
     return {
       message:
@@ -756,11 +785,279 @@ export class ResultsService {
     };
   }
 
+  // Result workflow transitions: DRAFT/CALCULATED -> SUBMITTED -> UNDER_REVIEW
+  // -> APPROVED -> PUBLISHED. Reason is required to return a result.
   /**
-   * Publishes the results of one class for one academic year. `termId` must be
-   * supplied explicitly — pass `null` for annual (term-less) results — so a
-   * missing value can never widen the scope to every term of the school.
+   * Builds the tenant/period-safe filter used by result workflow transitions.
    */
+  private workflowScope(
+    schoolId: string,
+    filters: {
+      classId?: string | null;
+      academicYearId?: string;
+      termId?: string | null;
+      subjectResultIds?: string[];
+      overallResultIds?: string[];
+    },
+  ) {
+    if (!filters?.academicYearId) {
+      throw new BadRequestException('An academic year is required for result workflow actions.');
+    }
+    if (filters.termId === undefined) {
+      throw new BadRequestException('A term is required. Send null for annual results.');
+    }
+    const where: any = {
+      schoolId,
+      academicYearId: filters.academicYearId,
+      termId: filters.termId ?? null,
+    };
+    if (filters.classId && filters.classId !== 'ALL') where.classId = filters.classId;
+    return where;
+  }
+
+  async submitResults(
+    schoolId: string,
+    filters: {
+      classId?: string | null;
+      academicYearId?: string;
+      termId?: string | null;
+      subjectResultIds?: string[];
+      overallResultIds?: string[];
+    },
+    actorId?: string,
+  ) {
+    const base = this.workflowScope(schoolId, filters);
+    const subjectWhere: any = {
+      ...base,
+      status: { in: [ResultStatus.DRAFT, ResultStatus.CALCULATED] },
+      ...(filters.subjectResultIds?.length ? { id: { in: filters.subjectResultIds } } : {}),
+    };
+    const overallWhere: any = {
+      ...base,
+      status: { in: [ResultStatus.DRAFT, ResultStatus.CALCULATED] },
+      ...(filters.overallResultIds?.length ? { id: { in: filters.overallResultIds } } : {}),
+    };
+
+    // Teachers may only submit results for the classes, subjects, sections and
+    // periods they are assigned to. Managers are unrestricted within the tenant.
+    if (actorId && typeof (this.access as any)?.resolve === 'function') {
+      const scope = await this.access.resolve(schoolId, { id: actorId });
+      if (!scope.unrestricted) {
+        const matching = scope.assignments.filter(
+          (a) =>
+            a.academicYearId === filters.academicYearId &&
+            (!filters.classId || filters.classId === 'ALL' || a.classId === filters.classId) &&
+            (filters.termId === null ||
+              filters.termId === undefined ||
+              a.termId === null ||
+              a.termId === filters.termId),
+        );
+        if (matching.length === 0) {
+          throw new ForbiddenException(
+            'You can only submit results for classes and periods assigned to you.',
+          );
+        }
+        subjectWhere.AND = [
+          {
+            OR: matching.map((a) => ({
+              classId: a.classId,
+              subjectId: a.subjectId,
+              enrollment: { sectionId: a.sectionId },
+            })),
+          },
+        ];
+        const classIds = [...new Set(matching.map((a) => a.classId))];
+        const sectionIds = [...new Set(matching.map((a) => a.sectionId))];
+        overallWhere.classId = { in: classIds };
+        overallWhere.AND = [
+          { OR: [{ enrollment: { sectionId: { in: sectionIds } } }] },
+        ];
+      }
+    }
+    const [subjects, overalls] = await this.prisma.$transaction([
+      this.prisma.subjectResult.updateMany({ where: subjectWhere, data: { status: ResultStatus.SUBMITTED } }),
+      this.prisma.overallResult.updateMany({ where: overallWhere, data: { status: ResultStatus.SUBMITTED } }),
+    ]);
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'RESULTS_SUBMITTED',
+      module: 'RESULTS',
+      metadata: { ...base, subjectResults: subjects.count, overallResults: overalls.count },
+    });
+    return {
+      subjectResults: subjects.count,
+      overallResults: overalls.count,
+      message: `${subjects.count} subject result${subjects.count === 1 ? '' : 's'} and ${overalls.count} overall result${overalls.count === 1 ? '' : 's'} submitted for review`,
+    };
+  }
+
+  async reviewResults(
+    schoolId: string,
+    filters: {
+      classId?: string | null;
+      academicYearId?: string;
+      termId?: string | null;
+      subjectResultIds?: string[];
+      overallResultIds?: string[];
+    },
+    actorId?: string,
+  ) {
+    const base = this.workflowScope(schoolId, filters);
+    const subjectWhere: any = {
+      ...base,
+      status: ResultStatus.SUBMITTED,
+      ...(filters.subjectResultIds?.length ? { id: { in: filters.subjectResultIds } } : {}),
+    };
+    const overallWhere: any = {
+      ...base,
+      status: ResultStatus.SUBMITTED,
+      ...(filters.overallResultIds?.length ? { id: { in: filters.overallResultIds } } : {}),
+    };
+    const now = new Date();
+    const [subjects, overalls] = await this.prisma.$transaction([
+      this.prisma.subjectResult.updateMany({
+        where: subjectWhere,
+        data: { status: ResultStatus.UNDER_REVIEW, reviewedById: actorId, calculatedAt: now },
+      }),
+      this.prisma.overallResult.updateMany({
+        where: overallWhere,
+        data: { status: ResultStatus.UNDER_REVIEW, reviewedById: actorId },
+      }),
+    ]);
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'RESULTS_UNDER_REVIEW',
+      module: 'RESULTS',
+      metadata: { ...base, subjectResults: subjects.count, overallResults: overalls.count },
+    });
+    return {
+      subjectResults: subjects.count,
+      overallResults: overalls.count,
+      message: `${subjects.count + overalls.count} result${subjects.count + overalls.count === 1 ? '' : 's'} moved under review`,
+    };
+  }
+
+  async approveResults(
+    schoolId: string,
+    filters: {
+      classId?: string | null;
+      academicYearId?: string;
+      termId?: string | null;
+      subjectResultIds?: string[];
+      overallResultIds?: string[];
+    },
+    actorId?: string,
+  ) {
+    const base = this.workflowScope(schoolId, filters);
+    const subjectWhere: any = {
+      ...base,
+      status: ResultStatus.UNDER_REVIEW,
+      ...(filters.subjectResultIds?.length ? { id: { in: filters.subjectResultIds } } : {}),
+    };
+    const overallWhere: any = {
+      ...base,
+      status: ResultStatus.UNDER_REVIEW,
+      ...(filters.overallResultIds?.length ? { id: { in: filters.overallResultIds } } : {}),
+    };
+
+    // Incomplete results can never be approved. Refuse explicitly so the
+    // manager gets a clear reason rather than a silent partial approval.
+    if (typeof (this.prisma.subjectResult as any)?.count === 'function') {
+      const incompleteSubjects = await this.prisma.subjectResult.count({
+        where: { ...base, status: ResultStatus.UNDER_REVIEW, isIncomplete: true },
+      });
+      const incompleteOveralls = await this.prisma.overallResult.count({
+        where: { ...base, status: ResultStatus.UNDER_REVIEW, isIncomplete: true },
+      });
+      if (incompleteSubjects > 0 || incompleteOveralls > 0) {
+        throw new BadRequestException(
+          `Cannot approve incomplete results: ${incompleteSubjects} subject result${incompleteSubjects === 1 ? '' : 's'} and ${incompleteOveralls} overall result${incompleteOveralls === 1 ? '' : 's'} have missing marks or components. Resolve them first.`,
+        );
+      }
+    }
+
+    const now = new Date();
+    const [subjects, overalls] = await this.prisma.$transaction([
+      this.prisma.subjectResult.updateMany({
+        where: { ...subjectWhere, isIncomplete: false },
+        data: { status: ResultStatus.APPROVED, approvedById: actorId, approvedAt: now, returnedReason: null },
+      }),
+      this.prisma.overallResult.updateMany({
+        where: { ...overallWhere, isIncomplete: false },
+        data: { status: ResultStatus.APPROVED, approvedById: actorId, approvedAt: now, returnedReason: null },
+      }),
+    ]);
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'RESULTS_APPROVED',
+      module: 'RESULTS',
+      metadata: { ...base, subjectResults: subjects.count, overallResults: overalls.count },
+    });
+    return {
+      subjectResults: subjects.count,
+      overallResults: overalls.count,
+      message: `${subjects.count} subject result${subjects.count === 1 ? '' : 's'} and ${overalls.count} overall result${overalls.count === 1 ? '' : 's'} approved`,
+    };
+  }
+
+  async rejectResults(
+    schoolId: string,
+    filters: {
+      classId?: string | null;
+      academicYearId?: string;
+      termId?: string | null;
+      subjectResultIds?: string[];
+      overallResultIds?: string[];
+    },
+    reason: string,
+    actorId?: string,
+  ) {
+    if (!reason || reason.trim().length < 3) {
+      throw new BadRequestException('A rejection/return reason of at least 3 characters is required.');
+    }
+    const base = this.workflowScope(schoolId, filters);
+    const subjectWhere: any = {
+      ...base,
+      status: { in: [ResultStatus.SUBMITTED, ResultStatus.UNDER_REVIEW] },
+      ...(filters.subjectResultIds?.length ? { id: { in: filters.subjectResultIds } } : {}),
+    };
+    const overallWhere: any = {
+      ...base,
+      status: { in: [ResultStatus.SUBMITTED, ResultStatus.UNDER_REVIEW] },
+      ...(filters.overallResultIds?.length ? { id: { in: filters.overallResultIds } } : {}),
+    };
+    const data = {
+      status: ResultStatus.CALCULATED,
+      returnedReason: reason.trim(),
+      approvedById: null,
+      approvedAt: null,
+    };
+    const [subjects, overalls] = await this.prisma.$transaction([
+      this.prisma.subjectResult.updateMany({ where: subjectWhere, data }),
+      this.prisma.overallResult.updateMany({ where: overallWhere, data }),
+    ]);
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'RESULTS_REJECTED',
+      module: 'RESULTS',
+      metadata: {
+        ...base,
+        reason: reason.trim(),
+        subjectResults: subjects.count,
+        overallResults: overalls.count,
+      },
+    });
+    return {
+      subjectResults: subjects.count,
+      overallResults: overalls.count,
+      message: `${subjects.count + overalls.count} result${subjects.count + overalls.count === 1 ? '' : 's'} returned with reason`,
+    };
+  }
+
   async publishResults(
     schoolId: string,
     classId: string | null | undefined,
@@ -776,16 +1073,12 @@ export class ResultsService {
     }
 
     if (!classId || classId === 'ALL') {
-      const publishable: ResultStatus[] = [
-        ResultStatus.DRAFT,
-        ResultStatus.CALCULATED,
-        ResultStatus.UNDER_REVIEW,
-        ResultStatus.APPROVED,
-      ];
+      const publishable: ResultStatus[] = [ResultStatus.APPROVED];
       const where: any = {
         schoolId,
         academicYearId,
         termId: termId ?? null,
+        isIncomplete: false,
         status: { in: publishable },
       };
 
@@ -793,11 +1086,11 @@ export class ResultsService {
       const [subjectUpdate, overallUpdate] = await this.prisma.$transaction([
         this.prisma.subjectResult.updateMany({
           where,
-          data: { status: ResultStatus.PUBLISHED, approvedAt: now, publishedAt: now },
+          data: { status: ResultStatus.PUBLISHED, approvedById: actorId, approvedAt: now, publishedAt: now },
         }),
         this.prisma.overallResult.updateMany({
           where,
-          data: { status: ResultStatus.PUBLISHED, approvedAt: now, publishedAt: now },
+          data: { status: ResultStatus.PUBLISHED, approvedById: actorId, approvedAt: now, publishedAt: now },
         }),
       ]);
 
@@ -849,18 +1142,15 @@ export class ResultsService {
     if (!year) throw new NotFoundException('Academic year not found in this school');
 
     // Never re-stamp rows that are already published or locked, and never
-    // resurrect withdrawn results.
-    const publishable: ResultStatus[] = [
-      ResultStatus.DRAFT,
-      ResultStatus.CALCULATED,
-      ResultStatus.UNDER_REVIEW,
-      ResultStatus.APPROVED,
-    ];
+    // resurrect withdrawn results. Only manager-approved, complete results can
+    // be published.
+    const publishable: ResultStatus[] = [ResultStatus.APPROVED];
     const where: any = {
       schoolId,
       classId,
       academicYearId,
       termId: termId ?? null,
+      isIncomplete: false,
       status: { in: publishable },
     };
 
@@ -868,11 +1158,23 @@ export class ResultsService {
     const [subjectUpdate, overallUpdate] = await this.prisma.$transaction([
       this.prisma.subjectResult.updateMany({
         where,
-        data: { status: ResultStatus.PUBLISHED, approvedAt: now, publishedAt: now },
+        data: {
+          status: ResultStatus.PUBLISHED,
+          approvedById: actorId,
+          approvedAt: now,
+          publishedAt: now,
+          returnedReason: null,
+        },
       }),
       this.prisma.overallResult.updateMany({
         where,
-        data: { status: ResultStatus.PUBLISHED, approvedAt: now, publishedAt: now },
+        data: {
+          status: ResultStatus.PUBLISHED,
+          approvedById: actorId,
+          approvedAt: now,
+          publishedAt: now,
+          returnedReason: null,
+        },
       }),
     ]);
 
@@ -914,6 +1216,99 @@ export class ResultsService {
         published > 0
           ? `${subjectUpdate.count} subject result${subjectUpdate.count === 1 ? '' : 's'} and ${overallUpdate.count} overall result${overallUpdate.count === 1 ? '' : 's'} published`
           : 'No results are ready to publish for this class, academic year and term. Calculate results first, then publish again.',
+    };
+  }
+
+  async voidResults(
+    schoolId: string,
+    params: {
+      subjectResultIds?: string[];
+      overallResultIds?: string[];
+      classId?: string | null;
+      academicYearId?: string;
+      termId?: string | null;
+      reason?: string;
+    },
+    actorId: string,
+  ) {
+    const { subjectResultIds = [], overallResultIds = [], classId, academicYearId, termId, reason } = params;
+    const hasIds = subjectResultIds.length > 0 || overallResultIds.length > 0;
+    const hasScope = Boolean(academicYearId);
+
+    if (!hasIds && !hasScope) {
+      throw new BadRequestException('Select results to void or provide an academic year scope.');
+    }
+
+    const protectedStatuses: ResultStatus[] = [ResultStatus.LOCKED, ResultStatus.WITHDRAWN];
+
+    if (hasIds) {
+      if (subjectResultIds.length) {
+        const locked = await this.prisma.subjectResult.count({
+          where: { id: { in: subjectResultIds }, schoolId, status: { in: protectedStatuses } },
+        });
+        if (locked > 0) {
+          throw new BadRequestException('Locked or already-withdrawn subject results cannot be voided.');
+        }
+      }
+      if (overallResultIds.length) {
+        const locked = await this.prisma.overallResult.count({
+          where: { id: { in: overallResultIds }, schoolId, status: { in: protectedStatuses } },
+        });
+        if (locked > 0) {
+          throw new BadRequestException('Locked or already-withdrawn overall results cannot be voided.');
+        }
+      }
+    }
+
+    const scopeWhere: any = {
+      schoolId,
+      status: { notIn: protectedStatuses },
+      ...(classId && classId !== 'ALL' ? { classId } : {}),
+      ...(academicYearId ? { academicYearId } : {}),
+      ...(termId !== undefined ? { termId: termId ?? null } : {}),
+    };
+
+    const [subjectUpdate, overallUpdate] = await this.prisma.$transaction([
+      hasIds
+        ? this.prisma.subjectResult.updateMany({
+            where: { id: { in: subjectResultIds }, schoolId },
+            data: { status: ResultStatus.WITHDRAWN, returnedReason: reason || null },
+          })
+        : this.prisma.subjectResult.updateMany({
+            where: scopeWhere,
+            data: { status: ResultStatus.WITHDRAWN, returnedReason: reason || null },
+          }),
+      hasIds
+        ? this.prisma.overallResult.updateMany({
+            where: { id: { in: overallResultIds }, schoolId },
+            data: { status: ResultStatus.WITHDRAWN, returnedReason: reason || null },
+          })
+        : this.prisma.overallResult.updateMany({
+            where: scopeWhere,
+            data: { status: ResultStatus.WITHDRAWN, returnedReason: reason || null },
+          }),
+    ]);
+
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'RESULTS_VOIDED',
+      module: 'RESULTS',
+      resourceId: schoolId,
+      metadata: {
+        subjectResults: subjectUpdate.count,
+        overallResults: overallUpdate.count,
+        classId: classId || null,
+        academicYearId: academicYearId || null,
+        termId: termId ?? null,
+        reason: reason || null,
+      },
+    });
+
+    return {
+      voided: subjectUpdate.count + overallUpdate.count,
+      subjectResults: subjectUpdate.count,
+      overallResults: overallUpdate.count,
     };
   }
 
@@ -978,56 +1373,59 @@ export class ResultsService {
       }
     });
 
-    for (const res of overallResults) {
-      const reportCard = await this.prisma.reportCard.upsert({
-        where: { studentId_academicYearId_termId: { studentId: res.studentId, academicYearId: res.academicYearId, termId: res.termId } },
-        update: {
-          overallScore: res.totalScore,
-          averagePercentage: res.averagePercentage,
-          gpa: res.averageGradePoint,
-          rank: res.position,
-          status: 'GENERATED'
-        },
-        create: {
-          schoolId,
-          studentId: res.studentId,
-          academicYearId: res.academicYearId,
-          termId: res.termId,
-          classId: res.classId,
-          overallScore: res.totalScore,
-          averagePercentage: res.averagePercentage,
-          gpa: res.averageGradePoint,
-          rank: res.position,
-          status: 'GENERATED'
-        },
-        select: { id: true },
-      });
+    // Wrap all report card generation in a single transaction for atomicity
+    await this.prisma.$transaction(async (tx) => {
+      for (const res of overallResults) {
+        const reportCard = await tx.reportCard.upsert({
+          where: { studentId_academicYearId_termId: { studentId: res.studentId, academicYearId: res.academicYearId, termId: res.termId } },
+          update: {
+            overallScore: res.totalScore,
+            averagePercentage: res.averagePercentage,
+            gpa: res.averageGradePoint,
+            rank: res.position,
+            status: 'GENERATED'
+          },
+          create: {
+            schoolId,
+            studentId: res.studentId,
+            academicYearId: res.academicYearId,
+            termId: res.termId,
+            classId: res.classId,
+            overallScore: res.totalScore,
+            averagePercentage: res.averagePercentage,
+            gpa: res.averageGradePoint,
+            rank: res.position,
+            status: 'GENERATED'
+          },
+          select: { id: true },
+        });
 
-      // Take snapshots. The upsert already returned the card id, so avoid the
-      // extra lookup per student and write the subject snapshots together.
-      const snapshots = res.enrollment?.subjectResults ?? [];
-      if (snapshots.length > 0) {
-        await Promise.all(
-          snapshots.map((subRes) =>
-            this.prisma.reportCardSubjectResultSnapshot.upsert({
-              where: { reportCardId_subjectId: { reportCardId: reportCard.id, subjectId: subRes.subjectId } },
-              update: {
-                score: subRes.percentage,
-                grade: subRes.grade,
-                gradePoint: subRes.gradePoint,
-              },
-              create: {
-                reportCardId: reportCard.id,
-                subjectId: subRes.subjectId,
-                score: subRes.percentage,
-                grade: subRes.grade,
-                gradePoint: subRes.gradePoint,
-              }
-            }),
-          ),
-        );
+        // Take snapshots. The upsert already returned the card id, so avoid the
+        // extra lookup per student and write the subject snapshots together.
+        const snapshots = res.enrollment?.subjectResults ?? [];
+        if (snapshots.length > 0) {
+          await Promise.all(
+            snapshots.map((subRes) =>
+              tx.reportCardSubjectResultSnapshot.upsert({
+                where: { reportCardId_subjectId: { reportCardId: reportCard.id, subjectId: subRes.subjectId } },
+                update: {
+                  score: subRes.percentage,
+                  grade: subRes.grade,
+                  gradePoint: subRes.gradePoint,
+                },
+                create: {
+                  reportCardId: reportCard.id,
+                  subjectId: subRes.subjectId,
+                  score: subRes.percentage,
+                  grade: subRes.grade,
+                  gradePoint: subRes.gradePoint,
+                }
+              }),
+            ),
+          );
+        }
       }
-    }
+    });
 
     return { message: `${overallResults.length} report cards generated` };
   }
@@ -1176,11 +1574,21 @@ export class ResultsService {
       const scope = await this.access.resolve(schoolId, actor);
       if (!scope.unrestricted) {
         if (scope.assignments.length === 0) return [];
-        where.AND = [
-          { subjectId: { in: scope.subjectIds } },
-          { classId: { in: scope.classIds } },
-          { OR: [{ sectionId: { in: scope.sectionIds } }, { sectionId: null }] },
-        ];
+        where.AND = (where.AND || []).concat([
+          {
+            OR: scope.assignments.map((a) => ({
+              subjectId: a.subjectId,
+              classId: a.classId,
+              academicYearId: a.academicYearId,
+              AND: [
+                { enrollment: { sectionId: a.sectionId } },
+                ...(a.termId
+                  ? [{ OR: [{ termId: a.termId }, { termId: null }] }]
+                  : []),
+              ],
+            })),
+          },
+        ]);
       }
     }
     if (filters.academicYearId) where.academicYearId = filters.academicYearId;
@@ -1212,8 +1620,15 @@ export class ResultsService {
       if (!scope.unrestricted) {
         if (scope.assignments.length === 0) return [];
         where.subjectResult = {
-          subjectId: { in: scope.subjectIds },
-          classId: { in: scope.classIds },
+          OR: scope.assignments.map((a) => ({
+            subjectId: a.subjectId,
+            classId: a.classId,
+            academicYearId: a.academicYearId,
+            AND: [
+              { enrollment: { sectionId: a.sectionId } },
+              ...(a.termId ? [{ OR: [{ termId: a.termId }, { termId: null }] }] : []),
+            ],
+          })),
         };
       }
     }
@@ -1259,6 +1674,8 @@ export class ResultsService {
         classId: subjectResult.classId,
         sectionId: subjectResult.sectionId || undefined,
         subjectId: subjectResult.subjectId,
+        academicYearId: subjectResult.academicYearId,
+        termId: subjectResult.termId || undefined,
       },
       'You can only request corrections for subjects and classes assigned to you.',
     );
@@ -1281,6 +1698,21 @@ export class ResultsService {
         reason: dto.reason.trim(),
         previousScore: subjectResult.percentage,
         newScore,
+        previousResultSnapshot: {
+          percentage: subjectResult.percentage,
+          weightedScore: subjectResult.weightedScore,
+          grade: subjectResult.grade,
+          gradePoint: subjectResult.gradePoint,
+          remark: subjectResult.remark,
+          status: subjectResult.status,
+          classification: subjectResult.classification,
+          credits: subjectResult.credits,
+          isIncomplete: subjectResult.isIncomplete,
+          missingComponents: subjectResult.missingComponents,
+          components: subjectResult.components,
+          policySnapshot: subjectResult.policySnapshot,
+          calculationSnapshot: subjectResult.calculationSnapshot,
+        } as any,
         status: 'PENDING',
       },
     });
@@ -1308,6 +1740,65 @@ export class ResultsService {
     return gradeForPercentage(gradingRules.bands, percentage);
   }
 
+  /**
+   * Corrects a published result using the grading rules captured on that
+   * result when available, falling back to the school's resolved policy. The
+   * previous values are preserved on the correction request snapshot.
+   */
+  private async resolveGradeForSubjectResult(
+    schoolId: string,
+    subjectResult: any,
+    percentage: number,
+  ) {
+    const captured = bandsFromPolicySnapshot(subjectResult.policySnapshot);
+    let bands = captured?.bands || [];
+    let rules = captured?.rules || null;
+    if (!bands.length) {
+      let context: any = {
+        classId: subjectResult.classId,
+        subjectId: subjectResult.subjectId,
+        academicYearId: subjectResult.academicYearId,
+        termId: subjectResult.termId ?? null,
+      };
+      try {
+        const klass = await this.prisma.class.findFirst({
+          where: { id: subjectResult.classId, schoolId },
+          select: { name: true, code: true, level: true },
+        });
+        if (klass) {
+          context = { ...context, className: klass.name, classCode: klass.code, classLevel: klass.level };
+        }
+      } catch {
+        // Optional context enrichment.
+      }
+      const resolved = await resolveGradingPolicy(this.prisma, schoolId, context);
+      bands = resolved.bands;
+      rules = resolved.calculationRules;
+    }
+    const gradeInfo = gradeForPercentage(bands, percentage);
+    let classification: string | null = null;
+    const thresholds = Array.isArray(rules?.classificationThresholds)
+      ? rules.classificationThresholds
+      : Array.isArray(rules?.gpa?.classification)
+        ? rules.gpa.classification
+        : [];
+    const basis = String(rules?.classificationBasis || rules?.gpa?.basis || 'PERCENTAGE').toUpperCase();
+    if (basis === 'PERCENTAGE') {
+      const match = [...thresholds]
+        .filter((item: any) => item && Number.isFinite(Number(item.minPercentage)))
+        .sort((a: any, b: any) => Number(b.minPercentage) - Number(a.minPercentage))
+        .find((item: any) => percentage >= Number(item.minPercentage));
+      classification = match?.label ?? null;
+    }
+    return {
+      grade: gradeInfo.grade,
+      gradePoint: bands.length ? gradeInfo.gradePoint : subjectResult.gradePoint ?? null,
+      remark: gradeInfo.remark,
+      classification: classification ?? subjectResult.classification ?? null,
+      matchedBand: bands.length ? gradeInfo : null,
+    };
+  }
+
   async approveCorrectionRequest(schoolId: string, id: string, actorId: string, comments?: string) {
     const request = await this.prisma.resultCorrectionRequest.findFirst({
       where: { id, schoolId },
@@ -1316,63 +1807,158 @@ export class ResultsService {
     if (!request) throw new NotFoundException('Correction request not found');
     if (request.status !== 'PENDING') throw new BadRequestException('Request is already processed');
 
-    const { grade, gradePoint, remark } = await this.resolveGrade(schoolId, request.newScore);
+    const gradeInfo = await this.resolveGradeForSubjectResult(
+      schoolId,
+      request.subjectResult,
+      request.newScore,
+    );
+    const { grade, gradePoint, remark, classification } = gradeInfo;
+    const previousSnapshot =
+      (request.subjectResult.calculationSnapshot as any) &&
+      typeof request.subjectResult.calculationSnapshot === 'object'
+        ? { ...(request.subjectResult.calculationSnapshot as any) }
+        : {};
+    const reviewedAt = new Date();
 
-    await this.prisma.subjectResult.update({
-      where: { id: request.subjectResultId },
-      data: {
-        percentage: request.newScore,
-        weightedScore: request.newScore,
-        grade,
-        gradePoint,
-        remark,
+    // Wrap critical writes in a transaction to ensure atomicity.
+    await this.prisma.$transaction(async (tx) => {
+      await tx.subjectResult.update({
+        where: { id: request.subjectResultId },
+        data: {
+          percentage: request.newScore,
+          weightedScore: request.newScore,
+          grade,
+          gradePoint,
+          remark,
+          classification,
+          status: ResultStatus.CALCULATED,
+          approvedById: null,
+          approvedAt: null,
+          publishedAt: null,
+          returnedReason: null,
+          calculationSnapshot: {
+            ...previousSnapshot,
+            correctedAt: reviewedAt.toISOString(),
+            correctedBy: actorId,
+            percentage: request.newScore,
+            grade,
+            gradePoint,
+            remark,
+            classification,
+            correction: {
+              requestId: id,
+              previousScore: request.previousScore,
+              newScore: request.newScore,
+              reason: request.reason,
+              comments: comments?.trim() || null,
+            },
+          } as any,
+        },
+      });
+
+      // Keep any generated report card snapshot consistent with the correction,
+      // but return a published/locked card to GENERATED so the correction goes
+      // through fresh approval and publication instead of mutating history.
+      const card = await tx.reportCard.findFirst({
+        where: {
+          schoolId,
+          studentId: request.studentId,
+          academicYearId: request.subjectResult.academicYearId,
+          termId: request.subjectResult.termId,
+        },
+      });
+      if (card) {
+        const subjectResult: any = request.subjectResult;
+        await tx.reportCardSubjectResultSnapshot.upsert({
+          where: {
+            reportCardId_subjectId: {
+              reportCardId: card.id,
+              subjectId: request.subjectResult.subjectId,
+            },
+          },
+          update: {
+            score: request.newScore,
+            totalScore: request.newScore,
+            grade,
+            gradePoint,
+            classification,
+            isIncomplete: Boolean(subjectResult.isIncomplete),
+          },
+          create: {
+            reportCardId: card.id,
+            subjectId: request.subjectResult.subjectId,
+            score: request.newScore,
+            totalScore: request.newScore,
+            grade,
+            gradePoint,
+            classification,
+            isIncomplete: Boolean(subjectResult.isIncomplete),
+            credits: subjectResult.credits ?? null,
+            components: subjectResult.components as any,
+            policySnapshot: subjectResult.policySnapshot as any,
+          },
+        });
+        if (['PUBLISHED', 'LOCKED'].includes(card.status) || card.publishedAt) {
+          await tx.reportCard.update({
+            where: { id: card.id },
+            data: {
+              status: 'GENERATED',
+              approvedById: null,
+              approvedAt: null,
+              publishedAt: null,
+              lockedAt: null,
+              returnedReason: `Correction approved: ${request.reason}`,
+            },
+          });
+        }
+      }
+
+      await tx.resultCorrectionRequest.update({
+        where: { id },
+        data: {
+          status: 'IMPLEMENTED',
+          reviewedById: actorId,
+          reviewedAt,
+          reviewComments: comments?.trim() || null,
+        },
+      });
+    });
+
+    // Recalculate derived data outside the transaction (idempotent operations)
+    const recalculatedOverall = await this.calculation.calculateOverallResult(
+      request.subjectResult.enrollmentId,
+      {
+        termId: request.subjectResult.termId,
+        academicYearId: request.subjectResult.academicYearId,
+        classId: request.subjectResult.classId,
+        force: true,
       },
-    });
-
-    await this.calculation.calculateOverallResult(request.subjectResult.enrollmentId, {
-      termId: request.subjectResult.termId,
-      academicYearId: request.subjectResult.academicYearId,
-      classId: request.subjectResult.classId,
-    });
+    );
     await this.calculation.rankStudents(
       schoolId,
       request.subjectResult.classId,
       request.subjectResult.academicYearId,
       request.subjectResult.termId,
     );
-
-    // Keep any generated report card snapshot consistent with the correction.
-    const card = await this.prisma.reportCard.findFirst({
-      where: {
-        schoolId,
-        studentId: request.studentId,
-        academicYearId: request.subjectResult.academicYearId,
-        termId: request.subjectResult.termId,
-      },
-    });
-    if (card) {
-      await this.prisma.reportCardSubjectResultSnapshot.upsert({
+    if (recalculatedOverall) {
+      await this.prisma.reportCard.updateMany({
         where: {
-          reportCardId_subjectId: {
-            reportCardId: card.id,
-            subjectId: request.subjectResult.subjectId,
-          },
+          schoolId,
+          studentId: request.studentId,
+          academicYearId: request.subjectResult.academicYearId,
+          termId: request.subjectResult.termId,
         },
-        update: { score: request.newScore, grade, gradePoint },
-        create: {
-          reportCardId: card.id,
-          subjectId: request.subjectResult.subjectId,
-          score: request.newScore,
-          grade,
-          gradePoint,
+        data: {
+          overallScore: recalculatedOverall.totalScore,
+          averagePercentage: recalculatedOverall.averagePercentage,
+          gpa: recalculatedOverall.averageGradePoint,
+          cgpa: recalculatedOverall.cgpa,
+          rank: recalculatedOverall.position,
+          classification: recalculatedOverall.classification,
+          isIncomplete: recalculatedOverall.isIncomplete,
         },
       });
     }
-
-    const updated = await this.prisma.resultCorrectionRequest.update({
-      where: { id },
-      data: { status: 'IMPLEMENTED', reviewedById: actorId, reviewedAt: new Date() },
-    });
 
     await this.audit.log({
       userId: actorId,
@@ -1384,11 +1970,15 @@ export class ResultsService {
         subjectResultId: request.subjectResultId,
         previousScore: request.previousScore,
         newScore: request.newScore,
+        previousGrade: request.subjectResult.grade,
+        newGrade: grade,
+        reason: request.reason,
         comments: comments?.trim() || null,
+        statusAfter: ResultStatus.CALCULATED,
       },
     });
 
-    return updated;
+    return this.prisma.resultCorrectionRequest.findFirst({ where: { id, schoolId } });
   }
 
   async rejectCorrectionRequest(schoolId: string, id: string, actorId: string, comments?: string) {
@@ -1398,7 +1988,12 @@ export class ResultsService {
 
     const updated = await this.prisma.resultCorrectionRequest.update({
       where: { id },
-      data: { status: 'REJECTED', reviewedById: actorId, reviewedAt: new Date() },
+      data: {
+        status: 'REJECTED',
+        reviewedById: actorId,
+        reviewedAt: new Date(),
+        reviewComments: comments?.trim() || null,
+      },
     });
 
     await this.audit.log({
@@ -1407,9 +2002,338 @@ export class ResultsService {
       action: 'RESULT_CORRECTION_REJECTED',
       module: 'RESULTS',
       resourceId: id,
-      metadata: { comments: comments || null },
+      metadata: { comments: comments?.trim() || null, reason: request.reason },
     });
 
     return updated;
+  }
+
+  // ---------- Assessment completion monitoring ----------
+
+  /**
+   * Returns a comprehensive completion summary for a class and academic period.
+   * Shows which assessments have marks, which students have missing marks,
+   * and which results are ready for the next workflow step.
+   */
+  async getCompletionStatus(
+    schoolId: string,
+    filters: { classId: string; academicYearId: string; termId?: string | null },
+  ) {
+    const { classId, academicYearId, termId } = filters;
+    if (!classId || !academicYearId) {
+      throw new BadRequestException('classId and academicYearId are required');
+    }
+
+    const [enrollments, assessments, subjectResults, overallResults] = await Promise.all([
+      this.prisma.enrollment.findMany({
+        where: { schoolId, classId, academicYearId, status: 'ACTIVE' },
+        select: { id: true, studentId: true, student: { select: { id: true, firstName: true, lastName: true, studentNumber: true } } },
+      }),
+      this.prisma.assessment.findMany({
+        where: { schoolId, classId, academicYearId, ...(termId ? { termId } : { termId: null }) },
+        select: {
+          id: true,
+          name: true,
+          code: true,
+          subjectId: true,
+          totalMarks: true,
+          status: true,
+          assessmentType: { select: { name: true, category: true } },
+          components: { select: { id: true, name: true, code: true, maximumScore: true } },
+        },
+        orderBy: [{ subjectId: 'asc' }, { createdAt: 'asc' }],
+      }),
+      this.prisma.subjectResult.findMany({
+        where: { schoolId, classId, academicYearId, ...(termId ? { termId } : { termId: null }) },
+        select: { id: true, subjectId: true, studentId: true, status: true, isIncomplete: true, percentage: true, grade: true },
+      }),
+      this.prisma.overallResult.findMany({
+        where: { schoolId, classId, academicYearId, ...(termId ? { termId } : { termId: null }) },
+        select: { id: true, studentId: true, status: true, isIncomplete: true, averagePercentage: true },
+      }),
+    ]);
+
+    const studentIds = enrollments.map((e) => e.studentId);
+    const studentCount = studentIds.length;
+
+    const assessmentIds = assessments.map((a) => a.id);
+
+    const scores = assessmentIds.length > 0
+      ? await this.prisma.studentAssessmentScore.findMany({
+          where: { schoolId, assessmentId: { in: assessmentIds } },
+          select: { assessmentId: true, studentId: true, rawScore: true, status: true, assessmentComponentId: true },
+        })
+      : [];
+
+    const subjectIds = [...new Set(assessments.map((a) => a.subjectId))];
+
+    const assessmentCompletion = assessments.map((assessment) => {
+      const componentIds = assessment.components.map((c) => c.id);
+      const relevantScores = scores.filter((s) => s.assessmentId === assessment.id);
+
+      let expectedEntries: number;
+      if (componentIds.length > 0) {
+        expectedEntries = studentIds.length * componentIds.length;
+      } else {
+        expectedEntries = studentIds.length;
+      }
+
+      const entered = relevantScores.filter((s) => s.rawScore !== null && s.rawScore !== undefined);
+      const absent = relevantScores.filter((s) => s.status === 'ABSENT');
+      const excused = relevantScores.filter((s) => s.status === 'EXCUSED');
+      const exempted = relevantScores.filter((s) => s.status === 'EXEMPTED');
+      const notEntered = relevantScores.filter((s) => s.status === 'NOT_ENTERED' || s.rawScore === null || s.rawScore === undefined);
+
+      const studentsWithMarks = [...new Set(entered.map((s) => s.studentId))];
+      const studentsMissing = studentIds.filter((id) => !studentsWithMarks.includes(id) && !absent.some((s) => s.studentId === id) && !excused.some((s) => s.studentId === id) && !exempted.some((s) => s.studentId === id));
+
+      return {
+        assessmentId: assessment.id,
+        assessmentName: assessment.name,
+        assessmentCode: assessment.code,
+        subjectId: assessment.subjectId,
+        category: assessment.assessmentType?.category || 'CONTINUOUS_ASSESSMENT',
+        categoryName: assessment.assessmentType?.name || '',
+        status: assessment.status,
+        totalMarks: assessment.totalMarks,
+        componentCount: assessment.components.length,
+        expectedEntries,
+        enteredCount: entered.length,
+        absentCount: absent.length,
+        excusedCount: excused.length,
+        exemptedCount: exempted.length,
+        notEnteredCount: notEntered.length,
+        completionPercent: expectedEntries > 0 ? Math.round((entered.length / expectedEntries) * 100) : 0,
+        studentsWithMarks: studentsWithMarks.length,
+        studentsMissingMarks: studentsMissing.length,
+        isComplete: studentsMissing.length === 0 && notEntered.length === 0,
+      };
+    });
+
+    const resultStatusCounts = {
+      draft: subjectResults.filter((r) => r.status === 'DRAFT').length,
+      calculated: subjectResults.filter((r) => r.status === 'CALCULATED').length,
+      submitted: subjectResults.filter((r) => r.status === 'SUBMITTED').length,
+      underReview: subjectResults.filter((r) => r.status === 'UNDER_REVIEW').length,
+      approved: subjectResults.filter((r) => r.status === 'APPROVED').length,
+      published: subjectResults.filter((r) => r.status === 'PUBLISHED').length,
+      locked: subjectResults.filter((r) => r.status === 'LOCKED').length,
+    };
+
+    const studentsWithResults = new Set(subjectResults.map((r) => r.studentId));
+    const studentsWithoutResults = studentIds.filter((id) => !studentsWithResults.has(id));
+    const incompleteResults = subjectResults.filter((r) => r.isIncomplete);
+
+    const overallStatusCounts = {
+      draft: overallResults.filter((r) => r.status === 'DRAFT').length,
+      calculated: overallResults.filter((r) => r.status === 'CALCULATED').length,
+      submitted: overallResults.filter((r) => r.status === 'SUBMITTED').length,
+      underReview: overallResults.filter((r) => r.status === 'UNDER_REVIEW').length,
+      approved: overallResults.filter((r) => r.status === 'APPROVED').length,
+      published: overallResults.filter((r) => r.status === 'PUBLISHED').length,
+      locked: overallResults.filter((r) => r.status === 'LOCKED').length,
+    };
+
+    const canCalculate = assessmentCompletion.every((a) => a.isComplete) && studentsWithoutResults.length === 0;
+    const canSubmit = subjectResults.some((r) => r.status === 'CALCULATED') && !subjectResults.some((r) => r.status === 'DRAFT');
+    const canApprove = subjectResults.some((r) => r.status === 'SUBMITTED' || r.status === 'UNDER_REVIEW');
+    const canPublish = subjectResults.some((r) => r.status === 'APPROVED') && !incompleteResults.length;
+
+    const perSubjectSummary = subjectIds.map((subjectId) => {
+      const subjectAssessments = assessmentCompletion.filter((a) => a.subjectId === subjectId);
+      const subjectRows = subjectResults.filter((r) => r.subjectId === subjectId);
+      const allComplete = subjectAssessments.every((a) => a.isComplete);
+      const allProcessed = subjectRows.length === studentCount && subjectRows.every((r) => r.status !== 'DRAFT' && r.status !== 'CALCULATED');
+
+      return {
+        subjectId,
+        assessmentCount: subjectAssessments.length,
+        allAssessmentsComplete: allComplete,
+        resultsCount: subjectRows.length,
+        expectedResults: studentCount,
+        allResultsCalculated: subjectRows.length === studentCount,
+        allResultsApproved: allProcessed,
+        incompleteCount: subjectRows.filter((r) => r.isIncomplete).length,
+      };
+    });
+
+    return {
+      classId,
+      academicYearId,
+      termId: termId ?? null,
+      studentCount,
+      subjectCount: subjectIds.length,
+      assessmentCount: assessments.length,
+      assessments: assessmentCompletion,
+      perSubject: perSubjectSummary,
+      subjectResultStatus: resultStatusCounts,
+      overallResultStatus: overallStatusCounts,
+      studentsWithoutResults: studentsWithoutResults.length,
+      incompleteResults: incompleteResults.length,
+      summary: {
+        allAssessmentsComplete: assessmentCompletion.every((a) => a.isComplete),
+        allStudentsHaveResults: studentsWithoutResults.length === 0,
+        noIncompleteResults: incompleteResults.length === 0,
+        canCalculate,
+        canSubmit,
+        canApprove,
+        canPublish,
+      },
+    };
+  }
+
+  async validateImportResults(schoolId: string, dto: ValidateImportResultsDto) {
+    const { academicYearId, termId, classId, rows } = dto;
+
+    const [academicYear, cls, terms, subjects, students, enrollments] = await Promise.all([
+      this.prisma.academicYear.findFirst({ where: { id: academicYearId, schoolId } }),
+      this.prisma.class.findFirst({ where: { id: classId, schoolId } }),
+      termId ? this.prisma.term.findMany({ where: { id: termId, academicYearId } }) : Promise.resolve([]),
+      this.prisma.subject.findMany({ where: { schoolId } }),
+      this.prisma.student.findMany({ where: { schoolId } }),
+      this.prisma.enrollment.findMany({ where: { schoolId, classId, academicYearId } }),
+    ]);
+
+    if (!academicYear) throw new NotFoundException('Academic year not found.');
+    if (!cls) throw new NotFoundException('Class not found.');
+
+    const term = termId ? terms[0] : null;
+    if (termId && !term) throw new NotFoundException('Term not found.');
+
+    const subjectByCode = new Map(subjects.map((s) => [s.code?.toUpperCase(), s]));
+    const subjectByName = new Map(subjects.map((s) => [s.name.toUpperCase(), s]));
+    const studentByNumber = new Map(students.map((s) => [s.studentNumber?.toUpperCase(), s]));
+    const enrollmentByStudent = new Map(enrollments.map((e) => [e.studentId, e]));
+
+    const resolvedRows = rows.map((row, index) => {
+      const errors: string[] = [];
+      const warnings: string[] = [];
+
+      const student = studentByNumber.get(row.studentIdentifier?.toUpperCase());
+      if (!student) {
+        errors.push(`Student "${row.studentIdentifier}" not found.`);
+      }
+
+      const subject = subjectByCode.get(row.subjectIdentifier?.toUpperCase()) || subjectByName.get(row.subjectIdentifier?.toUpperCase());
+      if (!subject) {
+        errors.push(`Subject "${row.subjectIdentifier}" not found.`);
+      }
+
+      const enrollment = student ? enrollmentByStudent.get(student.id) : null;
+      if (student && !enrollment) {
+        errors.push(`Student "${row.studentIdentifier}" is not enrolled in this class for this academic year.`);
+      }
+
+      const percentage = Number(row.percentage);
+      if (isNaN(percentage) || percentage < 0 || percentage > 100) {
+        errors.push('Percentage must be between 0 and 100.');
+      }
+
+      return {
+        rowIndex: index,
+        studentId: student?.id || null,
+        subjectId: subject?.id || null,
+        enrollmentId: enrollment?.id || null,
+        percentage: isNaN(percentage) ? null : percentage,
+        grade: row.grade || null,
+        remark: row.remark || null,
+        errors,
+        warnings,
+        isValid: errors.length === 0,
+      };
+    });
+
+    const validCount = resolvedRows.filter((r) => r.isValid).length;
+    const invalidCount = resolvedRows.length - validCount;
+
+    return {
+      academicYear: { id: academicYear.id, name: academicYear.name },
+      term: term ? { id: term.id, name: term.name } : null,
+      class: { id: cls.id, name: cls.name },
+      rows: resolvedRows,
+      summary: {
+        total: rows.length,
+        valid: validCount,
+        invalid: invalidCount,
+      },
+    };
+  }
+
+  async importResults(schoolId: string, dto: ImportResultsDto, actorId: string) {
+    const validation = await this.validateImportResults(schoolId, dto);
+    const validRows = validation.rows.filter((r) => r.isValid);
+
+    if (validRows.length === 0) {
+      throw new BadRequestException('No valid rows to import.');
+    }
+
+    const resolved = await resolveGradingPolicy(this.prisma, schoolId, { classId: dto.classId });
+    const bands = resolved.bands || [];
+
+    const created: any[] = [];
+    const skipped: any[] = [];
+
+    for (const row of validRows) {
+      const existing = await this.prisma.subjectResult.findFirst({
+        where: {
+          schoolId,
+          enrollmentId: row.enrollmentId!,
+          subjectId: row.subjectId!,
+          academicYearId: dto.academicYearId,
+          termId: dto.termId || null,
+        },
+      });
+
+      if (existing) {
+        skipped.push({ rowIndex: row.rowIndex, reason: 'Result already exists for this student/subject/term.' });
+        continue;
+      }
+
+      const gradeResult = row.grade
+        ? { grade: row.grade, gradePoint: null, remark: row.remark || null }
+        : gradeForPercentage(bands, row.percentage!);
+
+      const result = await this.prisma.subjectResult.create({
+        data: {
+          schoolId,
+          academicYearId: dto.academicYearId,
+          termId: dto.termId || null,
+          enrollmentId: row.enrollmentId!,
+          studentId: row.studentId!,
+          subjectId: row.subjectId!,
+          classId: dto.classId,
+          weightedScore: row.percentage!,
+          percentage: row.percentage!,
+          grade: gradeResult.grade,
+          gradePoint: gradeResult.gradePoint,
+          remark: gradeResult.remark,
+          gradingPolicyId: resolved.policyId || null,
+          status: ResultStatus.DRAFT,
+          calculationSnapshot: { importedAt: new Date().toISOString(), importedBy: actorId },
+        },
+      });
+
+      created.push({ rowIndex: row.rowIndex, id: result.id });
+    }
+
+    await this.audit.log({
+      schoolId,
+      userId: actorId,
+      action: 'RESULT_IMPORT',
+      module: 'Results',
+      metadata: {
+        academicYearId: dto.academicYearId,
+        termId: dto.termId || null,
+        classId: dto.classId,
+        imported: created.length,
+        skipped: skipped.length,
+      },
+    });
+
+    return {
+      imported: created.length,
+      skipped: skipped.length,
+      details: { created, skipped },
+    };
   }
 }

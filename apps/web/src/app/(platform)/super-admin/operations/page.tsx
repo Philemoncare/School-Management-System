@@ -141,7 +141,7 @@ export default function PlatformOperationsPage() {
         </div>
         <div className="flex items-center gap-3">
           <span className="text-xs font-bold text-warm-400 uppercase tracking-wide">
-            Generated {data ? new Date(data.generatedAt).toLocaleString() : '—'}
+            Generated {data ? new Date(data.generatedAt).toLocaleString() : '-'}
           </span>
           <button
             onClick={load}

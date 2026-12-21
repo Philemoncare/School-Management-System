@@ -69,16 +69,16 @@ function money(value: unknown, currency?: string | null) {
     try {
       return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(safe);
     } catch {
-      // Unknown ISO code — fall through to a plain amount.
+      // Unknown ISO code - fall through to a plain amount.
     }
   }
   return safe.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
@@ -225,13 +225,13 @@ export default function SmsBalancePage() {
                 {formatCredits(usage?.delivered)}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {usage ? `${formatCredits(usage.failed)} failed · ${formatCredits(usage.pending)} pending` : '—'}
+                {usage ? `${formatCredits(usage.failed)} failed · ${formatCredits(usage.pending)} pending` : '-'}
               </p>
             </Card>
             <Card className="p-4">
               <p className="text-overline">School</p>
               <p className="mt-1 truncate text-base font-semibold text-foreground">
-                {balance?.schoolName ?? '—'}
+                {balance?.schoolName ?? '-'}
               </p>
               <div className="mt-1 flex items-center gap-2">
                 <StatusBadge status={balance?.status} />
@@ -319,7 +319,7 @@ export default function SmsBalancePage() {
                         <TableCell className="font-medium text-foreground">
                           {transaction.description}
                         </TableCell>
-                        <TableCell>{transaction.reference || '—'}</TableCell>
+                        <TableCell>{transaction.reference || '-'}</TableCell>
                         <TableCell>
                           <StatusBadge status={transaction.type} />
                         </TableCell>

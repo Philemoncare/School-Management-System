@@ -181,7 +181,7 @@ export default function ParentFees() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold text-charcoal-900">{payment.paymentReference || payment.reference || 'Payment'}</p>
                     <p className="mt-0.5 text-[11px] font-semibold uppercase text-warm-400">
-                      {payment.paymentDate ? new Date(payment.paymentDate).toLocaleDateString() : '—'} via {payment.paymentMethod || '—'}
+                      {payment.paymentDate ? new Date(payment.paymentDate).toLocaleDateString() : '-'} via {payment.paymentMethod || '-'}
                     </p>
                     {(payment.receipts || []).map((receipt: any) => (
                       <p key={receipt.id} className="mt-1 text-[11px] font-medium text-warm-500">

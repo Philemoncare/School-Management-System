@@ -58,6 +58,7 @@ import {
   Code2,
   Fingerprint,
   Target,
+  Upload,
 } from 'lucide-react';
 
 export interface NavigationItem {
@@ -194,15 +195,21 @@ export const SCHOOL_NAV: NavigationSection[] = [
     title: 'Academics',
     items: [
       { label: 'Subjects', href: '/dashboard/academics/subjects', icon: BookMarked, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
+      { label: 'Teacher Assignments', href: '/dashboard/academics/assignments', icon: UserCheck, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
       { label: 'Academic Years & Terms', href: '/dashboard/academics/years', icon: Clock, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
       { label: 'Timetable', href: '/dashboard/academics/timetable', icon: CalendarCheck, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
       { label: 'Examinations', href: '/dashboard/examinations', icon: ClipboardList, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
       { label: 'Assessments & Grading', href: '/dashboard/assessments', icon: ClipboardCheck, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'TEACHER'] },
+      { label: 'Continuous Assessment', href: '/dashboard/continuous-assessment', icon: BarChart3, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'TEACHER'] },
       { label: 'Results', href: '/dashboard/results', icon: BarChart3, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
+      { label: 'Bulk Result Import', href: '/dashboard/results/import', icon: Upload, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
       { label: 'Performance Reports', href: '/dashboard/results/performance', icon: TrendingUp, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'ACADEMIC_COORDINATOR'] },
       { label: 'Report Cards', href: '/dashboard/report-cards', icon: FileSpreadsheet, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
       { label: 'Report Card Design', href: '/dashboard/report-cards/template', icon: FileText, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
       { label: 'Student ID Cards', href: '/dashboard/id-cards', icon: CreditCard, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
+      { label: 'Academic Transcripts', href: '/dashboard/transcripts', icon: BookCopy, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
+      { label: 'Lesson Notes', href: '/dashboard/lesson-notes', icon: BookOpenCheck, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'ACADEMIC_COORDINATOR'] },
+      { label: 'Elective Choices', href: '/dashboard/electives', icon: BookMarked, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'ACADEMIC_COORDINATOR'] },
     ],
   },
   {
@@ -274,6 +281,8 @@ export const TEACHER_NAV: NavigationSection[] = [
       { label: 'Attendance', href: '/teacher/attendance', icon: CalendarCheck },
       { label: 'Guardian Alerts', href: '/teacher/attendance/notifications', icon: Bell },
       { label: 'Assessments', href: '/teacher/assessments', icon: BookOpenCheck },
+      { label: 'Continuous Assessment', href: '/teacher/continuous-assessment', icon: BarChart3 },
+      { label: 'Lesson Notes', href: '/teacher/lesson-notes', icon: BookOpenCheck },
       { label: 'Assignments', href: '/teacher/assignments', icon: FileText },
       { label: 'Reports', href: '/teacher/reports', icon: FileSpreadsheet },
       { label: 'Resources', href: '/teacher/resources', icon: FolderOpen },
@@ -319,6 +328,7 @@ export const STUDENT_NAV: NavigationSection[] = [
       { label: 'Assignments', href: '/student/assignments', icon: FileText },
       { label: 'Examinations', href: '/student/examinations', icon: ClipboardCheck },
       { label: 'Results', href: '/student/results', icon: FileSpreadsheet },
+      { label: 'Elective Subjects', href: '/student/electives', icon: BookMarked },
     ]
   },
   {
@@ -359,7 +369,9 @@ export const PARENT_NAV: NavigationSection[] = [
     title: 'Academic',
     items: [
       { label: 'Attendance', href: '/parent/attendance', icon: CalendarCheck },
+      { label: 'Assignments', href: '/parent/assignments', icon: ClipboardList },
       { label: 'Results', href: '/parent/results', icon: FileSpreadsheet },
+      { label: 'Transcript', href: '/parent/transcript', icon: BookCopy },
       { label: 'Timetable', href: '/parent/timetable', icon: Clock },
     ]
   },

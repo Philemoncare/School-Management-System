@@ -209,9 +209,9 @@ export default function ApplicationsList() {
                       </div>
                     </td>
                     <td className="px-5 py-5 sm:px-8">
-                      <p className="text-xs font-bold text-warm-700">{app.class?.name ?? '—'}</p>
+                      <p className="text-xs font-bold text-warm-700">{app.class?.name ?? '-'}</p>
                       <p className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-warm-400">
-                        {app.academicYear?.name ?? '—'}
+                        {app.academicYear?.name ?? '-'}
                       </p>
                     </td>
                     <td className="px-5 py-5 font-mono text-[11px] font-semibold text-forest-700 sm:px-8">

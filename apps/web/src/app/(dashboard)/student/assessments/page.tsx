@@ -120,11 +120,11 @@ export default function StudentAssessments() {
                   <p className="flex items-center gap-2">
                     <Calendar size={13} />
                     {start ? start.toLocaleDateString() : 'Date TBA'}
-                    {assessment.endDate ? ` – ${new Date(assessment.endDate).toLocaleDateString()}` : ''}
+                    {assessment.endDate ? ` - ${new Date(assessment.endDate).toLocaleDateString()}` : ''}
                   </p>
                   <p className="flex items-center gap-2">
                     <Award size={13} />
-                    Total marks: {assessment.totalMarks ?? '—'} • Weight: {assessment.weight ?? '—'}
+                    Total marks: {assessment.totalMarks ?? '-'} • Weight: {assessment.weight ?? '-'}
                   </p>
                 </div>
               </article>

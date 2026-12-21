@@ -21,7 +21,7 @@ Standard retention periods:
 - **Student Records**: Indefinite / Until 7 years post-graduation
 - **Financial Records**: 7 years
 
-## Biometric Attendance Data (Ghana Data Protection Act, 2012 — Act 843)
+## Biometric Attendance Data (Ghana Data Protection Act, 2012 - Act 843)
 
 Fingerprint attendance is optional and supplementary to manual attendance. Where a school enables it:
 

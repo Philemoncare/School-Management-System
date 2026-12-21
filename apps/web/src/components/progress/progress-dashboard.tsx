@@ -304,7 +304,7 @@ export default function ProgressDashboard({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard
           label="Overall average"
-          value={hasAcademicData ? formatPercent(summary.overallAverage, 1) : '—'}
+          value={hasAcademicData ? formatPercent(summary.overallAverage, 1) : '-'}
           icon={<TrendingUp size={15} />}
           tone="forest"
         >
@@ -324,7 +324,7 @@ export default function ProgressDashboard({
 
         <SummaryCard
           label="Attendance rate"
-          value={data.attendance?.available ? formatPercent(data.attendance.rate, 1) : '—'}
+          value={data.attendance?.available ? formatPercent(data.attendance.rate, 1) : '-'}
           icon={<CalendarCheck size={15} />}
         >
           {data.attendance?.available ? (
@@ -355,7 +355,7 @@ export default function ProgressDashboard({
 
         <SummaryCard
           label="Assignment completion"
-          value={data.assignments?.available ? formatPercent(data.assignments.completionRate, 0) : '—'}
+          value={data.assignments?.available ? formatPercent(data.assignments.completionRate, 0) : '-'}
           icon={<ClipboardList size={15} />}
         >
           {data.assignments?.available ? (
@@ -376,7 +376,7 @@ export default function ProgressDashboard({
 
         <SummaryCard
           label="Class position"
-          value={position ? `${position.position}${position.totalStudents ? ` / ${position.totalStudents}` : ''}` : '—'}
+          value={position ? `${position.position}${position.totalStudents ? ` / ${position.totalStudents}` : ''}` : '-'}
           icon={<Medal size={15} />}
           tone={position ? 'amber' : 'neutral'}
         >
@@ -397,7 +397,7 @@ export default function ProgressDashboard({
       {/* Growth indicators */}
       <Section
         title="Growth indicators"
-        description="Indicators activate only when real records exist. Missing data never lowers your profile — it simply shows what is not recorded yet."
+        description="Indicators activate only when real records exist. Missing data never lowers your profile - it simply shows what is not recorded yet."
         icon={<Target size={18} />}
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -437,7 +437,7 @@ export default function ProgressDashboard({
       {/* Insights */}
       <Section
         title="Personalised insights"
-        description="Deterministic observations computed from your verified records — no predictions, estimates or invented scores."
+        description="Deterministic observations computed from your verified records - no predictions, estimates or invented scores."
         icon={<Info size={18} />}
       >
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -565,7 +565,7 @@ export default function ProgressDashboard({
                                 : 'text-muted-foreground'
                         }`}
                       >
-                        {subject.change === null ? '—' : `${subject.change > 0 ? '+' : ''}${subject.change}`}
+                        {subject.change === null ? '-' : `${subject.change > 0 ? '+' : ''}${subject.change}`}
                       </TableCell>
                       <TableCell>
                         <TrendPill direction={subject.trend} label={subject.trendLabel} />
@@ -713,7 +713,7 @@ export default function ProgressDashboard({
         ) : (
           <EmptyState
             title="No subjects flagged for improvement"
-            description="No published subject currently meets the attention criteria. This does not hide missing data — subjects without verified scores are shown separately above."
+            description="No published subject currently meets the attention criteria. This does not hide missing data - subjects without verified scores are shown separately above."
           />
         )}
       </Section>

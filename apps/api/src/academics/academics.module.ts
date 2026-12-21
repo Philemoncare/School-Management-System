@@ -12,6 +12,7 @@ import { SubjectsController } from './subjects.controller';
 import { ClassSubjectsService } from './class-subjects.service';
 import { ClassSubjectsController } from './class-subjects.controller';
 import { PromotionService } from './promotion.service';
+import { PromotionController } from './promotion.controller';
 
 @Module({
   controllers: [
@@ -21,6 +22,7 @@ import { PromotionService } from './promotion.service';
     SectionsController,
     SubjectsController,
     ClassSubjectsController,
+    PromotionController,
   ],
   providers: [
     AcademicYearsService,

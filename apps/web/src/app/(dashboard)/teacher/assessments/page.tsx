@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { showFeedback } from '@/components/layout/global-feedback';
 import {
   FileText,
@@ -17,22 +18,25 @@ import {
   Trophy,
   AlertCircle,
   Send,
+  AlertTriangle,
 } from 'lucide-react';
 
 const EDITABLE_STATUSES = ['DRAFT', 'SCHEDULED', 'OPEN', 'SUBMISSION_OPEN'];
 
 export default function TeacherAssessmentsPage() {
   const [assessments, setAssessments] = useState<any[]>([]);
-  const [classes, setClasses] = useState<any[]>([]);
-  const [subjects, setSubjects] = useState<any[]>([]);
+  const [allClasses, setAllClasses] = useState<any[]>([]);
+  const [allSubjects, setAllSubjects] = useState<any[]>([]);
   const [years, setYears] = useState<any[]>([]);
   const [types, setTypes] = useState<any[]>([]);
+  const [myAssignments, setMyAssignments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [pendingSubmitAssessment, setPendingSubmitAssessment] = useState<any>(null);
 
   const loadAssessments = useCallback(async () => {
     setLoading(true);
@@ -55,13 +59,14 @@ export default function TeacherAssessmentsPage() {
   }, [loadAssessments]);
 
   async function submitForReview(assessment: any) {
+    setPendingSubmitAssessment(null);
     setSubmittingId(assessment.id);
     try {
       await apiFetch(`/assessments/${assessment.id}/submit`, { method: 'POST' });
       setAssessments((prev) =>
         prev.map((item) => (item.id === assessment.id ? { ...item, status: 'SUBMITTED' } : item)),
       );
-      showFeedback('SUCCESS', `“${assessment.name}” submitted for admin review.`);
+      showFeedback('SUCCESS', `"${assessment.name}" submitted for admin review.`);
     } catch (err: any) {
       showFeedback('ERROR', err?.message || 'Could not submit the assessment for review.');
     } finally {
@@ -75,15 +80,53 @@ export default function TeacherAssessmentsPage() {
       apiFetch('/subjects'),
       apiFetch('/academic-years'),
       apiFetch('/assessments/types'),
-    ]).then(([classesResult, subjectsResult, yearsResult, typesResult]) => {
+      apiFetch('/teacher-assignments?status=ACTIVE'),
+    ]).then(([classesResult, subjectsResult, yearsResult, typesResult, assignmentsResult]) => {
       const unwrap = (result: PromiseSettledResult<any>) =>
         result.status === 'fulfilled' && Array.isArray(result.value) ? result.value : [];
-      setClasses(unwrap(classesResult));
-      setSubjects(unwrap(subjectsResult));
+      setAllClasses(unwrap(classesResult));
+      setAllSubjects(unwrap(subjectsResult));
       setYears(unwrap(yearsResult));
       setTypes(unwrap(typesResult));
+      setMyAssignments(unwrap(assignmentsResult));
     });
   }, []);
+
+  // Derive the classes and subjects the teacher is assigned to
+  const assignedClassIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const a of myAssignments) {
+      if (a.section?.class?.id) ids.add(a.section.class.id);
+    }
+    return ids;
+  }, [myAssignments]);
+
+  const assignedSubjectIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const a of myAssignments) {
+      if (a.subject?.id) ids.add(a.subject.id);
+    }
+    return ids;
+  }, [myAssignments]);
+
+  const assignedClasses = useMemo(
+    () => (assignedClassIds.size > 0 ? allClasses.filter((c) => assignedClassIds.has(c.id)) : allClasses),
+    [allClasses, assignedClassIds],
+  );
+
+  const assignedSubjects = useMemo(
+    () => (assignedSubjectIds.size > 0 ? allSubjects.filter((s) => assignedSubjectIds.has(s.id)) : allSubjects),
+    [allSubjects, assignedSubjectIds],
+  );
+
+  // Classes for the filter bar: only show classes the teacher is assigned to
+  const filterClasses = useMemo(() => {
+    const ids = new Set<string>();
+    for (const a of assessments) {
+      if (a.class?.id) ids.add(a.class.id);
+    }
+    return allClasses.filter((c) => ids.has(c.id));
+  }, [assessments, allClasses]);
 
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -140,7 +183,7 @@ export default function TeacherAssessmentsPage() {
               onChange={(event) => setClassFilter(event.target.value)}
               options={[
                 { value: '', label: 'All classes' },
-                ...classes.map((clazz) => ({ value: clazz.id, label: clazz.name })),
+                ...filterClasses.map((clazz) => ({ value: clazz.id, label: clazz.name })),
               ]}
             />
           </div>
@@ -226,9 +269,9 @@ export default function TeacherAssessmentsPage() {
                       </p>
                     </td>
                     <td className="px-5 py-5">
-                      <p className="text-sm font-semibold text-charcoal-800">{assessment.subject?.name ?? '—'}</p>
+                      <p className="text-sm font-semibold text-charcoal-800">{assessment.subject?.name ?? '-'}</p>
                       <p className="text-[11px] font-bold uppercase text-warm-400">
-                        {assessment.class?.name ?? '—'}
+                        {assessment.class?.name ?? '-'}
                         {assessment.section?.name ? ` • ${assessment.section.name}` : ''}
                       </p>
                     </td>
@@ -254,7 +297,7 @@ export default function TeacherAssessmentsPage() {
                           <Button
                             variant="secondary"
                             size="sm"
-                            onClick={() => submitForReview(assessment)}
+                            onClick={() => setPendingSubmitAssessment(assessment)}
                             isLoading={submittingId === assessment.id}
                             leftIcon={<Send size={13} />}
                           >
@@ -279,8 +322,8 @@ export default function TeacherAssessmentsPage() {
 
       {createOpen && (
         <CreateAssessmentModal
-          classes={classes}
-          subjects={subjects}
+          classes={assignedClasses}
+          subjects={assignedSubjects}
           years={years}
           types={types}
           onClose={() => setCreateOpen(false)}
@@ -289,6 +332,29 @@ export default function TeacherAssessmentsPage() {
             showFeedback('SUCCESS', 'Assessment created.');
             loadAssessments();
           }}
+        />
+      )}
+
+      {pendingSubmitAssessment && (
+        <ConfirmDialog
+          isOpen
+          onClose={() => setPendingSubmitAssessment(null)}
+          onConfirm={() => submitForReview(pendingSubmitAssessment)}
+          title="Submit this assessment for review?"
+          description={
+            <div className="space-y-2">
+              <p>The scores move to review and can no longer be edited here.</p>
+              <div className="flex items-start gap-2 rounded-lg bg-warning-50 p-3 text-xs font-semibold text-warning-800">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                <span>
+                  Make sure all student scores are entered before submitting. The backend will
+                  reject the submission if scores are incomplete.
+                </span>
+              </div>
+            </div>
+          }
+          confirmLabel="Submit for review"
+          isLoading={submittingId === pendingSubmitAssessment.id}
         />
       )}
     </div>
@@ -513,7 +579,7 @@ function CreateAssessmentModal({
             ]}
           />
           <Input
-            label="Weight (0–1)"
+            label="Weight (0-1)"
             type="number"
             step="0.05"
             min={0}

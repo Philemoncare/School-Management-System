@@ -494,7 +494,7 @@ export default function SuperAdminSmsPage() {
               <CardContent className="space-y-2">
                 <div className="flex items-end gap-2">
                   <p className="text-3xl font-black text-charcoal-900">
-                    {gateway?.balance.value ?? '—'}
+                    {gateway?.balance.value ?? '-'}
                   </p>
                   <p className="pb-1 text-xs text-warm-500">credits</p>
                   {gateway && (
@@ -508,13 +508,13 @@ export default function SuperAdminSmsPage() {
                 </div>
                 <p className="text-[11px] text-warm-500">
                   Fetched from Arkesel&apos;s account-balance endpoint. This is the provider
-                  wallet, never a SchoolMA estimate — school consumption is tracked separately
+                  wallet, never a SchoolMA estimate - school consumption is tracked separately
                   below.
                 </p>
                 <div className="grid gap-1 text-xs text-warm-600">
                   <p>
                     <span className="font-semibold">Account:</span>{' '}
-                    {gateway?.balance.accountName || '—'}
+                    {gateway?.balance.accountName || '-'}
                   </p>
                   <p>
                     <span className="font-semibold">Last successful check:</span>{' '}
@@ -565,7 +565,7 @@ export default function SuperAdminSmsPage() {
                       Platform sender
                     </p>
                     <p className="mt-0.5 text-sm font-semibold text-charcoal-900">
-                      {gateway?.senderId || '—'}
+                      {gateway?.senderId || '-'}
                     </p>
                     <p className="text-[11px] text-warm-500">
                       Source: {gateway?.senderIdSource || 'none'} · platform messages only
@@ -574,7 +574,7 @@ export default function SuperAdminSmsPage() {
                   <div>
                     <p className="text-[10px] font-bold uppercase text-warm-500">Base URL</p>
                     <p className="mt-0.5 break-all text-[11px] text-charcoal-900">
-                      {gateway?.baseUrl || '—'}
+                      {gateway?.baseUrl || '-'}
                     </p>
                   </div>
                   <div>
@@ -734,15 +734,15 @@ export default function SuperAdminSmsPage() {
                           {identity.schoolCode} · {identity.studentCount} students
                         </p>
                       </td>
-                      <td className="py-3 pr-4 text-xs">{identity.brandName || '—'}</td>
+                      <td className="py-3 pr-4 text-xs">{identity.brandName || '-'}</td>
                       <td className="py-3 pr-4 text-xs font-semibold">
-                        {identity.requestedSenderId || '—'}
+                        {identity.requestedSenderId || '-'}
                       </td>
                       <td className="py-3 pr-4 text-xs font-semibold">
-                        {identity.approvedSenderId || '—'}
+                        {identity.approvedSenderId || '-'}
                       </td>
                       <td className="py-3 pr-4 text-xs">
-                        <p>{identity.emailFromName || '—'}</p>
+                        <p>{identity.emailFromName || '-'}</p>
                         <p className="text-[11px] text-warm-500">
                           {identity.emailFromAddress || 'platform address'}
                         </p>
@@ -826,7 +826,7 @@ export default function SuperAdminSmsPage() {
                     <tr key={school.schoolId} className="border-b border-warm-100 last:border-0">
                       <td className="py-2 pr-4 font-medium">{school.schoolName}</td>
                       <td className="py-2 pr-4 text-xs">
-                        {school.senderIds.length ? school.senderIds.join(', ') : '—'}
+                        {school.senderIds.length ? school.senderIds.join(', ') : '-'}
                       </td>
                       <td className="py-2 pr-4">{school.total}</td>
                       <td className="py-2 pr-4">{school.accepted}</td>
@@ -912,7 +912,7 @@ export default function SuperAdminSmsPage() {
                         <p className="font-medium text-charcoal-900">
                           {message.schoolName || 'Platform'}
                         </p>
-                        <p className="text-[11px] text-warm-500">{message.schoolCode || '—'}</p>
+                        <p className="text-[11px] text-warm-500">{message.schoolCode || '-'}</p>
                       </td>
                       <td className="py-2 pr-4 max-w-xs">
                         <p className="truncate font-medium">{message.title}</p>
@@ -934,11 +934,11 @@ export default function SuperAdminSmsPage() {
                         )}
                       </td>
                       <td className="py-2 pr-4 text-xs font-semibold">
-                        {message.senderId || '—'}
+                        {message.senderId || '-'}
                       </td>
                       <td className="py-2 pr-4">{statusBadge(message.status)}</td>
                       <td className="py-2 pr-4 text-[11px] text-warm-500">
-                        <p>{message.providerRef || '—'}</p>
+                        <p>{message.providerRef || '-'}</p>
                         {message.providerStatus !== null && (
                           <p className="text-[10px]">HTTP {message.providerStatus}</p>
                         )}
@@ -946,7 +946,7 @@ export default function SuperAdminSmsPage() {
                       <td className="py-2 text-[11px] text-warm-500">
                         {message.createdAt
                           ? new Date(message.createdAt).toLocaleString()
-                          : '—'}
+                          : '-'}
                       </td>
                     </tr>
                   ))}

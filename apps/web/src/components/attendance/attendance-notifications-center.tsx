@@ -67,9 +67,9 @@ function failureTitle(item: any) {
 }
 
 function formatDateTime(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleString('en-GB', {
     day: '2-digit',
     month: 'short',
@@ -100,8 +100,8 @@ function NotificationCard({
   const [showFailure, setShowFailure] = useState(false);
   const studentName = item.student?.fullName || item.student?.name || item.student?.firstName || 'Student';
   const studentNumber = item.student?.studentNumber || '';
-  const guardianName = item.guardian?.name || item.recipientName || '—';
-  const recipient = item.phone || item.email || '—';
+  const guardianName = item.guardian?.name || item.recipientName || '-';
+  const recipient = item.phone || item.email || '-';
   const message = String(item.message || '');
   const failure = String(item.failureReason || '');
   const longMessage = message.length > 150 || message.split('\n').length > 3;
@@ -511,7 +511,7 @@ export default function AttendanceNotificationsCenter({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold text-warm-600">
           {data?.total
-            ? `Showing ${from}–${to} of ${data.total} alert${data.total === 1 ? '' : 's'}`
+            ? `Showing ${from}-${to} of ${data.total} alert${data.total === 1 ? '' : 's'}`
             : 'No alerts to show'}
         </p>
         {loading && data && (

@@ -455,7 +455,7 @@ export default function SuperAdminSmsCredits() {
               </option>
               {credits.map((c) => (
                 <option key={c.schoolId} value={c.schoolId}>
-                  {c.schoolName} ({c.schoolCode}) — {c.smsCreditBalance.toLocaleString()} credits
+                  {c.schoolName} ({c.schoolCode}) - {c.smsCreditBalance.toLocaleString()} credits
                 </option>
               ))}
             </select>
@@ -472,7 +472,7 @@ export default function SuperAdminSmsCredits() {
               </option>
               {packages.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} ({p.code}) — {Number(p.credits).toLocaleString()} credits @ {p.currency} {Number(p.price).toFixed(2)}
+                  {p.name} ({p.code}) - {Number(p.credits).toLocaleString()} credits @ {p.currency} {Number(p.price).toFixed(2)}
                 </option>
               ))}
             </select>

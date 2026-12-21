@@ -211,7 +211,7 @@ function toneFor(value: number) {
 }
 
 function formatDateTime(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
   return date.toLocaleString();
@@ -610,7 +610,7 @@ export default function PerformanceWorkspace({
             <div className="lg:col-span-2 rounded-xl border border-warm-200 bg-card shadow-sm overflow-hidden">
               <div className="px-5 py-4 border-b border-warm-100 flex items-center justify-between">
                 <div>
-                  <h2 className="text-sm font-semibold text-charcoal-900">Students — whole performance</h2>
+                  <h2 className="text-sm font-semibold text-charcoal-900">Students - whole performance</h2>
                   <p className="text-[11px] text-warm-500 mt-0.5">
                     {selectedYear?.name || overview.academicYear?.name}
                     {overview.term ? ` · ${overview.term.name}` : ''} · generated {formatDateTime(overview.generatedAt)}
@@ -645,7 +645,7 @@ export default function PerformanceWorkspace({
                         <tr key={student.id} className="hover:bg-ivory-50/60">
                           <td className="px-4 py-3">
                             <p className="font-semibold text-charcoal-900">{student.name}</p>
-                            <p className="text-[11px] text-warm-500">{student.studentNumber || '—'}</p>
+                            <p className="text-[11px] text-warm-500">{student.studentNumber || '-'}</p>
                           </td>
                           <td className="px-4 py-3 text-xs text-warm-600">
                             {student.className}
@@ -657,11 +657,11 @@ export default function PerformanceWorkspace({
                             </span>
                           </td>
                           <td className="px-4 py-3 text-right text-xs text-warm-600">
-                            {student.position ?? '—'}
+                            {student.position ?? '-'}
                             {student.totalStudents ? ` / ${student.totalStudents}` : ''}
                           </td>
                           <td className="px-4 py-3 text-right text-xs font-semibold text-warm-700">
-                            {student.attendance?.total ? `${student.attendanceRate}%` : '—'}
+                            {student.attendance?.total ? `${student.attendanceRate}%` : '-'}
                           </td>
                           <td className="px-4 py-3 text-right">
                             <Button size="sm" variant="outline" onClick={() => void openStudent(student.studentId)}>
@@ -746,7 +746,7 @@ export default function PerformanceWorkspace({
               </h2>
               <p className="text-[11px] text-warm-500 mt-0.5">
                 Send every eligible student&apos;s performance report to their guardians automatically on a schedule.
-                Students without published results, attendance or assessment data are skipped — no empty reports are
+                Students without published results, attendance or assessment data are skipped - no empty reports are
                 sent, and a student already sent a report for the current window is not sent a duplicate.
               </p>
             </div>
@@ -925,7 +925,7 @@ export default function PerformanceWorkspace({
                       <td className="px-4 py-3 text-xs text-warm-600">
                         <p className="font-semibold text-charcoal-800">{share.title}</p>
                         <p className="text-[10px] text-warm-400">
-                          {share.fromDate} — {share.toDate}
+                          {share.fromDate} - {share.toDate}
                         </p>
                       </td>
                       <td className="px-4 py-3 text-xs">
@@ -1063,7 +1063,7 @@ export default function PerformanceWorkspace({
                     <div className="rounded-xl border border-warm-200 p-3">
                       <p className="text-[10px] font-bold uppercase text-warm-400">Attendance</p>
                       <p className="mt-1 text-xl font-semibold text-charcoal-900">
-                        {detail.attendance?.total ? `${detail.attendance.attendanceRate}%` : '—'}
+                        {detail.attendance?.total ? `${detail.attendance.attendanceRate}%` : '-'}
                       </p>
                       <p className="text-[10px] text-warm-500">
                         {detail.attendance?.present ?? 0} present · {detail.attendance?.absent ?? 0} absent
@@ -1074,7 +1074,7 @@ export default function PerformanceWorkspace({
                       <p className="mt-1 text-xl font-semibold text-charcoal-900">
                         {detail.history?.[0]?.overall
                           ? `${detail.history[0].overall.averagePercentage}%`
-                          : '—'}
+                          : '-'}
                       </p>
                       <p className="text-[10px] text-warm-500">
                         {detail.history?.[0]?.termName || 'No published term yet'}
@@ -1085,7 +1085,7 @@ export default function PerformanceWorkspace({
                       <p className="mt-1 text-xl font-semibold text-charcoal-900">
                         {detail.assessmentSummary?.count
                           ? `${detail.assessmentSummary.averagePercentage}%`
-                          : '—'}
+                          : '-'}
                       </p>
                       <p className="text-[10px] text-warm-500">
                         {detail.assessmentSummary?.count ?? 0} recorded score(s)
@@ -1118,7 +1118,7 @@ export default function PerformanceWorkspace({
 
                   <div>
                     <h3 className="text-xs font-bold uppercase tracking-wide text-warm-500 mb-2">
-                      Result history — whole performance
+                      Result history - whole performance
                     </h3>
                     {detail.history?.length ? (
                       <div className="space-y-3">

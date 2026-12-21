@@ -47,7 +47,7 @@ interface HistoryGroup {
 function formatDateTime(value?: string | null) {
   if (!value) return 'Not published';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString();
 }
 
 function groupStatus(group: HistoryGroup) {
@@ -269,10 +269,10 @@ export default function ResultHistoryPage() {
                       return (
                         <TableRow key={group.id}>
                           <TableCell className="font-medium text-foreground">
-                            {group.academicYear?.name || '—'}
+                            {group.academicYear?.name || '-'}
                           </TableCell>
                           <TableCell>{group.term?.name || 'Annual'}</TableCell>
-                          <TableCell>{group.class?.name || '—'}</TableCell>
+                          <TableCell>{group.class?.name || '-'}</TableCell>
                           <TableCell align="right">{group.totalStudents}</TableCell>
                           <TableCell align="right">{group.published}</TableCell>
                           <TableCell align="right">{group.generated}</TableCell>

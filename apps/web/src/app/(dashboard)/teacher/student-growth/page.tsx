@@ -624,7 +624,7 @@ export default function TeacherStudentGrowthPage() {
                   <div className="rounded-xl border border-warm-200 bg-ivory-50/40 p-3.5">
                     <p className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Overall average</p>
                     <p className="mt-1 text-xl font-black tabular-nums text-charcoal-900">
-                      {growth.summary?.hasAcademicData ? formatPercent(growth.summary.overallAverage, 1) : '—'}
+                      {growth.summary?.hasAcademicData ? formatPercent(growth.summary.overallAverage, 1) : '-'}
                     </p>
                     {growth.summary?.hasAcademicData ? (
                       <div className="mt-1.5"><TrendPill direction={growth.summary.trend} delta={growth.summary.change} label={growth.summary.trendLabel} /></div>
@@ -635,7 +635,7 @@ export default function TeacherStudentGrowthPage() {
                   <div className="rounded-xl border border-warm-200 bg-ivory-50/40 p-3.5">
                     <p className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Attendance</p>
                     <p className="mt-1 text-xl font-black tabular-nums text-charcoal-900">
-                      {growth.attendance?.available ? formatPercent(growth.attendance.rate, 1) : '—'}
+                      {growth.attendance?.available ? formatPercent(growth.attendance.rate, 1) : '-'}
                     </p>
                     <p className="mt-1 text-[10px] font-medium text-warm-500">
                       {growth.attendance?.available ? `${growth.attendance.absent} absent · ${growth.attendance.late} late · ${growth.attendance.excused} excused` : 'No registers recorded'}
@@ -644,7 +644,7 @@ export default function TeacherStudentGrowthPage() {
                   <div className="rounded-xl border border-warm-200 bg-ivory-50/40 p-3.5">
                     <p className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Assignments</p>
                     <p className="mt-1 text-xl font-black tabular-nums text-charcoal-900">
-                      {growth.assignments?.available ? formatPercent(growth.assignments.completionRate, 0) : '—'}
+                      {growth.assignments?.available ? formatPercent(growth.assignments.completionRate, 0) : '-'}
                     </p>
                     <p className="mt-1 text-[10px] font-medium text-warm-500">
                       {growth.assignments?.available ? `${growth.assignments.completed}/${growth.assignments.total} submitted · ${growth.assignments.overdue} overdue` : 'No published assignments'}
@@ -653,7 +653,7 @@ export default function TeacherStudentGrowthPage() {
                   <div className="rounded-xl border border-warm-200 bg-ivory-50/40 p-3.5">
                     <p className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Class position</p>
                     <p className="mt-1 text-xl font-black tabular-nums text-charcoal-900">
-                      {growth.summary?.classPosition ? `${growth.summary.classPosition.position}${growth.summary.classPosition.totalStudents ? ` / ${growth.summary.classPosition.totalStudents}` : ''}` : '—'}
+                      {growth.summary?.classPosition ? `${growth.summary.classPosition.position}${growth.summary.classPosition.totalStudents ? ` / ${growth.summary.classPosition.totalStudents}` : ''}` : '-'}
                     </p>
                     <p className="mt-1 text-[10px] font-medium text-warm-500">
                       {growth.summary?.classPosition
@@ -706,7 +706,7 @@ export default function TeacherStudentGrowthPage() {
                               </td>
                               <td className="px-2 py-2.5 text-xs font-black tabular-nums text-charcoal-900">{formatPercent(subject.currentPercentage, 1)}</td>
                               <td className={`px-2 py-2.5 text-xs font-bold tabular-nums ${subject.change === null ? 'text-warm-400' : subject.change > 0 ? 'text-success-700' : subject.change < 0 ? 'text-danger-700' : 'text-warm-600'}`}>
-                                {subject.change === null ? '—' : `${subject.change > 0 ? '+' : ''}${subject.change}`}
+                                {subject.change === null ? '-' : `${subject.change > 0 ? '+' : ''}${subject.change}`}
                               </td>
                               <td className="px-2 py-2.5">
                                 {subject.needsImprovement ? (

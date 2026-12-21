@@ -274,10 +274,10 @@ function toArray<T>(value: unknown): T[] {
 /**
  * Money is always formatted from the record's own `currency` when the API
  * returns one, otherwise from the school's configured currency. When neither is
- * known the amount is shown plainly — never with an invented symbol.
+ * known the amount is shown plainly - never with an invented symbol.
  */
 function money(value: unknown, currency?: string | null) {
-  if (value === null || value === undefined || value === '') return '—';
+  if (value === null || value === undefined || value === '') return '-';
   const amount = Number(value);
   const safe = Number.isFinite(amount) ? amount : 0;
   const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
@@ -285,36 +285,36 @@ function money(value: unknown, currency?: string | null) {
     try {
       return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(safe);
     } catch {
-      // Unknown ISO code — fall through to a plain amount.
+      // Unknown ISO code - fall through to a plain amount.
     }
   }
   return safe.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function formatDate(value: unknown) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(String(value));
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 function formatTime(value: unknown) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(String(value));
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 function formatNumber(value: unknown, suffix = '') {
-  if (value === null || value === undefined || value === '') return '—';
+  if (value === null || value === undefined || value === '') return '-';
   const amount = Number(value);
-  if (!Number.isFinite(amount)) return '—';
+  if (!Number.isFinite(amount)) return '-';
   return `${amount.toLocaleString(undefined, { maximumFractionDigits: 2 })}${suffix}`;
 }
 
 function staffName(staff?: StaffRef | null) {
   const name = `${staff?.firstName ?? ''} ${staff?.lastName ?? ''}`.trim();
-  return name || '—';
+  return name || '-';
 }
 
 function isoDate(value: unknown) {
@@ -1032,7 +1032,7 @@ function OverviewTab({
       accessor: (row) => row.route?.name ?? '',
       cell: (row) => (
         <div>
-          <p className="font-medium text-foreground">{row.route?.name ?? '—'}</p>
+          <p className="font-medium text-foreground">{row.route?.name ?? '-'}</p>
           <p className="text-xs text-muted-foreground">{formatDate(row.date)}</p>
         </div>
       ),
@@ -1041,13 +1041,13 @@ function OverviewTab({
       key: 'vehicle',
       header: 'Vehicle',
       accessor: (row) => row.vehicle?.registrationNumber ?? '',
-      cell: (row) => <span className="font-mono text-xs">{row.vehicle?.registrationNumber ?? '—'}</span>,
+      cell: (row) => <span className="font-mono text-xs">{row.vehicle?.registrationNumber ?? '-'}</span>,
     },
     {
       key: 'driver',
       header: 'Driver',
       accessor: (row) => row.driver?.staff ? staffName(row.driver.staff) : driverNameById.get(row.driverId) ?? '',
-      cell: (row) => (row.driver?.staff ? staffName(row.driver.staff) : driverNameById.get(row.driverId) ?? '—'),
+      cell: (row) => (row.driver?.staff ? staffName(row.driver.staff) : driverNameById.get(row.driverId) ?? '-'),
     },
     {
       key: 'status',
@@ -1210,7 +1210,7 @@ function VehiclesTab({
       header: 'Make / model',
       accessor: (row) => `${row.make ?? ''} ${row.model ?? ''}`.trim(),
       sortable: true,
-      cell: (row) => `${row.make ?? ''} ${row.model ?? ''}`.trim() || '—',
+      cell: (row) => `${row.make ?? ''} ${row.model ?? ''}`.trim() || '-',
     },
     {
       key: 'year',
@@ -1218,7 +1218,7 @@ function VehiclesTab({
       accessor: (row) => row.year ?? null,
       sortable: true,
       align: 'right',
-      cell: (row) => row.year ?? '—',
+      cell: (row) => row.year ?? '-',
     },
     {
       key: 'seatingCapacity',
@@ -1242,7 +1242,7 @@ function VehiclesTab({
       accessor: (row) => row.insuranceNumber ?? '',
       cell: (row) => (
         <div>
-          <p className="text-sm">{row.insuranceNumber || '—'}</p>
+          <p className="text-sm">{row.insuranceNumber || '-'}</p>
           <p className="text-xs text-muted-foreground">
             {row.insuranceExpiry ? `Expires ${formatDate(row.insuranceExpiry)}` : 'No expiry recorded'}
           </p>
@@ -1494,7 +1494,7 @@ function RoutesTab({
       sortable: true,
       cell: (row) => {
         const distance = formatNumber(row.estimatedDistance, ' km');
-        const duration = row.estimatedDuration == null ? '—' : `${row.estimatedDuration} min`;
+        const duration = row.estimatedDuration == null ? '-' : `${row.estimatedDuration} min`;
         return (
           <span className="text-sm">
             {distance} · {duration}
@@ -1594,7 +1594,7 @@ function AssignmentsTab({
       cell: (row) => (
         <div>
           <p className="font-medium text-foreground">{staffName(row.student)}</p>
-          <p className="text-xs text-muted-foreground">{row.student?.studentNumber || '—'}</p>
+          <p className="text-xs text-muted-foreground">{row.student?.studentNumber || '-'}</p>
         </div>
       ),
     },
@@ -1603,19 +1603,19 @@ function AssignmentsTab({
       header: 'Route',
       accessor: (row) => row.route?.name ?? '',
       sortable: true,
-      cell: (row) => row.route?.name ?? '—',
+      cell: (row) => row.route?.name ?? '-',
     },
     {
       key: 'pickupStop',
       header: 'Pickup',
       accessor: (row) => row.pickupStop?.name ?? '',
-      cell: (row) => row.pickupStop?.name || '—',
+      cell: (row) => row.pickupStop?.name || '-',
     },
     {
       key: 'dropoffStop',
       header: 'Drop-off',
       accessor: (row) => row.dropoffStop?.name ?? '',
-      cell: (row) => row.dropoffStop?.name || '—',
+      cell: (row) => row.dropoffStop?.name || '-',
     },
     {
       key: 'effectiveDate',
@@ -1685,7 +1685,7 @@ function AssignmentsTab({
                       End
                     </Button>
                   ) : (
-                    <span className="text-xs text-muted-foreground">—</span>
+                    <span className="text-xs text-muted-foreground">-</span>
                   )
               : undefined
           }
@@ -1730,13 +1730,13 @@ function TripsTab({
       header: 'Route',
       accessor: (row) => row.route?.name ?? '',
       sortable: true,
-      cell: (row) => row.route?.name ?? '—',
+      cell: (row) => row.route?.name ?? '-',
     },
     {
       key: 'vehicle',
       header: 'Vehicle',
       accessor: (row) => row.vehicle?.registrationNumber ?? '',
-      cell: (row) => <span className="font-mono text-xs">{row.vehicle?.registrationNumber ?? '—'}</span>,
+      cell: (row) => <span className="font-mono text-xs">{row.vehicle?.registrationNumber ?? '-'}</span>,
     },
     {
       key: 'driver',
@@ -1810,7 +1810,7 @@ function TripsTab({
                       </Button>
                     ) : null}
                     {!STARTABLE_TRIP_STATUSES.includes(row.status) && !COMPLETABLE_TRIP_STATUSES.includes(row.status) ? (
-                      <span className="text-xs text-muted-foreground">—</span>
+                      <span className="text-xs text-muted-foreground">-</span>
                     ) : null}
                   </div>
                 )
@@ -1843,7 +1843,7 @@ function MaintenanceTab({
       header: 'Vehicle',
       accessor: (row) => row.vehicle?.registrationNumber ?? '',
       sortable: true,
-      cell: (row) => <span className="font-mono text-xs">{row.vehicle?.registrationNumber ?? '—'}</span>,
+      cell: (row) => <span className="font-mono text-xs">{row.vehicle?.registrationNumber ?? '-'}</span>,
     },
     {
       key: 'type',
@@ -1928,7 +1928,7 @@ function MaintenanceTab({
                       Complete
                     </Button>
                   ) : (
-                    <span className="text-xs text-muted-foreground">—</span>
+                    <span className="text-xs text-muted-foreground">-</span>
                   )
               : undefined
           }
@@ -1960,7 +1960,7 @@ function FuelTab({
       header: 'Vehicle',
       accessor: (row) => row.vehicle?.registrationNumber ?? '',
       sortable: true,
-      cell: (row) => <span className="font-mono text-xs">{row.vehicle?.registrationNumber ?? '—'}</span>,
+      cell: (row) => <span className="font-mono text-xs">{row.vehicle?.registrationNumber ?? '-'}</span>,
     },
     {
       key: 'fuelType',
@@ -1997,7 +1997,7 @@ function FuelTab({
       key: 'supplier',
       header: 'Supplier',
       accessor: (row) => row.supplier ?? '',
-      cell: (row) => row.supplier || '—',
+      cell: (row) => row.supplier || '-',
     },
   ];
 

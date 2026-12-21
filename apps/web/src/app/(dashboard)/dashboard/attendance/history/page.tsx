@@ -457,7 +457,7 @@ export default function AttendanceHistoryPage() {
                           <p className="text-xs text-muted-foreground">{record.student.studentNumber}</p>
                         </TableCell>
                         <TableCell className="text-sm text-muted-foreground">
-                          {record.session.class?.name ?? '—'}
+                          {record.session.class?.name ?? '-'}
                           {record.session.section?.name ? ` · ${record.session.section.name}` : ''}
                         </TableCell>
                         <TableCell className="text-sm text-muted-foreground">
@@ -473,7 +473,7 @@ export default function AttendanceHistoryPage() {
                           ) : null}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                          {record.checkInTime ? schoolTimeValue(record.checkInTime, timezone) : '—'}
+                          {record.checkInTime ? schoolTimeValue(record.checkInTime, timezone) : '-'}
                           {record.checkOutTime
                             ? ` / ${schoolTimeValue(record.checkOutTime, timezone)}`
                             : ''}
@@ -492,7 +492,7 @@ export default function AttendanceHistoryPage() {
                               {record.correctionReason}
                             </p>
                           ) : (
-                            <span className="text-sm text-muted-foreground">—</span>
+                            <span className="text-sm text-muted-foreground">-</span>
                           )}
                           {record.manualOverride ? (
                             <Badge variant="warning" className="mt-1">
@@ -525,7 +525,7 @@ export default function AttendanceHistoryPage() {
               <p className="text-xs text-muted-foreground">
                 The audit endpoint returns at most {SERVER_ROW_CAP.toLocaleString()} records per request.
                 {records.length >= SERVER_ROW_CAP
-                  ? ' This result set hit that cap — narrow the date range or class to see everything.'
+                  ? ' This result set hit that cap - narrow the date range or class to see everything.'
                   : ' Use the date or class filter to narrow the result set.'}
               </p>
             </>
@@ -584,13 +584,13 @@ export default function AttendanceHistoryPage() {
                     <div>
                       <p className="mb-1 text-xs font-medium text-muted-foreground">Before</p>
                       <pre className="overflow-x-auto rounded-control bg-muted p-2">
-                        {entry.before ? JSON.stringify(entry.before, null, 2) : '—'}
+                        {entry.before ? JSON.stringify(entry.before, null, 2) : '-'}
                       </pre>
                     </div>
                     <div>
                       <p className="mb-1 text-xs font-medium text-muted-foreground">After</p>
                       <pre className="overflow-x-auto rounded-control bg-muted p-2">
-                        {entry.after ? JSON.stringify(entry.after, null, 2) : '—'}
+                        {entry.after ? JSON.stringify(entry.after, null, 2) : '-'}
                       </pre>
                     </div>
                   </div>

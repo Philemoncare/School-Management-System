@@ -12,9 +12,9 @@ const THEME_PALETTE: Record<string, { primary: string; accent: string }> = {
 };
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
@@ -142,8 +142,8 @@ export function CardVisual({
   const cardNumber = card?.cardNumber || 'ID-2026-0001';
   const issueDate = formatDate(card?.issueDate);
   const expiryDate = card?.expiryDate ? formatDate(card.expiryDate) : 'No expiry';
-  const academicYear = student.academicYear || '—';
-  const classProgramme = [student.className, student.sectionName].filter(Boolean).join(' · ') || '—';
+  const academicYear = student.academicYear || '-';
+  const classProgramme = [student.className, student.sectionName].filter(Boolean).join(' · ') || '-';
   const gender = student.gender
     ? String(student.gender).toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase())
     : '';
@@ -347,7 +347,7 @@ export function CardVisual({
             ['STUDENT ID', student.studentNumber],
             ['CLASS / PROGRAMME', classProgramme],
             ['ACADEMIC YEAR', academicYear],
-            ['GENDER', gender || '—'],
+            ['GENDER', gender || '-'],
           ].map(([label, value], index) => {
             const col = index % 2;
             const row = Math.floor(index / 2);
@@ -387,7 +387,7 @@ export function CardVisual({
             ['STUDENT ID', student.studentNumber],
             ['CLASS / PROGRAMME', classProgramme],
             ['ACADEMIC YEAR', academicYear],
-            ['GENDER', gender || '—'],
+            ['GENDER', gender || '-'],
           ].map(([label, value], index) => {
             const col = index % 2;
             const row = Math.floor(index / 2);
@@ -418,11 +418,11 @@ export function CardVisual({
           {showMotto && motto ? T(motto, 32, 24, W - 40, { size: 4.7, italic: true, color: rgba(onPrimary, 0.78), single: true }) : null}
           {T(statement, 10, 45, W - 20, { size: 4.9, color: '#3E443F', lines: 4, lineHeight: 1.38 })}          {T('SCHOOL CONTACT', 10, 77, 86, { size: 4.4, weight: 700, color: primary, single: true, spacing: 0.8 })}
           {T('ADDRESS', 10, 85, 86, { size: 3.9, weight: 700, color: '#8A918B', single: true })}
-          {T(address || '—', 10, 89.5, 86, { size: 5.1, color: '#2C322D', single: true })}
+          {T(address || '-', 10, 89.5, 86, { size: 5.1, color: '#2C322D', single: true })}
           {T('PHONE', 10, 101.5, 86, { size: 3.9, weight: 700, color: '#8A918B', single: true })}
-          {T(phone || '—', 10, 106, 86, { size: 5.1, color: '#2C322D', single: true })}
+          {T(phone || '-', 10, 106, 86, { size: 5.1, color: '#2C322D', single: true })}
           {T('EMAIL', 10, 118, 86, { size: 3.9, weight: 700, color: '#8A918B', single: true })}
-          {T(email || '—', 10, 122.5, 86, { size: 5.1, color: '#2C322D', single: true })}
+          {T(email || '-', 10, 122.5, 86, { size: 5.1, color: '#2C322D', single: true })}
           {showEmergency && emergencyText ? (
             <>
               {T('EMERGENCY CONTACT', 10, 132, 86, { size: 4.2, weight: 700, color: mixHex(accent, '#000000', 0.2), single: true, spacing: 0.7 })}
@@ -469,7 +469,7 @@ export function CardVisual({
           {T('IDENTITY CARD · REVERSE', W - 92, 14, 82, { size: 5, weight: 700, color: rgba(onPrimary, 0.72), align: 'right', single: true, spacing: 0.7 })}
           {T(statement, 11, 36, 138, { size: 4.8, color: '#3E443F', lines: 4, lineHeight: 1.3 })}
           {T('SCHOOL CONTACT', 11, 63, 138, { size: 4.1, weight: 700, color: primary, single: true, spacing: 0.7 })}
-          {T([address, phone, email].filter(Boolean).join('  ·  ') || '—', 11, 69, 138, { size: 4.9, color: '#2C322D', lines: 2, lineHeight: 1.25 })}
+          {T([address, phone, email].filter(Boolean).join('  ·  ') || '-', 11, 69, 138, { size: 4.9, color: '#2C322D', lines: 2, lineHeight: 1.25 })}
           {showEmergency && emergencyText ? (
             <>
               {T('EMERGENCY CONTACT', 11, 87, 138, { size: 4.1, weight: 700, color: mixHex(accent, '#000000', 0.2), single: true, spacing: 0.7 })}
@@ -582,9 +582,9 @@ export function CardVisual({
           {T(schoolName, 32, 9, W - 41, { size: 7.1, weight: 800, color: onPrimary, lines: 2, lineHeight: 1.1 })}
           {showMotto && motto ? T(motto, 32, 24.5, W - 41, { size: 4.6, italic: true, color: rgba(onPrimary, 0.78), single: true }) : null}
           {T('SCHOOL CONTACT', 10, 47, W - 20, { size: 4.3, weight: 700, color: mixHex(accent, '#000000', 0.08), single: true, spacing: 0.9 })}
-          {T(`Address:  ${address || '—'}`, 10, 54, W - 20, { size: 5.1, color: '#333A34', single: true })}
-          {T(`Phone:  ${phone || '—'}`, 10, 63.5, W - 20, { size: 5.1, color: '#333A34', single: true })}
-          {T(`Email:  ${email || '—'}`, 10, 73, W - 20, { size: 5.1, color: '#333A34', single: true })}
+          {T(`Address:  ${address || '-'}`, 10, 54, W - 20, { size: 5.1, color: '#333A34', single: true })}
+          {T(`Phone:  ${phone || '-'}`, 10, 63.5, W - 20, { size: 5.1, color: '#333A34', single: true })}
+          {T(`Email:  ${email || '-'}`, 10, 73, W - 20, { size: 5.1, color: '#333A34', single: true })}
           {T(statement, 10, 84, W - 20, { size: 5.2, color: '#4B524C', lines: 3, lineHeight: 1.4 })}
           {showEmergency && emergencyText ? (
             <>
@@ -632,7 +632,7 @@ export function CardVisual({
           {showMotto && motto ? T(motto, 8, 85, 52, { size: 4.5, italic: true, color: rgba(onPrimary, 0.78), align: 'center', lines: 3, lineHeight: 1.2 }) : null}
           {showQr ? <QrTile x={16} y={117} size={36} radius={6} pad={2.6} border="#FFFFFF" borderWidth={0.9} /> : null}
           {T('CONTACT', 76, 12, 112, { size: 4.2, weight: 700, color: mixHex(accent, '#000000', 0.08), single: true, spacing: 0.9 })}
-          {T([address, phone, email].filter(Boolean).join('  ·  ') || '—', 76, 18, 112, { size: 4.9, color: '#333A34', lines: 2, lineHeight: 1.3 })}
+          {T([address, phone, email].filter(Boolean).join('  ·  ') || '-', 76, 18, 112, { size: 4.9, color: '#333A34', lines: 2, lineHeight: 1.3 })}
           {T(statement, 76, 40, 112, { size: 5, color: '#4B524C', lines: 3, lineHeight: 1.35 })}
           {showEmergency && emergencyText ? (
             <>
@@ -683,7 +683,7 @@ export function CardVisual({
             ['STUDENT ID', student.studentNumber],
             ['CLASS / PROGRAMME', classProgramme],
             ['ACADEMIC YEAR', academicYear],
-            ['GENDER', gender || '—'],
+            ['GENDER', gender || '-'],
           ].map(([label, value], index) => {
             const col = index % 2;
             const row = Math.floor(index / 2);
@@ -724,7 +724,7 @@ export function CardVisual({
             ['STUDENT ID', student.studentNumber],
             ['CLASS / PROGRAMME', classProgramme],
             ['ACADEMIC YEAR', academicYear],
-            ['GENDER', gender || '—'],
+            ['GENDER', gender || '-'],
           ].map(([label, value], index) => {
             const col = index % 2;
             const row = Math.floor(index / 2);
@@ -756,8 +756,8 @@ export function CardVisual({
           {crest((W - 23) / 2, 13, 23)}
           {T(schoolName, 12, 40, W - 24, { size: 6.8, weight: 700, color: mixHex(primary, '#000000', 0.1), align: 'center', lines: 2, lineHeight: 1.12, spacing: 0.4 })}
           {ornament(W / 2, 60, 34)}
-          {T(address || '—', 12, 66, W - 24, { size: 4.7, color: '#555147', align: 'center', single: true })}
-          {T([phone, email].filter(Boolean).join('  ·  ') || '—', 12, 74, W - 24, { size: 4.7, color: '#555147', align: 'center', single: true })}
+          {T(address || '-', 12, 66, W - 24, { size: 4.7, color: '#555147', align: 'center', single: true })}
+          {T([phone, email].filter(Boolean).join('  ·  ') || '-', 12, 74, W - 24, { size: 4.7, color: '#555147', align: 'center', single: true })}
           <div style={{ position: 'absolute', left: 17, top: 94, width: W - 34, height: 30, border: `0.45px solid ${rgba(accent, 0.6)}`, boxSizing: 'border-box' }} />
           {T(statement, 22, 99, W - 44, { size: 4.9, italic: true, color: '#4B463D', align: 'center', lines: 3, lineHeight: 1.35 })}
           {showEmergency && emergencyText ? (
@@ -802,8 +802,8 @@ export function CardVisual({
           {crest(16, 13, 22)}
           {T(schoolName, 43, 13, 102, { size: 7.4, weight: 700, color: mixHex(primary, '#000000', 0.1), lines: 2, lineHeight: 1.12, spacing: 0.4 })}
           {showMotto && motto ? T(motto, 43, 31.5, 102, { size: 4.8, italic: true, color: mixHex(accent, '#000000', 0.22), single: true }) : null}
-          {T(address || '—', 43, 38, 102, { size: 4.4, color: '#555147', single: true })}
-          {T([phone, email].filter(Boolean).join('  ·  ') || '—', 43, 45, 102, { size: 4.4, color: '#555147', single: true })}
+          {T(address || '-', 43, 38, 102, { size: 4.4, color: '#555147', single: true })}
+          {T([phone, email].filter(Boolean).join('  ·  ') || '-', 43, 45, 102, { size: 4.4, color: '#555147', single: true })}
           <div style={{ position: 'absolute', left: 16, top: 59, width: 124, height: 31, border: `0.45px solid ${rgba(accent, 0.6)}`, boxSizing: 'border-box' }} />
           {T(statement, 21, 63.5, 114, { size: 4.8, italic: true, color: '#4B463D', align: 'center', lines: 3, lineHeight: 1.35 })}
           {showEmergency && emergencyText ? (
@@ -922,8 +922,8 @@ export function CardVisual({
           {T(schoolName, 32, 8.5, W - 41, { size: 7.2, weight: 700, color: onPrimary, lines: 2, lineHeight: 1.1 })}
           {showMotto && motto ? T(motto, 32, 24, W - 41, { size: 4.6, italic: true, color: rgba(onPrimary, 0.78), single: true }) : null}
           {T('CONTACT', 10, 46, W - 20, { size: 4.1, weight: 700, color: mixHex(accent, '#000000', 0.1), single: true, spacing: 0.9 })}
-          {T(address || '—', 10, 53, W - 20, { size: 5.1, color: '#323933', lines: 2, lineHeight: 1.25 })}
-          {T([phone, email].filter(Boolean).join('  ·  ') || '—', 10, 67, W - 20, { size: 5.1, color: '#323933', single: true })}
+          {T(address || '-', 10, 53, W - 20, { size: 5.1, color: '#323933', lines: 2, lineHeight: 1.25 })}
+          {T([phone, email].filter(Boolean).join('  ·  ') || '-', 10, 67, W - 20, { size: 5.1, color: '#323933', single: true })}
           {T(statement, 10, 80, W - 20, { size: 5.1, color: '#4A514B', lines: 3, lineHeight: 1.4 })}
           {showEmergency && emergencyText ? (
             <>
@@ -974,8 +974,8 @@ export function CardVisual({
           {showMotto && motto ? T(motto, 7, 85, 54, { size: 4.5, italic: true, color: rgba(onPrimary, 0.78), align: 'center', lines: 4, lineHeight: 1.2 }) : null}
           {showQr ? <QrTile x={17} y={116} size={35} radius={5} pad={2.5} border="#FFFFFF" borderWidth={0.9} /> : null}
           {T('CONTACT', 88, 11, 98, { size: 4, weight: 700, color: mixHex(accent, '#000000', 0.1), single: true, spacing: 0.8 })}
-          {T(address || '—', 88, 17, 98, { size: 4.8, color: '#323933', lines: 2, lineHeight: 1.25 })}
-          {T([phone, email].filter(Boolean).join('  ·  ') || '—', 88, 29, 98, { size: 4.8, color: '#323933', single: true })}
+          {T(address || '-', 88, 17, 98, { size: 4.8, color: '#323933', lines: 2, lineHeight: 1.25 })}
+          {T([phone, email].filter(Boolean).join('  ·  ') || '-', 88, 29, 98, { size: 4.8, color: '#323933', single: true })}
           {T(statement, 88, 40, 98, { size: 4.8, color: '#4A514B', lines: 3, lineHeight: 1.35 })}
           {showEmergency && emergencyText ? (
             <>

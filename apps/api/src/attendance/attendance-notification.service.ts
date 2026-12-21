@@ -29,7 +29,8 @@ export type AttendanceNotificationEvent =
   | 'ABSENT'
   | 'EXCUSED'
   | 'CLOCK_OUT'
-  | 'CORRECTED';
+  | 'CORRECTED'
+  | 'REPEATED_ABSENCE';
 
 export const ATTENDANCE_NOTIFICATION_EVENTS: AttendanceNotificationEvent[] = [
   'CLOCK_IN',
@@ -38,6 +39,7 @@ export const ATTENDANCE_NOTIFICATION_EVENTS: AttendanceNotificationEvent[] = [
   'EXCUSED',
   'CLOCK_OUT',
   'CORRECTED',
+  'REPEATED_ABSENCE',
 ];
 
 export const ATTENDANCE_TEMPLATE_TYPES: Record<AttendanceNotificationEvent, string> = {
@@ -47,7 +49,11 @@ export const ATTENDANCE_TEMPLATE_TYPES: Record<AttendanceNotificationEvent, stri
   EXCUSED: 'STUDENT_EXCUSED',
   CLOCK_OUT: 'STUDENT_CLOCK_OUT',
   CORRECTED: 'ATTENDANCE_CORRECTED',
+  REPEATED_ABSENCE: 'STUDENT_REPEATED_ABSENCE',
 };
+
+export const REPEATED_ABSENCE_WINDOW_DAYS = 30;
+export const REPEATED_ABSENCE_THRESHOLD = 3;
 
 const ALERT_AUDIENCE = 'ATTENDANCE_ALERT';
 const ALERT_CHANNELS = [
@@ -99,6 +105,10 @@ const DEFAULT_TEMPLATES: LocalizedTemplates = {
       subject: 'Attendance corrected: {{student_name}}',
       body: 'Hello {{guardian_name}}, the attendance record for {{student_name}} at {{school_name}} on {{date}} was corrected to {{status}}.',
     },
+    REPEATED_ABSENCE: {
+      subject: 'Attendance concern: repeated absences for {{student_name}}',
+      body: 'Hello {{guardian_name}}, {{student_name}} has {{recent_absences}} recorded absence days at {{school_name}} in the last 30 days. Please contact the school so we can support regular attendance.',
+    },
   },
   fr: {
     CLOCK_IN: {
@@ -125,6 +135,10 @@ const DEFAULT_TEMPLATES: LocalizedTemplates = {
       subject: 'Présence corrigée : {{student_name}}',
       body: 'Bonjour {{guardian_name}}, la présence de {{student_name}} à {{school_name}} le {{date}} a été corrigée en {{status}}.',
     },
+    REPEATED_ABSENCE: {
+      subject: 'Préoccupation : absences répétées de {{student_name}}',
+      body: 'Bonjour {{guardian_name}}, {{student_name}} compte {{recent_absences}} jours d’absence enregistrés à {{school_name}} au cours des 30 derniers jours. Merci de contacter l’école pour favoriser une présence régulière.',
+    },
   },
   es: {
     CLOCK_IN: {
@@ -150,6 +164,10 @@ const DEFAULT_TEMPLATES: LocalizedTemplates = {
     CORRECTED: {
       subject: 'Asistencia corregida: {{student_name}}',
       body: 'Hola {{guardian_name}}, el registro de asistencia de {{student_name}} en {{school_name}} el {{date}} se corrigió a {{status}}.',
+    },
+    REPEATED_ABSENCE: {
+      subject: 'Aviso de asistencia: ausencias repetidas de {{student_name}}',
+      body: 'Hola {{guardian_name}}, {{student_name}} tiene {{recent_absences}} días de ausencia registrados en {{school_name}} en los últimos 30 días. Por favor contacte a la escuela para apoyar la asistencia regular.',
     },
   },
 };
@@ -201,11 +219,12 @@ function eventEnabled(policy: AttendancePolicy, event: AttendanceNotificationEve
   if (event === 'EXCUSED') return policy.notifyOnExcused;
   if (event === 'CLOCK_OUT') return policy.notifyOnClockOut;
   if (event === 'CORRECTED') return policy.notifyOnCorrection;
+  if (event === 'REPEATED_ABSENCE') return policy.notifyOnAbsent;
   return false;
 }
 
 function eventPriority(event: AttendanceNotificationEvent) {
-  if (event === 'ABSENT') return NotificationPriority.HIGH;
+  if (event === 'ABSENT' || event === 'REPEATED_ABSENCE') return NotificationPriority.HIGH;
   if (event === 'LATE' || event === 'CLOCK_OUT') return NotificationPriority.NORMAL;
   return NotificationPriority.NORMAL;
 }
@@ -219,6 +238,7 @@ export interface AttendanceNotificationOptions {
   actorId?: string;
   correctionKey?: string;
   source?: string;
+  extraVariables?: Record<string, string>;
 }
 
 @Injectable()
@@ -242,7 +262,11 @@ export class AttendanceNotificationService {
     options: AttendanceNotificationOptions = {},
   ) {
     try {
-      return await this.notifyAttendanceEventUnsafe(schoolId, attendanceId, event, options);
+      const result = await this.notifyAttendanceEventUnsafe(schoolId, attendanceId, event, options);
+      if (event === 'ABSENT') {
+        await this.notifyRepeatedAbsenceUnsafe(schoolId, attendanceId, options);
+      }
+      return result;
     } catch (error: any) {
       // Notification failure must never fail the attendance write that triggered it.
       this.logger.warn(
@@ -411,8 +435,15 @@ export class AttendanceNotificationService {
         }
 
         const dedupeEvent = event === 'CLOCK_IN' || event === 'LATE' ? 'ARRIVAL' : event;
+        // Repeated-absence concerns are deduplicated per student and threshold
+        // bucket, not per triggering attendance row, so the same concern is not
+        // re-sent for every subsequent absent day in the same bucket.
+        const dedupeRecordId =
+          event === 'REPEATED_ABSENCE' && options.correctionKey
+            ? `student:${record.student.id}:${options.correctionKey}`
+            : attendanceId;
         const dedupKey = [
-          attendanceId,
+          dedupeRecordId,
           dedupeEvent,
           guardian.id,
           channel,
@@ -437,6 +468,7 @@ export class AttendanceNotificationService {
             class_name: className || '',
             reason: record.correctionReason || record.reason || '',
             attendance_status: String(record.status),
+            ...(options.extraVariables || {}),
           },
         );
 
@@ -533,6 +565,57 @@ export class AttendanceNotificationService {
       scheduled: scheduledFor ? createdIds.length : 0,
       scheduledFor: scheduledFor ? scheduledFor.toISOString() : null,
     };
+  }
+
+  /**
+   * Counts distinct absent days for the student in the 30-day window ending on
+   * the triggering absence date and raises one attendance-concern alert per
+   * threshold bucket (3, 6, 9...). Never throws into the attendance write path.
+   */
+  private async notifyRepeatedAbsenceUnsafe(
+    schoolId: string,
+    attendanceId: string,
+    options: AttendanceNotificationOptions,
+  ) {
+    const record = await this.prisma.studentAttendance.findFirst({
+      where: { id: attendanceId, schoolId },
+      select: {
+        id: true,
+        studentId: true,
+        status: true,
+        session: { select: { date: true } },
+      },
+    });
+    if (!record || record.status !== AttendanceStatus.ABSENT) {
+      return { created: 0, duplicates: 0, failed: 0, skipped: 1, scheduled: 0 };
+    }
+    const end = new Date(record.session.date);
+    const start = new Date(end.getTime() - REPEATED_ABSENCE_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+    const absences = await this.prisma.studentAttendance.findMany({
+      where: {
+        schoolId,
+        studentId: record.studentId,
+        status: AttendanceStatus.ABSENT,
+        session: { schoolId, date: { gte: start, lte: end } },
+      },
+      select: { session: { select: { date: true } } },
+    });
+    const distinctDays = new Set(
+      absences.map((row) => new Date(row.session.date).toISOString().slice(0, 10)),
+    );
+    const count = distinctDays.size;
+    if (count < REPEATED_ABSENCE_THRESHOLD) {
+      return { created: 0, duplicates: 0, failed: 0, skipped: 1, scheduled: 0 };
+    }
+    const bucket = Math.floor(count / REPEATED_ABSENCE_THRESHOLD);
+    return this.notifyAttendanceEventUnsafe(schoolId, attendanceId, 'REPEATED_ABSENCE', {
+      ...options,
+      correctionKey: `concern-${bucket}`,
+      extraVariables: {
+        ...(options.extraVariables || {}),
+        recent_absences: String(count),
+      },
+    });
   }
 
   private formatTime(
@@ -693,6 +776,7 @@ export class AttendanceNotificationService {
         'minutes_late',
         'class_name',
         'reason',
+        'recent_absences',
       ],
       templates: ATTENDANCE_NOTIFICATION_EVENTS.flatMap((event) =>
         ALERT_CHANNELS.map((channel) => {

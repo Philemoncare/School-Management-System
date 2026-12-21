@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { formatGhsPesewas, toPesewas } from '@/lib/format/money';
 
 function formatDate(value: unknown, withTime = false) {
-  if (!value) return '—';
+  if (!value) return '-';
   try {
     return new Date(String(value)).toLocaleString(undefined, {
       day: 'numeric',
@@ -18,7 +18,7 @@ function formatDate(value: unknown, withTime = false) {
       ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
     });
   } catch {
-    return '—';
+    return '-';
   }
 }
 
@@ -168,7 +168,7 @@ export default function SubscriptionInvoicePage() {
             )}
             {invoice.billingPeriodStart && invoice.billingPeriodEnd && (
               <p className="mt-1 text-xs font-medium text-warm-500">
-                Service period: {formatDate(invoice.billingPeriodStart)} –{' '}
+                Service period: {formatDate(invoice.billingPeriodStart)} -{' '}
                 {formatDate(invoice.billingPeriodEnd)}
               </p>
             )}
@@ -190,7 +190,7 @@ export default function SubscriptionInvoicePage() {
             <tbody>
               <tr className="border-b border-warm-100">
                 <td className="py-3 text-sm font-medium">
-                  {invoice.description || `Subscription — ${invoice.plan?.name || 'SchoolMA plan'}`}
+                  {invoice.description || `Subscription - ${invoice.plan?.name || 'SchoolMA plan'}`}
                 </td>
                 <td className="py-3 text-right text-sm font-bold">
                   {formatGhsPesewas(pesewasOf(invoice))}

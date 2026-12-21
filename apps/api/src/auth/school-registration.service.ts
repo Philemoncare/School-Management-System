@@ -15,6 +15,11 @@ import {
   SchoolType,
 } from './school-registration.constants';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  defaultPresetCodesForSchool,
+  getPresetDefinition,
+  structureComponentsFromPreset,
+} from '../grading/grading-presets';
 
 type EmailDelivery = OtpDelivery | 'skipped';
 
@@ -313,6 +318,66 @@ export class SchoolRegistrationService {
               },
             });
           }
+        }
+
+        // Seed Ghanaian grading policies, scales, bands and assessment
+        // structures that belong to this new school only. Existing schools and
+        // their historical result snapshots are never touched.
+        for (const presetCode of defaultPresetCodesForSchool(schoolType, typeConfig.level)) {
+          const preset = getPresetDefinition(presetCode);
+          if (!preset) continue;
+          const gradingPolicy = await tx.gradingPolicy.create({
+            data: {
+              schoolId: school.id,
+              name: preset.name,
+              description: preset.description,
+              framework: preset.framework,
+              presetCode,
+              educationLevel: preset.educationLevel,
+              isDefault: true,
+              status: true,
+              calculationRules: preset.calculationRules as any,
+              version: 1,
+            },
+          });
+          await tx.gradingScale.create({
+            data: {
+              schoolId: school.id,
+              policyId: gradingPolicy.id,
+              name: `${preset.name} Scale`,
+              code: `${presetCode}-SCALE`,
+              description: preset.description,
+              educationLevel: preset.educationLevel,
+              isDefault: true,
+              status: true,
+              gradeBands: {
+                create: preset.gradeBands.map((gradeBand) => ({
+                  minimumPercentage: gradeBand.minimumPercentage,
+                  maximumPercentage: gradeBand.maximumPercentage,
+                  grade: gradeBand.grade,
+                  gradePoint: gradeBand.gradePoint,
+                  remark: gradeBand.remark,
+                  description: gradeBand.description,
+                  classification: gradeBand.classification,
+                  isPass: gradeBand.isPass,
+                  sequence: gradeBand.sequence,
+                })),
+              },
+            },
+          });
+          await tx.assessmentStructure.create({
+            data: {
+              schoolId: school.id,
+              name: `${preset.name} Assessment Structure`,
+              code: `${presetCode}-STRUCTURE`,
+              description: `Default components derived from ${presetCode}: continuous assessment and examination allocations.`,
+              educationLevel: preset.educationLevel,
+              academicYearId: academicYear.id,
+              isDefault: true,
+              isActive: true,
+              components: structureComponentsFromPreset(preset) as any,
+            },
+          });
         }
 
         let verificationCode: string | null = null;

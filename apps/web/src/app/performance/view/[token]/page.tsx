@@ -268,7 +268,7 @@ export default function PublicPerformancePage() {
                   {snapshot.title}
                 </span>
                 <p className="mt-2 text-xs text-slate-500">
-                  {snapshot.fromDate} — {snapshot.toDate}
+                  {snapshot.fromDate} - {snapshot.toDate}
                 </p>
                 <p className="text-[11px] text-slate-400">Generated {formatDateTime(snapshot.generatedAt)}</p>
               </div>
@@ -401,7 +401,7 @@ export default function PublicPerformancePage() {
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm print:border-0 print:shadow-none">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-slate-900">
-                Academic standing{standing.termName ? ` — ${standing.termName}` : ''}
+                Academic standing{standing.termName ? ` - ${standing.termName}` : ''}
               </h2>
               {standing.available ? (
                 <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${scoreTone(standing.averagePercentage || 0)}`}>
@@ -474,7 +474,7 @@ export default function PublicPerformancePage() {
                       <td className="py-2 pr-3 font-medium text-slate-800">{row.assessment}</td>
                       <td className="py-2 pr-3 text-slate-500">{row.subject}</td>
                       <td className="py-2 pr-3 text-right text-slate-600">
-                        {row.rawScore ?? '—'}
+                        {row.rawScore ?? '-'}
                         {row.maximumScore ? ` / ${row.maximumScore}` : ''}
                       </td>
                       <td className="py-2 pr-3 text-right">
@@ -483,7 +483,7 @@ export default function PublicPerformancePage() {
                         </span>
                       </td>
                       <td className="py-2 text-xs text-slate-500 whitespace-nowrap">
-                        {row.date ? formatDateTime(row.date) : '—'}
+                        {row.date ? formatDateTime(row.date) : '-'}
                       </td>
                     </tr>
                   ))}

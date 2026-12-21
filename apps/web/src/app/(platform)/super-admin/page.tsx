@@ -42,7 +42,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { formatGhs, formatGhsPesewas } from '@/lib/format/money';
 
 function relativeTime(value: string) {
-  if (!value) return '—';
+  if (!value) return '-';
   const diff = Date.now() - new Date(value).getTime();
   const minutes = Math.max(1, Math.floor(diff / 60000));
   if (minutes < 60) return `${minutes}m ago`;
@@ -545,10 +545,10 @@ export default function SuperAdminDashboard() {
                     <TableCell className="font-medium">
                       {tx.paymentReference || tx.externalReference || tx.id.slice(0, 8)}
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{tx.school?.name || '—'}</TableCell>
-                    <TableCell className="text-muted-foreground">{tx.plan?.name || '—'}</TableCell>
+                    <TableCell className="text-muted-foreground">{tx.school?.name || '-'}</TableCell>
+                    <TableCell className="text-muted-foreground">{tx.plan?.name || '-'}</TableCell>
                     <TableCell className="text-muted-foreground">
-                      {tx.provider || '—'}{tx.mode ? ` / ${tx.mode}` : ''}
+                      {tx.provider || '-'}{tx.mode ? ` / ${tx.mode}` : ''}
                     </TableCell>
                     <TableCell>
                       <StatusBadge status={tx.status} />
@@ -557,7 +557,7 @@ export default function SuperAdminDashboard() {
                       {formatGhsPesewas(tx.amountPesewas)}
                     </TableCell>
                     <TableCell align="right" className="text-muted-foreground">
-                      {tx.paymentDate ? new Date(tx.paymentDate).toLocaleDateString() : '—'}
+                      {tx.paymentDate ? new Date(tx.paymentDate).toLocaleDateString() : '-'}
                     </TableCell>
                   </TableRow>
                 ))}

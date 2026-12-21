@@ -453,7 +453,7 @@ export default function ReportCardTemplatePage() {
                 <h2 className="flex items-center gap-2 text-base font-semibold text-charcoal-900">
                   <LayoutTemplate size={18} className="text-forest-700" /> Design concept
                 </h2>
-                <p className="mt-1 text-xs text-warm-500">Four genuinely different report card architectures — not the same page recoloured.</p>
+                <p className="mt-1 text-xs text-warm-500">Four genuinely different report card architectures - not the same page recoloured.</p>
               </div>
               <span className="hidden rounded-full bg-ivory-100 px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-warm-600 sm:inline-flex">
                 {layoutInfo.name}

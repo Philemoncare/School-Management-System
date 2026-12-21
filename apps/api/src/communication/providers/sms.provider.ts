@@ -30,7 +30,7 @@ export interface SmsSendResult {
   code?: string;
   /**
    * True only when a real provider has handed the message to the carrier.
-   * Even then this is provider *acceptance*, not a confirmed delivery — the
+   * Even then this is provider *acceptance*, not a confirmed delivery - the
    * final DELIVERED status must come from a provider delivery receipt.
    */
   accepted?: boolean;

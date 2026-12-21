@@ -168,7 +168,7 @@ export default function FailedDeliveriesPage() {
                       <div className="flex flex-wrap items-center gap-4 text-[11px] font-bold uppercase text-warm-400">
                         <span className="flex items-center gap-1">
                           <Clock size={12} />{' '}
-                          {log.createdAt ? new Date(log.createdAt).toLocaleString() : '—'}
+                          {log.createdAt ? new Date(log.createdAt).toLocaleString() : '-'}
                         </span>
                         <span>Recipient: {recipientLabel}</span>
                         <span>Attempts: {log.attemptCount ?? 0}</span>

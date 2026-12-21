@@ -78,10 +78,10 @@ function todayIso() {
 }
 
 function formatTime(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? '—'
+    ? '-'
     : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
@@ -387,7 +387,7 @@ export default function StaffAttendancePage() {
                             </p>
                           </TableCell>
                           <TableCell className="text-muted-foreground">
-                            {member.department?.name || '—'}
+                            {member.department?.name || '-'}
                           </TableCell>
                           <TableCell className="text-muted-foreground">
                             {formatTime(record?.checkIn)}

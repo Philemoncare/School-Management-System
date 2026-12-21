@@ -404,7 +404,7 @@ export default function SuperAdminSupportTickets() {
         </div>
       </div>
 
-      <Modal isOpen={Boolean(openTicket)} onClose={closeDetail} title={openTicket ? `${openTicket.reference} — ${openTicket.subject}` : ''} size="xl">
+      <Modal isOpen={Boolean(openTicket)} onClose={closeDetail} title={openTicket ? `${openTicket.reference} - ${openTicket.subject}` : ''} size="xl">
         {error && (
           <div className="mb-3 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2 text-xs font-bold text-danger-700">{error}</div>
         )}

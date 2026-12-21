@@ -562,7 +562,7 @@ export default function DevelopmentView({
                         {exam.examPeriodName ? `${exam.examPeriodName} · ` : ''}
                         {formatShortDate(exam.date)}
                         {exam.startTime ? ` · ${exam.startTime}` : ''}
-                        {exam.endTime ? `–${exam.endTime}` : ''}
+                        {exam.endTime ? `-${exam.endTime}` : ''}
                       </p>
                       {exam.instructions && (
                         <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{exam.instructions}</p>
@@ -722,7 +722,7 @@ export default function DevelopmentView({
                     <p className="mt-1 text-xs text-muted-foreground">
                       {formatShortDate(event.date)}
                       {event.endDate && new Date(event.endDate).getTime() !== new Date(event.date).getTime()
-                        ? ` – ${formatShortDate(event.endDate)}`
+                        ? ` - ${formatShortDate(event.endDate)}`
                         : ''}
                       {event.startTime ? ` · ${event.startTime}` : ''}
                     </p>

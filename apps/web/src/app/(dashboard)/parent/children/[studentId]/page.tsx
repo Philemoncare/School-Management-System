@@ -138,7 +138,7 @@ export default function ChildProfilePage() {
               <TrendingUp size={13} className="text-forest-700" /> Academic average
             </div>
             <p className="mt-1.5 text-2xl font-black tabular-nums text-charcoal-900">
-              {progress.summary?.hasAcademicData ? formatPercent(progress.summary.overallAverage, 1) : '—'}
+              {progress.summary?.hasAcademicData ? formatPercent(progress.summary.overallAverage, 1) : '-'}
             </p>
             {progress.summary?.hasAcademicData ? (
               <div className="mt-1.5"><TrendPill direction={progress.summary.trend} delta={progress.summary.change} label={progress.summary.trendLabel} /></div>
@@ -154,7 +154,7 @@ export default function ChildProfilePage() {
               <CalendarCheck size={13} className="text-forest-700" /> Attendance rate
             </div>
             <p className="mt-1.5 text-2xl font-black tabular-nums text-charcoal-900">
-              {progress.attendance?.available ? formatPercent(progress.attendance.rate, 1) : '—'}
+              {progress.attendance?.available ? formatPercent(progress.attendance.rate, 1) : '-'}
             </p>
             <p className="mt-1.5 text-[11px] font-medium text-warm-500">
               {progress.attendance?.available
@@ -276,7 +276,7 @@ function Detail({ label, value, icon }: { label: string; value?: string | null; 
       <dt className="text-[11px] font-bold uppercase tracking-wide text-warm-400">{label}</dt>
       <dd className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-charcoal-900">
         {icon}
-        {value || '—'}
+        {value || '-'}
       </dd>
     </div>
   );

@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards, Res } from '@nestjs/common';
 import { ParentPortalService } from './parent-portal.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -71,6 +71,21 @@ export class ParentPortalController {
     @Param('studentId') studentId: string,
   ) {
     return this.parentService.getChildAttendance(user.id, schoolId, studentId);
+  }
+
+  @Get('children/:studentId/attendance/summary')
+  getChildAttendanceSummary(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Param('studentId') studentId: string,
+    @Query() query: any,
+  ) {
+    return this.parentService.getChildAttendanceSummary(user.id, schoolId, studentId, {
+      academicYearId: query?.academicYearId,
+      termId: query?.termId,
+      startDate: query?.startDate || query?.from,
+      endDate: query?.endDate || query?.to,
+    });
   }
 
   @Get('children/:studentId/results')
@@ -156,6 +171,44 @@ export class ParentPortalController {
       from: typeof query?.from === 'string' && query.from.trim() ? query.from.trim() : undefined,
       to: typeof query?.to === 'string' && query.to.trim() ? query.to.trim() : undefined,
     });
+  }
+
+  @Get('children/:studentId/report-cards')
+  getChildReportCards(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Param('studentId') studentId: string,
+  ) {
+    return this.parentService.getChildReportCards(user.id, schoolId, studentId);
+  }
+
+  @Get('children/:studentId/report-cards/:id/pdf')
+  async downloadReportCardPdf(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Param('studentId') studentId: string,
+    @Param('id') reportCardId: string,
+    @Res() res: any,
+  ) {
+    const { buffer, filename } = await this.parentService.getChildReportCardPdf(user.id, schoolId, studentId, reportCardId);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.end(buffer);
+  }
+
+  @Get('children/:studentId/transcript/pdf')
+  async downloadTranscriptPdf(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Param('studentId') studentId: string,
+    @Res() res: any,
+  ) {
+    const { buffer, filename } = await this.parentService.getChildTranscriptPdf(user.id, schoolId, studentId);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.end(buffer);
   }
 
 }

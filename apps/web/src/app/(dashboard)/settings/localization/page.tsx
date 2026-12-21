@@ -35,15 +35,15 @@ type Regional = {
 };
 
 const DATE_FORMATS = [
-  { value: 'DD/MM/YYYY', label: 'Day / Month / Year — 31/12/2026' },
-  { value: 'MM/DD/YYYY', label: 'Month / Day / Year — 12/31/2026' },
-  { value: 'YYYY-MM-DD', label: 'ISO — 2026-12-31' },
-  { value: 'DD-MM-YYYY', label: 'Day-Month-Year — 31-12-2026' },
+  { value: 'DD/MM/YYYY', label: 'Day / Month / Year - 31/12/2026' },
+  { value: 'MM/DD/YYYY', label: 'Month / Day / Year - 12/31/2026' },
+  { value: 'YYYY-MM-DD', label: 'ISO - 2026-12-31' },
+  { value: 'DD-MM-YYYY', label: 'Day-Month-Year - 31-12-2026' },
 ];
 
 const TIME_FORMATS = [
-  { value: '24h', label: '24-hour clock — 14:30' },
-  { value: '12h', label: '12-hour clock — 2:30 PM' },
+  { value: '24h', label: '24-hour clock - 14:30' },
+  { value: '12h', label: '12-hour clock - 2:30 PM' },
 ];
 
 const TIMEZONES = [

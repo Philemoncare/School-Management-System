@@ -207,7 +207,7 @@ export default function LostFoundPage() {
                       </p>
                     </td>
                     <td className="px-4 py-3.5 text-xs text-warm-600 sm:px-6">
-                      {item.foundLocation || '—'}
+                      {item.foundLocation || '-'}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-xs font-medium text-warm-600 sm:px-6">
                       {new Date(item.foundAt).toLocaleDateString()}
@@ -233,7 +233,7 @@ export default function LostFoundPage() {
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-6">
                       {item.status === 'CLAIMED' ? (
-                        <span className="text-xs text-warm-400">—</span>
+                        <span className="text-xs text-warm-400">-</span>
                       ) : (
                         <Button
                           variant="outline"

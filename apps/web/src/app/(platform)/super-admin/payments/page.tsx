@@ -369,7 +369,7 @@ export default function SuperAdminRevenue() {
         <section className="rounded-3xl border border-warm-200/80 bg-card p-5 shadow-xs lg:col-span-2">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
-              Revenue — last 6 months (GHS)
+              Revenue - last 6 months (GHS)
             </h2>
             <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
               Verified only
@@ -466,7 +466,7 @@ export default function SuperAdminRevenue() {
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Mode</span>
               <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-extrabold uppercase">
-                {gateway.simulator ? 'Simulator' : gateway.mode || '—'}
+                {gateway.simulator ? 'Simulator' : gateway.mode || '-'}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -701,7 +701,7 @@ export default function SuperAdminRevenue() {
                       {invoice.school?.name}
                     </td>
                     <td className="px-5 py-4 text-xs font-bold text-muted-foreground">
-                      {invoice.subscription?.plan?.name || '—'}
+                      {invoice.subscription?.plan?.name || '-'}
                     </td>
                     <td className="px-5 py-4 text-xs font-semibold text-muted-foreground">
                       {new Date(invoice.dueDate).toLocaleDateString()}
@@ -727,7 +727,7 @@ export default function SuperAdminRevenue() {
                             Void invoice
                           </Button>
                         ) : (
-                          <span className="text-[10px] font-semibold uppercase text-muted-foreground">—</span>
+                          <span className="text-[10px] font-semibold uppercase text-muted-foreground">-</span>
                         )}
                       </td>
                     )}
@@ -773,7 +773,7 @@ export default function SuperAdminRevenue() {
                       {payment.school?.name}
                     </td>
                     <td className="px-5 py-4 text-xs font-bold uppercase text-muted-foreground">
-                      {payment.momoProvider || payment.channel || '—'}
+                      {payment.momoProvider || payment.channel || '-'}
                       {payment.momoNumber && (
                         <p className="text-[10px] font-medium normal-case text-muted-foreground">
                           {payment.momoNumber}
@@ -781,10 +781,10 @@ export default function SuperAdminRevenue() {
                       )}
                     </td>
                     <td className="px-5 py-4 text-[10px] font-extrabold uppercase text-muted-foreground">
-                      {payment.mode || '—'}
+                      {payment.mode || '-'}
                     </td>
                     <td className="px-5 py-4 text-xs font-semibold text-muted-foreground">
-                      {payment.invoice?.invoiceNumber || '—'}
+                      {payment.invoice?.invoiceNumber || '-'}
                     </td>
                     <td className="px-5 py-4 text-right text-xs font-black text-foreground">
                       {money(payment.amountPesewas)}
@@ -792,7 +792,7 @@ export default function SuperAdminRevenue() {
                     <td className="px-5 py-4 text-xs font-semibold text-muted-foreground">
                       {payment.paymentDate
                         ? new Date(payment.paymentDate).toLocaleDateString()
-                        : '—'}
+                        : '-'}
                     </td>
                     <td className="px-5 py-4">
                       <StatusBadge status={payment.status} />

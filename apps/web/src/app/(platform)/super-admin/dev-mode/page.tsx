@@ -142,7 +142,7 @@ export default function DevModePage() {
         <div className="flex items-start gap-3">
           <ShieldAlert className="w-6 h-6 text-terracotta-700 shrink-0 mt-0.5" />
           <div>
-            <h3 className="font-semibold text-terracotta-900">Developer Mode — Protected Testing Environment</h3>
+            <h3 className="font-semibold text-terracotta-900">Developer Mode - Protected Testing Environment</h3>
             <p className="mt-1 text-sm text-terracotta-700">
               This mode provides operational access for development, testing, debugging,
               and system maintenance. Tenant isolation, security controls, and financial
@@ -399,10 +399,10 @@ export default function DevModePage() {
                           {payment.paymentReference}
                         </td>
                         <td className="px-4 py-3 text-xs font-semibold text-charcoal-900">
-                          {payment.school?.name || '—'}
+                          {payment.school?.name || '-'}
                         </td>
                         <td className="px-4 py-3 text-[11px] font-medium text-warm-500">
-                          {payment.invoice?.invoiceNumber || '—'}
+                          {payment.invoice?.invoiceNumber || '-'}
                         </td>
                         <td className="px-4 py-3 text-xs font-bold text-charcoal-900">
                           {formatGhsPesewas(payment.amountPesewas)}

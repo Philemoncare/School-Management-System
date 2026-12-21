@@ -116,7 +116,7 @@ export default function StudentResultsPage() {
       if (!map.has(key)) {
         const year = result.academicYear?.name ?? 'Academic year';
         const term = result.term?.name ?? 'Annual';
-        map.set(key, `${year} — ${term}`);
+        map.set(key, `${year} - ${term}`);
       }
     }
     return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
@@ -223,14 +223,14 @@ export default function StudentResultsPage() {
                 <p className="mt-1 text-2xl font-semibold text-foreground">
                   {activeOverall.averageGradePoint != null
                     ? activeOverall.averageGradePoint.toFixed(2)
-                    : '—'}
+                    : '-'}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">Average grade point</p>
               </Card>
               <Card className="p-4">
                 <p className="text-overline">Position</p>
                 <p className="mt-1 text-2xl font-semibold text-foreground">
-                  {activeOverall.position != null ? activeOverall.position : '—'}
+                  {activeOverall.position != null ? activeOverall.position : '-'}
                   {activeOverall.totalStudents ? (
                     <span className="text-base font-normal text-muted-foreground">
                       {' '}
@@ -292,14 +292,14 @@ export default function StudentResultsPage() {
                             </span>
                           ) : null}
                         </TableCell>
-                        <TableCell>{result.academicYear?.name ?? '—'}</TableCell>
+                        <TableCell>{result.academicYear?.name ?? '-'}</TableCell>
                         <TableCell>{result.term?.name ?? 'Annual'}</TableCell>
                         <TableCell align="right">{result.weightedScore?.toFixed(1)}</TableCell>
                         <TableCell align="right">{result.percentage?.toFixed(1)}%</TableCell>
                         <TableCell>
                           <Badge variant="secondary">{result.grade}</Badge>
                         </TableCell>
-                        <TableCell className="text-muted-foreground">{result.remark ?? '—'}</TableCell>
+                        <TableCell className="text-muted-foreground">{result.remark ?? '-'}</TableCell>
                       </TableRow>
                     ))
                   )}
@@ -338,16 +338,16 @@ export default function StudentResultsPage() {
                   <TableBody>
                     {visibleReportCards.map((card) => (
                       <TableRow key={card.id}>
-                        <TableCell>{card.academicYear?.name ?? '—'}</TableCell>
+                        <TableCell>{card.academicYear?.name ?? '-'}</TableCell>
                         <TableCell>{card.term?.name ?? 'Annual'}</TableCell>
-                        <TableCell>{card.class?.name ?? '—'}</TableCell>
+                        <TableCell>{card.class?.name ?? '-'}</TableCell>
                         <TableCell align="right">
-                          {card.averagePercentage != null ? `${card.averagePercentage.toFixed(1)}%` : '—'}
+                          {card.averagePercentage != null ? `${card.averagePercentage.toFixed(1)}%` : '-'}
                         </TableCell>
                         <TableCell align="right">
-                          {card.gpa != null ? card.gpa.toFixed(2) : '—'}
+                          {card.gpa != null ? card.gpa.toFixed(2) : '-'}
                         </TableCell>
-                        <TableCell align="right">{card.rank ?? '—'}</TableCell>
+                        <TableCell align="right">{card.rank ?? '-'}</TableCell>
                         <TableCell align="right">
                           <Button
                             variant="outline"

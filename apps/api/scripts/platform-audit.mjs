@@ -46,7 +46,7 @@ const orphanTrialSchools = await prisma.school.findMany({
 });
 console.log(`  schools in TRIAL with NO subscription row: ${orphanTrialSchools.length}`);
 
-section('Announcements — platform rows require schoolId IS NULL');
+section('Announcements - platform rows require schoolId IS NULL');
 const announcements = await prisma.announcement.findMany({
   select: { id: true, schoolId: true, status: true, title: true, createdAt: true },
   orderBy: { createdAt: 'desc' },

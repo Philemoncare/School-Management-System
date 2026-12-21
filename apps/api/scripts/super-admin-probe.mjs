@@ -5,7 +5,7 @@
  * role, signs an access token exactly the way AuthService does ({email, sub,
  * sid, roles}), and calls every platform endpoint against the running API.
  *
- * This exercises the real JwtAuthGuard + RolesGuard + interceptor stack — it
+ * This exercises the real JwtAuthGuard + RolesGuard + interceptor stack - it
  * does not bypass authorization, it satisfies it. The session is revoked in a
  * finally block.
  *
@@ -106,7 +106,7 @@ try {
   });
 
   if (!platform) {
-    console.log('NO PLATFORM-SCOPE ACCOUNT FOUND — every /super-admin route would 403.');
+    console.log('NO PLATFORM-SCOPE ACCOUNT FOUND - every /super-admin route would 403.');
   }
 
   const actor = platform

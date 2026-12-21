@@ -25,9 +25,9 @@ const THEME_PALETTE: Record<string, { primary: string; accent: string }> = {
 };
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
@@ -134,7 +134,7 @@ function Detail({
           mono ? 'font-mono text-[12px] sm:text-[13px]' : ''
         }`}
       >
-        {value || '—'}
+        {value || '-'}
       </p>
     </div>
   );
@@ -355,7 +355,7 @@ export default function StudentCardVerifyPage() {
                     </h2>
                     <p className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-full bg-ivory-100 px-2.5 py-1 font-mono text-[10px] font-bold text-warm-700 sm:text-xs">
                       <GraduationCap size={12} className="shrink-0" />
-                      <span className="break-all">{student.studentNumber || '—'}</span>
+                      <span className="break-all">{student.studentNumber || '-'}</span>
                     </p>
                     <p className="mt-2 break-words text-xs font-bold text-charcoal-800 sm:text-sm">
                       {classProgramme}
@@ -389,7 +389,7 @@ export default function StudentCardVerifyPage() {
                   <Detail label="Student ID" value={student.studentNumber} mono />
                   <Detail label="Class / Programme" value={classProgramme} />
                   <Detail label="Academic year" value={academicYear} />
-                  <Detail label="Gender" value={gender || '—'} />
+                  <Detail label="Gender" value={gender || '-'} />
                   <Detail label="Issued" value={formatDate(card.issueDate)} />
                   <Detail
                     label="Expires"

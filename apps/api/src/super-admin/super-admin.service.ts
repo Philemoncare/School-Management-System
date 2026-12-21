@@ -1480,11 +1480,11 @@ export class SuperAdminService {
 
     const title = `${school.name} is approved`;
     const content =
-      `Good news — ${school.name} (${school.code}) has been approved on SchooMA.` +
+      `Good news - ${school.name} (${school.code}) has been approved on SchooMA.` +
       `${trialLine} Sign in with your admin email to add classes, staff, students and start messaging guardians.`;
     const emailBody =
       `Hello,\n\n${content}\n\nSign in: ${loginUrl}\n\n` +
-      `If you did not register this school, you can ignore this message.\n\n— The SchooMA team`;
+      `If you did not register this school, you can ignore this message.\n\n- The SchooMA team`;
     const smsBody =
       `SchooMA: ${school.name} (${school.code}) is approved.${trialLine} Sign in: ${loginUrl}`;
 

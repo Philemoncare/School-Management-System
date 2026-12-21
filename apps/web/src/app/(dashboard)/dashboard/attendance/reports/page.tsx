@@ -195,6 +195,7 @@ interface AttendanceReport {
   sourceStats: SourceStatRow[];
   biometricVsManual?: { biometricShare: number };
   notClockedIn?: { date: string; count: number; items: NotClockedInItem[] };
+  missingAttendance?: { date: string; count: number; items: NotClockedInItem[] };
   studentHistory?: StudentHistoryRow[];
   records: ReportRecordRow[];
   analyticsEngine?: string;
@@ -227,6 +228,9 @@ const RECORD_PAGE_SIZE = 25;
 export default function AttendanceReportsPage() {
   const [report, setReport] = useState<AttendanceReport | null>(null);
   const [classes, setClasses] = useState<{ id: string; name: string }[]>([]);
+  const [academicYears, setAcademicYears] = useState<{ id: string; name: string }[]>([]);
+  const [terms, setTerms] = useState<{ id: string; name: string }[]>([]);
+  const [sections, setSections] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -235,7 +239,10 @@ export default function AttendanceReportsPage() {
   const [period, setPeriod] = useState('daily');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [academicYearId, setAcademicYearId] = useState('');
+  const [termId, setTermId] = useState('');
   const [classId, setClassId] = useState('');
+  const [sectionId, setSectionId] = useState('');
   const [source, setSource] = useState('');
   const [selectedStudent, setSelectedStudent] = useState<StudentOption | null>(null);
   const [studentQuery, setStudentQuery] = useState('');
@@ -251,11 +258,24 @@ export default function AttendanceReportsPage() {
     params.set('period', period);
     if (startDate) params.set('startDate', startDate);
     if (endDate) params.set('endDate', endDate);
+    if (academicYearId) params.set('academicYearId', academicYearId);
+    if (termId) params.set('termId', termId);
     if (classId) params.set('classId', classId);
+    if (sectionId) params.set('sectionId', sectionId);
     if (source) params.set('source', source);
     if (selectedStudent) params.set('studentId', selectedStudent.id);
     return params.toString();
-  }, [period, startDate, endDate, classId, source, selectedStudent]);
+  }, [
+    period,
+    startDate,
+    endDate,
+    academicYearId,
+    termId,
+    classId,
+    sectionId,
+    source,
+    selectedStudent,
+  ]);
 
   const rangeInvalid = Boolean(startDate && endDate && startDate > endDate);
 
@@ -268,10 +288,57 @@ export default function AttendanceReportsPage() {
       .catch(() => {
         if (!cancelled) setClasses([]);
       });
+    apiFetch('/academic-years')
+      .then((data) => {
+        if (!cancelled) setAcademicYears(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setAcademicYears([]);
+      });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!academicYearId) {
+      setTerms([]);
+      setTermId('');
+      return;
+    }
+    let cancelled = false;
+    setTermId('');
+    apiFetch(`/academic-terms/by-year/${academicYearId}`)
+      .then((data) => {
+        if (!cancelled) setTerms(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setTerms([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [academicYearId]);
+
+  useEffect(() => {
+    if (!classId) {
+      setSections([]);
+      setSectionId('');
+      return;
+    }
+    let cancelled = false;
+    setSectionId('');
+    apiFetch(`/sections/by-class/${classId}`)
+      .then((data) => {
+        if (!cancelled) setSections(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setSections([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [classId]);
 
   useEffect(() => {
     const term = studentQuery.trim();
@@ -368,7 +435,10 @@ export default function AttendanceReportsPage() {
     setPeriod('daily');
     setStartDate('');
     setEndDate('');
+    setAcademicYearId('');
+    setTermId('');
     setClassId('');
+    setSectionId('');
     setSource('');
     setSelectedStudent(null);
     setStudentQuery('');
@@ -379,7 +449,10 @@ export default function AttendanceReportsPage() {
     period !== 'daily',
     startDate,
     endDate,
+    academicYearId,
+    termId,
     classId,
+    sectionId,
     source,
     selectedStudent,
   ].filter(Boolean).length;
@@ -490,6 +563,37 @@ export default function AttendanceReportsPage() {
               min={startDate || undefined}
             />
           </div>
+          <div className="w-full sm:w-48">
+            <Select
+              label="Academic year"
+              value={academicYearId}
+              placeholder="All years"
+              onChange={(event) => setAcademicYearId(event.target.value)}
+              options={[
+                { value: '', label: 'All years' },
+                ...academicYears.map((item) => ({
+                  value: item.id,
+                  label: item.name || 'Academic year',
+                })),
+              ]}
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <Select
+              label="Term"
+              value={termId}
+              placeholder="All terms"
+              disabled={!academicYearId || terms.length === 0}
+              onChange={(event) => setTermId(event.target.value)}
+              options={[
+                { value: '', label: academicYearId ? 'All terms' : 'Select year first' },
+                ...terms.map((item) => ({
+                  value: item.id,
+                  label: item.name || 'Term',
+                })),
+              ]}
+            />
+          </div>
           <div className="w-full sm:w-52">
             <Select
               label="Class"
@@ -499,6 +603,22 @@ export default function AttendanceReportsPage() {
               options={[
                 { value: '', label: 'All classes' },
                 ...classes.map((item) => ({ value: item.id, label: item.name })),
+              ]}
+            />
+          </div>
+          <div className="w-full sm:w-44">
+            <Select
+              label="Section"
+              value={sectionId}
+              placeholder="All sections"
+              disabled={!classId || sections.length === 0}
+              onChange={(event) => setSectionId(event.target.value)}
+              options={[
+                { value: '', label: classId ? 'All sections' : 'Select class first' },
+                ...sections.map((item) => ({
+                  value: item.id,
+                  label: item.name || 'Section',
+                })),
               ]}
             />
           </div>
@@ -633,6 +753,13 @@ export default function AttendanceReportsPage() {
             <StatTile label="Attendance rate" value={`${summary.attendanceRate}%`} />
           </div>
 
+          <p className="text-xs text-muted-foreground">
+            Period selected: <span className="font-medium capitalize">{period}</span>. Attendance
+            rate = (present + late + left early) ÷ recorded student-days. Excused and authorized
+            absences are not counted as present, and days without a register are not treated as
+            present.
+          </p>
+
           <div className="flex flex-wrap gap-1.5">
             <Badge variant="info">Manual {summary.manual}</Badge>
             <Badge variant="brand">Fingerprint {summary.biometric}</Badge>
@@ -641,6 +768,11 @@ export default function AttendanceReportsPage() {
             {summary.leftEarly > 0 ? <Badge variant="neutral">Left early {summary.leftEarly}</Badge> : null}
             {summary.authorizedAbsence > 0 ? (
               <Badge variant="neutral">Authorized absence {summary.authorizedAbsence}</Badge>
+            ) : null}
+            {report.missingAttendance && report.missingAttendance.count > 0 ? (
+              <Badge variant="warning">
+                Missing attendance {report.missingAttendance.count} on {report.missingAttendance.date}
+              </Badge>
             ) : null}
           </div>
 
@@ -952,7 +1084,7 @@ export default function AttendanceReportsPage() {
                           {row.absenceRate}%
                         </TableCell>
                         <TableCell align="right">
-                          {row.chronic ? <Badge variant="error">Chronic</Badge> : '—'}
+                          {row.chronic ? <Badge variant="error">Chronic</Badge> : '-'}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -1035,14 +1167,14 @@ export default function AttendanceReportsPage() {
                             {SOURCE_LABELS[row.source] ?? row.source}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-muted-foreground">
-                            {row.checkInTime ? schoolTimeValue(row.checkInTime, timezone) : '—'}
+                            {row.checkInTime ? schoolTimeValue(row.checkInTime, timezone) : '-'}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-muted-foreground">
-                            {row.checkOutTime ? schoolTimeValue(row.checkOutTime, timezone) : '—'}
+                            {row.checkOutTime ? schoolTimeValue(row.checkOutTime, timezone) : '-'}
                           </TableCell>
-                          <TableCell align="right">{row.minutesLate ?? '—'}</TableCell>
+                          <TableCell align="right">{row.minutesLate ?? '-'}</TableCell>
                           <TableCell className="max-w-[220px] text-muted-foreground">
-                            {row.correctionReason || row.reason || '—'}
+                            {row.correctionReason || row.reason || '-'}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -1126,14 +1258,14 @@ export default function AttendanceReportsPage() {
                               {record.deviceName ? ` · ${record.deviceName}` : ''}
                             </TableCell>
                             <TableCell className="whitespace-nowrap text-muted-foreground">
-                              {record.checkInTime ? schoolTimeValue(record.checkInTime, timezone) : '—'}
+                              {record.checkInTime ? schoolTimeValue(record.checkInTime, timezone) : '-'}
                               {' / '}
                               {record.checkOutTime
                                 ? schoolTimeValue(record.checkOutTime, timezone)
-                                : '—'}
+                                : '-'}
                             </TableCell>
                             <TableCell className="max-w-[220px] text-muted-foreground">
-                              {record.correctionReason || '—'}
+                              {record.correctionReason || '-'}
                             </TableCell>
                           </TableRow>
                         ))}

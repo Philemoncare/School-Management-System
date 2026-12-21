@@ -118,6 +118,20 @@ export class StudentPortalController {
     return this.studentPortalService.getAttendance(user.id, schoolId);
   }
 
+  @Get('attendance/summary')
+  getAttendanceSummary(
+    @CurrentUser() user: any,
+    @ActiveSchool() schoolId: string,
+    @Query() query: any,
+  ) {
+    return this.studentPortalService.getAttendanceSummary(user.id, schoolId, {
+      academicYearId: query?.academicYearId,
+      termId: query?.termId,
+      startDate: query?.startDate || query?.from,
+      endDate: query?.endDate || query?.to,
+    });
+  }
+
   @Get('assessments')
   getAssessments(@CurrentUser() user: any, @ActiveSchool() schoolId: string) {
     return this.studentPortalService.getAssessments(user.id, schoolId);

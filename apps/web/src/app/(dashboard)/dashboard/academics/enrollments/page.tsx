@@ -332,17 +332,17 @@ export default function EnrollmentsPage() {
                             {studentName(enrollment.student)}
                           </p>
                           <p className="font-mono text-xs text-muted-foreground">
-                            {enrollment.student?.studentNumber ?? '—'}
+                            {enrollment.student?.studentNumber ?? '-'}
                           </p>
                         </TableCell>
                         <TableCell>
-                          <p className="text-foreground">{enrollment.class?.name ?? '—'}</p>
+                          <p className="text-foreground">{enrollment.class?.name ?? '-'}</p>
                           <p className="text-xs text-muted-foreground">
                             {enrollment.section?.name || 'No section'}
                           </p>
                         </TableCell>
                         <TableCell className="text-muted-foreground">
-                          {enrollment.academicYear?.name ?? '—'}
+                          {enrollment.academicYear?.name ?? '-'}
                         </TableCell>
                         <TableCell>
                           <StatusBadge status={enrollment.status} />
@@ -495,16 +495,22 @@ function EnrollModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
     setYearsLoading(true);
     setStudentsError(null);
     try {
-      const [studentData, yearData] = await Promise.all([
-        apiFetch('/students?page=1&limit=100'),
-        apiFetch('/academic-years'),
-      ]);
-      const items = Array.isArray((studentData as any)?.items)
-        ? ((studentData as any).items as StudentOption[])
-        : Array.isArray(studentData)
-          ? (studentData as StudentOption[])
-          : [];
-      setStudents(items);
+      const allStudents: StudentOption[] = [];
+      let page = 1;
+      let hasMore = true;
+      while (hasMore) {
+        const studentData: any = await apiFetch(`/students?page=${page}&limit=100`);
+        const items = Array.isArray(studentData?.items)
+          ? (studentData.items as StudentOption[])
+          : Array.isArray(studentData)
+            ? (studentData as StudentOption[])
+            : [];
+        allStudents.push(...items);
+        hasMore = items.length === 100;
+        page += 1;
+      }
+      const yearData = await apiFetch('/academic-years');
+      setStudents(allStudents);
       const yearList: AcademicYearOption[] = Array.isArray(yearData) ? yearData : [];
       setYears(yearList);
       const preferred = yearList.find((year) => year.isCurrent) ?? yearList[0];

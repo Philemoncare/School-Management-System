@@ -211,7 +211,7 @@ export default function DeliveriesPage() {
                       </p>
                     </td>
                     <td className="px-4 py-3.5 text-xs text-warm-600 sm:px-6">
-                      <span className="block">{delivery.courierCompany || '—'}</span>
+                      <span className="block">{delivery.courierCompany || '-'}</span>
                       <span className="block font-mono text-[11px] text-warm-400">
                         {delivery.referenceNumber || ''}
                       </span>
@@ -240,7 +240,7 @@ export default function DeliveriesPage() {
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-6">
                       {delivery.status === 'COLLECTED' ? (
-                        <span className="text-xs text-warm-400">—</span>
+                        <span className="text-xs text-warm-400">-</span>
                       ) : (
                         <Button
                           variant="outline"

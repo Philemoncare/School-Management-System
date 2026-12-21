@@ -1,13 +1,42 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { apiFetch } from '@/lib/api/client';
-import { Lock, ArrowRight, Loader2, CheckCircle, ShieldAlert, Eye, EyeOff, Building2 } from 'lucide-react';
 import Link from 'next/link';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Mail,
+  ShieldAlert,
+} from 'lucide-react';
+import { apiFetch } from '@/lib/api/client';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
+import {
+  PasswordChecklist,
+  passwordProblem,
+} from '@/components/auth/password-checklist';
+
+function BackToSignIn() {
+  return (
+    <div className="border-t border-warm-200 pt-4 text-center">
+      <Link
+        href="/login"
+        className="inline-flex items-center gap-1.5 rounded-md text-xs font-semibold text-warm-600 transition-colors hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+        Back to sign in
+      </Link>
+    </div>
+  );
+}
 
 function AcceptInviteContent() {
   const searchParams = useSearchParams();
@@ -26,44 +55,47 @@ function AcceptInviteContent() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [success, setSuccess] = useState(false);
-  const [passwordStrength, setPasswordStrength] = useState(0);
 
   useEffect(() => {
-    let strength = 0;
-    if (password.length >= 12) strength += 1;
-    if (/[a-z]/.test(password) && /[A-Z]/.test(password)) strength += 1;
-    if (/\d/.test(password)) strength += 1;
-    if (/[^a-zA-Z\d]/.test(password)) strength += 1;
-    setPasswordStrength(strength);
-  }, [password]);
+    let active = true;
 
-  useEffect(() => {
     if (!token) {
-      setError('Invalid or missing invitation link.');
+      setError('This invitation link is missing its token. Ask your school administrator for a new invitation.');
       setLoading(false);
       return;
     }
 
-    apiFetch(`/auth/invite/details?token=${token}`)
-      .then(setInvitation)
-      .catch(err => setError(err.message || 'Invitation not found or has expired.'))
-      .finally(() => setLoading(false));
+    setLoading(true);
+    apiFetch(`/auth/invite/details?token=${encodeURIComponent(token)}`)
+      .then((data) => {
+        if (active) setInvitation(data);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err?.message || 'This invitation was not found or has expired.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     setFormError('');
 
     if (!firstName.trim() || !lastName.trim()) {
       setFormError('Enter your first and last name.');
       return;
     }
-    if (password.length < 12) {
-      setFormError('Password must be at least 12 characters long.');
-      return;
-    }
-    if (passwordStrength < 4) {
-      setFormError('Password must contain uppercase, lowercase, numbers and symbols.');
+    const problem = passwordProblem(password);
+    if (problem) {
+      setFormError(`Password does not meet all requirements. ${problem}`);
       return;
     }
     if (password !== confirmPassword) {
@@ -75,11 +107,16 @@ function AcceptInviteContent() {
     try {
       await apiFetch('/auth/invite/accept', {
         method: 'POST',
-        body: JSON.stringify({ token, password, firstName, lastName })
+        body: JSON.stringify({
+          token,
+          password,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+        }),
       });
       setSuccess(true);
     } catch (err: any) {
-      setFormError(err.message || 'Failed to accept invitation.');
+      setFormError(err?.message || 'We could not accept this invitation. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -87,59 +124,88 @@ function AcceptInviteContent() {
 
   if (loading) {
     return (
-      <div className="py-12 text-center space-y-3">
-        <Loader2 className="animate-spin mx-auto text-forest-700" size={36} />
-        <p className="text-xs font-bold text-warm-400 uppercase tracking-wider">Checking invitation...</p>
+      <div className="flex flex-col items-center justify-center gap-3 py-12 text-sm text-warm-600">
+        <Loader2 className="h-7 w-7 animate-spin text-forest-700" aria-hidden="true" />
+        Checking your invitation…
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="text-center space-y-6 py-4">
-        <div className="mx-auto w-16 h-16 bg-danger-50 text-danger-600 rounded-2xl flex items-center justify-center">
-          <ShieldAlert size={36} />
+      <div className="w-full space-y-6 text-center animate-in fade-in duration-300">
+        <div className="space-y-3">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-danger-200 bg-danger-50 text-danger-600">
+            <ShieldAlert className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-danger-700">
+            Invitation unavailable
+          </p>
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight text-charcoal-950">
+            This invitation cannot be used
+          </h1>
+          <p className="mx-auto max-w-sm text-sm leading-relaxed text-warm-600">{error}</p>
         </div>
-        <div className="space-y-2">
-          <h2 className="font-sans text-xl font-semibold text-charcoal-900 tracking-tight">Invitation unavailable</h2>
-          <p className="text-xs font-medium text-warm-500 max-w-xs mx-auto">{error}</p>
-        </div>
-        <Link href="/login" className="block w-full py-3 bg-charcoal-900 text-white rounded-2xl font-bold text-xs uppercase tracking-wide hover:bg-charcoal-950 transition-colors">
-          Return to Sign In
+        <Link
+          href="/login"
+          className={buttonVariants({ variant: 'primary', size: 'lg', fullWidth: true })}
+        >
+          Return to sign in
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
+        <BackToSignIn />
       </div>
     );
   }
 
   if (success) {
     return (
-      <div className="text-center space-y-6 animate-in zoom-in-95 duration-500 py-4">
-        <div className="mx-auto w-20 h-20 bg-sage-50 text-forest-600 rounded-3xl flex items-center justify-center shadow-inner">
-          <CheckCircle size={44} />
-        </div>
-        <div className="space-y-2">
-          <h2 className="font-sans text-2xl font-semibold text-charcoal-900 tracking-tight">Welcome to {invitation?.school?.name}</h2>
-          <p className="text-sm font-medium text-warm-500 leading-relaxed">
-            Your account is ready and linked to this school workspace.
+      <div className="w-full space-y-6 text-center animate-in fade-in duration-300">
+        <div className="space-y-3">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-sage-200 bg-sage-50 text-forest-700">
+            <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-success-700">
+            Invitation accepted
+          </p>
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight text-charcoal-950">
+            Welcome to {invitation?.school?.name || 'your school workspace'}
+          </h1>
+          <p className="mx-auto max-w-sm text-sm leading-relaxed text-warm-600">
+            Your account is ready and linked to this school workspace. Sign in
+            with your password and a fresh 5-digit code.
           </p>
         </div>
-        <Link href="/login" className="block w-full py-3.5 bg-forest-700 text-white rounded-2xl font-semibold text-xs uppercase tracking-wide hover:bg-forest-800 shadow-lg shadow-forest-700/20 transition-colors">
+        <Link
+          href="/login"
+          className={buttonVariants({ variant: 'primary', size: 'lg', fullWidth: true })}
+        >
           Sign in to workspace
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="text-center space-y-2">
-        <div className="inline-flex items-center gap-2 bg-sage-50 text-forest-800 border border-sage-200 px-3 py-1 rounded-full text-xs font-bold mb-1">
-          <Building2 size={14} />
-          <span>{invitation?.school?.name}</span>
-        </div>
-        <h2 className="font-sans text-2xl font-semibold text-charcoal-900 tracking-tight">Join your school</h2>
-        <p className="text-xs text-warm-500 font-medium">
-          You've been invited as a <span className="font-bold text-forest-700 uppercase">{invitation?.role?.name}</span>.
+    <div className="w-full space-y-5 animate-in fade-in duration-300">
+      <div className="space-y-2">
+        <span className="inline-flex items-center gap-2 rounded-full border border-sage-200 bg-sage-50 px-3 py-1 text-xs font-semibold text-forest-800">
+          <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+          {invitation?.school?.name || 'School workspace'}
+        </span>
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-forest-700">
+          School invitation
+        </p>
+        <h1 className="text-2xl font-semibold leading-tight tracking-tight text-charcoal-950">
+          Join your school workspace
+        </h1>
+        <p className="text-sm leading-relaxed text-warm-600">
+          You have been invited as{' '}
+          <span className="font-semibold text-charcoal-900">
+            {invitation?.role?.name || invitation?.role || 'a staff member'}
+          </span>
+          . Confirm your name and choose a password to activate your account.
         </p>
       </div>
 
@@ -150,104 +216,149 @@ function AcceptInviteContent() {
           </Alert>
         )}
 
-        <div className="space-y-1">
-          <label className="block text-[11px] font-semibold text-warm-400 uppercase tracking-wide ml-1">Email address</label>
-          <input
-            disabled
-            className="w-full px-4 py-3 bg-warm-100 border border-warm-200 rounded-2xl text-warm-600 font-mono font-bold text-xs"
-            value={invitation?.email || ''}
-          />
-        </div>
+        <Input
+          label="Email address"
+          type="email"
+          value={invitation?.email || ''}
+          disabled
+          readOnly
+          leftIcon={<Mail className="h-4 w-4" />}
+          helperText="This is the address your invitation was sent to."
+        />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
-            label="First name *"
+            label="First name"
             required
             placeholder="e.g. Ama"
             value={firstName}
-            onChange={e => setFirstName(e.target.value)}
+            onChange={(e) => {
+              setFirstName(e.target.value);
+              setFormError('');
+            }}
+            autoComplete="given-name"
           />
           <Input
-            label="Last name *"
+            label="Last name"
             required
             placeholder="e.g. Mensah"
             value={lastName}
-            onChange={e => setLastName(e.target.value)}
+            onChange={(e) => {
+              setLastName(e.target.value);
+              setFormError('');
+            }}
+            autoComplete="family-name"
           />
         </div>
 
         <Input
-          label="Create a password *"
+          label="Create a password"
           type={showPassword ? 'text' : 'password'}
           required
-          placeholder="Enter a strong password"
-          leftIcon={<Lock size={18} />}
+          autoComplete="new-password"
+          placeholder="At least 12 characters"
+          leftIcon={<Lock className="h-4 w-4" />}
           rightIcon={
-            <button type="button" onClick={() => setShowPassword(!showPassword)} className="text-warm-400 hover:text-warm-600">
-              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            <button
+              type="button"
+              onClick={() => setShowPassword((current) => !current)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-ivory-100 hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
             </button>
           }
           value={password}
-          onChange={e => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setFormError('');
+          }}
         />
 
         <Input
-          label="Confirm Password *"
+          label="Confirm password"
           type={showConfirmPassword ? 'text' : 'password'}
           required
-          placeholder="Enter a strong password"
-          leftIcon={<Lock size={18} />}
+          autoComplete="new-password"
+          placeholder="Re-enter the password"
+          leftIcon={<Lock className="h-4 w-4" />}
           rightIcon={
-            <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="text-warm-400 hover:text-warm-600">
-              {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            <button
+              type="button"
+              onClick={() => setShowConfirmPassword((current) => !current)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-ivory-100 hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+              aria-label={
+                showConfirmPassword
+                  ? 'Hide password confirmation'
+                  : 'Show password confirmation'
+              }
+            >
+              {showConfirmPassword ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
             </button>
           }
           value={confirmPassword}
-          onChange={e => setConfirmPassword(e.target.value)}
+          onChange={(e) => {
+            setConfirmPassword(e.target.value);
+            setFormError('');
+          }}
         />
 
-        {/* Strength meter */}
-        <div className="bg-ivory-50 border border-warm-200/80 rounded-2xl p-4 space-y-2">
-           <div className="flex justify-between items-center text-xs font-bold">
-             <span className="text-warm-400 uppercase tracking-wider text-[11px]">Password Strength</span>
-             <span className={`uppercase font-semibold ${
-               passwordStrength <= 1 ? 'text-danger-500' :
-               passwordStrength === 2 ? 'text-warning-500' :
-               passwordStrength === 3 ? 'text-terracotta-600' : 'text-forest-600'
-             }`}>
-               {passwordStrength <= 1 ? 'Weak' : passwordStrength === 2 ? 'Moderate' : passwordStrength === 3 ? 'Strong' : 'Exceptional'}
-             </span>
-           </div>
-           <div className="flex gap-1.5 h-1.5">
-              {[1, 2, 3, 4].map(i => (
-                <div key={i} className={`flex-1 rounded-full transition-all duration-300 ${
-                  passwordStrength >= i
-                    ? (passwordStrength <= 1 ? 'bg-danger-500' : passwordStrength === 2 ? 'bg-warning-500' : passwordStrength === 3 ? 'bg-terracotta-600' : 'bg-forest-500')
-                    : 'bg-warm-200'
-                }`} />
-              ))}
-           </div>
-        </div>
+        <PasswordChecklist value={password} />
 
         <Button
           type="submit"
           isLoading={submitting}
           variant="primary"
           size="lg"
-          className="w-full rounded-2xl uppercase tracking-wide text-xs font-semibold shadow-lg shadow-forest-700/20 py-3.5 bg-forest-700 hover:bg-forest-800 text-white"
-          rightIcon={<ArrowRight size={18} />}
+          className="w-full"
+          rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
           disabled={submitting}
         >
           Join workspace
         </Button>
       </form>
+
+      <p className="text-center text-xs leading-relaxed text-warm-500">
+        By joining, you agree to SchooMA&apos;s{' '}
+        <Link
+          href="/terms"
+          className="font-semibold text-forest-800 underline decoration-warm-300 underline-offset-2 hover:text-forest-950"
+        >
+          Terms of Service
+        </Link>{' '}
+        and{' '}
+        <Link
+          href="/privacy"
+          className="font-semibold text-forest-800 underline decoration-warm-300 underline-offset-2 hover:text-forest-950"
+        >
+          Privacy Policy
+        </Link>
+        .
+      </p>
+
+      <BackToSignIn />
     </div>
   );
 }
 
 export default function AcceptInvitePage() {
   return (
-    <Suspense fallback={<div className="text-center p-12"><Loader2 className="animate-spin mx-auto text-forest-600" size={36} /></div>}>
+    <Suspense
+      fallback={
+        <div className="flex flex-col items-center justify-center gap-3 py-12 text-sm text-warm-600">
+          <Loader2 className="h-7 w-7 animate-spin text-forest-700" aria-hidden="true" />
+          Loading invitation…
+        </div>
+      }
+    >
       <AcceptInviteContent />
     </Suspense>
   );

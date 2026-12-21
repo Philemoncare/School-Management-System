@@ -622,7 +622,7 @@ function PromotionModal({
 
           {selected && (
             <p className="rounded-surface border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
-              Currently in <strong className="text-foreground">{selected.class?.name ?? '—'}</strong>
+              Currently in <strong className="text-foreground">{selected.class?.name ?? '-'}</strong>
               {selected.section ? ` · ${selected.section.name}` : ''} for{' '}
               <strong className="text-foreground">
                 {selected.academicYear?.name ?? 'this year'}

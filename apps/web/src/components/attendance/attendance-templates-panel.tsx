@@ -15,6 +15,7 @@ const EVENT_LABELS: Record<string, string> = {
   EXCUSED: 'Excused absence',
   CLOCK_OUT: 'Clock-out',
   CORRECTED: 'Correction',
+  REPEATED_ABSENCE: 'Repeated absence concern',
 };
 
 export default function AttendanceTemplatesPanel({ canManage }: { canManage: boolean }) {

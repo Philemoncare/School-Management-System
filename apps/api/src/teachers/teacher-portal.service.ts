@@ -51,7 +51,7 @@ export class TeacherPortalService {
 
     const [assignments, classesToday, unreadMessages, announcements] = await Promise.all([
       this.prisma.teacherAssignment.findMany({
-        where: { teacherId: teacher.id },
+        where: { teacherId: teacher.id, status: 'ACTIVE' },
         include: { section: { include: { class: true } }, subject: true }
       }),
       this.prisma.timetableEntry.findMany({
@@ -122,7 +122,7 @@ export class TeacherPortalService {
     if (!teacher) throw new NotFoundException('Teacher profile not found');
 
     return this.prisma.teacherAssignment.findMany({
-      where: { teacherId: teacher.id },
+      where: { teacherId: teacher.id, status: 'ACTIVE' },
       include: {
         subject: true,
         section: { include: { class: true } },
@@ -137,7 +137,7 @@ export class TeacherPortalService {
     if (!teacher) throw new NotFoundException('Teacher profile not found');
 
     const assignments = await this.prisma.teacherAssignment.findMany({
-      where: { teacherId: teacher.id }
+      where: { teacherId: teacher.id, status: 'ACTIVE' }
     });
 
     const sectionIds = assignments.map(a => a.sectionId).filter(Boolean) as string[];
@@ -179,7 +179,7 @@ export class TeacherPortalService {
     if (!teacher) throw new NotFoundException('Teacher profile not found');
 
     const assignments = await this.prisma.teacherAssignment.findMany({
-      where: { teacherId: teacher.id },
+      where: { teacherId: teacher.id, status: 'ACTIVE' },
       include: {
         subject: { select: { id: true, name: true } },
         section: { include: { class: { select: { id: true, name: true } } } },
@@ -306,7 +306,7 @@ export class TeacherPortalService {
     }
 
     const teachingAssignment = await this.prisma.teacherAssignment.findFirst({
-      where: { id: dto.teacherAssignmentId, teacherId: teacher.id },
+      where: { id: dto.teacherAssignmentId, teacherId: teacher.id, status: 'ACTIVE' },
       include: { section: { select: { classId: true } } },
     });
     if (!teachingAssignment) {

@@ -203,7 +203,7 @@ export default function AddGuardianPage() {
           <form onSubmit={submit} className="space-y-6" noValidate>
             <FormSection
               title="Guardian details"
-              description="The phone number must be unique — it is how attendance alerts reach the guardian."
+              description="The phone number must be unique - it is how attendance alerts reach the guardian."
             >
               <FormGrid>
                 <Input

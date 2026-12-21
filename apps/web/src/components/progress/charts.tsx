@@ -14,14 +14,14 @@ import {
 import { EmptyState } from '@/components/ui/empty-state';
 
 export function formatPercent(value: number | null | undefined, digits = 0) {
-  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '-';
   return `${Number(value).toFixed(digits)}%`;
 }
 
 export function formatShortDate(value?: string | Date | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 

@@ -33,9 +33,9 @@ const VERIFY_TONES: Record<string, string> = {
 };
 
 function formatBytes(value: unknown): string {
-  if (value === null || value === undefined) return '—';
+  if (value === null || value === undefined) return '-';
   const bytes = Number(value);
-  if (!Number.isFinite(bytes) || bytes <= 0) return '—';
+  if (!Number.isFinite(bytes) || bytes <= 0) return '-';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -254,7 +254,7 @@ export default function SuperAdminBackupsPage() {
                         </p>
                       </td>
                       <td className="px-4 py-3 text-xs font-semibold text-warm-600">
-                        {backup.databaseName || '—'}
+                        {backup.databaseName || '-'}
                       </td>
                       <td className="px-4 py-3">
                         <span
@@ -272,16 +272,16 @@ export default function SuperAdminBackupsPage() {
                         {formatBytes(backup.sizeBytes)}
                       </td>
                       <td className="px-4 py-3 text-[11px] font-semibold text-warm-600">
-                        {backup.startedAt ? new Date(backup.startedAt).toLocaleString() : '—'}
+                        {backup.startedAt ? new Date(backup.startedAt).toLocaleString() : '-'}
                       </td>
                       <td className="px-4 py-3 text-[11px] font-semibold text-warm-600">
-                        {backup.completedAt ? new Date(backup.completedAt).toLocaleString() : '—'}
+                        {backup.completedAt ? new Date(backup.completedAt).toLocaleString() : '-'}
                       </td>
                       <td className="px-4 py-3 text-xs font-semibold text-warm-600">
                         {creator
                           ? `${creator.firstName || ''} ${creator.lastName || ''}`.trim() ||
                             creator.email
-                          : '—'}
+                          : '-'}
                       </td>
                       <td className="px-4 py-3">
                         <span
@@ -315,7 +315,7 @@ export default function SuperAdminBackupsPage() {
                             Verify
                           </Button>
                         ) : (
-                          <span className="text-[10px] font-semibold uppercase text-warm-400">—</span>
+                          <span className="text-[10px] font-semibold uppercase text-warm-400">-</span>
                         )}
                       </td>
                     </tr>

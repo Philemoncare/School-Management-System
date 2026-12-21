@@ -140,19 +140,19 @@ class IdCardRenderer {
       clean(this.student.fullName) ||
       [this.student.firstName, this.student.middleName, this.student.lastName].filter(Boolean).join(' ') ||
       'Student';
-    this.studentNumber = clean(this.student.studentNumber, '—');
+    this.studentNumber = clean(this.student.studentNumber, '-');
     const enrollment = this.card.enrollment || {};
-    this.className = clean(this.card.className || enrollment.className || this.student.enrollment?.className, '—');
+    this.className = clean(this.card.className || enrollment.className || this.student.enrollment?.className, '-');
     this.sectionName = clean(this.card.sectionName || enrollment.sectionName || this.student.enrollment?.sectionName, '');
-    this.classProgramme = [this.className, this.sectionName].filter(Boolean).join('  ·  ') || '—';
-    this.academicYear = clean(this.card.academicYear?.name || (typeof this.card.academicYear === 'string' ? this.card.academicYear : '') || enrollment.academicYear?.name, '—');
+    this.classProgramme = [this.className, this.sectionName].filter(Boolean).join('  ·  ') || '-';
+    this.academicYear = clean(this.card.academicYear?.name || (typeof this.card.academicYear === 'string' ? this.card.academicYear : '') || enrollment.academicYear?.name, '-');
     this.academicYearShort =
       this.academicYear
         .replace(/^\s*academic\s+year\s*:?\s*/i, '')
         .replace(/\s*academic\s+year\s*$/i, '')
         .trim() || this.academicYear;
     this.gender = titleCase(this.student.gender);
-    this.cardNumber = clean(this.card.cardNumber, '—');
+    this.cardNumber = clean(this.card.cardNumber, '-');
     this.issueDate = fmtDate(this.card.issueDate);
     this.expiryDate = fmtDate(this.card.expiryDate);
     this.verifyUrl = clean(this.ctx.verifyUrlText || this.card.verifyUrl);
@@ -532,7 +532,7 @@ class IdCardRenderer {
         characterSpacing: 0.45,
         lineBreak: false,
       });
-      this.drawFitted(this.gender || '—', panelX + 92, row1Y + 4.1, panelW - 97, {
+      this.drawFitted(this.gender || '-', panelX + 92, row1Y + 4.1, panelW - 97, {
         font: this.fonts.bold,
         size: 5.5,
         min: 3.6,
@@ -689,7 +689,7 @@ class IdCardRenderer {
         characterSpacing: 0.15,
         lineBreak: false,
       });
-      this.drawFitted(this.gender || '—', col3X, row1Y + 4.0, col3W, {
+      this.drawFitted(this.gender || '-', col3X, row1Y + 4.0, col3W, {
         font: this.fonts.bold,
         size: 5.2,
         min: 3.4,
@@ -1708,7 +1708,7 @@ class IdCardRenderer {
         characterSpacing: 0.1,
         lineBreak: false,
       });
-      this.drawFitted(this.gender || '—', colGenderX, row1Y + 4.0, colGenderW, {
+      this.drawFitted(this.gender || '-', colGenderX, row1Y + 4.0, colGenderW, {
         font: this.fonts.bold,
         size: 5.3,
         min: 3.4,
@@ -1851,7 +1851,7 @@ class IdCardRenderer {
         characterSpacing: 0.05,
         lineBreak: false,
       });
-      this.drawFitted(this.gender || '—', colGenderX, row1Y + 4.0, colGenderW, {
+      this.drawFitted(this.gender || '-', colGenderX, row1Y + 4.0, colGenderW, {
         font: this.fonts.bold,
         size: 5.1,
         min: 3.4,
@@ -2216,7 +2216,7 @@ class IdCardRenderer {
         lineGap: 1.2,
         ellipsis: true,
       });
-      this.drawFitted(`GENDER  ·  ${this.gender || '—'}`, infoX, 122, infoW, {
+      this.drawFitted(`GENDER  ·  ${this.gender || '-'}`, infoX, 122, infoW, {
         font: this.fonts.bold,
         size: 4.4,
         min: 3.4,
@@ -2388,7 +2388,7 @@ class IdCardRenderer {
         min: 3.8,
         color: '#28312B',
       });
-      this.drawFitted(`GENDER  ·  ${this.gender || '—'}`, infoX, 71.8, infoW, {
+      this.drawFitted(`GENDER  ·  ${this.gender || '-'}`, infoX, 71.8, infoW, {
         font: this.fonts.bold,
         size: 4.2,
         min: 3.2,

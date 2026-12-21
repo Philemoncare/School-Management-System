@@ -196,9 +196,9 @@ const PERIODS = [
 const EXPIRY_OPTIONS = [1, 3, 7, 14, 30, 90];
 
 function formatDateTime(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString();
 }
 
 export default function ResultsPerformancePage() {
@@ -715,11 +715,11 @@ export default function ResultsPerformancePage() {
                         </TableCell>
                         <TableCell align="right">{student.averagePercentage}%</TableCell>
                         <TableCell align="right">
-                          {student.position ?? '—'}
+                          {student.position ?? '-'}
                           {student.totalStudents ? ` / ${student.totalStudents}` : ''}
                         </TableCell>
                         <TableCell align="right">
-                          {student.attendance?.total ? `${student.attendanceRate}%` : '—'}
+                          {student.attendance?.total ? `${student.attendanceRate}%` : '-'}
                         </TableCell>
                         <TableCell align="right">
                           <Button size="xs" variant="outline" onClick={() => void openStudent(student.studentId)}>
@@ -885,7 +885,7 @@ export default function ResultsPerformancePage() {
                           <TableCell>
                             {share.title}
                             <span className="block text-xs text-muted-foreground">
-                              {share.fromDate || '—'} — {share.toDate || '—'}
+                              {share.fromDate || '-'} - {share.toDate || '-'}
                             </span>
                           </TableCell>
                           <TableCell>
@@ -1114,7 +1114,7 @@ export default function ResultsPerformancePage() {
               <Card className="p-3">
                 <p className="text-overline">Attendance</p>
                 <p className="mt-1 text-xl font-semibold text-foreground">
-                  {detail.attendance?.total ? `${detail.attendance.attendanceRate}%` : '—'}
+                  {detail.attendance?.total ? `${detail.attendance.attendanceRate}%` : '-'}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {detail.attendance?.present ?? 0} present · {detail.attendance?.absent ?? 0} absent
@@ -1123,7 +1123,7 @@ export default function ResultsPerformancePage() {
               <Card className="p-3">
                 <p className="text-overline">Latest standing</p>
                 <p className="mt-1 text-xl font-semibold text-foreground">
-                  {detail.history?.[0]?.overall ? `${detail.history[0].overall.averagePercentage}%` : '—'}
+                  {detail.history?.[0]?.overall ? `${detail.history[0].overall.averagePercentage}%` : '-'}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {detail.history?.[0]?.termName || 'No published term yet'}
@@ -1132,7 +1132,7 @@ export default function ResultsPerformancePage() {
               <Card className="p-3">
                 <p className="text-overline">Assessments</p>
                 <p className="mt-1 text-xl font-semibold text-foreground">
-                  {detail.assessmentSummary?.count ? `${detail.assessmentSummary.averagePercentage}%` : '—'}
+                  {detail.assessmentSummary?.count ? `${detail.assessmentSummary.averagePercentage}%` : '-'}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {detail.assessmentSummary?.count ?? 0} recorded score(s)

@@ -270,7 +270,7 @@ export default function PositionsPage() {
                           </TableCell>
                           <TableCell className="max-w-xs">
                             <span className="line-clamp-2 text-sm text-muted-foreground">
-                              {position.description || '—'}
+                              {position.description || '-'}
                             </span>
                           </TableCell>
                           <TableCell align="right">
@@ -284,7 +284,7 @@ export default function PositionsPage() {
                                 Edit
                               </Button>
                             ) : (
-                              <span className="text-sm text-muted-foreground">—</span>
+                              <span className="text-sm text-muted-foreground">-</span>
                             )}
                           </TableCell>
                         </TableRow>

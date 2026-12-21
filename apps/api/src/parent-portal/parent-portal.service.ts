@@ -3,6 +3,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { GuardianAccessService } from '../guardians/guardian-access.service';
 import { AttendanceNotificationService } from '../attendance/attendance-notification.service';
 import { StudentProgressService, ProgressFilters } from '../student-progress/student-progress.service';
+import { ReportCardService } from '../results/report-card.service';
+import { summarizeAttendanceRecords } from '../attendance/attendance-summary';
+import { parseDateKey } from '../attendance/biometric.utils';
 
 @Injectable()
 export class ParentPortalService {
@@ -11,6 +14,7 @@ export class ParentPortalService {
     private guardianAccess: GuardianAccessService,
     private attendanceNotifications: AttendanceNotificationService,
     private progress: StudentProgressService,
+    private reportCards: ReportCardService,
   ) {}
 
   async getAttendanceNotifications(userId: string, schoolId: string, days = 30) {
@@ -320,17 +324,72 @@ export class ParentPortalService {
     await this.guardianAccess.validateStudentAccess(userId, schoolId, studentId);
 
     return this.prisma.studentAttendance.findMany({
-      where: { studentId },
+      where: { studentId, schoolId, session: { schoolId } },
       include: {
         session: {
           include: {
             subject: true,
+            class: { select: { id: true, name: true } },
+            section: { select: { id: true, name: true } },
           },
         },
       },
       orderBy: { session: { date: 'desc' } },
-      take: 50,
+      take: 200,
     });
+  }
+
+  async getChildAttendanceSummary(
+    userId: string,
+    schoolId: string,
+    studentId: string,
+    filters: any = {},
+  ) {
+    await this.guardianAccess.validateStudentAccess(userId, schoolId, studentId);
+    const dateFilter: any = {};
+    if (typeof filters.startDate === 'string' && filters.startDate.trim()) {
+      const start = parseDateKey(filters.startDate);
+      if (!Number.isNaN(start.getTime())) dateFilter.gte = start;
+    }
+    if (typeof filters.endDate === 'string' && filters.endDate.trim()) {
+      const end = parseDateKey(filters.endDate);
+      if (!Number.isNaN(end.getTime())) dateFilter.lte = end;
+    }
+    const records = await this.prisma.studentAttendance.findMany({
+      where: {
+        studentId,
+        schoolId,
+        session: {
+          schoolId,
+          ...(typeof filters.academicYearId === 'string' && filters.academicYearId.trim()
+            ? { academicYearId: filters.academicYearId.trim() }
+            : {}),
+          ...(typeof filters.termId === 'string' && filters.termId.trim()
+            ? { termId: filters.termId.trim() }
+            : {}),
+          ...(Object.keys(dateFilter).length ? { date: dateFilter } : {}),
+        },
+      },
+      include: {
+        session: {
+          include: {
+            subject: true,
+            class: { select: { id: true, name: true } },
+            section: { select: { id: true, name: true } },
+          },
+        },
+      },
+      orderBy: { session: { date: 'desc' } },
+    });
+    const student = await this.prisma.student.findFirst({
+      where: { id: studentId, schoolId },
+      select: { id: true, firstName: true, lastName: true, studentNumber: true },
+    });
+    return {
+      student,
+      summary: summarizeAttendanceRecords(records),
+      records,
+    };
   }
 
   async getChildFinance(userId: string, schoolId: string, studentId: string) {
@@ -490,6 +549,42 @@ export class ParentPortalService {
     await this.guardianAccess.validateStudentAccess(userId, schoolId, studentId);
     const development = await this.progress.getDevelopment(schoolId, studentId, filters, 'guardian');
     return { ...development, goals: [], progress: { ...development.progress, goals: [] } };
+  }
+
+  async getChildReportCards(userId: string, schoolId: string, studentId: string) {
+    await this.guardianAccess.validateStudentAccess(userId, schoolId, studentId);
+
+    return this.prisma.reportCard.findMany({
+      where: {
+        studentId,
+        schoolId,
+        status: { in: ['PUBLISHED', 'LOCKED'] },
+      },
+      include: { academicYear: true, term: true, class: true },
+      orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async getChildReportCardPdf(userId: string, schoolId: string, studentId: string, reportCardId: string) {
+    await this.guardianAccess.validateStudentAccess(userId, schoolId, studentId);
+
+    const card = await this.prisma.reportCard.findFirst({
+      where: {
+        id: reportCardId,
+        schoolId,
+        studentId,
+        status: { in: ['PUBLISHED', 'LOCKED'] },
+      },
+      select: { id: true },
+    });
+    if (!card) throw new NotFoundException('Report card not found');
+
+    return this.reportCards.renderSinglePdf(schoolId, card.id);
+  }
+
+  async getChildTranscriptPdf(userId: string, schoolId: string, studentId: string) {
+    await this.guardianAccess.validateStudentAccess(userId, schoolId, studentId);
+    return this.reportCards.renderTranscriptPdf(schoolId, studentId);
   }
 
 }

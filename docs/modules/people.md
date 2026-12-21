@@ -67,7 +67,7 @@ existing teacher.
 
 School admins (and HR officers) create departments and positions from
 **HR & Tasks → Departments / Positions** (`/dashboard/hr/departments`,
-`/dashboard/hr/positions`). Department codes are unique per school, 2–12
+`/dashboard/hr/positions`). Department codes are unique per school, 2-12
 uppercase letters/digits/hyphens, and a head may be any teacher or staff member
 in the same school. Departments group staff, teachers, positions and reporting
 counts on the HR dashboard.

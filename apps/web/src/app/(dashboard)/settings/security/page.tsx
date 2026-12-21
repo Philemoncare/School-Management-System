@@ -523,7 +523,7 @@ export default function SecurityAccessPage() {
             />
             <Toggle
               label="Uppercase letter"
-              description="At least one A–Z character."
+              description="At least one A-Z character."
               checked={activePolicy?.passwordRequireUpper !== false}
               disabled={!canManage}
               onChange={(next) => setDraft({ ...draft, passwordRequireUpper: next })}

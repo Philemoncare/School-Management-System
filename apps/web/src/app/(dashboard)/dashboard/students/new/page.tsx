@@ -581,7 +581,7 @@ export default function NewStudentPage() {
                     />
                     <Input
                       label="Student number"
-                      placeholder="Optional — generated automatically"
+                      placeholder="Optional - generated automatically"
                       helperText="Leave blank to use the school's numbering rule."
                       value={form.studentNumber}
                       onChange={(event) => set('studentNumber', event.target.value)}

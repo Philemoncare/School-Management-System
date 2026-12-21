@@ -324,7 +324,7 @@ export default function MyStudentsPage() {
                         </div>
                       </td>
                       <td className="px-5 py-5">
-                        <p className="text-sm font-semibold text-charcoal-800">{enrollment.class?.name ?? '—'}</p>
+                        <p className="text-sm font-semibold text-charcoal-800">{enrollment.class?.name ?? '-'}</p>
                         <p className="text-[11px] font-bold uppercase tracking-tight text-warm-400">
                           {enrollment.section?.name ? `Section ${enrollment.section.name}` : 'No section'}
                         </p>

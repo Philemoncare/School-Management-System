@@ -157,7 +157,7 @@ export default function NewStaffPage() {
     if (!form.firstName.trim()) errors.firstName = 'First name is required.';
     if (!form.lastName.trim()) errors.lastName = 'Last name is required.';
     if (form.employeeId.trim() && !/^[A-Za-z0-9._-]{2,40}$/.test(form.employeeId.trim())) {
-      errors.employeeId = 'Use 2–40 letters, numbers, dots, hyphens or underscores.';
+      errors.employeeId = 'Use 2-40 letters, numbers, dots, hyphens or underscores.';
     }
     if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       errors.email = 'Enter a valid email address.';

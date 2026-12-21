@@ -408,7 +408,7 @@ export default function StudentImportPage() {
       <PageHeader
         badge="Students"
         title="Import students"
-        description="Upload a CSV or spreadsheet export, correct anything that looks wrong, then save. Partial files are fine — only the columns you have are required."
+        description="Upload a CSV or spreadsheet export, correct anything that looks wrong, then save. Partial files are fine - only the columns you have are required."
         actions={
           <>
             <Link href="/dashboard/students">
@@ -527,7 +527,7 @@ export default function StudentImportPage() {
                     Academic year:{' '}
                     <span className="font-medium text-foreground">
                       {preview.academicYear?.name ??
-                        'none — students will be created without a class'}
+                        'none - students will be created without a class'}
                     </span>
                   </CardDescription>
                 </div>
@@ -702,7 +702,7 @@ export default function StudentImportPage() {
           <div className="flex flex-col items-stretch justify-end gap-3 sm:flex-row sm:items-center">
             <p className="flex-1 text-xs text-muted-foreground">
               {dirty
-                ? 'You edited some cells. Re-check to refresh the counts, or import now — every row is validated again before saving.'
+                ? 'You edited some cells. Re-check to refresh the counts, or import now - every row is validated again before saving.'
                 : `${preview.summary.valid} of ${preview.summary.total} rows are ready. Rows with errors are skipped and reported after saving.`}
             </p>
             <Button

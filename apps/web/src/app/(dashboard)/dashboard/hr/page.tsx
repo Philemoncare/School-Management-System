@@ -67,7 +67,7 @@ interface DashboardResponse {
 function formatDate(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? '—'
+    ? '-'
     : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
@@ -260,7 +260,7 @@ export default function HRDashboardPage() {
                               <TableCell>
                                 <p className="text-sm text-foreground">{request.leaveType}</p>
                                 <p className="text-xs text-muted-foreground">
-                                  {formatDate(request.startDate)} – {formatDate(request.endDate)}
+                                  {formatDate(request.startDate)} - {formatDate(request.endDate)}
                                 </p>
                               </TableCell>
                               <TableCell align="right" className="text-foreground">

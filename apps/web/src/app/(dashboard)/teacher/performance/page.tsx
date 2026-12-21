@@ -8,7 +8,7 @@ export default function TeacherPerformancePage() {
     <PerformanceWorkspace
       allowSharing={false}
       title="Student Performance"
-      description="Whole performance for students in the classes and sections you are assigned to — results history, subject scores, assessments and attendance."
+      description="Whole performance for students in the classes and sections you are assigned to - results history, subject scores, assessments and attendance."
     />
   );
 }

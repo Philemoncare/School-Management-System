@@ -251,7 +251,7 @@ export default function VisitorsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3.5 text-xs text-warm-600 sm:px-6">
-                        <span className="block">{visitor.phone || '—'}</span>
+                        <span className="block">{visitor.phone || '-'}</span>
                         <span className="block text-[11px] text-warm-400">{visitor.email || ''}</span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-sm font-bold text-charcoal-900 sm:px-6">

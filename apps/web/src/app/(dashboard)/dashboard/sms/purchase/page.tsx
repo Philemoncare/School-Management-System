@@ -68,16 +68,16 @@ function money(value: unknown, currency?: string | null) {
     try {
       return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(safe);
     } catch {
-      // Unknown ISO code — fall through to a plain amount.
+      // Unknown ISO code - fall through to a plain amount.
     }
   }
   return safe.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
@@ -250,7 +250,7 @@ export default function SmsPurchasePage() {
             <Alert type="info" title="Request submitted">
               Your request for {formatCredits(lastRequest.credits)} credits is{' '}
               <span className="font-semibold">{lastRequest.status}</span>. No credits have been added
-              to your balance — they are added only after the platform confirms the payment.
+              to your balance - they are added only after the platform confirms the payment.
             </Alert>
           )}
 
@@ -352,7 +352,7 @@ export default function SmsPurchasePage() {
               </dl>
               <p className="mt-4 text-xs text-muted-foreground">
                 Submitting creates a pending request. Credits are added to your balance only after
-                the platform confirms the payment — this screen cannot confirm it.
+                the platform confirms the payment - this screen cannot confirm it.
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-2">
                 <Button onClick={requestPurchase} isLoading={submitting}>
@@ -434,7 +434,7 @@ export default function SmsPurchasePage() {
                         </TableCell>
                         <TableCell>{formatDate(purchase.purchasedAt)}</TableCell>
                         <TableCell>{formatDate(purchase.completedAt)}</TableCell>
-                        <TableCell>{purchase.externalReference || '—'}</TableCell>
+                        <TableCell>{purchase.externalReference || '-'}</TableCell>
                         <TableCell>
                           <StatusBadge
                             status={purchase.status}
@@ -456,7 +456,7 @@ export default function SmsPurchasePage() {
                               Cancel
                             </Button>
                           ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
+                            <span className="text-xs text-muted-foreground">-</span>
                           )}
                         </TableCell>
                       </TableRow>

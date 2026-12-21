@@ -104,9 +104,9 @@ export function schoolTimeValue(value: string | Date | null | undefined, timeZon
 
 /** Short date label for a `@db.Date` value, which the API sends as UTC midnight. */
 export function formatDateOnly(value: string | Date | null | undefined): string {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString(undefined, {
     year: 'numeric',
     month: 'short',
@@ -116,9 +116,9 @@ export function formatDateOnly(value: string | Date | null | undefined): string 
 }
 
 export function formatDateTime(value: string | Date | null | undefined): string {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleString(undefined, {
     year: 'numeric',
     month: 'short',
@@ -129,8 +129,8 @@ export function formatDateTime(value: string | Date | null | undefined): string 
 }
 
 export function formatTime(value: string | Date | null | undefined): string {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 }

@@ -29,7 +29,7 @@ export function normalizePhone(value?: string | null): string | null {
   return `${raw.startsWith('+') ? '+' : ''}${digits}`;
 }
 
-/** A usable contact number: 7–15 digits after normalisation. */
+/** A usable contact number: 7-15 digits after normalisation. */
 export function isValidPhone(value?: string | null): boolean {
   const normalized = normalizePhone(value);
   if (!normalized) return false;

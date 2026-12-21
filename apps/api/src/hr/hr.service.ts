@@ -139,7 +139,7 @@ export class HRService {
     }
     if (!/^[A-Z0-9-]{2,12}$/.test(code)) {
       throw new BadRequestException(
-        'Department code must be 2–12 characters using letters, numbers or hyphens.',
+        'Department code must be 2-12 characters using letters, numbers or hyphens.',
       );
     }
 
@@ -392,7 +392,7 @@ export class HRService {
     const code = dto.code === undefined ? undefined : dto.code.trim().toUpperCase();
     if (code && !/^[A-Z0-9-]{2,12}$/.test(code)) {
       throw new BadRequestException(
-        'Department code must be 2–12 characters using letters, numbers or hyphens.',
+        'Department code must be 2-12 characters using letters, numbers or hyphens.',
       );
     }
     if (code && code !== department.code) {
@@ -1133,7 +1133,7 @@ export class HRService {
 
     // `staffId` and `teacherId` are nullable, so the compound unique on
     // (schoolId, staffId, teacherId, date) can never match a row where one side
-    // is null — Postgres does not treat nulls as equal. `upsert` therefore
+    // is null - Postgres does not treat nulls as equal. `upsert` therefore
     // always inserted and duplicated every record. Look the row up explicitly.
     const existing = await this.prisma.staffAttendance.findFirst({
       where: {

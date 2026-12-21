@@ -221,3 +221,35 @@ export class CreateCalendarEventDto {
   @IsEnum(CalendarEventType)
   type: CalendarEventType;
 }
+
+export class UpdateCalendarEventDto {
+  @IsUUID()
+  @IsOptional()
+  academicYearId?: string = undefined;
+
+  @IsUUID()
+  @IsOptional()
+  termId?: string = undefined;
+
+  @IsString()
+  @IsOptional()
+  title?: string = undefined;
+
+  @IsString()
+  @IsOptional()
+  description?: string = undefined;
+
+  @IsDate()
+  @Type(() => Date)
+  @IsOptional()
+  startDate?: Date = undefined;
+
+  @IsDate()
+  @Type(() => Date)
+  @IsOptional()
+  endDate?: Date = undefined;
+
+  @IsEnum(CalendarEventType)
+  @IsOptional()
+  type?: CalendarEventType = undefined;
+}

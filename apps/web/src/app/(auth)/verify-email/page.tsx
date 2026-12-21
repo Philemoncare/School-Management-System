@@ -6,13 +6,13 @@ import Link from 'next/link';
 import { apiFetch } from '@/lib/api/client';
 import {
   ArrowRight,
-  CheckCircle,
+  CheckCircle2,
   KeyRound,
   Mail,
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Alert } from '@/components/ui/alert';
 import { OtpCodeInput } from '@/components/auth/otp-code-input';
@@ -29,14 +29,13 @@ function VerifyEmailContent() {
   const [notice, setNotice] = useState('');
   const otpTimer = useOtpTimer();
 
-  async function handleVerify(event: React.FormEvent) {
-    event.preventDefault();
+  async function submitCode(targetCode: string) {
     if (verifying) return;
     if (!email.trim()) {
       setError('Enter the email address you registered with.');
       return;
     }
-    if (code.length !== 5) {
+    if (targetCode.length !== 5) {
       setError('Enter the 5-digit code from your email.');
       return;
     }
@@ -47,18 +46,27 @@ function VerifyEmailContent() {
     try {
       await apiFetch('/auth/verify-email', {
         method: 'POST',
-        body: JSON.stringify({ email: email.trim().toLowerCase(), code }),
+        body: JSON.stringify({ email: email.trim().toLowerCase(), code: targetCode }),
       });
       setSuccess(true);
     } catch (err: any) {
-      setError(err.message || 'That code is invalid or has expired.');
+      setError(err?.message || 'That code is invalid or has expired.');
     } finally {
       setVerifying(false);
     }
   }
 
+  async function handleVerify(event: React.FormEvent) {
+    event.preventDefault();
+    await submitCode(code);
+  }
+
   async function handleResend() {
     if (!email.trim() || resending) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Enter a valid email address first.');
+      return;
+    }
     setResending(true);
     setError('');
     setNotice('');
@@ -71,75 +79,88 @@ function VerifyEmailContent() {
       otpTimer.reset();
       setNotice('A new 5-digit code is on its way. It expires in 5 minutes.');
     } catch (err: any) {
-      setError(err.message || 'We could not resend the code. Please try again.');
+      setError(err?.message || 'We could not resend the code. Please try again.');
     } finally {
       setResending(false);
     }
   }
 
+  const codeError = error && /code/i.test(error) ? error : undefined;
+
   if (success) {
     return (
-      <div className="space-y-6 text-center animate-in fade-in duration-500">
-        <div className="flex justify-center">
-          <div className="flex h-20 w-20 items-center justify-center rounded-3xl border border-sage-200 bg-sage-50 text-forest-600 shadow-inner ring-8 ring-sage-50/50">
-            <CheckCircle size={44} />
-          </div>
-        </div>
-
-        <div className="space-y-3 px-2">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-success-700">
+      <div className="w-full space-y-6 text-center animate-in fade-in duration-300">
+        <div className="space-y-3">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-sage-200 bg-sage-50 text-forest-700">
+            <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-success-700">
             Verified
           </p>
-          <h2 className="font-sans text-2xl font-semibold tracking-tight text-charcoal-900">
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight text-charcoal-950">
             Your email is verified
-          </h2>
-          <p className="mx-auto max-w-sm text-sm font-medium leading-relaxed text-warm-500">
-            Your administrator account is active. Sign in with your password and a fresh
-            5-digit email code.
+          </h1>
+          <p className="mx-auto max-w-sm text-sm leading-relaxed text-warm-600">
+            Sign in with your password and a fresh 5-digit email code. School
+            activation is reviewed separately by the SchooMA team.
           </p>
         </div>
 
-        <Link href="/login">
-          <Button
-            size="lg"
-            className="w-full rounded-2xl text-xs font-semibold uppercase tracking-wide"
-            rightIcon={<ArrowRight size={18} />}
-          >
-            Continue to sign in
-          </Button>
+        <Link
+          href="/login"
+          className={buttonVariants({ variant: 'primary', size: 'lg', fullWidth: true })}
+        >
+          Continue to sign in
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
+
+        <div className="border-t border-warm-200 pt-4 text-center">
+          <Link
+            href="/"
+            className="rounded-md text-xs font-semibold text-warm-600 transition-colors hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+          >
+            Back to website
+          </Link>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="space-y-2 text-center">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-sage-300 bg-sage-100 text-forest-700">
-          <KeyRound size={26} />
-        </div>
-        <p className="text-[11px] font-bold uppercase tracking-wide text-terracotta-600">
-          Verify your email
+    <div className="w-full space-y-5 animate-in fade-in duration-300">
+      <div className="space-y-1.5 text-center">
+        <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl border border-sage-200 bg-sage-50 text-forest-700">
+          <KeyRound className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-forest-700">
+          Email verification
         </p>
-        <h2 className="font-sans text-2xl font-semibold tracking-tight text-charcoal-900">
+        <h1 className="text-2xl font-semibold leading-tight tracking-tight text-charcoal-950">
           Enter your 5-digit code
-        </h2>
-        <p className="mx-auto max-w-sm text-sm font-medium leading-relaxed text-warm-500">
-          Use the code from your SchooMA email. It expires in 5 minutes and can only be
-          used once.
+        </h1>
+        <p className="mx-auto max-w-sm text-sm leading-relaxed text-warm-600">
+          Use the single-use code from your SchooMA email. It expires in 5 minutes.
         </p>
       </div>
 
-      {error && <Alert type="error">{error}</Alert>}
-      {notice && <Alert type="success">{notice}</Alert>}
+      {error && !codeError && (
+        <Alert type="error" title="Could not verify your email">
+          {error}
+        </Alert>
+      )}
+      {notice && (
+        <Alert type="success" title="New code requested">
+          {notice}
+        </Alert>
+      )}
 
-      <form onSubmit={handleVerify} className="space-y-5">
+      <form onSubmit={handleVerify} className="space-y-5" noValidate>
         <Input
           label="Email address"
           type="email"
           required
           placeholder="admin@school.edu.gh"
-          leftIcon={<Mail size={16} />}
+          leftIcon={<Mail className="h-4 w-4" />}
           value={email}
           onChange={(event) => {
             setEmail(event.target.value);
@@ -154,16 +175,24 @@ function VerifyEmailContent() {
             setCode(value);
             setError('');
           }}
+          onComplete={(value) => {
+            setCode(value);
+            setError('');
+            void submitCode(value);
+          }}
+          length={5}
           disabled={verifying}
           autoFocus={Boolean(email)}
-          error=""
+          error={codeError}
+          hint="Enter the 5-digit code from your SchooMA email. It expires in 5 minutes."
         />
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span
-            className={`text-[11px] font-bold uppercase tracking-wide ${
-              otpTimer.expired ? 'text-danger-600' : 'text-warm-500'
+            className={`text-xs font-medium ${
+              otpTimer.expired ? 'text-danger-600' : 'text-warm-600'
             }`}
+            aria-live="polite"
           >
             {otpTimer.expired ? 'Code expired' : `Expires in ${otpTimer.formattedExpiry}`}
           </span>
@@ -171,9 +200,12 @@ function VerifyEmailContent() {
             type="button"
             onClick={handleResend}
             disabled={resending || !otpTimer.canResend}
-            className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-forest-800 transition-colors hover:text-terracotta-600 disabled:cursor-not-allowed disabled:text-warm-400"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-forest-800 transition-colors hover:text-terracotta-600 disabled:cursor-not-allowed disabled:text-warm-400"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${resending ? 'animate-spin' : ''}`} />
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${resending ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
             {resending
               ? 'Sending'
               : otpTimer.canResend
@@ -185,18 +217,28 @@ function VerifyEmailContent() {
         <Button
           type="submit"
           isLoading={verifying}
+          variant="primary"
           size="lg"
-          className="w-full rounded-2xl text-xs font-semibold uppercase tracking-wide"
+          className="w-full"
           disabled={otpTimer.expired}
-          rightIcon={<ArrowRight size={18} />}
+          rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
         >
           Verify email
         </Button>
       </form>
 
-      <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-warm-400">
-        <ShieldCheck size={12} className="shrink-0 text-forest-600" />
+      <div className="flex items-center justify-center gap-1.5 text-xs text-warm-500">
+        <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-forest-600" aria-hidden="true" />
         <span>Single-use code · expires in 5 minutes</span>
+      </div>
+
+      <div className="border-t border-warm-200 pt-4 text-center">
+        <Link
+          href="/login"
+          className="rounded-md text-xs font-semibold text-warm-600 transition-colors hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+        >
+          Already verified? Sign in
+        </Link>
       </div>
     </div>
   );
@@ -206,8 +248,12 @@ export default function VerifyEmailPage() {
   return (
     <Suspense
       fallback={
-        <div className="py-12 text-center">
-          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-forest-600 border-t-transparent" />
+        <div className="flex flex-col items-center justify-center gap-3 py-12 text-sm text-warm-600">
+          <div
+            className="h-8 w-8 animate-spin rounded-full border-4 border-forest-600 border-t-transparent"
+            aria-hidden="true"
+          />
+          Loading email verification…
         </div>
       }
     >

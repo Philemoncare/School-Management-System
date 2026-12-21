@@ -10,6 +10,7 @@ import { CreateAttendanceSessionDto } from './dto/attendance-session.dto';
 import { MarkAttendanceDto, BulkMarkAttendanceDto } from './dto/student-attendance.dto';
 import {
   AttendanceSessionStatus,
+  AttendanceSessionType,
   AttendanceSource,
   AttendanceStatus,
   Prisma,
@@ -18,6 +19,7 @@ import { TeacherAccessService, TeacherScope } from '../common/access/teacher-acc
 import { AttendancePolicy, AttendancePolicyService } from './attendance-policy.service';
 import { ATTENDANCE_REASON_OPTIONS } from './attendance-reasons';
 import { parseDateKey, schoolDateKey, schoolDateOnly } from './biometric.utils';
+import { collapseDailyAttendance, summarizeAttendanceRecords } from './attendance-summary';
 
 const ATTENDANCE_STATUSES = Object.values(AttendanceStatus);
 
@@ -43,13 +45,24 @@ export class AttendanceService {
     @Optional() private python?: PythonClientService,
   ) {}
 
-  private assertSessionAccess(scope: TeacherScope, session: { classId: string; sectionId?: string | null; subjectId?: string | null }) {
+  private assertSessionAccess(
+    scope: TeacherScope,
+    session: {
+      classId: string;
+      sectionId?: string | null;
+      subjectId?: string | null;
+      academicYearId?: string | null;
+      termId?: string | null;
+    },
+  ) {
     this.access.assertCovers(
       scope,
       {
         classId: session.classId,
         sectionId: session.sectionId || undefined,
         subjectId: session.subjectId || undefined,
+        academicYearId: session.academicYearId || undefined,
+        termId: session.termId || undefined,
       },
       'You can only manage attendance for classes and subjects assigned to you.',
     );
@@ -310,19 +323,62 @@ export class AttendanceService {
     };
   }
 
+  private buildScopeSessionWhere(scope?: TeacherScope | null): Prisma.AttendanceSessionWhereInput | null {
+    if (!scope || scope.unrestricted) return null;
+    if (!scope.assignments.length) return { id: { in: [] } };
+    const conditions = scope.assignments.map((assignment) => ({
+      classId: assignment.classId,
+      sectionId: assignment.sectionId,
+      academicYearId: assignment.academicYearId,
+      AND: [
+        {
+          OR: [
+            { subjectId: null },
+            { subjectId: assignment.subjectId },
+          ],
+        },
+        ...(assignment.termId
+          ? [{ OR: [{ termId: null }, { termId: assignment.termId }] }]
+          : []),
+      ],
+    }));
+    return { OR: conditions };
+  }
+
   async createSession(schoolId: string, dto: CreateAttendanceSessionDto, actor: { id: string; roles?: string[] }) {
     const actorId = actor.id;
     const scope = await this.access.resolve(schoolId, actor);
     this.access.assertCovers(
       scope,
-      { classId: dto.classId, sectionId: dto.sectionId || undefined, subjectId: dto.subjectId || undefined },
+      {
+        classId: dto.classId,
+        sectionId: dto.sectionId || undefined,
+        subjectId: dto.subjectId || undefined,
+        academicYearId: dto.academicYearId,
+        termId: dto.termId || undefined,
+      },
       'You can only record attendance for classes and subjects assigned to you.',
     );
     if (!scope.unrestricted && !dto.sectionId) {
       throw new BadRequestException('Select a section assigned to you when recording attendance.');
     }
+
+    const sessionDate = parseDateKey(dto.date);
+    if (Number.isNaN(sessionDate.getTime())) {
+      throw new BadRequestException('Attendance date is invalid.');
+    }
+    const sessionType = dto.sessionType || AttendanceSessionType.DAILY;
+    if (dto.startTime && dto.endTime && new Date(dto.startTime) >= new Date(dto.endTime)) {
+      throw new BadRequestException('Session end time must be after the start time.');
+    }
+
     const academicYear = await this.prisma.academicYear.findFirst({ where: { id: dto.academicYearId, schoolId } });
     if (!academicYear) throw new NotFoundException('Academic year not found');
+    const yearStart = parseDateKey(academicYear.startDate);
+    const yearEnd = parseDateKey(academicYear.endDate);
+    if (sessionDate < yearStart || sessionDate > yearEnd) {
+      throw new BadRequestException('Attendance date is outside the selected academic year.');
+    }
 
     const clazz = await this.prisma.class.findFirst({ where: { id: dto.classId, schoolId } });
     if (!clazz) throw new NotFoundException('Class not found');
@@ -337,27 +393,89 @@ export class AttendanceService {
       if (!subject) throw new NotFoundException('Subject not found');
     }
 
+    let termId: string | null = dto.termId || null;
+    if (termId) {
+      const term = await this.prisma.term.findFirst({
+        where: { id: termId, academicYearId: dto.academicYearId, academicYear: { schoolId } },
+      });
+      if (!term) throw new NotFoundException('Term not found in this academic year');
+      if (sessionDate < parseDateKey(term.startDate) || sessionDate > parseDateKey(term.endDate)) {
+        throw new BadRequestException('Attendance date is outside the selected term.');
+      }
+    } else {
+      // Link the register to the matching school term automatically when the
+      // caller did not choose one, so term reports bucket the session correctly.
+      const matchingTerm = await this.prisma.term.findFirst({
+        where: {
+          academicYearId: dto.academicYearId,
+          academicYear: { schoolId },
+          startDate: { lte: sessionDate },
+          endDate: { gte: sessionDate },
+        },
+        orderBy: { sequence: 'asc' },
+        select: { id: true },
+      });
+      termId = matchingTerm?.id ?? null;
+    }
+    if (!scope.unrestricted) {
+      this.access.assertCovers(
+        scope,
+        {
+          classId: dto.classId,
+          sectionId: dto.sectionId || undefined,
+          subjectId: dto.subjectId || undefined,
+          academicYearId: dto.academicYearId,
+          termId: termId || undefined,
+        },
+        'You can only record attendance for classes and subjects assigned to you.',
+      );
+    }
+
+    let teacherId: string | null = scope.unrestricted ? dto.teacherId || null : scope.teacherId;
+    if (teacherId) {
+      const teacher = await this.prisma.teacher.findFirst({ where: { id: teacherId, schoolId } });
+      if (!teacher) throw new NotFoundException('Teacher not found in this school');
+    } else if (!scope.unrestricted) {
+      throw new BadRequestException('Select a section assigned to you when recording attendance.');
+    }
+
     const existing = await this.prisma.attendanceSession.findFirst({
       where: {
         schoolId,
-        date: dto.date,
+        date: sessionDate,
         classId: dto.classId,
         sectionId: dto.sectionId || null,
         subjectId: dto.subjectId || null,
-        sessionType: dto.sessionType,
+        sessionType,
       },
     });
 
     if (existing) throw new ConflictException('Attendance session already exists for this period');
 
-    const session = await this.prisma.attendanceSession.create({
-      data: {
-        ...dto,
-        schoolId,
-        createdBy: actorId,
-        ...(scope.unrestricted ? {} : { teacherId: scope.teacherId }),
-      },
-    });
+    let session: any;
+    try {
+      session = await this.prisma.attendanceSession.create({
+        data: {
+          schoolId,
+          academicYearId: dto.academicYearId,
+          termId,
+          date: sessionDate,
+          sessionType,
+          classId: dto.classId,
+          sectionId: dto.sectionId || null,
+          subjectId: dto.subjectId || null,
+          teacherId,
+          startTime: dto.startTime ?? null,
+          endTime: dto.endTime ?? null,
+          createdBy: actorId,
+        },
+      });
+    } catch (error) {
+      if ((error as any)?.code === 'P2002') {
+        throw new ConflictException('Attendance session already exists for this period');
+      }
+      throw error;
+    }
 
     await this.audit.log({
       userId: actorId,
@@ -365,7 +483,16 @@ export class AttendanceService {
       action: 'ATTENDANCE_SESSION_CREATED',
       module: 'ATTENDANCE',
       resourceId: session.id,
-      metadata: dto,
+      metadata: {
+        academicYearId: dto.academicYearId,
+        termId,
+        date: sessionDate.toISOString().slice(0, 10),
+        sessionType,
+        classId: dto.classId,
+        sectionId: dto.sectionId || null,
+        subjectId: dto.subjectId || null,
+        teacherId,
+      },
     });
 
     return session;
@@ -410,6 +537,13 @@ export class AttendanceService {
     if (!yearId) {
       throw new BadRequestException(
         'No active academic year. Create and activate an academic year first.',
+      );
+    }
+    if (scope && !scope.unrestricted) {
+      this.access.assertCovers(
+        scope,
+        { classId, sectionId: sectionId || undefined, academicYearId: yearId },
+        'You can only view attendance lists for classes assigned to you.',
       );
     }
 
@@ -466,6 +600,9 @@ export class AttendanceService {
     if (!scope.unrestricted) this.assertSessionAccess(scope, session);
 
     const policy = await this.policy.getPolicy(schoolId);
+    if (session.status === AttendanceSessionStatus.CANCELLED) {
+      throw new BadRequestException('Attendance session has been cancelled.');
+    }
     if (session.status === AttendanceSessionStatus.LOCKED && !this.isManager(scope)) {
       throw new ForbiddenException('Attendance session is locked. Only an administrator can correct it.');
     }
@@ -601,6 +738,16 @@ export class AttendanceService {
     const scope = await this.access.resolve(schoolId, actor);
     if (!scope.unrestricted) this.assertSessionAccess(scope, session);
 
+    if (!Array.isArray(dto.records) || dto.records.length === 0) {
+      throw new BadRequestException('At least one attendance record is required.');
+    }
+    const studentIds = dto.records.map((record) => record.studentId);
+    if (new Set(studentIds).size !== studentIds.length) {
+      throw new BadRequestException('Duplicate student entries are not allowed in one attendance submission.');
+    }
+    if (session.status === AttendanceSessionStatus.CANCELLED) {
+      throw new BadRequestException('Attendance session has been cancelled.');
+    }
     if (session.status === AttendanceSessionStatus.LOCKED && !this.isManager(scope)) {
       throw new ForbiddenException('Attendance session is locked. Only an administrator can correct it.');
     }
@@ -608,7 +755,8 @@ export class AttendanceService {
     const policy = await this.policy.getPolicy(schoolId);
 
     const results = await this.prisma.$transaction(async (tx) => {
-      const writtenRecords: ManualWriteResult[] = [];
+      const enrollmentMap = new Map<string, any>();
+      const missingStudentIds: string[] = [];
       for (const record of dto.records) {
         const enrollment = await tx.enrollment.findFirst({
           where: {
@@ -621,7 +769,18 @@ export class AttendanceService {
             status: 'ACTIVE',
           },
         });
-        if (!enrollment) continue;
+        if (!enrollment) missingStudentIds.push(record.studentId);
+        else enrollmentMap.set(record.studentId, enrollment);
+      }
+      if (missingStudentIds.length > 0) {
+        throw new BadRequestException(
+          `Student${missingStudentIds.length === 1 ? '' : 's'} not enrolled for this class/session: ${missingStudentIds.join(', ')}`,
+        );
+      }
+
+      const writtenRecords: ManualWriteResult[] = [];
+      for (const record of dto.records) {
+        const enrollment = enrollmentMap.get(record.studentId);
 
         const existing = await tx.studentAttendance.findUnique({
           where: {
@@ -702,8 +861,26 @@ export class AttendanceService {
   }
 
   private buildRecordWhere(schoolId: string, filters: any = {}, scope?: TeacherScope | null): Prisma.StudentAttendanceWhereInput {
-    const { search, status, classId, sectionId, subjectId, studentId, startDate, endDate, source } = filters || {};
+    const {
+      search,
+      status,
+      classId,
+      sectionId,
+      subjectId,
+      studentId,
+      startDate,
+      endDate,
+      date,
+      source,
+      academicYearId,
+      termId,
+    } = filters || {};
     const dateFilter: any = {};
+    const exactDate = typeof date === 'string' && date.trim() ? parseDateKey(date) : null;
+    if (exactDate && !Number.isNaN(exactDate.getTime())) {
+      dateFilter.gte = exactDate;
+      dateFilter.lte = exactDate;
+    }
     if (startDate) {
       const start = parseDateKey(startDate);
       if (!Number.isNaN(start.getTime())) dateFilter.gte = start;
@@ -723,6 +900,20 @@ export class AttendanceService {
       ? (String(status).toUpperCase() as AttendanceStatus)
       : undefined;
 
+    const sessionWhere: Prisma.AttendanceSessionWhereInput = {
+      schoolId,
+      classId: classId || undefined,
+      sectionId: sectionId || undefined,
+      subjectId: subjectId || undefined,
+      academicYearId: academicYearId || undefined,
+      termId: termId || undefined,
+      date: Object.keys(dateFilter).length ? dateFilter : undefined,
+    };
+    const scopeSession = this.buildScopeSessionWhere(scope);
+    if (scopeSession) {
+      sessionWhere.AND = [scopeSession];
+    }
+
     return {
       schoolId,
       status: normalizedStatus,
@@ -737,14 +928,7 @@ export class AttendanceService {
             ],
           }
         : undefined,
-      session: {
-        schoolId,
-        classId: classId || undefined,
-        sectionId: sectionId || undefined,
-        subjectId: subjectId || undefined,
-        date: Object.keys(dateFilter).length ? dateFilter : undefined,
-        ...(scope && !scope.unrestricted ? { sectionId: sectionId || { in: scope.sectionIds } } : {}),
-      },
+      session: sessionWhere,
     };
   }
 
@@ -778,6 +962,8 @@ export class AttendanceService {
           select: {
             id: true,
             date: true,
+            academicYearId: true,
+            termId: true,
             class: { select: { id: true, name: true } },
             section: { select: { id: true, name: true } },
             subject: { select: { id: true, name: true } },
@@ -794,6 +980,8 @@ export class AttendanceService {
         classId: (record.session as any).class.id,
         sectionId: (record.session as any).section?.id ?? null,
         subjectId: (record.session as any).subject?.id ?? null,
+        academicYearId: (record.session as any).academicYearId ?? null,
+        termId: (record.session as any).termId ?? null,
       });
     }
 
@@ -812,9 +1000,9 @@ export class AttendanceService {
       if (typeof value === 'string' && value.trim()) where[key] = value.trim();
     }
     const scope = actor ? await this.access.resolve(schoolId, actor) : null;
-    if (scope && !scope.unrestricted) {
-      if (where.sectionId && !scope.sectionIds.includes(where.sectionId)) return [];
-      where.sectionId = { in: scope.sectionIds };
+    const scopeSession = this.buildScopeSessionWhere(scope);
+    if (scopeSession) {
+      where.AND = [scopeSession];
     }
 
     const date = typeof filters?.date === 'string' ? filters.date.trim() : '';
@@ -902,71 +1090,12 @@ export class AttendanceService {
       if (term?.id) {
         return {
           key: term.id,
-          label: term.name || `${String(term.startDate ?? '').slice(0, 10)} – ${String(term.endDate ?? '').slice(0, 10)}`,
+          label: term.name || `${String(term.startDate ?? '').slice(0, 10)} - ${String(term.endDate ?? '').slice(0, 10)}`,
         };
       }
       return { key: 'unassigned-term', label: 'Unassigned term' };
     }
     return { key: keyDate, label: keyDate };
-  }
-
-  /**
-   * Collapses multiple register entries for the same student on the same day
-   * into one effective student-day result. Manual/fingerprint records always
-   * supersede an automatic SYSTEM absence, and an attended status wins over a
-   * plain absence when sessions disagree, so reports do not double-count the
-   * same student or call an auto-marked absence a second absence after roll call.
-   */
-  private collapseDailyAttendance(records: any[]) {
-    const statusScore: Record<string, number> = {
-      PRESENT: 6,
-      LATE: 5,
-      LEFT_EARLY: 4,
-      EXCUSED: 3,
-      AUTHORIZED_ABSENCE: 2,
-      ABSENT: 1,
-    };
-    const rank = (record: any) =>
-      (String(record.source) === 'SYSTEM' ? 0 : 100) +
-      (statusScore[String(record.status)] ?? 0);
-    const selected = new Map<string, any>();
-    const dayKeyFor = (record: any) => {
-      if (typeof record.__dayKey === 'string') return record.__dayKey;
-      const date = new Date(record.session.date);
-      return Number.isNaN(date.getTime())
-        ? String(record.session.date).slice(0, 10)
-        : date.toISOString().slice(0, 10);
-    };
-
-    for (const record of records) {
-      const studentKey = record.studentId || record.student?.id || `record:${record.id}`;
-      const key = `${studentKey}::${dayKeyFor(record)}`;
-      const current = selected.get(key);
-      if (!current || rank(record) > rank(current)) {
-        selected.set(key, record);
-      }
-    }
-
-    const effective = Array.from(selected.values());
-    const effectiveIds = new Set(effective.map((record) => record.id));
-    const superseded = records.filter((record) => !effectiveIds.has(record.id));
-    const days = new Set(effective.map((record) => dayKeyFor(record)));
-    const students = new Set(
-      effective.map((record) => record.studentId || record.student?.id).filter(Boolean),
-    );
-
-    return {
-      effective,
-      dataQuality: {
-        rawRecordCount: records.length,
-        effectiveRecordCount: effective.length,
-        supersededRecordCount: superseded.length,
-        supersededSystemRecords: superseded.filter((record) => String(record.source) === 'SYSTEM')
-          .length,
-        daysCovered: days.size,
-        uniqueStudents: students.size,
-      },
-    };
   }
 
   async getReport(
@@ -1013,10 +1142,10 @@ export class AttendanceService {
       },
       orderBy: [{ session: { date: 'desc' } }, { student: { lastName: 'asc' } }],
     });
-    const { effective: effectiveRecords, dataQuality } =
-      this.collapseDailyAttendance(records);
+    const { effective: effectiveRecords, dataQuality } = collapseDailyAttendance(records);
+    const computedSummary = summarizeAttendanceRecords(records);
 
-    const summary = {
+    const summary: any = {
       totalRecords: effectiveRecords.length,
       rawRecords: records.length,
       present: 0,
@@ -1028,6 +1157,9 @@ export class AttendanceService {
       other: 0,
       attendanceRate: 0,
       absenceRate: 0,
+      rates: computedSummary.rates,
+      denominator: computedSummary.denominator,
+      rateRule: computedSummary.rateRule,
       source: { MANUAL: 0, BIOMETRIC: 0, SYSTEM: 0 } as Record<string, number>,
       manual: 0,
       biometric: 0,
@@ -1107,11 +1239,17 @@ export class AttendanceService {
       classMap.set(classInfo.id, classRow);
     }
 
-    const counted = summary.present + summary.late + summary.leftEarly;
-    summary.attendanceRate = effectiveRecords.length ? Number(((counted / effectiveRecords.length) * 100).toFixed(1)) : 0;
-    summary.absenceRate = effectiveRecords.length ? Number((((summary.absent + summary.other) / effectiveRecords.length) * 100).toFixed(1)) : 0;
+    summary.attendanceRate = computedSummary.attendanceRate;
+    summary.absenceRate = computedSummary.absenceRate;
 
-    const breakdown = Array.from(buckets.values()).sort((a, b) => a.key.localeCompare(b.key));
+    const breakdown = Array.from(buckets.values())
+      .map((row) => ({
+        ...row,
+        attendanceRate: row.total
+          ? Number((((row.present + row.late + row.leftEarly) / row.total) * 100).toFixed(1))
+          : 0,
+      }))
+      .sort((a, b) => a.key.localeCompare(b.key));
     const classBreakdown = Array.from(classMap.values())
       .map((row) => ({
         ...row,
@@ -1124,9 +1262,23 @@ export class AttendanceService {
       (typeof filters?.endDate === 'string' && filters.endDate.trim()) ||
       schoolDateKey(new Date(), policy.timezone);
     const targetDate = parseDateKey(targetDateKey);
-    const academicYearId = policy.academicYearId;
+    const academicYearId = filters?.academicYearId || policy.academicYearId;
     let notClockedIn: { date: string; count: number; items: any[] } = { date: targetDateKey, count: 0, items: [] };
+    let missingAttendance: { date: string; count: number; items: any[] } = { date: targetDateKey, count: 0, items: [] };
     if (academicYearId) {
+      // Restricted teachers must never receive enrollment lists for classes or
+      // sections outside their assignments, even when they pass an explicit
+      // classId/sectionId filter that names another section.
+      const enrollmentScope =
+        scope && !scope.unrestricted
+          ? {
+              OR: scope.assignments.map((assignment) => ({
+                classId: assignment.classId,
+                sectionId: assignment.sectionId,
+                academicYearId: assignment.academicYearId,
+              })),
+            }
+          : null;
       const enrollments = await this.prisma.enrollment.findMany({
         where: {
           schoolId,
@@ -1136,6 +1288,7 @@ export class AttendanceService {
           sectionId:
             filters?.sectionId ||
             (scope && !scope.unrestricted ? { in: scope.sectionIds } : undefined),
+          ...(enrollmentScope ? { AND: [enrollmentScope] } : {}),
         },
         select: {
           studentId: true,
@@ -1145,29 +1298,45 @@ export class AttendanceService {
         },
         orderBy: [{ student: { lastName: 'asc' } }, { student: { firstName: 'asc' } }],
       });
-      const dayRecords = await this.prisma.studentAttendance.findMany({
-        where: {
-          schoolId,
-          session: { schoolId, date: targetDate },
-          ...(scope && !scope.unrestricted ? { session: { schoolId, date: targetDate, sectionId: { in: scope.sectionIds } } } : {}),
-        },
-        select: { studentId: true, status: true, checkInTime: true },
-      });
+      const dayScope = this.buildScopeSessionWhere(scope);
+      const dayRecords = enrollments.length
+        ? await this.prisma.studentAttendance.findMany({
+            where: {
+              schoolId,
+              studentId: { in: enrollments.map((row) => row.studentId) },
+              session: {
+                schoolId,
+                date: targetDate,
+                academicYearId,
+                ...(dayScope ? { AND: [dayScope] } : {}),
+              },
+            },
+            select: { studentId: true, status: true, checkInTime: true },
+          })
+        : [];
       const clockedStudentIds = new Set(
         dayRecords
           .filter((row) => row.status === AttendanceStatus.PRESENT || row.status === AttendanceStatus.LATE)
           .map((row) => row.studentId),
       );
-      const missing = enrollments.filter((row) => !clockedStudentIds.has(row.studentId));
+      const recordedStudentIds = new Set(dayRecords.map((row) => row.studentId));
+      const mapItem = (row: (typeof enrollments)[number]) => ({
+        studentId: row.studentId,
+        student: row.student,
+        className: row.class.name,
+        sectionName: row.section?.name ?? null,
+      });
+      const unclocked = enrollments.filter((row) => !clockedStudentIds.has(row.studentId));
+      const unrecorded = enrollments.filter((row) => !recordedStudentIds.has(row.studentId));
       notClockedIn = {
         date: targetDateKey,
-        count: missing.length,
-        items: missing.slice(0, 200).map((row) => ({
-          studentId: row.studentId,
-          student: row.student,
-          className: row.class.name,
-          sectionName: row.section?.name ?? null,
-        })),
+        count: unclocked.length,
+        items: unclocked.slice(0, 200).map(mapItem),
+      };
+      missingAttendance = {
+        date: targetDateKey,
+        count: unrecorded.length,
+        items: unrecorded.slice(0, 200).map(mapItem),
       };
     }
 
@@ -1347,8 +1516,12 @@ export class AttendanceService {
       filters: {
         startDate: filters?.startDate || null,
         endDate: filters?.endDate || null,
+        date: filters?.date || null,
+        academicYearId: filters?.academicYearId || null,
+        termId: filters?.termId || null,
         classId: filters?.classId || null,
         sectionId: filters?.sectionId || null,
+        subjectId: filters?.subjectId || null,
         studentId: filters?.studentId || null,
         source: filters?.source || null,
       },
@@ -1382,6 +1555,7 @@ export class AttendanceService {
             : 0,
       },
       notClockedIn,
+      missingAttendance,
       studentHistory,
       records: effectiveRecords.slice(0, 1000).map((record) => ({
         id: record.id,

@@ -4,6 +4,7 @@ import { PdfImageSet, clean, fmtDate } from './pdf-kit';
 import { drawReportCard } from './report-card-design';
 import { drawIdCardSide, idCardDimensions } from './id-card-design';
 import { drawReceipt } from './receipt-design';
+import { drawTranscript } from './transcript-design';
 import { PythonClientService } from '../python/python-client.service';
 
 let PdfDocumentCtor: any = null;
@@ -132,6 +133,15 @@ export class PdfService {
         drawReportCard(doc, item.data, item.images);
       });
     });
+  }
+
+  async renderTranscriptPdf(data: any): Promise<Buffer> {
+    const images = await this.loadImages({
+      logo: data.school?.logo,
+      signature: data.school?.signatureUrl,
+      stamp: data.school?.stampUrl,
+    });
+    return this.renderToBuffer((doc) => drawTranscript(doc, data, images));
   }
 
   async renderIdCardsPdf(
@@ -320,7 +330,7 @@ export class PdfService {
       );
 
       if (report.analytics?.insights?.length) {
-        heading('Python Analytics — Key Insights');
+        heading('Python Analytics - Key Insights');
         report.analytics.insights.forEach((insight: string) => line(`• ${insight}`, { size: 8.5 }));
       }
 
@@ -602,7 +612,7 @@ export class PdfService {
         { size: 8.5, color: '#4B5563' },
       );
       paragraph(
-        `Period: ${data.fromDate || '—'} to ${data.toDate || '—'}  ·  Generated: ${fmtDate(data.generatedAt)}`,
+        `Period: ${data.fromDate || '-'} to ${data.toDate || '-'}  ·  Generated: ${fmtDate(data.generatedAt)}`,
         { size: 8.5, color: '#6B6B6B' },
       );
 
@@ -661,7 +671,7 @@ export class PdfService {
         paragraph('No attendance sessions were recorded in this period.', { size: 9, color: '#6B6B6B' });
       }
 
-      heading(data.standing?.termName ? `Academic Standing — ${data.standing.termName}` : 'Academic Standing');
+      heading(data.standing?.termName ? `Academic Standing - ${data.standing.termName}` : 'Academic Standing');
       const standing = data.standing || {};
       if (standing.available) {
         if (standing.averagePercentage) {
@@ -680,7 +690,7 @@ export class PdfService {
             standing.subjects.map((row: any) => [
               row.subject,
               `${row.percentage}%`,
-              row.grade || '—',
+              row.grade || '-',
               row.remark || '',
             ]),
             [200, 80, 70, 161],
@@ -701,8 +711,8 @@ export class PdfService {
           assessments.map((row: any) => [
             row.assessment,
             row.subject,
-            row.rawScore ?? '—',
-            row.maximumScore ?? '—',
+            row.rawScore ?? '-',
+            row.maximumScore ?? '-',
             `${row.percentage}%`,
             row.date ? String(row.date).slice(0, 10) : '',
           ]),
@@ -821,7 +831,7 @@ export class PdfService {
       y += 22;
 
       // Reference and date
-      paragraph(`Our Ref: ${clean(offer.reference || application.reference, '—')}`, { size: 9, color: '#4B5563' });
+      paragraph(`Our Ref: ${clean(offer.reference || application.reference, '-')}`, { size: 9, color: '#4B5563' });
       paragraph(`Date: ${fmtDate(offer.offerDate || data.generatedAt)}`, { size: 9, color: '#4B5563' });
       y += 8;
 
@@ -859,12 +869,12 @@ export class PdfService {
       );
 
       const details: [string, string][] = [
-        ['Application Reference', clean(application.reference, '—')],
-        ['Offer Reference', clean(offer.reference, '—')],
-        ['Class / Programme', clean(klass.name, '—')],
-        ['Academic Year', clean(academicYear.name, '—')],
-        ['Offer Date', fmtDate(offer.offerDate) || '—'],
-        ['Offer Valid Until', fmtDate(offer.expiryDate) || '—'],
+        ['Application Reference', clean(application.reference, '-')],
+        ['Offer Reference', clean(offer.reference, '-')],
+        ['Class / Programme', clean(klass.name, '-')],
+        ['Academic Year', clean(academicYear.name, '-')],
+        ['Offer Date', fmtDate(offer.offerDate) || '-'],
+        ['Offer Valid Until', fmtDate(offer.expiryDate) || '-'],
       ];
       if (offer.acceptanceDate) details.push(['Accepted On', fmtDate(offer.acceptanceDate)]);
       y += 4;

@@ -44,7 +44,7 @@ export class AuditService {
    * met, which corrupted the audit trail in two ways: arrays were rewritten as
    * objects (`{"0":"id"}` instead of `["id"]`), and class instances such as a
    * Prisma `Decimal` were flattened into `{ constructor, s, e, d }`, which
-   * Prisma could not serialize at all — that alone made platform SMS package
+   * Prisma could not serialize at all - that alone made platform SMS package
    * creation fail with a 400 on every attempt. Dates and Decimals now pass
    * through untouched and Prisma serializes them correctly.
    */

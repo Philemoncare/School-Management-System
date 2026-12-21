@@ -86,16 +86,16 @@ function money(value: unknown, currency?: string | null) {
     try {
       return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(safe);
     } catch {
-      // Unknown ISO code — fall through to a plain amount.
+      // Unknown ISO code - fall through to a plain amount.
     }
   }
   return safe.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
@@ -391,7 +391,7 @@ export default function FinanceInvoicesPage() {
               <div>
                 <p className="text-overline">Period</p>
                 <p className="text-sm text-foreground">
-                  {detail.academicYear?.name ?? '—'}
+                  {detail.academicYear?.name ?? '-'}
                   {detail.term?.name ? ` · ${detail.term.name}` : ''}
                   {detail.class?.name ? ` · ${detail.class.name}` : ''}
                 </p>
@@ -426,7 +426,7 @@ export default function FinanceInvoicesPage() {
                           <TableCell className="font-medium text-foreground">
                             {item.description}
                           </TableCell>
-                          <TableCell>{item.feeCategory?.name ?? '—'}</TableCell>
+                          <TableCell>{item.feeCategory?.name ?? '-'}</TableCell>
                           <TableCell align="right">
                             {money(item.totalAmount, detail.currency)}
                           </TableCell>
@@ -488,7 +488,7 @@ export default function FinanceInvoicesPage() {
                       detail.allocations!.map((allocation) => (
                         <TableRow key={allocation.id}>
                           <TableCell className="font-medium text-foreground">
-                            {allocation.payment?.paymentReference ?? '—'}
+                            {allocation.payment?.paymentReference ?? '-'}
                           </TableCell>
                           <TableCell>{formatDate(allocation.payment?.paymentDate)}</TableCell>
                           <TableCell>

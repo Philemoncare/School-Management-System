@@ -53,9 +53,9 @@ function actorName(entry: AuditEntry) {
 }
 
 function formatDateTime(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleString(undefined, {
     year: 'numeric',
     month: 'short',
@@ -299,7 +299,7 @@ export default function SchoolActivityPage() {
                           {entry.resourceId ? (
                             <span className="font-mono text-xs">{entry.resourceId}</span>
                           ) : (
-                            '—'
+                            '-'
                           )}
                         </TableCell>
                         <TableCell align="right" className="text-muted-foreground">

@@ -531,7 +531,7 @@ export default function SchoolProfilePage() {
                 <p className="text-xs leading-snug text-muted-foreground">
                   Upload a school building or campus photograph. It is downscaled, softly blurred and
                   covered by a readability overlay. It appears only on the School Admin main
-                  dashboard — never on Students, Teachers, Guardians, Attendance, Reports, Settings
+                  dashboard - never on Students, Teachers, Guardians, Attendance, Reports, Settings
                   or other workspace pages.
                 </p>
               </div>
@@ -988,12 +988,12 @@ export default function SchoolProfilePage() {
             </div>
             <div className="rounded-surface border border-border p-3">
               <p className="text-overline text-muted-foreground">Workspace Slug</p>
-              <p className="mt-1 break-all font-semibold text-foreground">{school?.slug || '—'}</p>
+              <p className="mt-1 break-all font-semibold text-foreground">{school?.slug || '-'}</p>
             </div>
             <div className="rounded-surface border border-border p-3">
               <p className="text-overline text-muted-foreground">Since</p>
               <p className="mt-1 font-semibold text-foreground">
-                {school?.createdAt ? new Date(school.createdAt).toLocaleDateString() : '—'}
+                {school?.createdAt ? new Date(school.createdAt).toLocaleDateString() : '-'}
               </p>
             </div>
           </div>

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch, apiFetchBlob } from '@/lib/api/client';
 import { Button } from '@/components/ui/button';
+import { Alert } from '@/components/ui/alert';
 import { Input, Select } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { showFeedback } from '@/components/layout/global-feedback';
@@ -27,6 +28,11 @@ import {
   Search,
   Send,
 } from 'lucide-react';
+
+function cardIncomplete(card: any): boolean {
+  if (card?.isIncomplete) return true;
+  return Array.isArray(card?.subjectSnapshots) && card.subjectSnapshots.some((s: any) => s?.isIncomplete);
+}
 
 function triggerDownload(blob: Blob, filename: string | null, fallback: string) {
   const url = URL.createObjectURL(blob);
@@ -118,6 +124,11 @@ export default function ReportCardsArchivePage() {
     return result;
   }, [cards]);
 
+  const incompleteCount = useMemo(
+    () => cards.filter((card) => cardIncomplete(card)).length,
+    [cards],
+  );
+
   async function downloadCardPdf(card: any) {
     setBusyId(`${card.id}:pdf`);
     try {
@@ -152,10 +163,23 @@ export default function ReportCardsArchivePage() {
   }
 
   async function publishCard(card: any) {
+    const confirmed = await confirmAction({
+      title: 'Approve and publish this report card?',
+      description: 'The report card will be published and visible to parents and students. Published cards can still be locked later to prevent further changes.',
+      confirmLabel: 'Publish',
+    });
+    if (!confirmed) return;
     setBusyId(`${card.id}:publish`);
     try {
-      const res = await apiFetch(`/results/report-cards/${card.id}/publish`, { method: 'PATCH' });
-      showFeedback('SUCCESS', res?.message || 'Report card approved and published.');
+      const res: any = await apiFetch(`/results/report-cards/${card.id}/publish`, { method: 'PATCH' });
+      const published = Number(res?.published ?? 0);
+      showFeedback(
+        published > 0 ? 'SUCCESS' : 'WARNING',
+        res?.message ||
+          (published > 0
+            ? 'Report card approved and published.'
+            : 'This report card is incomplete and was not published. Resolve missing marks first.'),
+      );
       loadCards();
     } catch (err: any) {
       showFeedback('ERROR', err?.message || 'Could not publish the report card.');
@@ -216,14 +240,26 @@ export default function ReportCardsArchivePage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {(['PUBLISHED', 'GENERATED', 'LOCKED', 'DRAFT'] as const).map((status) => (
           <div key={status} className="rounded-xl border border-warm-200 bg-card p-4 shadow-xs">
             <p className="text-[10px] font-bold uppercase tracking-wide text-warm-500">{status}</p>
             <p className="mt-1 text-2xl font-semibold text-charcoal-900">{counts[status] || 0}</p>
           </div>
         ))}
+        <div className="rounded-xl border border-warning-200 bg-warning-50 p-4 shadow-xs">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-warning-700">Incomplete</p>
+          <p className="mt-1 text-2xl font-semibold text-warning-900">{incompleteCount}</p>
+        </div>
       </div>
+
+      {incompleteCount > 0 && (
+        <Alert type="warning" title={`${incompleteCount} report card${incompleteCount === 1 ? ' is' : 's are'} incomplete`}>
+          Cards flagged incomplete have at least one subject result with missing marks. They cannot be
+          approved and published until the missing marks are resolved. Already-published cards keep their
+          stored snapshots and are not changed.
+        </Alert>
+      )}
 
       <div className="rounded-xl border border-warm-200 bg-card shadow-sm">
         <div className="grid grid-cols-1 gap-3 border-b border-warm-100 p-4 sm:grid-cols-2 lg:grid-cols-6">
@@ -323,6 +359,8 @@ export default function ReportCardsArchivePage() {
                 {cards.map((card) => {
                   const studentName = [card.student?.firstName, card.student?.lastName].filter(Boolean).join(' ');
                   const lockedOrPublished = ['PUBLISHED', 'LOCKED'].includes(card.status);
+                  const incomplete = cardIncomplete(card);
+                  const incompleteSubjects = (card.subjectSnapshots || []).filter((s: any) => s.isIncomplete).length;
                   const previewHref = `/dashboard/report-cards/preview?studentId=${card.studentId}&academicYearId=${card.academicYearId}${card.termId ? `&termId=${card.termId}` : ''}`;
                   return (
                     <tr key={card.id} className="hover:bg-sage-50/30">
@@ -343,18 +381,25 @@ export default function ReportCardsArchivePage() {
                         </div>
                       </td>
                       <td className="px-4 py-4">
-                        <p className="font-semibold text-charcoal-800">{card.class?.name || '—'}</p>
+                        <p className="font-semibold text-charcoal-800">{card.class?.name || '-'}</p>
                         <p className="text-[11px] text-warm-500">
-                          {card.academicYear?.name || '—'} · {card.term?.name || '—'}
+                          {card.academicYear?.name || '-'} · {card.term?.name || '-'}
                         </p>
                       </td>
                       <td className="px-4 py-4">
                         <p className="font-semibold text-charcoal-900">
-                          {card.averagePercentage != null ? `${Number(card.averagePercentage).toFixed(1)}%` : '—'}
+                          {card.averagePercentage != null ? `${Number(card.averagePercentage).toFixed(1)}%` : '-'}
                         </p>
                         <p className="text-[11px] text-warm-500">
+                          {card.gpa != null ? `GPA ${Number(card.gpa).toFixed(2)} · ` : ''}
+                          {card.classification ? `${card.classification} · ` : ''}
                           {card.rank ? `Rank ${card.rank}` : 'No rank'} · {card.subjectSnapshots?.length || 0} subjects
                         </p>
+                        {incomplete && (
+                          <span className="mt-1 inline-flex rounded-full bg-warning-100 px-2 py-0.5 text-[10px] font-semibold uppercase text-warning-800">
+                            Incomplete{incompleteSubjects ? ` · ${incompleteSubjects} subject${incompleteSubjects === 1 ? '' : 's'}` : ''}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-4">
                         <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase ${STATUS_STYLES[card.status] || 'bg-warm-100 text-warm-700'}`}>
@@ -362,7 +407,7 @@ export default function ReportCardsArchivePage() {
                         </span>
                       </td>
                       <td className="px-4 py-4 text-xs text-warm-600">
-                        {card.issueDate ? new Date(card.issueDate).toLocaleDateString() : '—'}
+                        {card.issueDate ? new Date(card.issueDate).toLocaleDateString() : '-'}
                       </td>
                       <td className="px-4 py-4">
                         <div className="flex flex-wrap gap-1.5">
@@ -397,7 +442,7 @@ export default function ReportCardsArchivePage() {
                               <Edit3 size={13} /> Remarks
                             </button>
                           )}
-                          {card.status === 'GENERATED' && (
+                          {card.status === 'GENERATED' && !incomplete && (
                             <button
                               type="button"
                               onClick={() => publishCard(card)}
@@ -406,6 +451,14 @@ export default function ReportCardsArchivePage() {
                             >
                               {busyId === `${card.id}:publish` ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} Approve
                             </button>
+                          )}
+                          {card.status === 'GENERATED' && incomplete && (
+                            <span
+                              className="inline-flex items-center rounded-lg border border-warning-200 bg-warning-50 px-2.5 py-1.5 text-[11px] font-semibold text-warning-800"
+                              title="Resolve missing subject marks before approving this report card."
+                            >
+                              Cannot publish - incomplete
+                            </span>
                           )}
                           {card.status === 'PUBLISHED' && (
                             <button

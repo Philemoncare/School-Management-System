@@ -45,7 +45,7 @@ interface Props {
 
 /**
  * Debounced server-side student search. Never lists every student in the
- * school on the client — the reception desk searches by name or student number.
+ * school on the client - the reception desk searches by name or student number.
  */
 export function StudentPicker({
   selected,

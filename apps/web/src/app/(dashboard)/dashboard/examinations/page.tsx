@@ -46,7 +46,7 @@ const PERIOD_STATUSES = ['DRAFT', 'SCHEDULED', 'ACTIVE', 'COMPLETED', 'CANCELLED
 const PUBLISHABLE_PERIOD_STATUSES = ['SCHEDULED', 'ACTIVE', 'COMPLETED'];
 const SESSION_STATUSES = ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
 const PAGE_SIZE = 10;
-const NOT_PROVIDED = '—';
+const NOT_PROVIDED = '-';
 
 interface AcademicYear {
   id: string;
@@ -471,7 +471,7 @@ export default function ExaminationsPage() {
                             <TableCell>{period.academicYear?.name ?? NOT_PROVIDED}</TableCell>
                             <TableCell>{period.term?.name ?? 'Whole year'}</TableCell>
                             <TableCell className="whitespace-nowrap text-muted-foreground">
-                              {formatDate(period.startDate)} – {formatDate(period.endDate)}
+                              {formatDate(period.startDate)} - {formatDate(period.endDate)}
                             </TableCell>
                             <TableCell align="right">{period._count?.sessions ?? 0}</TableCell>
                             <TableCell>
@@ -554,7 +554,7 @@ export default function ExaminationsPage() {
                 <EmptyState
                   icon={<Calendar className="h-6 w-6" />}
                   title="No examination period to schedule"
-                  description="Create an examination period first — every scheduled sitting must belong to one."
+                  description="Create an examination period first - every scheduled sitting must belong to one."
                   actionButton={
                     <Button
                       leftIcon={<Plus className="h-4 w-4" />}
@@ -586,7 +586,7 @@ export default function ExaminationsPage() {
                       options={periods.map((period) => ({
                         value: period.id,
                         label: period.name,
-                        description: `${period.code} · ${formatDate(period.startDate)} – ${formatDate(
+                        description: `${period.code} · ${formatDate(period.startDate)} - ${formatDate(
                           period.endDate,
                         )}`,
                       }))}
@@ -697,7 +697,7 @@ export default function ExaminationsPage() {
                                     {formatDate(session.date)}
                                   </TableCell>
                                   <TableCell className="whitespace-nowrap text-muted-foreground">
-                                    {session.startTime} – {session.endTime}
+                                    {session.startTime} - {session.endTime}
                                   </TableCell>
                                   <TableCell>
                                     {session.class?.name ?? NOT_PROVIDED}
@@ -1242,7 +1242,7 @@ function SessionFormModal({
       isOpen
       onClose={onClose}
       title={session ? 'Edit sitting' : 'Schedule sitting'}
-      description={`${period.name} · ${formatDate(period.startDate)} – ${formatDate(period.endDate)}`}
+      description={`${period.name} · ${formatDate(period.startDate)} - ${formatDate(period.endDate)}`}
       size="lg"
       footerActions={
         <>
@@ -1335,7 +1335,7 @@ function SessionFormModal({
               disabled={!form.classId || availableSubjects.length === 0}
               helperText={
                 form.classId && classSubjectIds && classSubjectIds.length === 0
-                  ? 'This class has no assigned subjects yet — showing every active subject.'
+                  ? 'This class has no assigned subjects yet - showing every active subject.'
                   : undefined
               }
               onChange={(event) => setForm({ ...form, subjectId: event.target.value })}

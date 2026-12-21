@@ -25,7 +25,7 @@ export interface PaginationProps {
   /** Disables the control while a new page is loading. */
   isLoading?: boolean;
   className?: string;
-  /** Hide the "Showing x–y of z" summary. */
+  /** Hide the "Showing x-y of z" summary. */
   hideSummary?: boolean;
 }
 
@@ -80,7 +80,7 @@ export function Pagination({
               "No results"
             ) : (
               <>
-                Showing <span className="font-medium text-foreground">{from}</span>–
+                Showing <span className="font-medium text-foreground">{from}</span>-
                 <span className="font-medium text-foreground">{to}</span> of{" "}
                 <span className="font-medium text-foreground">{total}</span>
               </>

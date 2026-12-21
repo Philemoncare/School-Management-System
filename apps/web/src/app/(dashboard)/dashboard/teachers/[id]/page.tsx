@@ -107,10 +107,10 @@ const DOCUMENT_TYPES = [
 const MAX_DOCUMENT_BYTES = 6 * 1024 * 1024;
 
 function formatDate(value: unknown) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value as string);
   return Number.isNaN(date.getTime())
-    ? '—'
+    ? '-'
     : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
@@ -553,7 +553,7 @@ export default function TeacherProfilePage() {
                         Specialisation
                       </dt>
                       <dd className="mt-1 text-sm text-foreground">
-                        {teacher.specialization || '—'}
+                        {teacher.specialization || '-'}
                       </dd>
                     </div>
                     <div>
@@ -593,7 +593,7 @@ export default function TeacherProfilePage() {
                   {!hasAccount && (
                     <p className="text-sm text-muted-foreground">
                       Send a teacher-role invitation so this teacher can sign in. The invitation
-                      grants the teacher role only — no administrative permissions.
+                      grants the teacher role only - no administrative permissions.
                     </p>
                   )}
                   {canInvite && !hasAccount && accountEmail ? (
@@ -626,7 +626,7 @@ export default function TeacherProfilePage() {
                     <div className="space-y-4">
                       <div className="flex items-baseline gap-2">
                         <p className="text-3xl font-semibold text-foreground">
-                          {workSummary.score === null ? '—' : workSummary.score}
+                          {workSummary.score === null ? '-' : workSummary.score}
                         </p>
                         <span className="text-xs uppercase tracking-wide text-muted-foreground">
                           / 100
@@ -643,7 +643,7 @@ export default function TeacherProfilePage() {
                             <div className="flex items-center justify-between text-xs">
                               <span className="text-foreground">{component.label}</span>
                               <span className="text-muted-foreground">
-                                {component.value === null ? '—' : `${component.value}%`}
+                                {component.value === null ? '-' : `${component.value}%`}
                               </span>
                             </div>
                             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
@@ -706,16 +706,16 @@ export default function TeacherProfilePage() {
                                 assignments.map((assignment: any) => (
                                   <TableRow key={assignment.id}>
                                     <TableCell className="font-medium text-foreground">
-                                      {assignment.subject?.name ?? '—'}
+                                      {assignment.subject?.name ?? '-'}
                                     </TableCell>
                                     <TableCell className="text-muted-foreground">
-                                      {assignment.section?.class?.name ?? '—'}
+                                      {assignment.section?.class?.name ?? '-'}
                                       {assignment.section?.name
                                         ? ` · ${assignment.section.name}`
                                         : ''}
                                     </TableCell>
                                     <TableCell className="text-muted-foreground">
-                                      {assignment.academicYear?.name ?? '—'}
+                                      {assignment.academicYear?.name ?? '-'}
                                       {assignment.term?.name ? ` · ${assignment.term.name}` : ''}
                                     </TableCell>
                                     <TableCell className="text-muted-foreground">
@@ -733,7 +733,7 @@ export default function TeacherProfilePage() {
                                             setPendingDelete({
                                               kind: 'assignment',
                                               id: assignment.id,
-                                              label: `${assignment.subject?.name ?? 'Subject'} — ${
+                                              label: `${assignment.subject?.name ?? 'Subject'} - ${
                                                 assignment.section?.class?.name ?? 'Class'
                                               }`,
                                             })
@@ -802,7 +802,7 @@ export default function TeacherProfilePage() {
                                       {qualification.institution}
                                     </TableCell>
                                     <TableCell className="text-muted-foreground">
-                                      {formatDate(qualification.startDate)} –{' '}
+                                      {formatDate(qualification.startDate)} -{' '}
                                       {formatDate(qualification.completionDate)}
                                     </TableCell>
                                     <TableCell>
@@ -885,7 +885,7 @@ export default function TeacherProfilePage() {
                                       {certification.issuingOrganization}
                                     </TableCell>
                                     <TableCell className="text-muted-foreground">
-                                      {formatDate(certification.issueDate)} –{' '}
+                                      {formatDate(certification.issueDate)} -{' '}
                                       {formatDate(certification.expiryDate)}
                                     </TableCell>
                                     <TableCell>
@@ -978,7 +978,7 @@ export default function TeacherProfilePage() {
                                           Open <ExternalLink className="h-3.5 w-3.5" />
                                         </a>
                                       ) : (
-                                        <span className="text-sm text-muted-foreground">—</span>
+                                        <span className="text-sm text-muted-foreground">-</span>
                                       )}
                                     </TableCell>
                                     {canManageRecords && (
@@ -1158,7 +1158,7 @@ export default function TeacherProfilePage() {
         onClose={() => (inviting ? undefined : setInviteOpen(false))}
         onConfirm={sendInvitation}
         title="Invite teacher to the portal"
-        description={`Send a teacher-role invitation to ${accountEmail ?? ''}? The invitation only grants the teacher role — no administrative permissions.`}
+        description={`Send a teacher-role invitation to ${accountEmail ?? ''}? The invitation only grants the teacher role - no administrative permissions.`}
         confirmLabel="Send invitation"
         isLoading={inviting}
       />
@@ -1264,7 +1264,7 @@ function EditTeacherModal({
       }
     }
     if (form.employeeId.trim() && !/^[A-Za-z0-9._-]{2,40}$/.test(form.employeeId.trim())) {
-      errors.employeeId = 'Use 2–40 letters, numbers, dots, hyphens or underscores.';
+      errors.employeeId = 'Use 2-40 letters, numbers, dots, hyphens or underscores.';
     }
     setFieldErrors(errors);
     if (Object.keys(errors).length) {

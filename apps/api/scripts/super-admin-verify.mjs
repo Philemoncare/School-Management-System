@@ -26,7 +26,7 @@ const stamp = Date.now().toString(36).toUpperCase();
 const results = [];
 function check(name, pass, detail) {
   results.push({ name, pass: Boolean(pass), detail });
-  console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? `  — ${detail}` : ''}`);
+  console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? `  - ${detail}` : ''}`);
 }
 
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
@@ -140,7 +140,7 @@ try {
     include: { user: true, role: true },
   });
   if (!platformRow) {
-    console.log('FATAL: no active PLATFORM_SUPER_ADMIN account — nothing can be verified.');
+    console.log('FATAL: no active PLATFORM_SUPER_ADMIN account - nothing can be verified.');
     process.exit(1);
   }
   const platformToken = await openSession(platformRow.user, [platformRow.role.name]);
@@ -471,7 +471,7 @@ try {
       check('public reply flips the ticket to AWAITING_SCHOOL', (await prisma.supportTicket.findUnique({ where: { id: ticketId } }))?.status === 'AWAITING_SCHOOL');
 
       const note = await call('POST', `/super-admin/tickets/${ticketId}/messages`, platformToken, {
-        body: { body: `PROBE internal note — do not show to school. ${stamp}`, internal: true },
+        body: { body: `PROBE internal note - do not show to school. ${stamp}`, internal: true },
       });
       check('POST internal note', note.status === 201 || note.status === 200, `${note.status}`);
 

@@ -48,14 +48,14 @@ type Backup = {
 };
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleString();
 }
 
 function formatBytes(bytes?: number | null) {
-  if (!bytes) return '—';
+  if (!bytes) return '-';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
@@ -129,7 +129,7 @@ export default function BackupsPage() {
       setBackups((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
       setNotice({
         kind: 'success',
-        message: 'Backup queued. The staged pipeline is running now — progress updates automatically.',
+        message: 'Backup queued. The staged pipeline is running now - progress updates automatically.',
       });
     } catch (err: any) {
       setNotice({ kind: 'error', message: err?.message || 'Unable to start a backup.' });
@@ -181,7 +181,7 @@ export default function BackupsPage() {
     <div className="space-y-6">
       <SettingsPageHeader
         title="Data & Backups"
-        description="Full, verified snapshots of every school-scoped operation — kept for audits, migrations and future requests."
+        description="Full, verified snapshots of every school-scoped operation - kept for audits, migrations and future requests."
         actions={
           <>
             <Button variant="outline" onClick={() => void load()} disabled={starting}>
@@ -226,7 +226,7 @@ export default function BackupsPage() {
             <p className="text-sm font-semibold text-charcoal-900">Verified archive</p>
             <p className="text-xs text-warm-500 mt-1">
               The compressed archive is re-read, decompressed and checked against its SHA-256 checksum. A failed check
-              marks the backup as failed — it is never reported as successful.
+              marks the backup as failed - it is never reported as successful.
             </p>
           </div>
         </div>

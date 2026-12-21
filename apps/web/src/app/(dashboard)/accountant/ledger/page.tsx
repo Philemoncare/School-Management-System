@@ -154,12 +154,12 @@ export default function LedgerPage() {
                     </td>
                     <td className="px-8 py-6 text-right">
                        <span className={`text-sm font-semibold ${entry.direction === 'DEBIT' ? 'text-danger-600' : 'text-warm-300'}`}>
-                          {entry.direction === 'DEBIT' ? `${entry.currency} ${parseFloat(entry.amount).toLocaleString()}` : '—'}
+                          {entry.direction === 'DEBIT' ? `${entry.currency} ${parseFloat(entry.amount).toLocaleString()}` : '-'}
                        </span>
                     </td>
                     <td className="px-8 py-6 text-right">
                        <span className={`text-sm font-semibold ${entry.direction === 'CREDIT' ? 'text-success-600' : 'text-warm-300'}`}>
-                          {entry.direction === 'CREDIT' ? `${entry.currency} ${parseFloat(entry.amount).toLocaleString()}` : '—'}
+                          {entry.direction === 'CREDIT' ? `${entry.currency} ${parseFloat(entry.amount).toLocaleString()}` : '-'}
                        </span>
                     </td>
                     <td className="px-8 py-6 text-right">

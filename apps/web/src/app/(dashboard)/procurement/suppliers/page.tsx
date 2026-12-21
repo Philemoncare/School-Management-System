@@ -216,11 +216,11 @@ export default function SuppliersPage() {
                             <p className="font-medium text-foreground">{supplier.name}</p>
                             <p className="text-xs text-muted-foreground">{supplier.code}</p>
                           </TableCell>
-                          <TableCell>{supplier.contactName || '—'}</TableCell>
-                          <TableCell>{supplier.email || '—'}</TableCell>
-                          <TableCell>{supplier.phone || '—'}</TableCell>
+                          <TableCell>{supplier.contactName || '-'}</TableCell>
+                          <TableCell>{supplier.email || '-'}</TableCell>
+                          <TableCell>{supplier.phone || '-'}</TableCell>
                           <TableCell>
-                            {supplier.categories?.length ? supplier.categories.join(', ') : '—'}
+                            {supplier.categories?.length ? supplier.categories.join(', ') : '-'}
                           </TableCell>
                           <TableCell>
                             <StatusBadge status={supplier.status} />

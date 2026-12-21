@@ -190,7 +190,7 @@ export default function InventoryCategoriesPage() {
                       </p>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-xs font-medium text-warm-600 sm:px-6">
-                      {category.parentCategory?.name ?? '—'}
+                      {category.parentCategory?.name ?? '-'}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-sm font-bold text-charcoal-900 sm:px-6">
                       {category._count?.items ?? 0}
@@ -209,7 +209,7 @@ export default function InventoryCategoriesPage() {
                           Edit
                         </Button>
                       ) : (
-                        <span className="text-xs text-warm-400">—</span>
+                        <span className="text-xs text-warm-400">-</span>
                       )}
                     </td>
                   </tr>

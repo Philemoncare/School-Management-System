@@ -88,9 +88,9 @@ const FEATURE_LABELS: Record<string, string> = {
 const MOMO_NUMBER_PATTERN = /^(\+?233|0)\d{9}$/;
 
 function formatDate(value: unknown, withTime = false) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(String(value));
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString(undefined, {
     day: 'numeric',
     month: 'short',
@@ -102,7 +102,7 @@ function formatDate(value: unknown, withTime = false) {
 /** Format a major-unit amount using the currency the record itself carries. */
 function money(amount: unknown, currency: unknown) {
   const value = Number(amount);
-  if (!Number.isFinite(value)) return '—';
+  if (!Number.isFinite(value)) return '-';
   const code = typeof currency === 'string' && currency.trim() ? currency.trim().toUpperCase() : '';
   if (!code) return value.toFixed(2);
   try {
@@ -119,12 +119,12 @@ function money(amount: unknown, currency: unknown) {
 
 /**
  * Display-only conversion: the API sends platform amounts as integer pesewas.
- * No fee arithmetic happens on the client — every total, balance and paid
+ * No fee arithmetic happens on the client - every total, balance and paid
  * figure shown here comes from the server.
  */
 function moneyFromPesewas(pesewas: unknown, currency: unknown) {
   const value = Number(pesewas ?? 0);
-  if (!Number.isFinite(value)) return '—';
+  if (!Number.isFinite(value)) return '-';
   return money(value / 100, currency);
 }
 
@@ -739,7 +739,7 @@ export default function BillingPage() {
                                 {invoice.invoiceNumber}
                               </TableCell>
                               <TableCell className="max-w-[220px] truncate text-muted-foreground">
-                                {invoice.planName || invoice.description || '—'}
+                                {invoice.planName || invoice.description || '-'}
                               </TableCell>
                               <TableCell className="text-muted-foreground">
                                 {formatDate(invoice.issueDate)}
@@ -867,7 +867,7 @@ export default function BillingPage() {
                               </TableCell>
                               <TableCell>
                                 <span className="flex items-center gap-1.5">
-                                  {payment.momoProvider || payment.channel || payment.provider || '—'}
+                                  {payment.momoProvider || payment.channel || payment.provider || '-'}
                                   {payment.mode === 'SIMULATED' && (
                                     <Badge variant="warning">Simulated</Badge>
                                   )}
@@ -877,7 +877,7 @@ export default function BillingPage() {
                                 {money(payment.amount, payment.currency)}
                               </TableCell>
                               <TableCell className="text-muted-foreground">
-                                {payment.invoiceNumber || '—'}
+                                {payment.invoiceNumber || '-'}
                               </TableCell>
                               <TableCell className="text-muted-foreground">
                                 {formatDate(payment.paymentDate || payment.createdAt)}

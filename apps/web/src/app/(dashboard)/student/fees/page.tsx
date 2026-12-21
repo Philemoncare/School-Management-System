@@ -96,14 +96,14 @@ function money(value: string | number | null | undefined, currency?: string | nu
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 function humanize(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   return value
     .replace(/[_-]+/g, ' ')
     .toLowerCase()
@@ -280,7 +280,7 @@ export default function StudentFeesPage() {
                           ) : null}
                         </TableCell>
                         <TableCell>
-                          {invoice.academicYear?.name ?? '—'}
+                          {invoice.academicYear?.name ?? '-'}
                           {invoice.term?.name ? ` · ${invoice.term.name}` : ''}
                         </TableCell>
                         <TableCell>{formatDate(invoice.dueDate)}</TableCell>

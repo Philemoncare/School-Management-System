@@ -92,9 +92,9 @@ const PHONE_PATTERN = /^\+?[\d\s\-()]{7,}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString();
 }
 
 export default function GuardianDetailPage() {
@@ -438,7 +438,7 @@ export default function GuardianDetailPage() {
                         {link.isPrimary ? (
                           <Badge variant="success">Primary</Badge>
                         ) : (
-                          <span className="text-sm text-muted-foreground">—</span>
+                          <span className="text-sm text-muted-foreground">-</span>
                         )}
                       </TableCell>
                       <TableCell align="right">
@@ -462,7 +462,7 @@ export default function GuardianDetailPage() {
                             </Button>
                           </div>
                         ) : (
-                          <span className="text-sm text-muted-foreground">—</span>
+                          <span className="text-sm text-muted-foreground">-</span>
                         )}
                       </TableCell>
                     </TableRow>

@@ -54,7 +54,7 @@ function fmtDate(value: any) {
 }
 
 function fmtScore(value: any) {
-  if (value === null || value === undefined || value === '') return '—';
+  if (value === null || value === undefined || value === '') return '-';
   const num = Number(value);
   return Number.isFinite(num) ? num.toFixed(1) : String(value);
 }
@@ -139,9 +139,9 @@ export function ReportCardPreview({
     [student.firstName, student.middleName, student.lastName].filter(Boolean).join(' ') ||
     student.fullName ||
     'Student';
-  const studentId = student.studentNumber || student.studentId || '—';
-  const classLabel = [data.className || data.class?.name, data.sectionName].filter(Boolean).join('  ·  ') || '—';
-  const yearName = data.academicYear?.name || '—';
+  const studentId = student.studentNumber || student.studentId || '-';
+  const classLabel = [data.className || data.class?.name, data.sectionName].filter(Boolean).join('  ·  ') || '-';
+  const yearName = data.academicYear?.name || '-';
   const termName = data.term?.name || 'End of Term';
   const contactLine = [school.address, school.phone, school.email].filter(Boolean).join('  ·  ');
   const issued = fmtDate(data.issueDate) || fmtDate(new Date().toISOString());
@@ -160,12 +160,12 @@ export function ReportCardPreview({
   const totalStudents = data.totalStudents;
   const attendanceDays = data.attendanceDays;
   const totalTeachingDays = data.totalTeachingDays;
-  const promotionStatus = titleCase(data.promotionStatus || '—');
+  const promotionStatus = titleCase(data.promotionStatus || '-');
 
   const sortedBands = [...gradingKey].sort((a, b) => Number(b.minimumPercentage) - Number(a.minimumPercentage));
   const overallGrade =
     sortedBands.find((band) => average != null && average >= Number(band.minimumPercentage))?.grade ||
-    (average == null ? '—' : average >= 80 ? 'A' : average >= 70 ? 'B' : average >= 60 ? 'C' : average >= 50 ? 'D' : 'F');
+    (average == null ? '-' : average >= 80 ? 'A' : average >= 70 ? 'B' : average >= 60 ? 'C' : average >= 50 ? 'D' : 'F');
 
   const scoreCell = (row: any, key: string) => fmtScore(row[key]);
   const rowTotal = (row: any) => Number(row.totalScore ?? row.score ?? NaN);
@@ -288,10 +288,10 @@ export function ReportCardPreview({
                   <td style={{ ...cellStyle, textAlign: 'center' }}>{scoreCell(row, 'assignmentScore')}</td>
                   <td style={{ ...cellStyle, textAlign: 'center' }}>{scoreCell(row, 'continuousScore')}</td>
                   <td style={{ ...cellStyle, textAlign: 'center' }}>{scoreCell(row, 'examScore')}</td>
-                  <td style={{ ...cellStyle, textAlign: 'center', fontWeight: 700 }}>{scoreCell(row, 'totalScore') !== '—' ? scoreCell(row, 'totalScore') : scoreCell(row, 'score')}</td>
+                  <td style={{ ...cellStyle, textAlign: 'center', fontWeight: 700 }}>{scoreCell(row, 'totalScore') !== '-' ? scoreCell(row, 'totalScore') : scoreCell(row, 'score')}</td>
                   <td style={{ ...cellStyle, textAlign: 'center' }}>
                     {variant === 'minimal' ? (
-                      <span style={{ fontWeight: 800, color }}>{row.grade || '—'}</span>
+                      <span style={{ fontWeight: 800, color }}>{row.grade || '-'}</span>
                     ) : (
                       <span
                         style={{
@@ -305,13 +305,13 @@ export function ReportCardPreview({
                           background: variant === 'modern' && level === 'high' ? primary : level === 'none' ? 'transparent' : alpha(color, 0.12),
                         }}
                       >
-                        {row.grade || '—'}
+                        {row.grade || '-'}
                       </span>
                     )}
                   </td>
                   {compact && (
                     <td style={{ ...cellStyle, color: '#5D645E', fontSize: 8.8, fontStyle: variant === 'heritage' ? 'italic' : 'normal', paddingLeft: 9 }}>
-                      {remark || '—'}
+                      {remark || '-'}
                     </td>
                   )}
                 </tr>
@@ -324,22 +324,22 @@ export function ReportCardPreview({
   };
 
   const summaryItems: { label: string; value: string; sub?: string }[] = [
-    { label: 'Total Marks', value: Number.isFinite(overallScore) ? overallScore.toFixed(1) : '—' },
-    { label: 'Average Score', value: average != null ? `${average.toFixed(1)}%` : '—' },
-    { label: 'Overall Grade', value: String(overallGrade || '—') },
+    { label: 'Total Marks', value: Number.isFinite(overallScore) ? overallScore.toFixed(1) : '-' },
+    { label: 'Average Score', value: average != null ? `${average.toFixed(1)}%` : '-' },
+    { label: 'Overall Grade', value: String(overallGrade || '-') },
   ];
   if (layout !== 'MINIMAL' || gpa != null) {
     if (gpa != null) summaryItems.push({ label: 'GPA', value: gpa.toFixed(2) });
   }
-  if (showPosition) summaryItems.push({ label: 'Class Position', value: rank ? `${rank}${totalStudents ? ` of ${totalStudents}` : ''}` : '—' });
+  if (showPosition) summaryItems.push({ label: 'Class Position', value: rank ? `${rank}${totalStudents ? ` of ${totalStudents}` : ''}` : '-' });
   if (showAttendance) {
     summaryItems.push({
       label: 'Attendance',
-      value: attendanceDays != null ? `${attendanceDays}${totalTeachingDays ? ` / ${totalTeachingDays}` : ''}` : '—',
+      value: attendanceDays != null ? `${attendanceDays}${totalTeachingDays ? ` / ${totalTeachingDays}` : ''}` : '-',
       sub: totalTeachingDays ? 'days present' : 'days',
     });
   }
-  if (showPromotion) summaryItems.push({ label: 'Promotion Status', value: promotionStatus || '—' });
+  if (showPromotion) summaryItems.push({ label: 'Promotion Status', value: promotionStatus || '-' });
 
   const summaryGrid = (variant: 'editorial' | 'heritage' | 'modern' | 'minimal') => {
     if (variant === 'modern') {
@@ -404,7 +404,7 @@ export function ReportCardPreview({
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 8.4, color: muted }}>
           <span style={{ fontWeight: 800, color: ink, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Grading key</span>
           {gradingKey.map((band, i) => (
-            <span key={i}><strong style={{ color: ink }}>{band.grade}</strong> {band.minimumPercentage}–{band.maximumPercentage}%{band.remark ? ` · ${band.remark}` : ''}</span>
+            <span key={i}><strong style={{ color: ink }}>{band.grade}</strong> {band.minimumPercentage}-{band.maximumPercentage}%{band.remark ? ` · ${band.remark}` : ''}</span>
           ))}
         </div>
       );
@@ -424,7 +424,7 @@ export function ReportCardPreview({
               color: '#404640',
             }}
           >
-            <strong style={{ color: layout === 'HERITAGE' ? primary : ink }}>{band.grade}</strong> {band.minimumPercentage}–{band.maximumPercentage}%{band.remark ? ` · ${band.remark}` : ''}
+            <strong style={{ color: layout === 'HERITAGE' ? primary : ink }}>{band.grade}</strong> {band.minimumPercentage}-{band.maximumPercentage}%{band.remark ? ` · ${band.remark}` : ''}
           </span>
         ))}
       </div>
@@ -583,7 +583,7 @@ export function ReportCardPreview({
                 ['Student ID', studentId],
                 ['Class & Programme', classLabel],
                 ['Academic Year / Term', `${yearName} / ${termName}`],
-                ['Gender', titleCase(student.gender) || '—'],
+                ['Gender', titleCase(student.gender) || '-'],
               ].map(([label, value]) => (
                 <div key={label}>
                   <div style={{ fontSize: 6.8, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', color: muted }}>{label}</div>
@@ -654,7 +654,7 @@ export function ReportCardPreview({
                     ['Student ID', studentId],
                     ['Class & Programme', classLabel],
                     ['Academic Year / Term', `${yearName} / ${termName}`],
-                    ['Gender', titleCase(student.gender) || '—'],
+                    ['Gender', titleCase(student.gender) || '-'],
                   ].map(([label, value]) => (
                     <div key={label}>
                       <div style={{ fontSize: 6.6, fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', color: muted }}>{label}</div>
@@ -777,7 +777,7 @@ export function ReportCardPreview({
               ['Student ID', studentId],
               ['Class & Programme', classLabel],
               ['Academic Year / Term', `${yearName} / ${termName}`],
-              ['Gender', titleCase(student.gender) || '—'],
+              ['Gender', titleCase(student.gender) || '-'],
             ].map(([label, value]) => (
               <div key={label}>
                 <div style={{ fontSize: 6.6, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', color: muted }}>{label}</div>

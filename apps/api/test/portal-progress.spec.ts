@@ -118,7 +118,10 @@ function parentPortalHarness() {
     getProgress: jest.fn(),
     getDevelopment: jest.fn(),
   };
-  const service = new ParentPortalService(prisma, guardianAccess, attendanceNotifications, progress);
+  const reportCards: any = {
+    renderSinglePdf: jest.fn(),
+  };
+  const service = new ParentPortalService(prisma, guardianAccess, attendanceNotifications, progress, reportCards);
   return { service, guardianAccess, progress };
 }
 

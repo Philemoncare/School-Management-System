@@ -7,11 +7,12 @@ import {
   Lock,
   ArrowRight,
   ArrowLeft,
-  CheckCircle,
+  CheckCircle2,
   Eye,
   EyeOff,
   RefreshCw,
   ShieldAlert,
+  ShieldCheck,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api/client';
 import { Input } from '@/components/ui/input';
@@ -20,9 +21,20 @@ import { Alert } from '@/components/ui/alert';
 import { OtpCodeInput } from '@/components/auth/otp-code-input';
 import { useOtpTimer } from '@/components/auth/use-otp-timer';
 import { showFeedback } from '@/components/layout/global-feedback';
+import {
+  PasswordChecklist,
+  passwordProblem,
+} from '@/components/auth/password-checklist';
 
 type Step = 'email' | 'code' | 'password' | 'done';
 type OtpDelivery = 'sent' | 'pending' | 'failed' | 'skipped';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const RECOVERY_STEPS: Array<{ id: Exclude<Step, 'done'>; label: string }> = [
+  { id: 'email', label: 'Email' },
+  { id: 'code', label: 'Code' },
+  { id: 'password', label: 'New password' },
+];
 
 function readDelivery(value: unknown): OtpDelivery {
   return value === 'sent' || value === 'pending' || value === 'failed' || value === 'skipped'
@@ -30,14 +42,59 @@ function readDelivery(value: unknown): OtpDelivery {
     : 'pending';
 }
 
-/** Measures the four rules the API enforces, so the UI can warn before submit. */
-function passwordStrengthOf(value: string): number {
-  let strength = 0;
-  if (value.length >= 12) strength += 1;
-  if (/[a-z]/.test(value) && /[A-Z]/.test(value)) strength += 1;
-  if (/\d/.test(value)) strength += 1;
-  if (/[^a-zA-Z\d]/.test(value)) strength += 1;
-  return strength;
+function RecoveryProgress({ step }: { step: Exclude<Step, 'done'> }) {
+  const currentIndex = RECOVERY_STEPS.findIndex((item) => item.id === step);
+  return (
+    <ol
+      className="grid grid-cols-3 gap-2 border-b border-warm-200 pb-5"
+      aria-label="Password recovery progress"
+    >
+      {RECOVERY_STEPS.map((item, index) => {
+        const active = index === currentIndex;
+        const complete = index < currentIndex;
+        return (
+          <li
+            key={item.id}
+            aria-current={active ? 'step' : undefined}
+            className={`flex items-center gap-2 text-[11px] font-semibold ${
+              active ? 'text-forest-800' : complete ? 'text-success-700' : 'text-warm-500'
+            }`}
+          >
+            <span
+              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] ${
+                complete
+                  ? 'border-success-300 bg-success-50 text-success-700'
+                  : active
+                    ? 'border-forest-300 bg-sage-100 text-forest-800'
+                    : 'border-warm-200 bg-warm-50 text-warm-500'
+              }`}
+            >
+              {complete ? (
+                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+              ) : (
+                index + 1
+              )}
+            </span>
+            <span className="truncate">{item.label}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function BackToSignIn() {
+  return (
+    <div className="border-t border-warm-200 pt-4 text-center">
+      <Link
+        href="/login"
+        className="inline-flex items-center gap-1.5 rounded-md text-xs font-semibold text-warm-600 transition-colors hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+        Back to sign in
+      </Link>
+    </div>
+  );
 }
 
 /**
@@ -65,12 +122,7 @@ export default function ForgotPasswordPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [passwordStrength, setPasswordStrength] = useState(0);
   const otpTimer = useOtpTimer();
-
-  useEffect(() => {
-    setPasswordStrength(passwordStrengthOf(password));
-  }, [password]);
 
   // An unknown address is a dead end here, so after a moment to read the
   // explanation the user is taken to registration instead of being left on a
@@ -81,7 +133,7 @@ export default function ForgotPasswordPage() {
       window.location.href = `/register-school?email=${encodeURIComponent(email)}`;
     }, 5000);
     return () => window.clearTimeout(timer);
-  }, [noAccount]);
+  }, [noAccount, email]);
 
   /** Requests a fresh code; used for the first send and for every resend. */
   async function requestCode(targetEmail: string, resend = false) {
@@ -135,7 +187,11 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
     const trimmed = email.trim();
     if (!trimmed) {
-      setError('Please enter your institutional email address.');
+      setError('Enter the email address linked to your account.');
+      return;
+    }
+    if (!EMAIL_PATTERN.test(trimmed)) {
+      setError('Enter a valid email address, such as name@school.edu.gh.');
       return;
     }
     await requestCode(trimmed);
@@ -159,12 +215,9 @@ export default function ForgotPasswordPage() {
       setError('Your reset session has ended. Request a new code.');
       return;
     }
-    if (password.length < 12) {
-      setError('Password must be at least 12 characters long.');
-      return;
-    }
-    if (passwordStrength < 4) {
-      setError('Password must include uppercase, lowercase, numbers and special characters.');
+    const problem = passwordProblem(password);
+    if (problem) {
+      setError(`Password must meet all requirements. ${problem}`);
       return;
     }
     if (password !== confirmPassword) {
@@ -210,49 +263,51 @@ export default function ForgotPasswordPage() {
     setNoAccount(false);
     setPassword('');
     setConfirmPassword('');
-    setPasswordStrength(0);
   }
 
   if (noAccount) {
     return (
-      <div className="text-center space-y-6 animate-in fade-in duration-300 py-2">
-        <div className="mx-auto w-16 h-16 bg-warning-50 text-warning-600 rounded-2xl flex items-center justify-center">
-          <ShieldAlert size={32} />
-        </div>
-        <div className="space-y-2">
-          <h2 className="font-sans text-xl font-semibold text-charcoal-900">
+      <div className="w-full space-y-6 animate-in fade-in duration-300">
+        <div className="space-y-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-forest-700">
+            Password recovery
+          </p>
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight text-charcoal-950">
             No account with that email
-          </h2>
-          <p className="text-sm font-medium text-warm-500 leading-relaxed px-2">
+          </h1>
+        </div>
+
+        <div className="flex items-start gap-3 rounded-lg border border-warning-200 bg-warning-50 p-4">
+          <ShieldAlert
+            className="mt-0.5 h-5 w-5 shrink-0 text-warning-700"
+            aria-hidden="true"
+          />
+          <p className="text-sm leading-relaxed text-warning-900">
             We could not find a SchooMA account for{' '}
-            <span className="font-bold text-charcoal-900">{email}</span>. A password
-            reset only works for an address that already has an account.
+            <span className="font-semibold break-all">{email}</span>. Password
+            recovery only works for an address that already has an account.
           </p>
         </div>
 
         <div className="space-y-3">
-          <Button
-            variant="primary"
-            size="lg"
-            className="w-full rounded-2xl uppercase tracking-wide text-xs font-semibold py-3.5 bg-forest-700 hover:bg-forest-800 text-white"
-            onClick={() =>
-              (window.location.href = `/register-school?email=${encodeURIComponent(email)}`)
-            }
-            rightIcon={<ArrowRight size={18} />}
+          <Link
+            href={`/register-school?email=${encodeURIComponent(email)}`}
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-primary px-5 text-base font-medium text-primary-foreground shadow-surface transition-colors hover:bg-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             Create a school account
-          </Button>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
           <button
             type="button"
             onClick={resetFlow}
-            className="w-full py-2 text-[11px] font-bold uppercase tracking-wide text-warm-500 transition-colors hover:text-forest-800"
+            className="w-full py-2 text-xs font-semibold text-forest-800 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
           >
             Use a different email
           </button>
         </div>
 
-        <p className="text-[11px] font-medium text-warm-400">
-          Taking you to sign up in a moment…
+        <p className="text-center text-xs text-warm-500" aria-live="polite">
+          Taking you to school registration in a moment…
         </p>
       </div>
     );
@@ -260,47 +315,49 @@ export default function ForgotPasswordPage() {
 
   if (step === 'done') {
     return (
-      <div className="text-center space-y-8 animate-in zoom-in-95 duration-500 py-4">
-        <div className="mx-auto w-20 h-20 bg-sage-50 text-forest-600 rounded-3xl flex items-center justify-center shadow-inner">
-          <CheckCircle size={44} />
-        </div>
+      <div className="w-full space-y-6 text-center animate-in fade-in duration-300">
         <div className="space-y-3">
-          <h2 className="font-sans text-2xl font-semibold tracking-tight text-charcoal-900">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-sage-200 bg-sage-50 text-forest-700">
+            <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-success-700">
             Password updated
-          </h2>
-          <p className="text-sm font-medium text-warm-500 leading-relaxed px-2">
-            Your password has been changed. Sign in with the new password you just
-            chose.
+          </p>
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight text-charcoal-950">
+            Your password has been changed
+          </h1>
+          <p className="mx-auto max-w-sm text-sm leading-relaxed text-warm-600">
+            Sign in with the new password you just chose. We will send a fresh
+            5-digit code to confirm the sign-in.
           </p>
         </div>
-        <div className="pt-2">
-          <Button
-            variant="primary"
-            size="lg"
-            className="w-full rounded-2xl uppercase tracking-wide text-xs font-semibold"
-            onClick={() => (window.location.href = '/login')}
-          >
-            Sign in with new password
-          </Button>
-        </div>
+        <Link
+          href="/login"
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-primary px-5 text-base font-medium text-primary-foreground shadow-surface transition-colors hover:bg-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
+          Sign in with new password
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
       </div>
     );
   }
 
   if (step === 'code') {
     return (
-      <div className="space-y-6 animate-in fade-in duration-300">
-        <div className="text-center space-y-2">
+      <div className="w-full space-y-5 animate-in fade-in duration-300">
+        <RecoveryProgress step="code" />
+
+        <div className="space-y-1.5">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-forest-700">
-            Email verification
+            Step 2 of 3 · Verify your email
           </p>
-          <h2 className="font-sans text-2xl font-semibold tracking-tight text-charcoal-900">
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight text-charcoal-950">
             Enter your reset code
-          </h2>
-          <p className="text-xs sm:text-sm font-medium text-warm-500">
+          </h1>
+          <p className="text-sm leading-relaxed text-warm-600">
             We sent a {codeLength}-digit code to{' '}
-            <span className="font-bold text-charcoal-900">{maskedEmail}</span>. It
-            expires in 5 minutes.
+            <span className="font-semibold break-all text-charcoal-900">{maskedEmail}</span>.
+            It expires in 5 minutes.
           </p>
         </div>
 
@@ -316,7 +373,7 @@ export default function ForgotPasswordPage() {
           </Alert>
         )}
 
-        <form onSubmit={handleCodeSubmit} className="space-y-5">
+        <form onSubmit={handleCodeSubmit} className="space-y-5" noValidate>
           <OtpCodeInput
             value={otpCode}
             onChange={(value) => {
@@ -327,13 +384,15 @@ export default function ForgotPasswordPage() {
             autoFocus
             disabled={loading}
             error={otpError}
+            hint={`Enter the ${codeLength}-digit code from your email. It expires in 5 minutes.`}
           />
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span
-              className={`text-[11px] font-bold uppercase tracking-wide ${
-                otpTimer.expired ? 'text-danger-600' : 'text-warm-500'
+              className={`text-xs font-medium ${
+                otpTimer.expired ? 'text-danger-600' : 'text-warm-600'
               }`}
+              aria-live="polite"
             >
               {otpTimer.expired
                 ? 'Code expired'
@@ -343,9 +402,12 @@ export default function ForgotPasswordPage() {
               type="button"
               onClick={() => requestCode(email, true)}
               disabled={resending || !otpTimer.canResend}
-              className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-forest-800 transition-colors hover:text-terracotta-600 disabled:cursor-not-allowed disabled:text-warm-400"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-forest-800 transition-colors hover:text-terracotta-600 disabled:cursor-not-allowed disabled:text-warm-400"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${resending ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${resending ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
               {resending
                 ? 'Sending'
                 : otpTimer.canResend
@@ -359,8 +421,8 @@ export default function ForgotPasswordPage() {
             isLoading={loading}
             variant="primary"
             size="lg"
-            className="w-full rounded-2xl uppercase tracking-wide text-xs font-semibold shadow-lg shadow-forest-700/20 py-3.5 bg-forest-700 hover:bg-forest-800 text-white"
-            rightIcon={<ArrowRight size={18} />}
+            className="w-full"
+            rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
             disabled={otpTimer.expired}
           >
             Continue
@@ -369,132 +431,107 @@ export default function ForgotPasswordPage() {
           <button
             type="button"
             onClick={resetFlow}
-            className="w-full py-2 text-[11px] font-bold uppercase tracking-wide text-warm-500 transition-colors hover:text-forest-800"
+            className="w-full py-2 text-xs font-semibold text-warm-600 transition-colors hover:text-forest-800"
           >
             Use a different email
           </button>
         </form>
+
+        <BackToSignIn />
       </div>
     );
   }
 
   if (step === 'password') {
     return (
-      <div className="space-y-6 animate-in fade-in duration-300">
-        <div className="text-center space-y-2">
+      <div className="w-full space-y-5 animate-in fade-in duration-300">
+        <RecoveryProgress step="password" />
+
+        <div className="space-y-1.5">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-forest-700">
-            New password
+            Step 3 of 3 · New password
           </p>
-          <h2 className="font-sans text-2xl font-semibold tracking-tight text-charcoal-900">
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight text-charcoal-950">
             Choose a new password
-          </h2>
-          <p className="text-xs sm:text-sm font-medium text-warm-500">
-            Use at least 12 characters with uppercase, lowercase, a number and a
-            symbol.
+          </h1>
+          <p className="text-sm leading-relaxed text-warm-600">
+            Pick a password you have not used before. You will use it with a
+            5-digit sign-in code from now on.
           </p>
         </div>
 
         <form onSubmit={handlePasswordSubmit} className="space-y-5" noValidate>
           {error && (
-            <Alert type="error" title="Reset Failed">
+            <Alert type="error" title="Could not update password">
               {error}
             </Alert>
           )}
 
           <Input
-            label="New Password *"
+            label="New password"
             type={showPassword ? 'text' : 'password'}
             required
             autoComplete="new-password"
             placeholder="Enter a strong password"
-            leftIcon={<Lock size={18} />}
+            leftIcon={<Lock className="h-4 w-4" />}
             rightIcon={
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="text-warm-400 hover:text-warm-600"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-ivory-100 hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
               </button>
             }
+            className="pr-10"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
 
           <Input
-            label="Confirm New Password *"
+            label="Confirm new password"
             type={showConfirmPassword ? 'text' : 'password'}
             required
             autoComplete="new-password"
             placeholder="Re-enter the new password"
-            leftIcon={<Lock size={18} />}
+            leftIcon={<Lock className="h-4 w-4" />}
             rightIcon={
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="text-warm-400 hover:text-warm-600"
-                aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-ivory-100 hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+                aria-label={
+                  showConfirmPassword
+                    ? 'Hide password confirmation'
+                    : 'Show password confirmation'
+                }
               >
-                {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                {showConfirmPassword ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
               </button>
             }
+            className="pr-10"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
           />
 
-          <div className="bg-ivory-50 border border-warm-200/80 rounded-2xl p-4 space-y-2">
-            <div className="flex justify-between items-center text-xs font-bold">
-              <span className="text-warm-400 uppercase tracking-wider text-[11px]">
-                Password Strength
-              </span>
-              <span
-                className={`uppercase font-semibold ${
-                  passwordStrength <= 1
-                    ? 'text-danger-500'
-                    : passwordStrength === 2
-                      ? 'text-warning-500'
-                      : passwordStrength === 3
-                        ? 'text-terracotta-600'
-                        : 'text-forest-600'
-                }`}
-              >
-                {passwordStrength <= 1
-                  ? 'Weak'
-                  : passwordStrength === 2
-                    ? 'Moderate'
-                    : passwordStrength === 3
-                      ? 'Strong'
-                      : 'Exceptional'}
-              </span>
-            </div>
-            <div className="flex gap-1.5 h-1.5">
-              {[1, 2, 3, 4].map((i) => (
-                <div
-                  key={i}
-                  className={`flex-1 rounded-full transition-all duration-300 ${
-                    passwordStrength >= i
-                      ? passwordStrength <= 1
-                        ? 'bg-danger-500'
-                        : passwordStrength === 2
-                          ? 'bg-warning-500'
-                          : passwordStrength === 3
-                            ? 'bg-terracotta-600'
-                            : 'bg-forest-500'
-                      : 'bg-warm-200'
-                  }`}
-                />
-              ))}
-            </div>
-          </div>
+          <PasswordChecklist value={password} />
 
           <Button
             type="submit"
             isLoading={loading}
             variant="primary"
             size="lg"
-            className="w-full rounded-2xl uppercase tracking-wide text-xs font-semibold shadow-lg shadow-forest-700/20 py-3.5 bg-forest-700 hover:bg-forest-800 text-white"
-            rightIcon={<ArrowRight size={18} />}
+            className="w-full"
+            rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
             disabled={loading}
           >
             Update password
@@ -506,43 +543,54 @@ export default function ForgotPasswordPage() {
               setError('');
               setStep('code');
             }}
-            className="w-full py-2 text-[11px] font-bold uppercase tracking-wide text-warm-500 transition-colors hover:text-forest-800"
+            className="w-full py-2 text-xs font-semibold text-warm-600 transition-colors hover:text-forest-800"
           >
             Back to the code
           </button>
         </form>
+
+        <BackToSignIn />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="text-center space-y-2">
-        <h2 className="font-sans text-2xl font-semibold tracking-tight text-charcoal-900">
+    <div className="w-full space-y-5 animate-in fade-in duration-300">
+      <RecoveryProgress step="email" />
+
+      <div className="space-y-1.5">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-forest-700">
+          Step 1 of 3 · Password recovery
+        </p>
+        <h1 className="text-2xl font-semibold leading-tight tracking-tight text-charcoal-950">
           Reset your password
-        </h2>
-        <p className="text-xs sm:text-sm font-medium text-warm-500">
-          Enter the email linked to your SchooMA school account. We&apos;ll send a
-          5-digit verification code — not a link — then you choose a new password.
+        </h1>
+        <p className="text-sm leading-relaxed text-warm-600">
+          Enter the email linked to your SchooMA account. We&apos;ll send a
+          5-digit verification code, not a link, then you choose a
+          new password.
         </p>
       </div>
 
       <form onSubmit={handleEmailSubmit} className="space-y-5" noValidate>
         {error && (
-          <Alert type="error" title="Recovery Request Failed">
+          <Alert type="error" title="Could not send the code">
             {error}
           </Alert>
         )}
 
         <Input
-          label="Work email *"
+          label="Email address"
           type="email"
           required
           autoComplete="email"
-          placeholder="name@school.edu"
-          leftIcon={<Mail size={18} />}
+          placeholder="name@school.edu.gh"
+          leftIcon={<Mail className="h-4 w-4" />}
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setError('');
+          }}
         />
 
         <Button
@@ -550,8 +598,8 @@ export default function ForgotPasswordPage() {
           isLoading={loading}
           variant="primary"
           size="lg"
-          className="w-full rounded-2xl uppercase tracking-wide text-xs font-semibold shadow-lg shadow-forest-700/20 py-3.5 bg-forest-700 hover:bg-forest-800 text-white"
-          rightIcon={<ArrowRight size={18} />}
+          className="w-full"
+          rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
           disabled={loading}
         >
           Send verification code
@@ -559,22 +607,17 @@ export default function ForgotPasswordPage() {
       </form>
 
       <div className="rounded-lg border border-warm-200 bg-ivory-100 px-4 py-3">
-        <p className="flex items-start gap-2 text-[11px] leading-relaxed text-warm-600">
-          <ShieldAlert size={14} className="mt-0.5 shrink-0 text-forest-700" />
-          For your security, the code expires in 5 minutes and can only be used
-          once. Your password stays unchanged until you enter the code and choose a
-          new one.
+        <p className="flex items-start gap-2 text-xs leading-relaxed text-warm-600">
+          <ShieldCheck
+            className="mt-0.5 h-4 w-4 shrink-0 text-forest-700"
+            aria-hidden="true"
+          />
+          The code expires in 5 minutes and can only be used once. Your password
+          stays unchanged until you enter the code and choose a new one.
         </p>
       </div>
 
-      <div className="pt-4 text-center border-t border-warm-100">
-        <Link
-          href="/login"
-          className="text-xs font-semibold text-warm-400 hover:text-charcoal-900 transition-colors uppercase tracking-wide inline-flex items-center gap-2"
-        >
-          <ArrowLeft size={16} /> Back to Sign In
-        </Link>
-      </div>
+      <BackToSignIn />
     </div>
   );
 }

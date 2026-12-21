@@ -433,7 +433,7 @@ export default function SuperAdminSubscriptionsPage() {
                           <Calendar size={14} className="text-muted-foreground" />
                           <div>
                             <p className="text-xs font-bold text-foreground">
-                              {renewal.value ? new Date(renewal.value).toLocaleDateString() : '—'}
+                              {renewal.value ? new Date(renewal.value).toLocaleDateString() : '-'}
                             </p>
                             <p className="text-[10px] font-medium text-muted-foreground">
                               {renewal.label}
@@ -517,7 +517,7 @@ export default function SuperAdminSubscriptionsPage() {
       <Modal
         isOpen={planOpen}
         onClose={() => setPlanOpen(false)}
-        title={planTarget ? `Change Plan — ${planTarget.school.name}` : 'Change Plan'}
+        title={planTarget ? `Change Plan - ${planTarget.school.name}` : 'Change Plan'}
         footerActions={
           <>
             <Button variant="outline" onClick={() => setPlanOpen(false)}>
@@ -539,7 +539,7 @@ export default function SuperAdminSubscriptionsPage() {
                 const pricing = plan.pricing?.find((item: any) => item.isActive) || plan.pricing?.[0];
                 return {
                   value: plan.id,
-                  label: `${plan.name}${pricing ? ` — ${formatAmount(pricing.amountPesewas, pricing.amount)}${INTERVAL_LABELS[pricing.interval] ?? ''}` : ''}`,
+                  label: `${plan.name}${pricing ? ` - ${formatAmount(pricing.amountPesewas, pricing.amount)}${INTERVAL_LABELS[pricing.interval] ?? ''}` : ''}`,
                 };
               })
             )}
@@ -555,7 +555,7 @@ export default function SuperAdminSubscriptionsPage() {
                 onChange={(event) => setPlanForm({ ...planForm, pricingId: event.target.value })}
                 options={tiers.map((pricing: any) => ({
                   value: pricing.id,
-                  label: `${pricing.interval.replace(/_/g, ' ')} — ${formatAmount(pricing.amountPesewas, pricing.amount)}`,
+                  label: `${pricing.interval.replace(/_/g, ' ')} - ${formatAmount(pricing.amountPesewas, pricing.amount)}`,
                 }))}
               />
             );
@@ -576,7 +576,7 @@ export default function SuperAdminSubscriptionsPage() {
       <Modal
         isOpen={statusOpen}
         onClose={() => setStatusOpen(false)}
-        title={statusTarget ? `Subscription Status — ${statusTarget.school.name}` : 'Subscription Status'}
+        title={statusTarget ? `Subscription Status - ${statusTarget.school.name}` : 'Subscription Status'}
         footerActions={
           <>
             <Button variant="outline" onClick={() => setStatusOpen(false)}>

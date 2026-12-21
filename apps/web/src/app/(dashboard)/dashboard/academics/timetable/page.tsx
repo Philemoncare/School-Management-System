@@ -199,14 +199,14 @@ function teacherName(teacher?: TeacherRef | null) {
 }
 
 function formatTimeRange(start?: string | null, end?: string | null) {
-  if (!start && !end) return '—';
-  return `${start ?? '—'}–${end ?? '—'}`;
+  if (!start && !end) return '-';
+  return `${start ?? '-'}-${end ?? '-'}`;
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString();
 }
 
 function asArray<T>(value: unknown): T[] {
@@ -947,7 +947,7 @@ export default function TimetablePage() {
                               <TableCell key={`${slot.key}-${day}`} className="align-top">
                                 {cellEntries.length === 0 ? (
                                   slot.isBreak || !canManage ? (
-                                    <span className="text-xs text-muted-foreground">—</span>
+                                    <span className="text-xs text-muted-foreground">-</span>
                                   ) : (
                                     <Button
                                       variant="ghost"
@@ -1029,7 +1029,7 @@ export default function TimetablePage() {
                           pagedEntries.map((entry) => (
                             <TableRow key={entry.id}>
                               <TableCell className="font-medium text-foreground">
-                                {DAY_NAMES[Number(entry.dayOfWeek)] ?? '—'}
+                                {DAY_NAMES[Number(entry.dayOfWeek)] ?? '-'}
                               </TableCell>
                               <TableCell className="whitespace-nowrap">
                                 {formatTimeRange(entry.startTime, entry.endTime)}
@@ -1040,7 +1040,7 @@ export default function TimetablePage() {
                                 ) : null}
                               </TableCell>
                               <TableCell>
-                                {entry.class?.name ?? '—'}
+                                {entry.class?.name ?? '-'}
                                 {entry.section?.name ? (
                                   <span className="block text-xs text-muted-foreground">
                                     {entry.section.name}
@@ -1048,7 +1048,7 @@ export default function TimetablePage() {
                                 ) : null}
                               </TableCell>
                               <TableCell>
-                                {entry.subject?.name ?? '—'}
+                                {entry.subject?.name ?? '-'}
                                 {entry.subject?.code ? (
                                   <span className="ml-1 text-xs text-muted-foreground">
                                     ({entry.subject.code})
@@ -1057,7 +1057,7 @@ export default function TimetablePage() {
                               </TableCell>
                               <TableCell>{teacherName(entry.teacher)}</TableCell>
                               <TableCell className="text-muted-foreground">
-                                {entry.room?.name ?? '—'}
+                                {entry.room?.name ?? '-'}
                               </TableCell>
                               <TableCell>
                                 <StatusBadge status={entry.status} />
@@ -1164,9 +1164,9 @@ export default function TimetablePage() {
                             periods.map((period) => (
                               <TableRow key={period.id}>
                                 <TableCell className="font-medium text-foreground">
-                                  {period.periodNumber ?? '—'}
+                                  {period.periodNumber ?? '-'}
                                 </TableCell>
-                                <TableCell>{period.name ?? '—'}</TableCell>
+                                <TableCell>{period.name ?? '-'}</TableCell>
                                 <TableCell className="whitespace-nowrap">{period.startTime}</TableCell>
                                 <TableCell className="whitespace-nowrap">{period.endTime}</TableCell>
                                 <TableCell>
@@ -1317,7 +1317,7 @@ export default function TimetablePage() {
                           {teacherName(substitution.substituteTeacher)}
                         </TableCell>
                         <TableCell className="max-w-[220px] text-muted-foreground">
-                          {substitution.reason || '—'}
+                          {substitution.reason || '-'}
                         </TableCell>
                         <TableCell>
                           <StatusBadge status={substitution.status} />
@@ -1403,7 +1403,7 @@ function MetricCard({
     <Card className="p-4">
       <p className="text-overline">{label}</p>
       <p className="mt-1 text-2xl font-semibold text-foreground">
-        {loading && value === undefined ? '…' : value === undefined ? '—' : value}
+        {loading && value === undefined ? '…' : value === undefined ? '-' : value}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
     </Card>
@@ -1727,7 +1727,7 @@ function LessonModal({
             }))}
             helperText={
               form.classId && classSubjectIds && classSubjectIds.length === 0
-                ? 'This class has no subject allocations yet — showing every active subject.'
+                ? 'This class has no subject allocations yet - showing every active subject.'
                 : undefined
             }
             onChange={(event) => setForm({ ...form, subjectId: event.target.value })}
@@ -1774,7 +1774,7 @@ function LessonModal({
               { value: '', label: periods.length ? 'Custom time' : 'No bell schedule' },
               ...periods.map((period) => ({
                 value: period.id,
-                label: `${period.name ?? 'Period'} (${period.startTime}–${period.endTime})`,
+                label: `${period.name ?? 'Period'} (${period.startTime}-${period.endTime})`,
               })),
             ]}
             onChange={(event) => pickPeriod(event.target.value)}
@@ -2197,7 +2197,7 @@ function SubstitutionModal({
                   entry.section?.name ? ` ${entry.section.name}` : ''
                 } · ${entry.subject?.name ?? 'Subject'} · ${DAY_NAMES[Number(entry.dayOfWeek)] ?? ''} ${
                   entry.startTime
-                }–${entry.endTime}`,
+                }-${entry.endTime}`,
                 description: teacherName(entry.teacher),
               }))}
               onChange={(event) => {

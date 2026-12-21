@@ -117,23 +117,23 @@ function money(value: unknown, currency?: string | null) {
     try {
       return new Intl.NumberFormat(undefined, { style: 'currency', currency: code }).format(safe);
     } catch {
-      // Unknown ISO code — fall through to a plain amount.
+      // Unknown ISO code - fall through to a plain amount.
     }
   }
   return safe.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 function formatDateTime(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleString(undefined, {
     year: 'numeric',
     month: 'short',
@@ -533,7 +533,7 @@ export default function FinancePaymentsPage() {
                       {receiptPayment.allocations!.map((allocation) => (
                         <TableRow key={allocation.id}>
                           <TableCell className="font-medium text-foreground">
-                            {allocation.invoice?.invoiceNumber ?? '—'}
+                            {allocation.invoice?.invoiceNumber ?? '-'}
                           </TableCell>
                           <TableCell>
                             <StatusBadge status={allocation.invoice?.status} />

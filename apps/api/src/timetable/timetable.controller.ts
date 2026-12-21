@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, UseGuards, Query } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards, Query } from '@nestjs/common';
 import { TimetableService } from './timetable.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -12,7 +12,8 @@ import {
   CreateTimetableEntryDto,
   CreateTimetableVersionDto,
   CreateSubstitutionDto,
-  CreateCalendarEventDto
+  CreateCalendarEventDto,
+  UpdateCalendarEventDto
 } from './dto/timetable.dto';
 import { EntryStatus } from '@prisma/client';
 import { TeacherAccessService } from '../common/access/teacher-access.service';
@@ -129,5 +130,17 @@ export class TimetableController {
   @Post('calendar')
   createCalendarEvent(@ActiveSchool() schoolId: string, @Body() dto: CreateCalendarEventDto, @CurrentUser() user: any) {
     return this.timetableService.createCalendarEvent(schoolId, dto, user.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR')
+  @Patch('calendar/:id')
+  updateCalendarEvent(@ActiveSchool() schoolId: string, @Param('id') id: string, @Body() dto: UpdateCalendarEventDto, @CurrentUser() user: any) {
+    return this.timetableService.updateCalendarEvent(schoolId, id, dto, user.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR')
+  @Delete('calendar/:id')
+  deleteCalendarEvent(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any) {
+    return this.timetableService.deleteCalendarEvent(schoolId, id, user.id);
   }
 }

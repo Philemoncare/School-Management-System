@@ -2,7 +2,7 @@
  * Arkesel SMS gateway (https://sms.arkesel.com) helpers.
  *
  * Configuration resolution is shared by the transport provider and
- * IntegrationStatusService so both resolve the very same values — the platform
+ * IntegrationStatusService so both resolve the very same values - the platform
  * must never report "SMS is configured" for a configuration the provider would
  * actually refuse to send with. Number normalization is shared with the sign-in
  * code limiter for the same reason: one destination, one canonical form.

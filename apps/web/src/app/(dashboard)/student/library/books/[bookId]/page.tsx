@@ -228,7 +228,7 @@ function DetailRow({ label, value, color = "text-charcoal-900" }: any) {
   return (
     <div className="flex justify-between items-center text-xs">
        <span className="font-bold text-warm-400 uppercase tracking-tight">{label}</span>
-       <span className={`font-semibold ${color}`}>{value || '—'}</span>
+       <span className={`font-semibold ${color}`}>{value || '-'}</span>
     </div>
   );
 }

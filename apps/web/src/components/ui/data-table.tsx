@@ -18,14 +18,14 @@ import { EmptyState } from "./empty-state";
 import { SkeletonTable } from "./loading-state";
 
 /**
- * DataTable — the standard way to present a list of records.
+ * DataTable - the standard way to present a list of records.
  *
  * Handles the parts every list needs and that pages otherwise re-implement:
  * column definition, sorting, search, pagination, loading, empty and error
  * states, a trailing action column, and a stacked layout for narrow screens.
  *
  * Sorting, search and pagination are client-side by default. For server-driven
- * lists pass `pagination` and leave `data` as the current page — the component
+ * lists pass `pagination` and leave `data` as the current page - the component
  * then renders exactly what it is given.
  */
 
@@ -306,7 +306,7 @@ export function DataTable<T>({
                       >
                         {column.cell
                           ? column.cell(row, index)
-                          : String(readValue(row, column) ?? "—")}
+                          : String(readValue(row, column) ?? "-")}
                       </TableCell>
                     ))}
                     {rowActions && (
@@ -347,7 +347,7 @@ export function DataTable<T>({
                           <dd className="min-w-0 text-sm text-foreground">
                             {column.cell
                               ? column.cell(row, index)
-                              : String(readValue(row, column) ?? "—")}
+                              : String(readValue(row, column) ?? "-")}
                           </dd>
                         </div>
                       ))}

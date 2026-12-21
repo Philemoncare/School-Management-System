@@ -10,15 +10,15 @@ The platform separates authentication identity from domain-specific profiles:
 ## 2. API Endpoints Reference
 All user account endpoints are guarded by `JwtAuthGuard` and enforce authoritative server-side validation against `req.user.id`:
 
-- `GET    /api/v1/users/me` — Fetches current authenticated profile along with active school memberships and roles.
-- `PATCH  /api/v1/users/me` — Updates personal information (firstName, lastName, phone).
-- `POST   /api/v1/users/me/password/change` — Verifies current passphrase, performs `argon2id` hashing, updates credentials, and creates security logs.
-- `GET    /api/v1/users/me/preferences` — Retrieves explicit localizations (timezone, language, user interface theme).
-- `PATCH  /api/v1/users/me/preferences` — Persists customized preference key-value objects.
-- `GET    /api/v1/users/me/security/activity` — Provides an audit log of authentication and structural security events.
-- `GET    /api/v1/users/me/sessions` — Lists concurrent active user sessions running the user's passport identity.
-- `DELETE /api/v1/users/me/sessions/:id` — Remote-revokes specific session identifiers, immediately invalidating cookie/bearer access.
-- `POST   /api/v1/users/me/sessions/revoke-others` — Signs out of all concurrent remote clients while preserving the active current session context.
+- `GET    /api/v1/users/me` - Fetches current authenticated profile along with active school memberships and roles.
+- `PATCH  /api/v1/users/me` - Updates personal information (firstName, lastName, phone).
+- `POST   /api/v1/users/me/password/change` - Verifies current passphrase, performs `argon2id` hashing, updates credentials, and creates security logs.
+- `GET    /api/v1/users/me/preferences` - Retrieves explicit localizations (timezone, language, user interface theme).
+- `PATCH  /api/v1/users/me/preferences` - Persists customized preference key-value objects.
+- `GET    /api/v1/users/me/security/activity` - Provides an audit log of authentication and structural security events.
+- `GET    /api/v1/users/me/sessions` - Lists concurrent active user sessions running the user's passport identity.
+- `DELETE /api/v1/users/me/sessions/:id` - Remote-revokes specific session identifiers, immediately invalidating cookie/bearer access.
+- `POST   /api/v1/users/me/sessions/revoke-others` - Signs out of all concurrent remote clients while preserving the active current session context.
 
 ## 3. Persistent User Onboarding Wizard
 Newly registered or invited users go through a multi-step workflow via `/onboarding`:

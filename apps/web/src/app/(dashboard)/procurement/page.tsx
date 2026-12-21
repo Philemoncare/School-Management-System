@@ -191,7 +191,7 @@ export default function ProcurementDashboard() {
                       stats.recentOrders.map((order) => (
                         <TableRow key={order.id}>
                           <TableCell className="font-medium">{order.poNumber}</TableCell>
-                          <TableCell>{order.supplier?.name ?? '—'}</TableCell>
+                          <TableCell>{order.supplier?.name ?? '-'}</TableCell>
                           <TableCell align="right" className="font-medium">
                             {money(order.totalAmount, order.currency ?? schoolCurrency)}
                           </TableCell>

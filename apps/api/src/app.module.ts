@@ -20,6 +20,8 @@ import { AttendanceModule } from "./attendance/attendance.module";
 import { AssessmentsModule } from "./assessments/assessments.module";
 import { GradingModule } from "./grading/grading.module";
 import { ResultsModule } from "./results/results.module";
+import { LessonNotesModule } from "./lesson-notes/lesson-notes.module";
+import { ElectivesModule } from "./electives/electives.module";
 import { IdCardsModule } from "./id-cards/id-cards.module";
 import { FinanceModule } from "./finance/finance.module";
 import { NotificationsModule } from "./notifications/notifications.module";
@@ -75,6 +77,8 @@ import { redisConnectionConfig } from "./redis/redis-connection";
     AssessmentsModule,
     GradingModule,
     ResultsModule,
+    LessonNotesModule,
+    ElectivesModule,
     IdCardsModule,
     FinanceModule,
     NotificationsModule,

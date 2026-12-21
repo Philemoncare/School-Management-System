@@ -75,9 +75,9 @@ export function drawReceipt(doc: any, data: ReceiptPdfData, images: PdfImageSet 
   const rightW = width * 0.38;
   doc.font('Helvetica-Bold').fontSize(12).fillColor(accent).text('PAYMENT RECEIPT', rightX, y, { width: rightW, align: 'right' });
   let rightY = doc.y + 3;
-  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(ink).text(clean(data.receipt?.receiptNumber, '—'), rightX, rightY, { width: rightW, align: 'right' });
+  doc.font('Helvetica-Bold').fontSize(9.5).fillColor(ink).text(clean(data.receipt?.receiptNumber, '-'), rightX, rightY, { width: rightW, align: 'right' });
   rightY = doc.y + 1;
-  doc.font('Helvetica').fontSize(8.5).fillColor(muted).text(`Date ${fmtDate(data.receipt?.paymentDate) || '—'}`, rightX, rightY, { width: rightW, align: 'right' });
+  doc.font('Helvetica').fontSize(8.5).fillColor(muted).text(`Date ${fmtDate(data.receipt?.paymentDate) || '-'}`, rightX, rightY, { width: rightW, align: 'right' });
   rightY = doc.y;
 
   y = Math.max(leftY, rightY) + 16;
@@ -88,14 +88,14 @@ export function drawReceipt(doc: any, data: ReceiptPdfData, images: PdfImageSet 
   const colW = (width - 24) / 2;
   const columns: [string, string][][] = [
     [
-      ['Received from', clean(data.student?.name, '—')],
-      ['Student number', clean(data.student?.studentNumber, '—')],
-      ['Admission number', clean(data.student?.admissionNumber, '—')],
+      ['Received from', clean(data.student?.name, '-')],
+      ['Student number', clean(data.student?.studentNumber, '-')],
+      ['Admission number', clean(data.student?.admissionNumber, '-')],
     ],
     [
-      ['Payment method', titleCase(data.receipt?.paymentMethod) || '—'],
-      ['Payment reference', clean(data.payment?.paymentReference, '—')],
-      ['Payment status', titleCase(data.payment?.status) || '—'],
+      ['Payment method', titleCase(data.receipt?.paymentMethod) || '-'],
+      ['Payment reference', clean(data.payment?.paymentReference, '-')],
+      ['Payment status', titleCase(data.payment?.status) || '-'],
     ],
   ];
 
@@ -145,7 +145,7 @@ export function drawReceipt(doc: any, data: ReceiptPdfData, images: PdfImageSet 
   doc.font('Helvetica-Bold').fontSize(8).fillColor(muted).text('AMOUNT PAID', margin + 16, y + 14, { width: width / 2 - 16, characterSpacing: 0.6 });
   doc.text('PAYMENT DATE', margin + width / 2, y + 14, { width: width / 2 - 16, align: 'right', characterSpacing: 0.6 });
   doc.font('Helvetica-Bold').fontSize(18).fillColor(accent).text(money(data.receipt?.amount, data.receipt?.currency), margin + 16, y + 29, { width: width / 2 - 16 });
-  doc.font('Helvetica').fontSize(11).fillColor(ink).text(fmtDate(data.receipt?.paymentDate) || '—', margin + width / 2, y + 33, { width: width / 2 - 16, align: 'right' });
+  doc.font('Helvetica').fontSize(11).fillColor(ink).text(fmtDate(data.receipt?.paymentDate) || '-', margin + width / 2, y + 33, { width: width / 2 - 16, align: 'right' });
   y += boxHeight + 20;
 
   // Footer sits at a fixed position so the document prints consistently.

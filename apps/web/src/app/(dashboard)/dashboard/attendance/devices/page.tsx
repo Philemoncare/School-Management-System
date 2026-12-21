@@ -678,7 +678,7 @@ export default function FingerprintAttendancePage() {
             </p>
             <p className="mt-1 text-xs font-medium leading-relaxed text-forest-800/80">
               When a student scans on a device, SchooMA updates the same daily record a teacher
-              would mark manually — it never creates a second entry. A fingerprint scan also
+              would mark manually - it never creates a second entry. A fingerprint scan also
               clears an automatic absence and records the clock-in time.
             </p>
             {overview && (
@@ -694,35 +694,35 @@ export default function FingerprintAttendancePage() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
         <StatCard
           label="Devices online"
-          value={overview ? `${overview.devices.online}/${overview.devices.total}` : '—'}
+          value={overview ? `${overview.devices.online}/${overview.devices.total}` : '-'}
           hint="Seen in the last 15 min"
           icon={<Wifi size={18} />}
           tone="text-forest-700 bg-sage-100"
         />
         <StatCard
           label="Enrolled students"
-          value={overview?.enrollments ?? '—'}
+          value={overview?.enrollments ?? '-'}
           hint="Fingerprint mapped"
           icon={<Users size={18} />}
           tone="text-forest-700 bg-sage-100"
         />
         <StatCard
           label="Punches today"
-          value={overview?.todayPunches ?? '—'}
+          value={overview?.todayPunches ?? '-'}
           hint="All devices"
           icon={<Fingerprint size={18} />}
           tone="text-charcoal-700 bg-warm-100"
         />
         <StatCard
           label="Biometric records"
-          value={overview?.todayBiometricRecords ?? '—'}
+          value={overview?.todayBiometricRecords ?? '-'}
           hint="Attendance rows"
           icon={<CheckCircle2 size={18} />}
           tone="text-success-700 bg-success-50"
         />
         <StatCard
           label="Unmatched"
-          value={overview?.unmatchedPunches ?? '—'}
+          value={overview?.unmatchedPunches ?? '-'}
           hint="IDs not mapped"
           icon={<AlertCircle size={18} />}
           tone="text-warning-700 bg-warning-50"
@@ -981,7 +981,7 @@ export default function FingerprintAttendancePage() {
                     </div>
                   </td>
                   <td className="px-5 py-3 text-xs font-semibold text-warm-600">
-                    {punch.device?.name || '—'}
+                    {punch.device?.name || '-'}
                   </td>
                   <td className="px-5 py-3 text-xs font-semibold text-warm-600">
                     {new Date(punch.punchedAt).toLocaleString()}
@@ -1069,7 +1069,7 @@ export default function FingerprintAttendancePage() {
                     {new Date(log.createdAt).toLocaleString()}
                   </td>
                   <td className="px-5 py-3 text-xs font-semibold text-warm-600">
-                    {log.device?.name || '—'}
+                    {log.device?.name || '-'}
                   </td>
                   <td className="px-5 py-3 text-xs font-bold text-charcoal-900">{log.event}</td>
                   <td className="px-5 py-3">
@@ -1090,7 +1090,7 @@ export default function FingerprintAttendancePage() {
                     {log.ignored} ignored · {log.failed} failed
                   </td>
                   <td className="max-w-xs px-5 py-3 text-[11px] font-medium text-warm-500">
-                    {log.message || '—'}
+                    {log.message || '-'}
                     {log.ipAddress ? ` (${log.ipAddress})` : ''}
                   </td>
                 </tr>
@@ -1183,8 +1183,8 @@ export default function FingerprintAttendancePage() {
                   }))
                 }
               >
-                <option value="ACTIVE">Active — accept punches</option>
-                <option value="INACTIVE">Paused — reject punches</option>
+                <option value="ACTIVE">Active - accept punches</option>
+                <option value="INACTIVE">Paused - reject punches</option>
               </Select>
             )}
           </div>
@@ -1384,7 +1384,7 @@ export default function FingerprintAttendancePage() {
                   />
                   <span>
                     Guardian or student consent has been obtained for fingerprint attendance.
-                    SchooMA stores only the device PIN mapping and attendance events — never raw
+                    SchooMA stores only the device PIN mapping and attendance events - never raw
                     fingerprint images. Students may always use manual attendance instead.
                   </span>
                 </label>

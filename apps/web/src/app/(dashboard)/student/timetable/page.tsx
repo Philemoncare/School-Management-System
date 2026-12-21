@@ -98,7 +98,7 @@ function teacherName(teacher?: TimetableEntry['teacher']) {
 function timeRange(entry: TimetableEntry) {
   const start = entry.startTime?.trim();
   const end = entry.endTime?.trim();
-  if (start && end) return `${start} – ${end}`;
+  if (start && end) return `${start} - ${end}`;
   return start || end || NOT_PROVIDED;
 }
 
@@ -315,10 +315,10 @@ export default function StudentTimetable() {
                               )}
                             </TableCell>
                             <TableCell className={isBreak ? 'text-muted-foreground' : undefined}>
-                              {isBreak ? '—' : teacherName(entry.teacher)}
+                              {isBreak ? '-' : teacherName(entry.teacher)}
                             </TableCell>
                             <TableCell className={isBreak ? 'text-muted-foreground' : undefined}>
-                              {isBreak ? '—' : entry.room?.name || NOT_PROVIDED}
+                              {isBreak ? '-' : entry.room?.name || NOT_PROVIDED}
                             </TableCell>
                           </TableRow>
                         );

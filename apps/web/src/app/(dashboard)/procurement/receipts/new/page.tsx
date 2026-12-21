@@ -201,7 +201,7 @@ export default function NewGoodsReceiptPage() {
                     { value: '', label: 'No purchase order (ad-hoc receipt)' },
                     ...orders.map((order) => ({
                       value: order.id,
-                      label: `${order.poNumber} — ${order.supplier?.name ?? 'Supplier'}`,
+                      label: `${order.poNumber} - ${order.supplier?.name ?? 'Supplier'}`,
                     })),
                   ]}
                   onChange={(event) => setPoId(event.target.value)}

@@ -101,7 +101,7 @@ export function statusVariant(status: string | null | undefined): BadgeVariant {
 }
 
 export function humanizeStatus(status: string | null | undefined): string {
-  if (!status) return "—";
+  if (!status) return "-";
   return status
     .trim()
     .replace(/[_-]+/g, " ")

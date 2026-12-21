@@ -64,7 +64,7 @@ function formatDate(value?: string | null) {
 function timeRange(session: ExaminationSession) {
   const start = session.startTime?.trim();
   const end = session.endTime?.trim();
-  if (start && end) return `${start} – ${end}`;
+  if (start && end) return `${start} - ${end}`;
   return start || end || NOT_PROVIDED;
 }
 

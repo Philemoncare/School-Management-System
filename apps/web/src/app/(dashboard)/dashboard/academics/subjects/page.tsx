@@ -295,7 +295,7 @@ export default function SubjectsPage() {
                               Edit
                             </Button>
                           ) : (
-                            <span className="text-sm text-muted-foreground">—</span>
+                            <span className="text-sm text-muted-foreground">-</span>
                           )}
                         </TableCell>
                       </TableRow>
@@ -390,8 +390,11 @@ function SubjectFormModal({
 
   const standardGroups = [
     { key: 'BOTH' as const, label: 'Primary & JHS' },
-    { key: 'PRIMARY' as const, label: 'Primary (Basic 1–6)' },
-    { key: 'JHS' as const, label: 'JHS (Basic 7–9)' },
+    { key: 'PRIMARY' as const, label: 'Primary (Basic 1-6)' },
+    { key: 'JHS' as const, label: 'JHS (Basic 7-9)' },
+    { key: 'SHS' as const, label: 'Senior High School' },
+    { key: 'TVET' as const, label: 'TVET / NVTI' },
+    { key: 'TERTIARY' as const, label: 'Tertiary' },
   ];
 
   function applyTemplate(template: GhanaSubjectTemplate) {
@@ -538,8 +541,9 @@ function SubjectFormModal({
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-foreground">Standard Ghana subjects</p>
                   <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                    Common Primary and JHS subjects from the NaCCA curriculum. Pick one to fill the
-                    form, or add every missing subject at once.
+                    Standard Ghana subjects from the NaCCA curriculum covering Primary, JHS, SHS,
+                    TVET and Tertiary levels. Pick one to fill the form, or add every missing
+                    subject at once.
                   </p>
                 </div>
               </div>

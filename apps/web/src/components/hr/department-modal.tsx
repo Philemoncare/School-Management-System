@@ -320,7 +320,7 @@ export function DepartmentModal({
               <option value="">-- Custom Department (Type Below) --</option>
               {STANDARD_DEPARTMENTS.map((preset) => (
                 <option key={preset.id} value={preset.id}>
-                  {preset.name} ({preset.code}) — {preset.category}
+                  {preset.name} ({preset.code}) - {preset.category}
                 </option>
               ))}
             </select>
@@ -368,7 +368,7 @@ export function DepartmentModal({
             className="rounded-xl border-warm-300 font-mono text-sm font-extrabold tracking-wide uppercase text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:ring-2 focus:ring-forest-600/20"
           />
           <p className="text-[11px] font-medium text-warm-500">
-            Short unique code used in reports, 2–12 characters.
+            Short unique code used in reports, 2-12 characters.
           </p>
         </div>
 

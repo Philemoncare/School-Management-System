@@ -234,7 +234,7 @@ export default function WorkflowDetailPage() {
                     </p>
                     <p className="break-all font-mono text-xs">
                       {value === null || value === undefined
-                        ? '—'
+                        ? '-'
                         : typeof value === 'object'
                           ? JSON.stringify(value, null, 2)
                           : String(value)}
@@ -288,7 +288,7 @@ function TraceRow({ label, value }: { label: string; value?: string | null }) {
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="font-semibold uppercase tracking-wide text-warm-400">{label}</dt>
-      <dd className="break-all font-mono text-warm-700">{value || '—'}</dd>
+      <dd className="break-all font-mono text-warm-700">{value || '-'}</dd>
     </div>
   );
 }

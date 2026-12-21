@@ -240,7 +240,7 @@ export default function SuperAdminDepartmentsPage() {
                           href={department.school?.id ? `/super-admin/schools/${department.school.id}` : '/super-admin/schools'}
                           className="text-xs font-bold text-charcoal-900 hover:text-forest-700"
                         >
-                          {department.school?.name || '—'}
+                          {department.school?.name || '-'}
                         </Link>
                         <p className="font-mono text-[10px] font-bold uppercase text-warm-500">
                           {department.school?.code || ''}

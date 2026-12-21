@@ -22,6 +22,7 @@ export class ResourceAuthorizationService {
       const isAssigned = await this.prisma.teacherAssignment.count({
         where: {
           teacher: { userId: context.userId },
+          status: 'ACTIVE',
           section: { enrollments: { some: { studentId } } },
         },
       });

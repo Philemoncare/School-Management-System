@@ -152,7 +152,7 @@ export default function AccountantPaymentsPage() {
                               <Eye size={14} /> Invoice
                             </Link>
                           ) : (
-                            <span className="text-xs text-warm-400">—</span>
+                            <span className="text-xs text-warm-400">-</span>
                           )}
                        </div>
                     </td>

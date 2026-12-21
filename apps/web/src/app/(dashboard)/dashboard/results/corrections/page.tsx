@@ -70,9 +70,9 @@ function personName(person?: { firstName?: string | null; lastName?: string | nu
 }
 
 function formatDateTime(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString();
 }
 
 export default function ResultCorrectionsPage() {
@@ -172,9 +172,9 @@ export default function ResultCorrectionsPage() {
     () =>
       results.map((result) => ({
         value: result.id,
-        label: `${personName(result.student)} (${result.student?.studentNumber || 'no number'}) — ${
+        label: `${personName(result.student)} (${result.student?.studentNumber || 'no number'}) - ${
           result.subject?.name || 'Subject'
-        } — ${Number(result.percentage ?? 0).toFixed(1)}%`,
+        } - ${Number(result.percentage ?? 0).toFixed(1)}%`,
         description: [result.class?.name, result.term?.name].filter(Boolean).join(' · ') || undefined,
       })),
     [results],
@@ -313,11 +313,11 @@ export default function ResultCorrectionsPage() {
                 <div>
                   <p className="text-overline">Student</p>
                   <p className="text-sm font-medium text-foreground">{personName(selectedResult.student)}</p>
-                  <p className="text-xs text-muted-foreground">{selectedResult.student?.studentNumber || '—'}</p>
+                  <p className="text-xs text-muted-foreground">{selectedResult.student?.studentNumber || '-'}</p>
                 </div>
                 <div>
                   <p className="text-overline">Subject</p>
-                  <p className="text-sm font-medium text-foreground">{selectedResult.subject?.name || '—'}</p>
+                  <p className="text-sm font-medium text-foreground">{selectedResult.subject?.name || '-'}</p>
                   <p className="text-xs text-muted-foreground">{selectedResult.class?.name || 'No class'}</p>
                 </div>
                 <div>
@@ -459,7 +459,7 @@ export default function ResultCorrectionsPage() {
                           <span className="block text-xs text-muted-foreground">
                             {[request.subjectResult?.class?.name, request.subjectResult?.term?.name, request.subjectResult?.academicYear?.name]
                               .filter(Boolean)
-                              .join(' · ') || '—'}
+                              .join(' · ') || '-'}
                           </span>
                         </TableCell>
                         <TableCell align="right">

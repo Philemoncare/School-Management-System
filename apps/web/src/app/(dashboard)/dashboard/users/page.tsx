@@ -520,7 +520,7 @@ export default function SchoolUsersPage() {
                                     </Button>
                                   </div>
                                 ) : (
-                                  <span className="text-sm text-muted-foreground">—</span>
+                                  <span className="text-sm text-muted-foreground">-</span>
                                 )}
                               </TableCell>
                             </TableRow>
@@ -586,7 +586,7 @@ export default function SchoolUsersPage() {
                                   {invitation.email}
                                 </TableCell>
                                 <TableCell>
-                                  <Badge variant="neutral">{invitation.role?.name ?? '—'}</Badge>
+                                  <Badge variant="neutral">{invitation.role?.name ?? '-'}</Badge>
                                 </TableCell>
                                 <TableCell>
                                   <StatusBadge status={invitation.status} />
@@ -623,7 +623,7 @@ export default function SchoolUsersPage() {
                                       </Button>
                                     </div>
                                   ) : (
-                                    <span className="text-sm text-muted-foreground">—</span>
+                                    <span className="text-sm text-muted-foreground">-</span>
                                   )}
                                 </TableCell>
                               </TableRow>

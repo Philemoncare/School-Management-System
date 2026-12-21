@@ -389,32 +389,32 @@ export default function CommunicationsDashboard() {
                         <div className="flex items-baseline justify-between gap-3">
                           <span className="text-sm text-muted-foreground">Credits available</span>
                           <span className="text-lg font-semibold text-foreground">
-                            {smsBalance === null ? '—' : smsBalance.toLocaleString()}
+                            {smsBalance === null ? '-' : smsBalance.toLocaleString()}
                           </span>
                         </div>
                         <dl className="grid grid-cols-2 gap-3 text-sm">
                           <div className="rounded-surface border border-border p-3">
                             <dt className="text-xs text-muted-foreground">Sent</dt>
                             <dd className="mt-1 font-medium text-foreground">
-                              {smsUsage ? smsUsage.total.toLocaleString() : '—'}
+                              {smsUsage ? smsUsage.total.toLocaleString() : '-'}
                             </dd>
                           </div>
                           <div className="rounded-surface border border-border p-3">
                             <dt className="text-xs text-muted-foreground">Delivered</dt>
                             <dd className="mt-1 font-medium text-foreground">
-                              {smsUsage ? smsUsage.delivered.toLocaleString() : '—'}
+                              {smsUsage ? smsUsage.delivered.toLocaleString() : '-'}
                             </dd>
                           </div>
                           <div className="rounded-surface border border-border p-3">
                             <dt className="text-xs text-muted-foreground">Failed</dt>
                             <dd className="mt-1 font-medium text-foreground">
-                              {smsUsage ? smsUsage.failed.toLocaleString() : '—'}
+                              {smsUsage ? smsUsage.failed.toLocaleString() : '-'}
                             </dd>
                           </div>
                           <div className="rounded-surface border border-border p-3">
                             <dt className="text-xs text-muted-foreground">Credits used</dt>
                             <dd className="mt-1 font-medium text-foreground">
-                              {smsUsage ? smsUsage.creditsUsed.toLocaleString() : '—'}
+                              {smsUsage ? smsUsage.creditsUsed.toLocaleString() : '-'}
                             </dd>
                           </div>
                         </dl>

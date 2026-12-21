@@ -118,7 +118,7 @@ export default function FeatureSettings() {
               <div className="flex items-center gap-2">
                 <Info size={16} className="text-warm-400 shrink-0" />
                 <span className="text-xs text-warm-500">
-                  {feature.isEnabled ? 'Available to your school' : 'Not available — contact SchooMA support'}
+                  {feature.isEnabled ? 'Available to your school' : 'Not available - contact SchooMA support'}
                 </span>
               </div>
             </div>

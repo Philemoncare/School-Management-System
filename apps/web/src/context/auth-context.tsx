@@ -21,8 +21,23 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const PUBLIC_ROUTES = ['/', '/login', '/register-school', '/forgot-password', '/reset-password', '/verify-email', '/register'];
-const PUBLIC_PREFIXES = ['/verify/student-card'];
+const PUBLIC_ROUTES = [
+  '/',
+  '/login',
+  '/register-school',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+  '/register',
+  '/terms',
+  '/privacy',
+  '/invite/accept',
+];
+const PUBLIC_PREFIXES = [
+  '/verify/student-card',
+  '/admissions/apply',
+  '/performance/view',
+];
 
 function isPublicRoute(pathname: string) {
   return PUBLIC_ROUTES.includes(pathname) || PUBLIC_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));

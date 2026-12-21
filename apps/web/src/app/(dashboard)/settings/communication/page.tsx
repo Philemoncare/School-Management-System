@@ -215,7 +215,7 @@ export default function CommunicationConfigPage() {
               <div className="p-3 rounded-lg border border-warm-200 bg-ivory-50">
                 <p className="text-[10px] font-bold uppercase text-warm-500">School</p>
                 <p className="text-sm font-medium text-charcoal-900 mt-1">
-                  {balance?.schoolName || '—'}
+                  {balance?.schoolName || '-'}
                 </p>
               </div>
               <div className="p-3 rounded-lg border border-warm-200 bg-ivory-50">
@@ -260,7 +260,7 @@ export default function CommunicationConfigPage() {
               <div className="p-3 rounded-lg border border-warm-200 bg-ivory-50">
                 <p className="text-[10px] font-bold uppercase text-warm-500">Approved sender ID</p>
                 <p className="text-sm font-semibold text-charcoal-900 mt-1">
-                  {identity.approvedSenderId || '—'}
+                  {identity.approvedSenderId || '-'}
                 </p>
               </div>
               <div className="p-3 rounded-lg border border-warm-200 bg-ivory-50">
@@ -273,7 +273,7 @@ export default function CommunicationConfigPage() {
               <div className="p-3 rounded-lg border border-warm-200 bg-ivory-50">
                 <p className="text-[10px] font-bold uppercase text-warm-500">Requested</p>
                 <p className="text-sm font-medium text-charcoal-900 mt-1">
-                  {identity.requestedSenderId || '—'}
+                  {identity.requestedSenderId || '-'}
                 </p>
               </div>
             </div>
@@ -442,7 +442,7 @@ export default function CommunicationConfigPage() {
                       <p className="text-xs text-warm-500 truncate">{message.preview}</p>
                     </td>
                     <td className="py-2 pr-4 text-xs font-semibold">
-                      {message.senderId || '—'}
+                      {message.senderId || '-'}
                     </td>
                     <td className="py-2 pr-4">
                       <span className="inline-flex items-center gap-1 text-xs">
@@ -456,9 +456,9 @@ export default function CommunicationConfigPage() {
                         {message.status}
                       </span>
                     </td>
-                    <td className="py-2 pr-4 text-xs">{message.credits ?? '—'}</td>
+                    <td className="py-2 pr-4 text-xs">{message.credits ?? '-'}</td>
                     <td className="py-2 text-xs text-warm-500">
-                      {message.createdAt ? new Date(message.createdAt).toLocaleString() : '—'}
+                      {message.createdAt ? new Date(message.createdAt).toLocaleString() : '-'}
                     </td>
                   </tr>
                 ))}

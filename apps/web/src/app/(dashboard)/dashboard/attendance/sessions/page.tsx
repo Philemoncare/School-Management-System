@@ -282,7 +282,7 @@ export default function AttendanceSessionsPage() {
                       <TableRow key={session.id}>
                         <TableCell className="whitespace-nowrap">{formatDateOnly(session.date)}</TableCell>
                         <TableCell>
-                          {session.class?.name ?? '—'}
+                          {session.class?.name ?? '-'}
                           {session.section?.name ? ` · ${session.section.name}` : ''}
                         </TableCell>
                         <TableCell>{session.subject?.name ?? 'General roll call'}</TableCell>
@@ -292,7 +292,7 @@ export default function AttendanceSessionsPage() {
                             : 'Not assigned'}
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground">
-                          {session.academicYear?.name ?? '—'}
+                          {session.academicYear?.name ?? '-'}
                           {session.term?.name ? ` · ${session.term.name}` : ''}
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground">{session.sessionType}</TableCell>
@@ -660,7 +660,7 @@ function CreateSessionModal({
               ]}
               helperText={
                 form.classId && classSubjectIds && classSubjectIds.length === 0
-                  ? 'This class has no assigned subjects yet — showing all active subjects.'
+                  ? 'This class has no assigned subjects yet - showing all active subjects.'
                   : undefined
               }
               onChange={(event) => setForm({ ...form, subjectId: event.target.value })}

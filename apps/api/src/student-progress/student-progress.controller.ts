@@ -7,6 +7,14 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ActiveSchool } from '../auth/decorators/active-school.decorator';
 import { TeacherAccessService } from '../common/access/teacher-access.service';
+import {
+  CreateFeedbackDto,
+  UpdateFeedbackDto,
+  CreateAchievementDto,
+  UpdateAchievementDto,
+  CreateResourceDto,
+  UpdateResourceDto,
+} from './dto/student-progress.dto';
 
 @Controller('student-progress')
 @UseGuards(JwtAuthGuard, RolesGuard, TenantGuard)
@@ -57,7 +65,7 @@ export class StudentProgressController {
     @CurrentUser() user: any,
     @ActiveSchool() schoolId: string,
     @Param('studentId') studentId: string,
-    @Body() dto: any,
+    @Body() dto: CreateFeedbackDto,
   ) {
     const { scope, context } = await this.actor(schoolId, user);
     await this.teacherAccess.assertStudentAccess(schoolId, scope, studentId);
@@ -69,7 +77,7 @@ export class StudentProgressController {
     @CurrentUser() user: any,
     @ActiveSchool() schoolId: string,
     @Param('feedbackId') feedbackId: string,
-    @Body() dto: any,
+    @Body() dto: UpdateFeedbackDto,
   ) {
     const { context } = await this.actor(schoolId, user);
     return this.progress.updateFeedback(schoolId, feedbackId, context, dto);
@@ -90,7 +98,7 @@ export class StudentProgressController {
     @CurrentUser() user: any,
     @ActiveSchool() schoolId: string,
     @Param('studentId') studentId: string,
-    @Body() dto: any,
+    @Body() dto: CreateAchievementDto,
   ) {
     const { scope } = await this.actor(schoolId, user);
     await this.teacherAccess.assertStudentAccess(schoolId, scope, studentId);
@@ -103,7 +111,7 @@ export class StudentProgressController {
     @ActiveSchool() schoolId: string,
     @Param('studentId') studentId: string,
     @Param('achievementId') achievementId: string,
-    @Body() dto: any,
+    @Body() dto: UpdateAchievementDto,
   ) {
     const { scope } = await this.actor(schoolId, user);
     await this.teacherAccess.assertStudentAccess(schoolId, scope, studentId);
@@ -142,7 +150,7 @@ export class StudentProgressController {
   async createResource(
     @CurrentUser() user: any,
     @ActiveSchool() schoolId: string,
-    @Body() dto: any,
+    @Body() dto: CreateResourceDto,
   ) {
     const { scope, context } = await this.actor(schoolId, user);
     if (!scope.isManager && !scope.unrestricted) {
@@ -163,7 +171,7 @@ export class StudentProgressController {
     @CurrentUser() user: any,
     @ActiveSchool() schoolId: string,
     @Param('resourceId') resourceId: string,
-    @Body() dto: any,
+    @Body() dto: UpdateResourceDto,
   ) {
     const { context } = await this.actor(schoolId, user);
     return this.progress.updateResource(schoolId, resourceId, context, dto);

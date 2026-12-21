@@ -1024,13 +1024,28 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
     expect(listedIds).toContain(exam.id);
     expect(listedIds).not.toContain(otherAssessment.id);
 
+    // An entry for a student outside the assessment's class/section must
+    // reject the whole sheet rather than silently dropping that row.
+    const unmatchedBulk = await teacherA1
+      .post(`/assessments/${quiz.id}/bulk-mark`)
+      .send({
+        scores: [
+          { studentId: ama.student.id, rawScore: 18 },
+          { studentId: kweku.student.id, rawScore: 10 },
+        ],
+      });
+    expect(unmatchedBulk.status).toBe(400);
+    expect(unmatchedBulk.body.message).toMatch(/No active enrollment matches/i);
+    expect(
+      await prisma.studentAssessmentScore.count({ where: { assessmentId: quiz.id } }),
+    ).toBe(0);
+
     const quizBulk = await teacherA1
       .post(`/assessments/${quiz.id}/bulk-mark`)
       .send({
         scores: [
           { studentId: ama.student.id, rawScore: 18 },
           { studentId: kofi.student.id, rawScore: 14 },
-          { studentId: kweku.student.id, rawScore: 10 },
         ],
       });
     expect(quizBulk.status).toBe(201);
@@ -1095,6 +1110,12 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
     expect(quizPublish.status).toBe(201);
     expect(quizPublish.body.status).toBe('PUBLISHED');
 
+    const examReview = await adminA
+      .patch(`/assessments/${exam.id}/status`)
+      .send({ status: 'UNDER_REVIEW' });
+    expect(examReview.status).toBe(200);
+    expect(examReview.body.status).toBe('UNDER_REVIEW');
+
     const examApprove = await adminA
       .patch(`/assessments/${exam.id}/status`)
       .send({ status: 'APPROVED' });
@@ -1119,10 +1140,10 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
     expect(auditActions).toEqual(
       expect.arrayContaining([
         'SCORES_BULK_ENTERED',
-        'ASSESSMENT_STATUS_SUBMITTED',
-        'ASSESSMENT_STATUS_UNDER_REVIEW',
-        'ASSESSMENT_STATUS_APPROVED',
-        'ASSESSMENT_STATUS_PUBLISHED',
+        'ASSESSMENT_SUBMITTED',
+        'ASSESSMENT_REVIEW_STARTED',
+        'ASSESSMENT_APPROVED',
+        'ASSESSMENT_PUBLISHED',
       ]),
     );
 
@@ -1142,6 +1163,40 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
     expect(calcRes.status).toBe(201);
     expect(calcRes.body.message).toMatch(/Results calculated for 2 students/);
 
+    // Results must pass the explicit workflow: submit → review → approve →
+    // publish. Publishing directly from CALCULATED is refused.
+    const prematurePublish = await adminA.post('/results/publish').send({
+      classId: classA.id,
+      academicYearId: yearA.id,
+      termId: termA.id,
+    });
+    expect(prematurePublish.status).toBe(201);
+    expect(prematurePublish.body.published).toBe(0);
+
+    const submitRes = await adminA.post('/results/workflow/submit').send({
+      classId: classA.id,
+      academicYearId: yearA.id,
+      termId: termA.id,
+    });
+    expect(submitRes.status).toBe(201);
+    expect(submitRes.body.subjectResults).toBe(2);
+
+    const reviewRes = await adminA.post('/results/workflow/review').send({
+      classId: classA.id,
+      academicYearId: yearA.id,
+      termId: termA.id,
+    });
+    expect(reviewRes.status).toBe(201);
+    expect(reviewRes.body.subjectResults).toBe(2);
+
+    const approveRes = await adminA.post('/results/workflow/approve').send({
+      classId: classA.id,
+      academicYearId: yearA.id,
+      termId: termA.id,
+    });
+    expect(approveRes.status).toBe(201);
+    expect(approveRes.body.subjectResults).toBe(2);
+
     const publishRes = await adminA.post('/results/publish').send({
       classId: classA.id,
       academicYearId: yearA.id,
@@ -1149,6 +1204,7 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
     });
     expect(publishRes.status).toBe(201);
     expect(publishRes.body.message).toMatch(/published/i);
+    expect(publishRes.body.published).toBe(4);
 
     const amaOverall = await prisma.overallResult.findFirst({
       where: {
@@ -1159,7 +1215,7 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
       },
     });
     expect(amaOverall).toBeTruthy();
-    expect(amaOverall.averagePercentage).toBeCloseTo(85.2, 2);
+    expect(amaOverall.averagePercentage).toBeCloseTo(86, 2);
     expect(amaOverall.position).toBe(1);
     expect(amaOverall.totalStudents).toBe(2);
     expect(amaOverall.status).toBe('PUBLISHED');
@@ -1172,7 +1228,7 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
         termId: termA.id,
       },
     });
-    expect(kofiOverall.averagePercentage).toBeCloseTo(67, 2);
+    expect(kofiOverall.averagePercentage).toBeCloseTo(67.5, 2);
     expect(kofiOverall.position).toBe(2);
     expect(kofiOverall.totalStudents).toBe(2);
     expect(kofiOverall.status).toBe('PUBLISHED');
@@ -1188,7 +1244,7 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
     });
     expect(amaSubject.grade).toBe('A');
     expect(amaSubject.gradePoint).toBe(4);
-    expect(amaSubject.percentage).toBeCloseTo(85.2, 2);
+    expect(amaSubject.percentage).toBeCloseTo(86, 2);
     expect(amaSubject.status).toBe('PUBLISHED');
 
     const templateRes = await adminA
@@ -1234,8 +1290,8 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
     expect(preview.body.sectionName).toBe('Gold');
     expect(preview.body.classTeacherName).toBe('Kwame Mensah');
     expect(preview.body.headTeacherName).toBe('Dr. Ama Mensah');
-    expect(preview.body.averagePercentage).toBeCloseTo(85.2, 2);
-    expect(preview.body.overallScore).toBeCloseTo(85.2, 2);
+    expect(preview.body.averagePercentage).toBeCloseTo(86, 2);
+    expect(preview.body.overallScore).toBeCloseTo(86, 2);
     expect(preview.body.gpa).toBeCloseTo(4, 2);
     expect(preview.body.rank).toBe(1);
     expect(preview.body.totalStudents).toBe(2);
@@ -1252,8 +1308,8 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
       grade: 'A',
       gradePoint: 4,
     });
-    expect(preview.body.subjectSnapshots[0].score).toBeCloseTo(85.2, 2);
-    expect(preview.body.subjectSnapshots[0].totalScore).toBeCloseTo(85.2, 2);
+    expect(preview.body.subjectSnapshots[0].score).toBeCloseTo(86, 2);
+    expect(preview.body.subjectSnapshots[0].totalScore).toBeCloseTo(86, 2);
 
     const teacherPreview = await teacherA1.get(
       `/results/report-cards/preview?studentId=${ama.student.id}&academicYearId=${yearA.id}&termId=${termA.id}`,
@@ -1294,7 +1350,7 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
     expect(amaCard.student.studentNumber).toBe(ama.student.studentNumber);
     expect(amaCard.classId).toBe(classA.id);
     expect(amaCard.rank).toBe(1);
-    expect(amaCard.averagePercentage).toBeCloseTo(85.2, 2);
+    expect(amaCard.averagePercentage).toBeCloseTo(86, 2);
     expect(amaCard.gpa).toBeCloseTo(4, 2);
     expect(amaCard.classTeacherName).toBe('Kwame Mensah');
     expect(amaCard.headTeacherName).toBe('Dr. Ama Mensah');
@@ -1333,11 +1389,11 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
       gradePoint: 4,
     });
     expect(amaSnapshot.subject.name).toBe('Mathematics');
-    expect(amaSnapshot.score).toBeCloseTo(85.2, 2);
-    expect(amaSnapshot.totalScore).toBeCloseTo(85.2, 2);
+    expect(amaSnapshot.score).toBeCloseTo(86, 2);
+    expect(amaSnapshot.totalScore).toBeCloseTo(86, 2);
 
     expect(kofiCard.rank).toBe(2);
-    expect(kofiCard.averagePercentage).toBeCloseTo(67, 2);
+    expect(kofiCard.averagePercentage).toBeCloseTo(67.5, 2);
     expect(kofiCard.promotionStatus).toBe('NOT PROMOTED');
     expect(kofiCard.subjectSnapshots[0].classExerciseScore).toBe(70);
     expect(kofiCard.subjectSnapshots[0].examScore).toBe(65);
@@ -1880,10 +1936,14 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
         'TEACHER_TASK_UPDATED',
         'ASSESSMENT_CREATED',
         'SCORES_BULK_ENTERED',
-        'ASSESSMENT_STATUS_SUBMITTED',
-        'ASSESSMENT_STATUS_UNDER_REVIEW',
-        'ASSESSMENT_STATUS_APPROVED',
-        'ASSESSMENT_STATUS_PUBLISHED',
+        'ASSESSMENT_SUBMITTED',
+        'ASSESSMENT_REVIEW_STARTED',
+        'ASSESSMENT_APPROVED',
+        'ASSESSMENT_PUBLISHED',
+        'RESULTS_SUBMITTED',
+        'RESULTS_UNDER_REVIEW',
+        'RESULTS_APPROVED',
+        'RESULTS_PUBLISHED',
         'REPORT_CARD_TEMPLATE_UPDATED',
         'REPORT_CARDS_GENERATED',
         'REPORT_CARD_UPDATED',
@@ -1895,6 +1955,438 @@ describe('Teacher Access, Unique Phones, Report Cards & ID Cards (Integration)',
         'ID_CARD_REVOKED',
       ]),
     );
+  });
+
+  it('11. hardens CA/result/report-card workflows: creation status, year/term scope, section isolation, absent CA resolution and remark scope', async () => {
+    const { adminA, teacherA1, teacherA2 } = state.clients;
+    const { yearA, termA, classA, classOther, secA, secOther, mathA, quizTypeA } = state.academic;
+    const { ama, kofi, kweku } = state.students;
+    const { schoolA } = state;
+
+    // A second term in the same year and a separate academic year let us prove
+    // that teacher assignments are enforced per year/term, not just per section.
+    const termA2 = await prisma.term.create({
+      data: {
+        academicYearId: yearA.id,
+        name: 'Term 2',
+        code: 'T2',
+        sequence: 2,
+        startDate: new Date('2026-01-10'),
+        endDate: new Date('2026-04-05'),
+        status: 'ACTIVE',
+      },
+    });
+    const yearA2 = await prisma.academicYear.create({
+      data: {
+        schoolId: schoolA.id,
+        name: '2026/2027 Academic Year',
+        code: `2026-2027-${stamp7}`,
+        startDate: new Date('2026-09-01'),
+        endDate: new Date('2027-07-31'),
+        isCurrent: false,
+        status: 'ACTIVE',
+      },
+    });
+
+    const baseAssessment = {
+      academicYearId: yearA.id,
+      termId: termA.id,
+      assessmentTypeId: quizTypeA.id,
+      classId: classA.id,
+      sectionId: secA.id,
+      subjectId: mathA.id,
+      totalMarks: 20,
+    };
+
+    // Teachers cannot create an assessment already in an approved/published
+    // workflow state, and managers cannot skip straight to published either.
+    const teacherApproved = await teacherA1.post('/assessments').send({
+      ...baseAssessment,
+      name: 'Status Bypass By Teacher',
+      code: `SB-T-${unique}`,
+      status: 'APPROVED',
+    });
+    expect(teacherApproved.status).toBe(403);
+
+    const adminPublished = await adminA.post('/assessments').send({
+      ...baseAssessment,
+      name: 'Status Bypass By Admin',
+      code: `SB-A-${unique}`,
+      status: 'PUBLISHED',
+    });
+    expect(adminPublished.status).toBe(400);
+
+    const adminOpen = await adminA.post('/assessments').send({
+      ...baseAssessment,
+      name: 'Open Assessment',
+      code: `SB-O-${unique}`,
+      status: 'OPEN',
+    });
+    expect(adminOpen.status).toBe(201);
+    expect(adminOpen.body.status).toBe('OPEN');
+
+    // Teacher assignment for yearA/termA only: other terms and years are out of scope.
+    const teacherOtherTerm = await teacherA1.post('/assessments').send({
+      ...baseAssessment,
+      termId: termA2.id,
+      name: 'Other Term Assessment',
+      code: `OT-T-${unique}`,
+    });
+    expect(teacherOtherTerm.status).toBe(403);
+
+    const teacherOtherYear = await teacherA1.post('/assessments').send({
+      ...baseAssessment,
+      academicYearId: yearA2.id,
+      termId: undefined,
+      name: 'Other Year Assessment',
+      code: `OY-T-${unique}`,
+    });
+    expect(teacherOtherYear.status).toBe(403);
+
+    // Scores entered through the API enforce the same year/term scope.
+    const term2AssessmentForScope = await prisma.assessment.create({
+      data: {
+        schoolId: schoolA.id,
+        academicYearId: yearA.id,
+        termId: termA2.id,
+        assessmentTypeId: quizTypeA.id,
+        name: 'Term 2 Scope Check',
+        code: `T2S-${unique}`,
+        classId: classA.id,
+        sectionId: secA.id,
+        subjectId: mathA.id,
+        totalMarks: 20,
+        status: 'OPEN',
+      },
+    });
+    const teacherOtherTermScores = await teacherA1
+      .post(`/assessments/${term2AssessmentForScope.id}/bulk-mark`)
+      .send({ scores: [{ studentId: ama.student.id, rawScore: 10 }] });
+    expect(teacherOtherTermScores.status).toBe(403);
+
+    // CA compilation: ABSENT/EXCUSED/EXEMPTED entries are explicitly resolved
+    // (COMPLETE) but never counted as zero in the weighted CA percentage.
+    // Use a dedicated subject so earlier published assessments in this shared
+    // fixture don't leak into the compilation for this test.
+    const caSubject = await prisma.subject.create({
+      data: { schoolId: schoolA.id, name: `Science ${unique}`, code: `SCI-${stamp7}` },
+    });
+    await prisma.classSubject.create({
+      data: { schoolId: schoolA.id, classId: classA.id, subjectId: caSubject.id },
+    });
+    await prisma.teacherAssignment.create({
+      data: {
+        teacherId: state.teachers.teacherA1.id,
+        subjectId: caSubject.id,
+        sectionId: secA.id,
+        academicYearId: yearA.id,
+        termId: termA.id,
+        designation: 'SUBJECT_TEACHER',
+        status: 'ACTIVE',
+      },
+    });
+    const caAbsent = await prisma.assessment.create({
+      data: {
+        schoolId: schoolA.id,
+        academicYearId: yearA.id,
+        termId: termA.id,
+        assessmentTypeId: quizTypeA.id,
+        name: 'CA Absence Check',
+        code: `CA-AB-${unique}`,
+        classId: classA.id,
+        sectionId: secA.id,
+        subjectId: caSubject.id,
+        totalMarks: 10,
+        weight: 1,
+        status: 'PUBLISHED',
+        createdBy: state.users.adminA.id,
+      },
+    });
+    const caNumeric = await prisma.assessment.create({
+      data: {
+        schoolId: schoolA.id,
+        academicYearId: yearA.id,
+        termId: termA.id,
+        assessmentTypeId: quizTypeA.id,
+        name: 'CA Numeric Check',
+        code: `CA-NM-${unique}`,
+        classId: classA.id,
+        sectionId: secA.id,
+        subjectId: caSubject.id,
+        totalMarks: 20,
+        weight: 1,
+        status: 'PUBLISHED',
+        createdBy: state.users.adminA.id,
+      },
+    });
+    await prisma.studentAssessmentScore.createMany({
+      data: [
+        {
+          schoolId: schoolA.id,
+          assessmentId: caAbsent.id,
+          studentId: ama.student.id,
+          enrollmentId: ama.enrollment.id,
+          rawScore: null,
+          maximumScore: 10,
+          percentage: null,
+          status: 'ABSENT',
+          enteredBy: state.users.teacherA1.id,
+          enteredAt: new Date(),
+        },
+        {
+          schoolId: schoolA.id,
+          assessmentId: caNumeric.id,
+          studentId: ama.student.id,
+          enrollmentId: ama.enrollment.id,
+          rawScore: 18,
+          maximumScore: 20,
+          percentage: 90,
+          status: 'SUBMITTED',
+          enteredBy: state.users.teacherA1.id,
+          enteredAt: new Date(),
+        },
+        {
+          schoolId: schoolA.id,
+          assessmentId: caNumeric.id,
+          studentId: kofi.student.id,
+          enrollmentId: kofi.enrollment.id,
+          rawScore: 14,
+          maximumScore: 20,
+          percentage: 70,
+          status: 'SUBMITTED',
+          enteredBy: state.users.teacherA1.id,
+          enteredAt: new Date(),
+        },
+      ],
+    });
+
+    const caRes = await teacherA1.get(
+      `/assessments/ca-compilation?academicYearId=${yearA.id}&termId=${termA.id}&classId=${classA.id}&sectionId=${secA.id}&subjectId=${caSubject.id}`,
+    );
+    expect(caRes.status).toBe(200);
+    const amaCa = caRes.body.students.find((s: any) => s.studentId === ama.student.id);
+    const kofiCa = caRes.body.students.find((s: any) => s.studentId === kofi.student.id);
+    expect(amaCa.summary.completionStatus).toBe('COMPLETE');
+    expect(amaCa.summary.completed).toBe(1);
+    expect(amaCa.summary.absent).toBe(1);
+    expect(amaCa.summary.missing).toBe(0);
+    expect(amaCa.summary.caPercentage).toBe(90);
+    expect(kofiCa.summary.completionStatus).toBe('INCOMPLETE');
+    expect(kofiCa.summary.completed).toBe(1);
+    expect(kofiCa.summary.missing).toBe(1);
+    expect(kofiCa.summary.caPercentage).toBe(70);
+
+    const caOtherTerm = await teacherA1.get(
+      `/assessments/ca-compilation?academicYearId=${yearA.id}&termId=${termA2.id}&classId=${classA.id}&subjectId=${caSubject.id}`,
+    );
+    expect(caOtherTerm.status).toBe(403);
+    const caOtherClass = await teacherA1.get(
+      `/assessments/ca-compilation?academicYearId=${yearA.id}&termId=${termA.id}&classId=${classOther.id}&subjectId=${caSubject.id}`,
+    );
+    expect(caOtherClass.status).toBe(403);
+
+    // Result calculation must only include assessments for the student's
+    // section (plus class-wide assessments), never another section's papers.
+    const secA2 = await prisma.section.create({
+      data: { classId: classA.id, name: 'Silver', code: 'B' },
+    });
+    const makeTerm2Student = async (
+      firstName: string,
+      studentNumber: string,
+      sectionId: string,
+    ) => {
+      const student = await prisma.student.create({
+        data: {
+          schoolId: schoolA.id,
+          firstName,
+          lastName: 'TermTwo',
+          studentNumber,
+          admissionDate: new Date('2024-09-01'),
+          dateOfBirth: new Date('2013-06-11'),
+          status: 'ACTIVE',
+        },
+      });
+      const enrollment = await prisma.enrollment.create({
+        data: {
+          schoolId: schoolA.id,
+          studentId: student.id,
+          academicYearId: yearA.id,
+          termId: termA2.id,
+          classId: classA.id,
+          sectionId,
+          status: 'ACTIVE',
+        },
+      });
+      return { student, enrollment };
+    };
+    const t2A = await makeTerm2Student('Adjoa', `STU-A5-${unique}`, secA.id);
+    const abena = await makeTerm2Student('Abena', `STU-A6-${unique}`, secA2.id);
+
+    const makePublished = async (
+      code: string,
+      sectionId: string | null,
+      totalMarks: number,
+    ) =>
+      prisma.assessment.create({
+        data: {
+          schoolId: schoolA.id,
+          academicYearId: yearA.id,
+          termId: termA2.id,
+          assessmentTypeId: quizTypeA.id,
+          name: `Term 2 ${code}`,
+          code,
+          classId: classA.id,
+          sectionId,
+          subjectId: mathA.id,
+          totalMarks,
+          weight: 1,
+          status: 'PUBLISHED',
+          createdBy: state.users.adminA.id,
+        },
+      });
+
+    const secAPaper = await makePublished(`T2-SA-${unique}`, secA.id, 100);
+    const secA2Paper = await makePublished(`T2-SB-${unique}`, secA2.id, 100);
+    const wholeClassPaper = await makePublished(`T2-ALL-${unique}`, null, 100);
+
+    const addScore = (
+      assessmentId: string,
+      studentId: string,
+      enrollmentId: string,
+      rawScore: number,
+    ) =>
+      prisma.studentAssessmentScore.create({
+        data: {
+          schoolId: schoolA.id,
+          assessmentId,
+          studentId,
+          enrollmentId,
+          rawScore,
+          maximumScore: 100,
+          percentage: rawScore,
+          status: 'SUBMITTED',
+          enteredBy: state.users.adminA.id,
+          enteredAt: new Date(),
+        },
+      });
+    await addScore(secAPaper.id, t2A.student.id, t2A.enrollment.id, 80);
+    await addScore(secA2Paper.id, abena.student.id, abena.enrollment.id, 100);
+    await addScore(wholeClassPaper.id, t2A.student.id, t2A.enrollment.id, 50);
+    await addScore(wholeClassPaper.id, abena.student.id, abena.enrollment.id, 50);
+
+    const calcTerm2 = await adminA.post('/results/calculate').send({
+      classId: classA.id,
+      academicYearId: yearA.id,
+      termId: termA2.id,
+    });
+    expect(calcTerm2.status).toBe(201);
+    expect(calcTerm2.body.message).toMatch(/Results calculated for 2 students/);
+    const t2AResult = await prisma.subjectResult.findFirst({
+      where: {
+        schoolId: schoolA.id,
+        studentId: t2A.student.id,
+        subjectId: mathA.id,
+        academicYearId: yearA.id,
+        termId: termA2.id,
+      },
+    });
+    expect(t2AResult).toBeTruthy();
+    expect(t2AResult!.percentage).toBeCloseTo(65, 2);
+    const abenaTerm2Result = await prisma.subjectResult.findFirst({
+      where: {
+        schoolId: schoolA.id,
+        studentId: abena.student.id,
+        subjectId: mathA.id,
+        academicYearId: yearA.id,
+        termId: termA2.id,
+      },
+    });
+    expect(abenaTerm2Result).toBeTruthy();
+    expect(abenaTerm2Result!.percentage).toBeCloseTo(75, 2);
+    expect(t2AResult!.sectionId).toBe(secA.id);
+    expect(abenaTerm2Result!.sectionId).toBe(secA2.id);
+
+    // Teachers can only submit results for their assigned classes/periods.
+    const teacherSubmitOtherClass = await teacherA1.post('/results/workflow/submit').send({
+      classId: classOther.id,
+      academicYearId: yearA.id,
+      termId: termA.id,
+    });
+    expect(teacherSubmitOtherClass.status).toBe(403);
+    const teacherSubmitOtherTerm = await teacherA1.post('/results/workflow/submit').send({
+      classId: classA.id,
+      academicYearId: yearA.id,
+      termId: termA2.id,
+    });
+    expect(teacherSubmitOtherTerm.status).toBe(403);
+    const teacherSubmitOtherYear = await teacherA1.post('/results/workflow/submit').send({
+      classId: classA.id,
+      academicYearId: yearA2.id,
+      termId: termA.id,
+    });
+    expect(teacherSubmitOtherYear.status).toBe(403);
+    const teacherSubmitOwn = await teacherA1.post('/results/workflow/submit').send({
+      classId: classA.id,
+      academicYearId: yearA.id,
+      termId: termA.id,
+    });
+    expect(teacherSubmitOwn.status).toBe(201);
+
+    // Report card remarks and edits follow the same class/subject/year/term scope.
+    const amaTerm2Card = await prisma.reportCard.create({
+      data: {
+        schoolId: schoolA.id,
+        studentId: ama.student.id,
+        academicYearId: yearA.id,
+        termId: termA2.id,
+        classId: classA.id,
+        status: 'GENERATED',
+      },
+    });
+    const teacherOtherTermCardEdit = await teacherA1
+      .patch(`/results/report-cards/${amaTerm2Card.id}`)
+      .send({ teacherComment: 'Out of term remark' });
+    expect(teacherOtherTermCardEdit.status).toBe(403);
+    const adminCardEdit = await adminA
+      .patch(`/results/report-cards/${amaTerm2Card.id}`)
+      .send({ teacherComment: 'Approved by admin' });
+    expect(adminCardEdit.status).toBe(200);
+
+    const kwekuCard = await prisma.reportCard.create({
+      data: {
+        schoolId: schoolA.id,
+        studentId: kweku.student.id,
+        academicYearId: yearA.id,
+        termId: termA.id,
+        classId: classOther.id,
+        status: 'GENERATED',
+        subjectSnapshots: {
+          create: [
+            {
+              subjectId: mathA.id,
+              score: 80,
+              totalScore: 80,
+              grade: 'A',
+              gradePoint: 4,
+            },
+          ],
+        },
+      },
+    });
+    const teacherWrongClassCard = await teacherA1
+      .patch(`/results/report-cards/${kwekuCard.id}`)
+      .send({
+        subjectRemarks: [{ subjectId: mathA.id, teacherComment: 'Should not apply' }],
+      });
+    expect(teacherWrongClassCard.status).toBe(403);
+
+    const teacherOwnCard = await teacherA2
+      .patch(`/results/report-cards/${kwekuCard.id}`)
+      .send({
+        subjectRemarks: [{ subjectId: mathA.id, teacherComment: 'Good progress' }],
+      });
+    expect(teacherOwnCard.status).toBe(200);
+    expect(teacherOwnCard.body.subjectSnapshots[0].teacherComment).toBe('Good progress');
   });
 
   afterAll(async () => {

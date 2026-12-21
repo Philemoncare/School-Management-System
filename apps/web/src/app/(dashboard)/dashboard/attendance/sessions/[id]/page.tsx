@@ -96,7 +96,7 @@ function sourceLabel(source?: string | null) {
   if (source === 'BIOMETRIC') return 'Fingerprint';
   if (source === 'SYSTEM') return 'Automatic';
   if (source === 'MANUAL') return 'Manual';
-  return '—';
+  return '-';
 }
 
 /**
@@ -643,7 +643,7 @@ export default function AttendanceSheetPage() {
               : 'Not assigned'}
           </span>
           <span>
-            Academic period: {session.academicYear?.name ?? '—'}
+            Academic period: {session.academicYear?.name ?? '-'}
             {session.term?.name ? ` · ${session.term.name}` : ''}
           </span>
           <StatusBadge status={session.status} />
@@ -768,8 +768,8 @@ export default function AttendanceSheetPage() {
                                     ) : null}
                                   </div>
                                   <p>
-                                    In {schoolTimeValue(record.checkInTime, timezone) || '—'} · Out{' '}
-                                    {schoolTimeValue(record.checkOutTime, timezone) || '—'}
+                                    In {schoolTimeValue(record.checkInTime, timezone) || '-'} · Out{' '}
+                                    {schoolTimeValue(record.checkOutTime, timezone) || '-'}
                                     {record.minutesLate ? ` · ${record.minutesLate} min late` : ''}
                                   </p>
                                   {record.device?.name ? <p>Device {record.device.name}</p> : null}
@@ -793,7 +793,7 @@ export default function AttendanceSheetPage() {
                               />
                             </TableCell>
                             <TableCell className="text-xs text-muted-foreground">
-                              {resolveReason(draft) || '—'}
+                              {resolveReason(draft) || '-'}
                             </TableCell>
                             <TableCell align="right">
                               <div className="flex justify-end gap-1">
@@ -1068,8 +1068,8 @@ export default function AttendanceSheetPage() {
                           <StatusBadge status={entry.action} />
                         </TableCell>
                         <TableCell className="text-xs">{sourceLabel(entry.source)}</TableCell>
-                        <TableCell className="text-xs">{entry.actorRole || '—'}</TableCell>
-                        <TableCell className="text-xs">{entry.reason || '—'}</TableCell>
+                        <TableCell className="text-xs">{entry.actorRole || '-'}</TableCell>
+                        <TableCell className="text-xs">{entry.reason || '-'}</TableCell>
                         <TableCell className="text-xs">
                           <HistoryDiff before={entry.before} after={entry.after} />
                         </TableCell>
@@ -1104,8 +1104,8 @@ function HistoryDiff({ before, after }: { before: any; after: any }) {
       {changed.map((key) => (
         <li key={key}>
           <span className="font-medium text-foreground">{key}:</span>{' '}
-          <span className="text-muted-foreground">{String(before?.[key] ?? '—')}</span> →{' '}
-          <span className="text-foreground">{String(after?.[key] ?? '—')}</span>
+          <span className="text-muted-foreground">{String(before?.[key] ?? '-')}</span> →{' '}
+          <span className="text-foreground">{String(after?.[key] ?? '-')}</span>
         </li>
       ))}
     </ul>

@@ -41,7 +41,7 @@ import {
 } from 'lucide-react';
 
 const PAGE_SIZE = 25;
-const NOT_PROVIDED = '—';
+const NOT_PROVIDED = '-';
 
 /**
  * Mirrors `EDITABLE_STATUSES` in apps/api/src/assessments/scores.service.ts:
@@ -504,7 +504,7 @@ export default function AssessmentScoresPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Student</TableHead>
-                    <TableHead>Score (0–{totalMarks})</TableHead>
+                    <TableHead>Score (0-{totalMarks})</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Remarks</TableHead>
                     <TableHead align="right">State</TableHead>

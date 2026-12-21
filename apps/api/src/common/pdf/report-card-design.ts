@@ -111,8 +111,8 @@ class ReportCardRenderer {
     this.studentName = clean(this.fullNameParts, 'Student');
     this.className = clean(this.data.className || this.data.class?.name);
     const sectionName = clean(this.data.sectionName);
-    this.classProgramme = [this.className, sectionName].filter(Boolean).join(' / ') || '—';
-    this.academicYearName = clean(this.data.academicYear?.name, '—');
+    this.classProgramme = [this.className, sectionName].filter(Boolean).join(' / ') || '-';
+    this.academicYearName = clean(this.data.academicYear?.name, '-');
     this.termName = clean(this.data.term?.name, 'End of Term');
     this.contactLine = [clean(this.school.address), clean(this.school.phone), clean(this.school.email)]
       .filter(Boolean)
@@ -748,9 +748,9 @@ class ReportCardRenderer {
   private profileFields(): { label: string; value: string }[] {
     const gender = clean(this.student.gender);
     return [
-      { label: 'Student ID', value: clean(this.student.studentNumber, '—') },
+      { label: 'Student ID', value: clean(this.student.studentNumber, '-') },
       { label: 'Class / Programme', value: this.classProgramme },
-      { label: 'Gender', value: gender ? titleCase(gender) : '—' },
+      { label: 'Gender', value: gender ? titleCase(gender) : '-' },
       { label: 'Academic Year / Term', value: `${this.academicYearName} / ${this.termName}` },
     ];
   }
@@ -1253,7 +1253,7 @@ class ReportCardRenderer {
     };
 
     const fmtScore = (value: any) => {
-      if (value === null || value === undefined || value === '' || Number.isNaN(Number(value))) return '—';
+      if (value === null || value === undefined || value === '' || Number.isNaN(Number(value))) return '-';
       return Number(value).toFixed(1);
     };
 
@@ -1278,8 +1278,8 @@ class ReportCardRenderer {
           continuousScore: fmtScore(sub.continuousScore),
           examScore: fmtScore(sub.examScore),
           totalScore: fmtScore(sub.totalScore ?? sub.score),
-          grade: clean(sub.grade, '—'),
-          remark: clean(sub.teacherComment || sub.remark, '—'),
+          grade: clean(sub.grade, '-'),
+          remark: clean(sub.teacherComment || sub.remark, '-'),
         };
         const subjectCol = cols[0];
         const remarkCol = cols[cols.length - 1];
@@ -1365,7 +1365,7 @@ class ReportCardRenderer {
             const color = isTotal ? style.totalColor : style.numericColor;
             const size = isTotal ? style.numericSize + 0.2 : style.numericSize;
             const pad = col.align === 'right' ? 10 : 2;
-            putText(doc, values[col.key] || '—', cx + 2, rowY + (rowH - (size + 1.5)) / 2, {
+            putText(doc, values[col.key] || '-', cx + 2, rowY + (rowH - (size + 1.5)) / 2, {
               font,
               size,
               color,
@@ -1396,7 +1396,7 @@ class ReportCardRenderer {
 
   private overallGrade() {
     const avg = Number(this.data.averagePercentage);
-    if (!Number.isFinite(avg)) return '—';
+    if (!Number.isFinite(avg)) return '-';
     const band = this.gradingKey.find((b) => {
       const min = Number(b.minimumPercentage);
       const max = Number(b.maximumPercentage);
@@ -1412,7 +1412,7 @@ class ReportCardRenderer {
 
   private summaryItems(): SummaryItem[] {
     const avgNum = Number(this.data.averagePercentage);
-    const average = Number.isFinite(avgNum) ? `${avgNum.toFixed(1)}%` : '—';
+    const average = Number.isFinite(avgNum) ? `${avgNum.toFixed(1)}%` : '-';
     const gpa = this.data.gpa !== null && this.data.gpa !== undefined && Number.isFinite(Number(this.data.gpa))
       ? `GPA ${Number(this.data.gpa).toFixed(2)}`
       : '';
@@ -1423,7 +1423,7 @@ class ReportCardRenderer {
       ? scoreValues.reduce((a, b) => a + b, 0).toFixed(1)
       : this.data.overallScore !== null && this.data.overallScore !== undefined
         ? Number(this.data.overallScore).toFixed(1)
-        : '—';
+        : '-';
 
     const items: SummaryItem[] = [
       { label: 'Total Marks', value: totalMarks },
@@ -1435,7 +1435,7 @@ class ReportCardRenderer {
         label: 'Class Position',
         value: this.data.rank
           ? `${this.data.rank}${this.data.totalStudents ? ` of ${this.data.totalStudents}` : ''}`
-          : '—',
+          : '-',
       });
     }
     if (this.template.showAttendance !== false) {
@@ -1443,13 +1443,13 @@ class ReportCardRenderer {
       const total = this.data.totalTeachingDays;
       items.push({
         label: 'Attendance',
-        value: days !== null && days !== undefined ? `${days}${total ? ` / ${total} days` : ' days'}` : '—',
+        value: days !== null && days !== undefined ? `${days}${total ? ` / ${total} days` : ' days'}` : '-',
       });
     }
     if (this.template.showPromotionStatus !== false) {
       items.push({
         label: 'Promotion Status',
-        value: titleCase(this.data.promotionStatus || '—'),
+        value: titleCase(this.data.promotionStatus || '-'),
       });
     }
     return items;

@@ -123,6 +123,7 @@ model School {
   goodsReceipts                        GoodsReceipt[]
   GradingPolicy                        GradingPolicy[]
   gradingScales                        GradingScale[]
+  assessmentStructures                 AssessmentStructure[]
   clinicAppointments                   ClinicAppointment[]
   healthDocuments                      HealthDocument[]
   firstAidRecords                      FirstAidRecord[]
@@ -156,6 +157,7 @@ model School {
   positions                            Position[]
   PrivacyRequest                       PrivacyRequest[]
   PromotionPolicy                      PromotionPolicy[]
+  studentPromotions                    StudentPromotion[]
   publishers                           Publisher[]
   purchaseOrders                       PurchaseOrder[]
   purchaseRequests                     PurchaseRequest[]
@@ -215,6 +217,8 @@ model School {
   studentAchievements                  StudentAchievement[]
   studentFeedback                      StudentFeedback[]
   learningResources                    LearningResource[]
+  lessonNotes                          LessonNote[]
+  studentElectiveChoices               StudentElectiveChoice[]
 
   @@index([smsSenderStatus])
   @@index([status, createdAt], map: "schools_status_created_idx")
@@ -451,6 +455,8 @@ model Student {
   goals                      StudentGoal[]
   achievements               StudentAchievement[]
   feedbackEntries            StudentFeedback[]
+  electiveChoices            StudentElectiveChoice[]
+  promotions                 StudentPromotion[]
 
   @@unique([schoolId, studentNumber])
   @@unique([schoolId, admissionNumber])
@@ -548,6 +554,7 @@ model Teacher {
   timetableEntries        TimetableEntry[]
   studentFeedback         StudentFeedback[]
   learningResources       LearningResource[]
+  lessonNotes             LessonNote[]
 
   @@unique([schoolId, employeeId])
   @@map("teachers")
@@ -668,6 +675,10 @@ model AcademicYear {
   timetableEntries     TimetableEntry[]
   TimetableVersion     TimetableVersion[]
   teacherTasks         TeacherTask[]
+  lessonNotes          LessonNote[]
+  studentElectiveChoices StudentElectiveChoice[]
+  promotionsFrom       StudentPromotion[]     @relation("PromotionsFromYear")
+  promotionsTo         StudentPromotion[]     @relation("PromotionsToYear")
 
   @@unique([schoolId, code])
   @@map("academic_years")
@@ -699,6 +710,7 @@ model Term {
   timetableEntries   TimetableEntry[]
   TimetableVersion   TimetableVersion[]
   teacherTasks       TeacherTask[]
+  lessonNotes        LessonNote[]
 
   @@unique([academicYearId, code])
   @@unique([academicYearId, sequence])
@@ -736,6 +748,9 @@ model Class {
   subjectResults        SubjectResult[]
   timetableEntries      TimetableEntry[]
   teacherTasks          TeacherTask[]
+  lessonNotes           LessonNote[]
+  promotionsFrom        StudentPromotion[]     @relation("PromotionFromClass")
+  promotionsTo          StudentPromotion[]     @relation("PromotionToClass")
 
   @@unique([schoolId, code])
   @@index([schoolId, departmentId])
@@ -765,6 +780,8 @@ model Section {
   teacherAssignments    TeacherAssignment[]
   timetableEntries      TimetableEntry[]
   teacherTasks          TeacherTask[]
+  promotionsFrom        StudentPromotion[]     @relation("PromotionFromSection")
+  promotionsTo          StudentPromotion[]     @relation("PromotionToSection")
 
   @@unique([classId, code])
   @@map("sections")
@@ -779,6 +796,9 @@ model Subject {
   shortName                       String?                           @map("short_name")
   description                     String?
   subjectType                     SubjectType                       @default(CORE) @map("subject_type")
+  credits                         Float?
+  programme                       String?
+  gpaEligible                     Boolean                           @default(true) @map("gpa_eligible")
   isActive                        Boolean                           @default(true) @map("is_active")
   createdAt                       DateTime                          @default(now()) @map("created_at")
   updatedAt                       DateTime                          @updatedAt @map("updated_at")
@@ -799,6 +819,7 @@ model Subject {
   studentGoals                    StudentGoal[]
   learningResources               LearningResource[]
   studentFeedback                 StudentFeedback[]
+  lessonNotes                     LessonNote[]
 
   @@unique([schoolId, code])
   @@index([schoolId, departmentId])
@@ -836,36 +857,46 @@ model AssessmentType {
 }
 
 model Assessment {
-  id               String                   @id @default(uuid())
-  schoolId         String                   @map("school_id")
-  academicYearId   String                   @map("academic_year_id")
-  termId           String?                  @map("term_id")
-  assessmentTypeId String                   @map("assessment_type_id")
-  name             String
-  code             String
-  description      String?
-  classId          String                   @map("class_id")
-  sectionId        String?                  @map("section_id")
-  subjectId        String                   @map("subject_id")
-  totalMarks       Float                    @map("total_marks")
-  weight           Float                    @default(1.0)
-  startDate        DateTime?                @map("start_date")
-  endDate          DateTime?                @map("end_date")
-  status           AssessmentStatus         @default(DRAFT)
-  examPeriodId     String?                  @map("exam_period_id")
-  createdAt        DateTime                 @default(now()) @map("created_at")
-  updatedAt        DateTime                 @updatedAt @map("updated_at")
-  createdBy        String?                  @map("created_by")
-  components       AssessmentComponent[]
-  academicYear     AcademicYear             @relation(fields: [academicYearId], references: [id])
-  assessmentType   AssessmentType           @relation(fields: [assessmentTypeId], references: [id])
-  class            Class                    @relation(fields: [classId], references: [id])
-  examPeriod       ExaminationPeriod?       @relation(fields: [examPeriodId], references: [id])
-  school           School                   @relation(fields: [schoolId], references: [id])
-  section          Section?                 @relation(fields: [sectionId], references: [id])
-  subject          Subject                  @relation(fields: [subjectId], references: [id])
-  term             Term?                    @relation(fields: [termId], references: [id])
-  scores           StudentAssessmentScore[]
+  id                    String                   @id @default(uuid())
+  schoolId              String                   @map("school_id")
+  academicYearId        String                   @map("academic_year_id")
+  termId                String?                  @map("term_id")
+  assessmentTypeId      String                   @map("assessment_type_id")
+  name                  String
+  code                  String
+  description           String?
+  classId               String                   @map("class_id")
+  sectionId             String?                  @map("section_id")
+  subjectId             String                   @map("subject_id")
+  totalMarks            Float                    @map("total_marks")
+  weight                Float                    @default(1.0)
+  startDate             DateTime?                @map("start_date")
+  endDate               DateTime?                @map("end_date")
+  status                AssessmentStatus         @default(DRAFT)
+  examPeriodId          String?                  @map("exam_period_id")
+  reviewNotes           String?                  @map("review_notes")
+  returnedReason        String?                  @map("returned_reason")
+  submittedById         String?                  @map("submitted_by_id")
+  submittedAt           DateTime?                @map("submitted_at")
+  reviewedById          String?                  @map("reviewed_by_id")
+  reviewedAt            DateTime?                @map("reviewed_at")
+  approvedById          String?                  @map("approved_by_id")
+  approvedAt            DateTime?                @map("approved_at")
+  publishedAt           DateTime?                @map("published_at")
+  assessmentStructureId String?                  @map("assessment_structure_id")
+  createdAt             DateTime                 @default(now()) @map("created_at")
+  updatedAt             DateTime                 @updatedAt @map("updated_at")
+  createdBy             String?                  @map("created_by")
+  components            AssessmentComponent[]
+  academicYear          AcademicYear             @relation(fields: [academicYearId], references: [id])
+  assessmentType        AssessmentType           @relation(fields: [assessmentTypeId], references: [id])
+  class                 Class                    @relation(fields: [classId], references: [id])
+  examPeriod            ExaminationPeriod?       @relation(fields: [examPeriodId], references: [id])
+  school                School                   @relation(fields: [schoolId], references: [id])
+  section               Section?                 @relation(fields: [sectionId], references: [id])
+  subject               Subject                  @relation(fields: [subjectId], references: [id])
+  term                  Term?                    @relation(fields: [termId], references: [id])
+  scores                StudentAssessmentScore[]
 
   @@unique([schoolId, academicYearId, termId, classId, sectionId, subjectId, code])
   @@index([schoolId, classId, status], map: "assessments_school_class_status_idx")
@@ -879,6 +910,7 @@ model AssessmentComponent {
   code         String
   maximumScore Float                    @map("maximum_score")
   weight       Float                    @default(1.0)
+  compulsory   Boolean                  @default(true)
   sequence     Int                      @default(0)
   assessment   Assessment               @relation(fields: [assessmentId], references: [id])
   scores       StudentAssessmentScore[]
@@ -980,16 +1012,19 @@ model ExaminationAttendance {
 }
 
 model GradingScale {
-  id          String         @id @default(uuid())
-  schoolId    String         @map("school_id")
-  policyId    String?        @map("policy_id")
-  name        String
-  code        String
-  description String?
-  status      Boolean        @default(true)
-  gradeBands  GradeBand[]
-  policy      GradingPolicy? @relation(fields: [policyId], references: [id])
-  school      School         @relation(fields: [schoolId], references: [id])
+  id             String         @id @default(uuid())
+  schoolId       String         @map("school_id")
+  policyId       String?        @map("policy_id")
+  name           String
+  code           String
+  description    String?
+  educationLevel String?        @map("education_level")
+  programme      String?
+  isDefault      Boolean        @default(false) @map("is_default")
+  status         Boolean        @default(true)
+  gradeBands     GradeBand[]
+  policy         GradingPolicy? @relation(fields: [policyId], references: [id])
+  school         School         @relation(fields: [schoolId], references: [id])
 
   @@unique([schoolId, code])
   @@map("grading_scales")
@@ -1003,6 +1038,9 @@ model GradeBand {
   maximumPercentage Float        @map("maximum_percentage")
   grade             String
   remark            String?
+  description       String?
+  classification    String?
+  isPass            Boolean      @default(false) @map("is_pass")
   sequence          Int          @default(0)
   gradingScale      GradingScale @relation(fields: [gradingScaleId], references: [id])
 
@@ -1024,6 +1062,18 @@ model SubjectResult {
   grade                   String
   gradePoint              Float?                    @map("grade_point")
   remark                  String?
+  gradingPolicyId         String?                   @map("grading_policy_id")
+  gradingScaleId          String?                   @map("grading_scale_id")
+  policySnapshot          Json?                     @map("policy_snapshot")
+  calculationSnapshot     Json?                     @map("calculation_snapshot")
+  components              Json?
+  isIncomplete            Boolean                   @default(false) @map("is_incomplete")
+  missingComponents       Json?                     @map("missing_components")
+  classification          String?
+  credits                 Float?
+  reviewedById            String?                   @map("reviewed_by_id")
+  approvedById            String?                   @map("approved_by_id")
+  returnedReason          String?                   @map("returned_reason")
   status                  ResultStatus              @default(DRAFT)
   calculatedAt            DateTime                  @default(now()) @map("calculated_at")
   approvedAt              DateTime?                 @map("approved_at")
@@ -1047,34 +1097,45 @@ model SubjectResult {
 }
 
 model OverallResult {
-  id                String       @id @default(uuid())
-  schoolId          String       @map("school_id")
-  academicYearId    String       @map("academic_year_id")
-  termId            String?      @map("term_id")
-  enrollmentId      String       @map("enrollment_id")
-  studentId         String       @map("student_id")
-  classId           String       @map("class_id")
-  sectionId         String?      @map("section_id")
-  totalScore        Float        @map("total_score")
-  averagePercentage Float        @map("average_percentage")
-  totalGradePoints  Float?       @map("total_grade_points")
-  averageGradePoint Float?       @map("average_grade_point")
-  position          Int?
-  totalStudents     Int?         @map("total_students")
-  remark            String?
-  status            ResultStatus @default(DRAFT)
-  calculatedAt      DateTime     @default(now()) @map("calculated_at")
-  approvedAt        DateTime?    @map("approved_at")
-  publishedAt       DateTime?    @map("published_at")
-  createdAt         DateTime     @default(now()) @map("created_at")
-  updatedAt         DateTime     @updatedAt @map("updated_at")
-  academicYear      AcademicYear @relation(fields: [academicYearId], references: [id])
-  class             Class        @relation(fields: [classId], references: [id])
-  enrollment        Enrollment   @relation(fields: [enrollmentId], references: [id])
-  school            School       @relation(fields: [schoolId], references: [id])
-  section           Section?     @relation(fields: [sectionId], references: [id])
-  student           Student      @relation(fields: [studentId], references: [id])
-  term              Term?        @relation(fields: [termId], references: [id])
+  id                  String       @id @default(uuid())
+  schoolId            String       @map("school_id")
+  academicYearId      String       @map("academic_year_id")
+  termId              String?      @map("term_id")
+  enrollmentId        String       @map("enrollment_id")
+  studentId           String       @map("student_id")
+  classId             String       @map("class_id")
+  sectionId           String?      @map("section_id")
+  totalScore          Float        @map("total_score")
+  averagePercentage   Float        @map("average_percentage")
+  totalGradePoints    Float?       @map("total_grade_points")
+  averageGradePoint   Float?       @map("average_grade_point")
+  gradingPolicyId     String?      @map("grading_policy_id")
+  policySnapshot      Json?        @map("policy_snapshot")
+  calculationSnapshot Json?        @map("calculation_snapshot")
+  isIncomplete        Boolean      @default(false) @map("is_incomplete")
+  cgpa                Float?
+  creditsAttempted    Float?       @map("credits_attempted")
+  creditsEarned       Float?       @map("credits_earned")
+  classification      String?
+  reviewedById        String?      @map("reviewed_by_id")
+  approvedById        String?      @map("approved_by_id")
+  returnedReason      String?      @map("returned_reason")
+  position            Int?
+  totalStudents       Int?         @map("total_students")
+  remark              String?
+  status              ResultStatus @default(DRAFT)
+  calculatedAt        DateTime     @default(now()) @map("calculated_at")
+  approvedAt          DateTime?    @map("approved_at")
+  publishedAt         DateTime?    @map("published_at")
+  createdAt           DateTime     @default(now()) @map("created_at")
+  updatedAt           DateTime     @updatedAt @map("updated_at")
+  academicYear        AcademicYear @relation(fields: [academicYearId], references: [id])
+  class               Class        @relation(fields: [classId], references: [id])
+  enrollment          Enrollment   @relation(fields: [enrollmentId], references: [id])
+  school              School       @relation(fields: [schoolId], references: [id])
+  section             Section?     @relation(fields: [sectionId], references: [id])
+  student             Student      @relation(fields: [studentId], references: [id])
+  term                Term?        @relation(fields: [termId], references: [id])
 
   @@unique([enrollmentId, academicYearId, termId])
   @@index([schoolId, studentId, status], map: "overall_results_school_student_status_idx")
@@ -1083,24 +1144,26 @@ model OverallResult {
 }
 
 model ResultCorrectionRequest {
-  id              String           @id @default(uuid())
-  schoolId        String           @map("school_id")
-  subjectResultId String           @map("subject_result_id")
-  studentId       String           @map("student_id")
-  requestedById   String           @map("requested_by_id")
-  reason          String
-  previousScore   Float            @map("previous_score")
-  newScore        Float            @map("new_score")
-  status          CorrectionStatus @default(PENDING)
-  reviewedById    String?          @map("reviewed_by_id")
-  reviewedAt      DateTime?        @map("reviewed_at")
-  createdAt       DateTime         @default(now()) @map("created_at")
-  updatedAt       DateTime         @updatedAt @map("updated_at")
-  requestedBy     User             @relation("RequestedCorrections", fields: [requestedById], references: [id])
-  reviewedBy      User?            @relation("ReviewedCorrections", fields: [reviewedById], references: [id])
-  school          School           @relation(fields: [schoolId], references: [id])
-  student         Student          @relation(fields: [studentId], references: [id])
-  subjectResult   SubjectResult    @relation(fields: [subjectResultId], references: [id])
+  id                     String           @id @default(uuid())
+  schoolId               String           @map("school_id")
+  subjectResultId        String           @map("subject_result_id")
+  studentId              String           @map("student_id")
+  requestedById          String           @map("requested_by_id")
+  reason                 String
+  previousScore          Float            @map("previous_score")
+  newScore               Float            @map("new_score")
+  reviewComments         String?          @map("review_comments")
+  previousResultSnapshot Json?            @map("previous_result_snapshot")
+  status                 CorrectionStatus @default(PENDING)
+  reviewedById           String?          @map("reviewed_by_id")
+  reviewedAt             DateTime?        @map("reviewed_at")
+  createdAt              DateTime         @default(now()) @map("created_at")
+  updatedAt              DateTime         @updatedAt @map("updated_at")
+  requestedBy            User             @relation("RequestedCorrections", fields: [requestedById], references: [id])
+  reviewedBy             User?            @relation("ReviewedCorrections", fields: [reviewedById], references: [id])
+  school                 School           @relation(fields: [schoolId], references: [id])
+  student                Student          @relation(fields: [studentId], references: [id])
+  subjectResult          SubjectResult    @relation(fields: [subjectResultId], references: [id])
 
   @@map("result_correction_requests")
 }
@@ -1133,6 +1196,15 @@ model ReportCard {
   status            ReportCardStatus                  @default(DRAFT)
   fileUrl           String?                           @map("file_url")
   publishedAt       DateTime?                         @map("published_at")
+  policySnapshot    Json?                             @map("policy_snapshot")
+  isIncomplete      Boolean                           @default(false) @map("is_incomplete")
+  classification    String?
+  cgpa              Float?
+  creditsAttempted  Float?                            @map("credits_attempted")
+  creditsEarned     Float?                            @map("credits_earned")
+  reviewedById      String?                           @map("reviewed_by_id")
+  publishedById     String?                           @map("published_by_id")
+  returnedReason    String?                           @map("returned_reason")
   createdAt         DateTime                          @default(now()) @map("created_at")
   updatedAt         DateTime                          @updatedAt @map("updated_at")
   subjectSnapshots  ReportCardSubjectResultSnapshot[]
@@ -1141,6 +1213,7 @@ model ReportCard {
   school            School                            @relation(fields: [schoolId], references: [id])
   student           Student                           @relation(fields: [studentId], references: [id])
   term              Term?                             @relation(fields: [termId], references: [id])
+  promotionRecords  StudentPromotion[]
 
   @@unique([studentId, academicYearId, termId])
   @@index([schoolId, studentId, status], map: "report_cards_school_student_status_idx")
@@ -1160,6 +1233,11 @@ model ReportCardSubjectResultSnapshot {
   totalScore         Float?     @map("total_score")
   grade              String
   gradePoint         Float?     @map("grade_point")
+  credits            Float?
+  isIncomplete       Boolean    @default(false) @map("is_incomplete")
+  classification     String?
+  components         Json?
+  policySnapshot     Json?      @map("policy_snapshot")
   rank               Int?
   teacherComment     String?    @map("teacher_comment")
   reportCard         ReportCard @relation(fields: [reportCardId], references: [id], onDelete: Cascade)
@@ -1175,24 +1253,84 @@ model GradingPolicy {
   name             String
   description      String?
   isDefault        Boolean        @default(false) @map("is_default")
+  status           Boolean        @default(true)
+  framework        String?
+  presetCode       String?        @map("preset_code")
+  educationLevel   String?        @map("education_level")
+  programme        String?
+  classId          String?        @map("class_id")
+  subjectId        String?        @map("subject_id")
+  academicYearId   String?        @map("academic_year_id")
+  termId           String?        @map("term_id")
+  version          Int            @default(1)
   calculationRules Json?
+  updatedBy        String?        @map("updated_by")
   createdAt        DateTime       @default(now()) @map("created_at")
   updatedAt        DateTime       @updatedAt @map("updated_at")
   school           School         @relation(fields: [schoolId], references: [id])
   scales           GradingScale[]
 
+  @@index([schoolId, status, isDefault], map: "grading_policies_school_status_default_idx")
   @@map("grading_policies")
 }
 
-model PromotionPolicy {
-  id          String          @id @default(uuid())
-  schoolId    String          @map("school_id")
-  name        String
-  description String?
-  isActive    Boolean         @default(true) @map("is_active")
-  school      School          @relation(fields: [schoolId], references: [id])
-  rules       PromotionRule[]
+model GradingPreset {
+  id               String   @id @default(uuid())
+  code             String   @unique
+  name             String
+  educationLevel   String   @map("education_level")
+  framework        String?
+  country          String   @default("GH")
+  description      String?
+  gradeBands       Json     @map("grade_bands")
+  calculationRules Json?    @map("calculation_rules")
+  isActive         Boolean  @default(true) @map("is_active")
+  version          Int      @default(1)
+  createdBy        String?  @map("created_by")
+  updatedBy        String?  @map("updated_by")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
+  @@index([educationLevel, isActive], map: "grading_presets_level_active_idx")
+  @@map("grading_presets")
+}
+
+model AssessmentStructure {
+  id             String   @id @default(uuid())
+  schoolId       String   @map("school_id")
+  name           String
+  code           String
+  description    String?
+  educationLevel String?  @map("education_level")
+  academicYearId String?  @map("academic_year_id")
+  termId         String?  @map("term_id")
+  classId        String?  @map("class_id")
+  subjectId      String?  @map("subject_id")
+  isDefault      Boolean  @default(false) @map("is_default")
+  isActive       Boolean  @default(true) @map("is_active")
+  components     Json
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  school         School   @relation(fields: [schoolId], references: [id])
+
+  @@unique([schoolId, code])
+  @@index([schoolId, isActive, isDefault], map: "assessment_structures_school_active_default_idx")
+  @@map("assessment_structures")
+}
+
+model PromotionPolicy {
+  id               String             @id @default(uuid())
+  schoolId         String             @map("school_id")
+  name             String
+  description      String?
+  isActive         Boolean            @default(true) @map("is_active")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+  school           School             @relation(fields: [schoolId], references: [id])
+  rules            PromotionRule[]
+  studentPromotions StudentPromotion[]
+
+  @@index([schoolId, isActive], map: "promotion_policies_school_active_idx")
   @@map("promotion_policies")
 }
 
@@ -1204,6 +1342,64 @@ model PromotionRule {
   policy    PromotionPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
 
   @@map("promotion_rules")
+}
+
+enum PromotionOutcome {
+  PROMOTED
+  REPEATED
+  GRADUATED
+  WITHDRAWN
+  TRANSFERRED
+  PENDING_REVIEW
+}
+
+enum PromotionRecordStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  EXCLUDED
+}
+
+model StudentPromotion {
+  id                 String                @id @default(uuid())
+  schoolId           String                @map("school_id")
+  studentId          String                @map("student_id")
+  fromAcademicYearId String                @map("from_academic_year_id")
+  toAcademicYearId   String                @map("to_academic_year_id")
+  fromEnrollmentId   String                @unique @map("from_enrollment_id")
+  fromClassId        String                @map("from_class_id")
+  fromSectionId      String?               @map("from_section_id")
+  toEnrollmentId     String?               @unique @map("to_enrollment_id")
+  toClassId          String?               @map("to_class_id")
+  toSectionId        String?               @map("to_section_id")
+  outcome            PromotionOutcome
+  status             PromotionRecordStatus @default(COMPLETED)
+  reason             String?
+  averagePercentage  Float?                @map("average_percentage")
+  reportCardId       String?               @map("report_card_id")
+  policyId           String?               @map("policy_id")
+  processedById      String?               @map("processed_by_id")
+  processedAt        DateTime?             @map("processed_at")
+  metadata           Json?
+  createdAt          DateTime              @default(now()) @map("created_at")
+  updatedAt          DateTime              @updatedAt @map("updated_at")
+  school             School                @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student            Student               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  fromAcademicYear   AcademicYear          @relation("PromotionsFromYear", fields: [fromAcademicYearId], references: [id])
+  toAcademicYear     AcademicYear          @relation("PromotionsToYear", fields: [toAcademicYearId], references: [id])
+  fromEnrollment     Enrollment            @relation("PromotionFromEnrollment", fields: [fromEnrollmentId], references: [id])
+  toEnrollment       Enrollment?           @relation("PromotionToEnrollment", fields: [toEnrollmentId], references: [id])
+  fromClass          Class                 @relation("PromotionFromClass", fields: [fromClassId], references: [id])
+  toClass            Class?                @relation("PromotionToClass", fields: [toClassId], references: [id])
+  fromSection        Section?              @relation("PromotionFromSection", fields: [fromSectionId], references: [id])
+  toSection          Section?              @relation("PromotionToSection", fields: [toSectionId], references: [id])
+  reportCard         ReportCard?           @relation(fields: [reportCardId], references: [id])
+  policy             PromotionPolicy?      @relation(fields: [policyId], references: [id])
+
+  @@unique([studentId, fromAcademicYearId, toAcademicYearId], map: "student_promotions_student_transition_key")
+  @@index([schoolId, fromAcademicYearId, toAcademicYearId], map: "student_promotions_school_from_to_idx")
+  @@index([schoolId, status], map: "student_promotions_school_id_status_idx")
+  @@map("student_promotions")
 }
 
 model FeeCategory {
@@ -1480,6 +1676,8 @@ model Enrollment {
   scores         StudentAssessmentScore[]
   attendance     StudentAttendance[]
   subjectResults SubjectResult[]
+  promotionFrom  StudentPromotion?        @relation("PromotionFromEnrollment")
+  promotionTo    StudentPromotion?        @relation("PromotionToEnrollment")
 
   @@unique([studentId, academicYearId, termId])
   @@index([schoolId])
@@ -2928,7 +3126,7 @@ enum SmsSenderStatus {
 /// One row (`central`) holds the credential the dashboard manages. The API key
 /// is stored encrypted (AES-256-GCM) and is never returned by any endpoint; the
 /// last four characters are kept separately so the UI can show which key is
-/// active. `last_balance*` is a cache of the provider's own wallet balance — it
+/// active. `last_balance*` is a cache of the provider's own wallet balance - it
 /// is only ever overwritten by a successful balance response, never by
 /// SchoolMA's internal usage arithmetic.
 model SmsGatewaySettings {
@@ -5353,6 +5551,7 @@ enum ReportCardStatus {
 enum ResultStatus {
   DRAFT
   CALCULATED
+  SUBMITTED
   UNDER_REVIEW
   APPROVED
   PUBLISHED
@@ -6705,4 +6904,65 @@ model ReportShare {
 
   @@index([schoolId, studentId])
   @@map("report_shares")
+}
+
+model LessonNote {
+  id              String   @id @default(uuid())
+  schoolId        String   @map("school_id")
+  teacherId       String   @map("teacher_id")
+  subjectId       String   @map("subject_id")
+  classId         String   @map("class_id")
+  academicYearId  String   @map("academic_year_id")
+  termId          String?  @map("term_id")
+  weekNumber      Int      @map("week_number")
+  date            DateTime
+  topic           String
+  objectives      String?
+  content         String?
+  materials       String?
+  activities      String?
+  assessment      String?
+  homework        String?
+  remarks         String?
+  status          String   @default("DRAFT")
+  submittedAt     DateTime? @map("submitted_at")
+  approvedAt      DateTime? @map("approved_at")
+  approvedById    String?  @map("approved_by_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  school          School        @relation(fields: [schoolId], references: [id])
+  teacher         Teacher       @relation(fields: [teacherId], references: [id])
+  subject         Subject       @relation(fields: [subjectId], references: [id])
+  class           Class         @relation(fields: [classId], references: [id])
+  academicYear    AcademicYear  @relation(fields: [academicYearId], references: [id])
+  term            Term?         @relation(fields: [termId], references: [id])
+
+  @@unique([schoolId, teacherId, subjectId, classId, weekNumber, academicYearId])
+  @@index([schoolId, teacherId])
+  @@index([schoolId, classId, academicYearId])
+  @@map("lesson_notes")
+}
+
+model StudentElectiveChoice {
+  id              String   @id @default(uuid())
+  schoolId        String   @map("school_id")
+  studentId       String   @map("student_id")
+  academicYearId  String   @map("academic_year_id")
+  choices         Json
+  status          String   @default("PENDING")
+  submittedAt     DateTime? @map("submitted_at")
+  reviewedAt      DateTime? @map("reviewed_at")
+  reviewedById    String?  @map("reviewed_by_id")
+  reviewNotes     String?  @map("review_notes")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  school          School        @relation(fields: [schoolId], references: [id])
+  student         Student       @relation(fields: [studentId], references: [id])
+  academicYear    AcademicYear  @relation(fields: [academicYearId], references: [id])
+
+  @@unique([schoolId, studentId, academicYearId])
+  @@index([schoolId, studentId])
+  @@map("student_elective_choices")
 }

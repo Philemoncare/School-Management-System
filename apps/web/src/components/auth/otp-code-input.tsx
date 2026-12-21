@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useId, useRef } from 'react';
 import { cn } from '@/lib/utils';
 
 interface OtpCodeInputProps {
@@ -12,6 +12,8 @@ interface OtpCodeInputProps {
   autoFocus?: boolean;
   label?: string;
   error?: string;
+  /** Helper copy under the boxes. Defaults to a generic length-aware hint. */
+  hint?: React.ReactNode;
 }
 
 export function OtpCodeInput({
@@ -23,8 +25,12 @@ export function OtpCodeInput({
   autoFocus = false,
   label = 'Verification code',
   error,
+  hint,
 }: OtpCodeInputProps) {
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
+  const generatedId = useId().replace(/:/g, '');
+  const labelId = `otp-label-${generatedId}`;
+  const hintId = `otp-hint-${generatedId}`;
   const digits = Array.from({ length }, (_, index) => value[index] || '');
 
   const setDigit = (index: number, digit: string) => {
@@ -50,14 +56,15 @@ export function OtpCodeInput({
     for (let offset = 0; offset < cleaned.length && index + offset < length; offset += 1) {
       next[index + offset] = cleaned[offset];
     }
-    onChange(next.join('').slice(0, length));
+    const nextCode = next.join('').slice(0, length);
+    onChange(nextCode);
 
     const nextIndex = Math.min(length - 1, index + cleaned.length);
     focusInput(nextIndex);
 
     // Auto-submit when all digits are filled
-    if (onComplete && next.join('').slice(0, length).length === length) {
-      onComplete(next.join('').slice(0, length));
+    if (onComplete && nextCode.length === length) {
+      onComplete(nextCode);
     }
   };
 
@@ -94,17 +101,23 @@ export function OtpCodeInput({
     if (!pasted) return;
     onChange(pasted);
     focusInput(pasted.length - 1);
+    if (onComplete && pasted.length === length) {
+      onComplete(pasted);
+    }
   };
 
   return (
     <div className="space-y-2">
-      <label className="ml-0.5 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+      <p
+        id={labelId}
+        className="text-sm font-medium leading-none text-foreground"
+      >
         {label}
-      </label>
+      </p>
       <div
-        className="flex items-center justify-center gap-2 sm:gap-3"
+        className="flex items-center justify-center gap-2 sm:gap-2.5"
         role="group"
-        aria-label={label}
+        aria-labelledby={labelId}
       >
         {digits.map((digit, index) => (
           <input
@@ -125,21 +138,29 @@ export function OtpCodeInput({
             onPaste={handlePaste}
             onFocus={(event) => event.target.select()}
             aria-label={`Digit ${index + 1} of ${length}`}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? hintId : hint ? hintId : undefined}
             className={cn(
-              'h-14 w-11 rounded-2xl border bg-card text-center font-sans text-2xl font-semibold text-charcoal-950 shadow-xs outline-none transition-all duration-200 sm:h-16 sm:w-14 sm:text-3xl',
-              'border-warm-300 focus:border-forest-600 focus:ring-4 focus:ring-forest-600/15',
-              digit && 'border-forest-300 bg-sage-50',
-              error && 'border-danger-400 focus:border-danger-500 focus:ring-danger-500/15',
+              'h-12 w-10 rounded-control border bg-card text-center font-sans text-xl font-semibold text-charcoal-950 shadow-xs outline-none transition-colors sm:h-14 sm:w-12 sm:text-2xl',
+              'border-input focus:border-forest-600 focus:ring-2 focus:ring-forest-600/20',
+              digit && 'border-forest-400 bg-sage-50',
+              error && 'border-danger-500 focus:border-danger-500 focus:ring-danger-500/20',
               disabled && 'cursor-not-allowed opacity-60',
             )}
           />
         ))}
       </div>
       {error ? (
-        <p className="text-center text-xs font-semibold text-danger-600">{error}</p>
+        <p
+          id={hintId}
+          role="alert"
+          className="text-center text-xs font-medium text-danger-600"
+        >
+          {error}
+        </p>
       ) : (
-        <p className="text-center text-[11px] font-medium text-warm-500">
-          Paste the 5-digit code from your email. It expires in 5 minutes.
+        <p id={hintId} className="text-center text-xs text-muted-foreground">
+          {hint ?? `Enter the ${length}-digit code we sent you. It expires in 5 minutes.`}
         </p>
       )}
     </div>

@@ -41,7 +41,7 @@ unless verification is explicitly disabled in a non-production environment.
 - `school.district`, `school.address`, `school.phone`, and `school.email` are
   optional.
 - `consentToTerms` must be `true`.
-- Passwords must be 12–128 characters and include uppercase, lowercase, a
+- Passwords must be 12-128 characters and include uppercase, lowercase, a
   number, and a special character.
 - Registration cannot assign `SUPER_ADMIN` or any role other than
   `SCHOOL_ADMIN` to the registering administrator.

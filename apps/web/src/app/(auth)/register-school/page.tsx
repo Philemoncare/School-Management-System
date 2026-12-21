@@ -23,10 +23,14 @@ import {
 } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api/client';
 import { Input, Select } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
 import { OtpCodeInput } from '@/components/auth/otp-code-input';
 import { useOtpTimer } from '@/components/auth/use-otp-timer';
+import {
+  PasswordChecklist,
+  passwordProblem,
+} from '@/components/auth/password-checklist';
 
 const SCHOOL_TYPES = [
   'Basic School (Primary & JHS)',
@@ -432,7 +436,7 @@ const LOCALITIES_BY_REGION: Record<string, { value: string; label: string }[]> =
     { value: 'Kaneshie', label: 'Kaneshie' },
     { value: 'Achimota', label: 'Achimota' },
     { value: 'Sakumono', label: 'Sakumono' },
-    { value: 'Tema Community 1-25', label: 'Tema Communities (1–25)' },
+    { value: 'Tema Community 1-25', label: 'Tema Communities (1-25)' },
     { value: 'Amasaman', label: 'Amasaman' },
     { value: 'Weija / Gbawe', label: 'Weija / Gbawe' },
     { value: 'Nungua', label: 'Nungua' },
@@ -633,9 +637,9 @@ const GENERAL_LOCALITIES = [
 ];
 
 const STEP_META = [
-  { title: 'School details', caption: 'Select or specify details about your school' },
-  { title: 'Administrator', caption: 'Create the first admin account' },
-  { title: 'Review', caption: 'Confirm and create the workspace' },
+  { title: 'School details', caption: 'Tell us about your school and where it is located.' },
+  { title: 'Administrator', caption: 'Create the first administrator account for this school.' },
+  { title: 'Review', caption: 'Check the details before creating the workspace.' },
 ];
 
 type FormState = {
@@ -721,25 +725,6 @@ const INITIAL_FORM: FormState = {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function passwordScore(password: string) {
-  let score = 0;
-  if (password.length >= 12) score += 1;
-  if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1;
-  if (/\d/.test(password)) score += 1;
-  if (/[^a-zA-Z\d]/.test(password)) score += 1;
-  return score;
-}
-
-function passwordProblem(password: string) {
-  if (password.length < 12) return 'Use at least 12 characters.';
-  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password)) {
-    return 'Include both uppercase and lowercase letters.';
-  }
-  if (!/\d/.test(password)) return 'Include at least one number.';
-  if (!/[^a-zA-Z\d]/.test(password)) return 'Include at least one special character.';
-  return '';
-}
-
 export default function RegisterSchoolPage() {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
@@ -758,7 +743,6 @@ export default function RegisterSchoolPage() {
   const [duplicateEmailError, setDuplicateEmailError] = useState<string | null>(null);
   const otpTimer = useOtpTimer();
 
-  const score = useMemo(() => passwordScore(form.admin.password), [form.admin.password]);
   const progress = Math.round((step / STEP_META.length) * 100);
 
   // Helper to sort options alphabetically with __CUSTOM__ at the end
@@ -875,6 +859,7 @@ export default function RegisterSchoolPage() {
     }));
     setErrors((current) => ({ ...current, [field]: '' }));
     setApiError('');
+    if (field === 'email') setDuplicateEmailError(null);
   };
 
   const getResolvedSchoolDetails = () => {
@@ -1028,9 +1013,10 @@ export default function RegisterSchoolPage() {
     }
   };
 
-  const verifyCode = async () => {
+  const verifyCode = async (codeOverride?: string) => {
     if (!result || verifying) return;
-    if (verificationCode.length !== result.verificationCodeLength) {
+    const code = codeOverride ?? verificationCode;
+    if (code.length !== result.verificationCodeLength) {
       setVerificationError(`Enter the ${result.verificationCodeLength}-digit code from your email.`);
       return;
     }
@@ -1042,7 +1028,7 @@ export default function RegisterSchoolPage() {
         method: 'POST',
         body: JSON.stringify({
           email: result.administrator.email,
-          code: verificationCode,
+          code,
         }),
       });
       setVerified(true);
@@ -1097,10 +1083,10 @@ export default function RegisterSchoolPage() {
               <p className="mt-5 text-[11px] font-bold uppercase tracking-wide text-terracotta-600">
                 One last step
               </p>
-              <h1 className="mt-1.5 font-sans text-3xl tracking-[-0.02em] text-forest-900">
+              <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-charcoal-950">
                 Enter your 5-digit code
               </h1>
-              <p className="mt-2 max-w-md text-sm font-medium leading-relaxed text-warm-600">
+              <p className="mt-2 max-w-md text-sm leading-relaxed text-warm-600">
                 We sent a short code to{' '}
                 <span className="font-bold text-charcoal-900">{result.administrator.email}</span>.
                 Enter it below to verify the administrator and finish setup.
@@ -1122,7 +1108,7 @@ export default function RegisterSchoolPage() {
               </Alert>
             )}
 
-            <div className="rounded-2xl border border-warm-200 bg-ivory-100 p-5 sm:p-6">
+            <div className="rounded-surface border border-warm-200 bg-ivory-100 p-5 sm:p-6">
               <div className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-warm-200 bg-card px-4 py-3">
                 <div className="min-w-0">
                   <p className="text-[11px] font-bold uppercase tracking-wide text-warm-500">
@@ -1144,19 +1130,21 @@ export default function RegisterSchoolPage() {
                 onComplete={(code) => {
                   setVerificationCode(code);
                   setVerificationError('');
-                  void verifyCode();
+                  void verifyCode(code);
                 }}
                 length={result.verificationCodeLength || 5}
                 disabled={verifying}
                 autoFocus
                 error={verificationError}
+                hint={`Enter the ${result.verificationCodeLength || 5}-digit code from your email. It expires in 5 minutes.`}
               />
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-warm-200 pt-4">
                 <span
-                  className={`text-[11px] font-bold uppercase tracking-wide ${
-                    otpTimer.expired ? 'text-danger-600' : 'text-warm-500'
+                  className={`text-xs font-medium ${
+                    otpTimer.expired ? 'text-danger-600' : 'text-warm-600'
                   }`}
+                  aria-live="polite"
                 >
                   {otpTimer.expired
                     ? 'Code expired'
@@ -1166,9 +1154,12 @@ export default function RegisterSchoolPage() {
                   type="button"
                   onClick={resendCode}
                   disabled={resending || !otpTimer.canResend}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-forest-800 transition-colors hover:text-terracotta-600 disabled:cursor-not-allowed disabled:text-warm-400"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-forest-800 transition-colors hover:text-terracotta-600 disabled:cursor-not-allowed disabled:text-warm-400"
                 >
-                  <RefreshCw className={`h-3.5 w-3.5 ${resending ? 'animate-spin' : ''}`} />
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${resending ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
                   {resending
                     ? 'Sending'
                     : otpTimer.canResend
@@ -1185,14 +1176,17 @@ export default function RegisterSchoolPage() {
               size="lg"
               disabled={otpTimer.expired}
               className="w-full"
-              rightIcon={<ArrowRight className="h-4 w-4" />}
+              rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
             >
               Verify and finish
             </Button>
 
             <div className="flex items-start gap-3 rounded-xl border border-sage-200 bg-sage-50 p-3.5 text-left">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-forest-700" />
-              <p className="text-[11px] font-medium leading-relaxed text-forest-900">
+              <ShieldCheck
+                className="mt-0.5 h-4 w-4 shrink-0 text-forest-700"
+                aria-hidden="true"
+              />
+              <p className="text-xs font-medium leading-relaxed text-forest-900">
                 The code is single-use and expires after 5 minutes. After verification, every
                 sign-in also uses a fresh 5-digit email code.
               </p>
@@ -1207,35 +1201,35 @@ export default function RegisterSchoolPage() {
         ) : (
           <>
             <div className="flex flex-col items-center text-center">
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-success-50 text-success-600">
-                <CheckCircle2 className="h-7 w-7" />
+              <span className="flex h-14 w-14 items-center justify-center rounded-xl border border-success-200 bg-success-50 text-success-600">
+                <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
               </span>
               <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-success-700">
                 Registration submitted
               </p>
-              <h1 className="mt-1.5 font-sans text-3xl tracking-[-0.02em] text-forest-900">
+              <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-charcoal-950">
                 Your workspace is pending review
               </h1>
-              <p className="mt-2 max-w-md text-sm font-medium leading-relaxed text-warm-600">
+              <p className="mt-2 max-w-md text-sm leading-relaxed text-warm-600">
                 {result.administrator.email} is verified. Platform operations will review the
                 school before activation. You can sign in meanwhile with your password and a
                 fresh 5-digit code.
               </p>
             </div>
 
-            <div className="rounded-2xl border border-warm-200 bg-ivory-100 p-5">
+            <div className="rounded-surface border border-warm-200 bg-ivory-100 p-5">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wide text-warm-500">
                     School workspace
                   </p>
-                  <p className="mt-1 font-sans text-xl text-forest-900">{result.school.name}</p>
+                  <p className="mt-1 text-lg font-semibold text-forest-900">{result.school.name}</p>
                   <p className="mt-1 text-xs font-semibold text-warm-600">
                     Code {result.school.code} · {result.school.status.toLowerCase()}
                   </p>
                 </div>
-                <span className="rounded-full border border-sage-300 bg-sage-100 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-forest-800">
-                  {result.administrator.role.replace('_', ' ')}
+                <span className="rounded-full border border-sage-300 bg-sage-100 px-3 py-1 text-[11px] font-semibold text-forest-800">
+                  School administrator
                 </span>
               </div>
               <dl className="mt-5 grid gap-4 border-t border-warm-200 pt-4 text-sm sm:grid-cols-2">
@@ -1264,15 +1258,18 @@ export default function RegisterSchoolPage() {
             </Alert>
 
             <div className="flex flex-col gap-2.5 sm:flex-row">
-              <Link href="/login" className="flex-1">
-                <Button className="w-full" rightIcon={<ArrowRight className="h-4 w-4" />}>
-                  Go to sign in
-                </Button>
+              <Link
+                href="/login"
+                className={buttonVariants({ variant: 'primary', size: 'md', fullWidth: true })}
+              >
+                Go to sign in
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-              <Link href="/" className="flex-1">
-                <Button variant="outline" className="w-full">
-                  Back to home
-                </Button>
+              <Link
+                href="/"
+                className={buttonVariants({ variant: 'outline', size: 'md', fullWidth: true })}
+              >
+                Back to home
               </Link>
             </div>
           </>
@@ -1290,11 +1287,11 @@ export default function RegisterSchoolPage() {
           <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-charcoal-950">
             {STEP_META[step - 1].title}
           </h1>
-          <p className="mt-1.5 text-xs leading-relaxed text-warm-600">
+          <p className="mt-1.5 text-sm leading-relaxed text-warm-600">
             {STEP_META[step - 1].caption}
           </p>
-          <p className="mt-2 text-[11px] font-medium text-warm-500">
-            About 2 minutes · 5-digit email verification
+          <p className="mt-2 text-xs font-medium text-warm-500">
+            About 2 minutes · Fields marked <span className="font-semibold text-danger-600">*</span> are required
           </p>
         </div>
 
@@ -1342,42 +1339,45 @@ export default function RegisterSchoolPage() {
       )}
 
       {duplicateEmailError && (
-        <div className="rounded-xl border border-danger-200 bg-danger-50 p-6 mb-6">
+        <div
+          role="alert"
+          className="rounded-surface border border-danger-200 bg-danger-50 p-5"
+        >
           <div className="flex items-start gap-3">
-            <span className="flex shrink-0 items-center justify-center rounded-full bg-danger-100 text-danger-600 mt-0.5">
-              <AlertCircle className="h-5 w-5" />
+            <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-danger-100 text-danger-600">
+              <AlertCircle className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
               <h3 className="text-base font-semibold text-danger-800">
                 This email address is already registered
               </h3>
-              <p className="mt-1 text-sm text-danger-700">
+              <p className="mt-1 text-sm leading-relaxed text-danger-700">
                 {duplicateEmailError}
               </p>
             </div>
           </div>
-          <div className="mt-4 space-y-3">
+          <div className="mt-4 space-y-2.5">
             <Button
               variant="primary"
-              size="lg"
+              size="md"
               className="w-full"
               onClick={() => {
                 setDuplicateEmailError(null);
                 window.location.href = '/login';
               }}
             >
-              Sign In to your existing account
+              Sign in to your existing account
             </Button>
             <Button
               variant="outline"
-              size="lg"
+              size="md"
               className="w-full"
               onClick={() => {
                 setDuplicateEmailError(null);
                 window.location.href = '/forgot-password';
               }}
             >
-              Forgot Password?
+              Reset your password
             </Button>
           </div>
         </div>
@@ -1399,6 +1399,7 @@ export default function RegisterSchoolPage() {
           <div className="space-y-4">
             <Input
               label="School name"
+              required
               value={form.school.name}
               onChange={(event) => updateSchool('name', event.target.value)}
               placeholder="e.g. Accra Model Academy"
@@ -1409,6 +1410,7 @@ export default function RegisterSchoolPage() {
 
             <Select
               label="School type"
+              required
               value={form.school.type}
               onChange={(event) => updateSchool('type', event.target.value)}
               options={SCHOOL_TYPES.map((type) => ({ value: type, label: type }))}
@@ -1420,6 +1422,7 @@ export default function RegisterSchoolPage() {
               <div className="space-y-1.5">
                 <Select
                   label="Country"
+                  required
                   value={form.school.country}
                   onChange={(event) => updateSchool('country', event.target.value)}
                   options={COUNTRY_OPTIONS}
@@ -1429,6 +1432,8 @@ export default function RegisterSchoolPage() {
                 />
                 {form.school.country === '__CUSTOM__' && (
                   <Input
+                    aria-label="Country name"
+                    required
                     placeholder="Enter country name..."
                     value={form.school.customCountry}
                     onChange={(event) => updateSchool('customCountry', event.target.value)}
@@ -1440,6 +1445,7 @@ export default function RegisterSchoolPage() {
               <div className="space-y-1.5">
                 <Select
                   label="Region / State"
+                  required
                   value={form.school.region}
                   onChange={(event) => updateSchool('region', event.target.value)}
                   options={regionOptions}
@@ -1450,6 +1456,8 @@ export default function RegisterSchoolPage() {
                 />
                 {form.school.region === '__CUSTOM__' && (
                   <Input
+                    aria-label="Region or state name"
+                    required
                     placeholder="Enter region/state name..."
                     value={form.school.customRegion}
                     onChange={(event) => updateSchool('customRegion', event.target.value)}
@@ -1462,6 +1470,7 @@ export default function RegisterSchoolPage() {
             <div className="space-y-1.5">
               <Select
                 label="Town / District"
+                required
                 value={form.school.city}
                 onChange={(event) => updateSchool('city', event.target.value)}
                 options={cityOptions}
@@ -1473,6 +1482,8 @@ export default function RegisterSchoolPage() {
               />
               {form.school.city === '__CUSTOM__' && (
                 <Input
+                  aria-label="Town or district name"
+                  required
                   placeholder="Enter town/district name..."
                   value={form.school.customCity}
                   onChange={(event) => updateSchool('customCity', event.target.value)}
@@ -1484,25 +1495,31 @@ export default function RegisterSchoolPage() {
             <button
               type="button"
               onClick={() => setShowContactDetails((current) => !current)}
-              className="flex w-full items-center justify-between rounded-xl border border-dashed border-warm-300 bg-ivory-100 px-4 py-3 text-left transition-colors hover:border-forest-300 hover:bg-sage-50"
+              aria-expanded={showContactDetails}
+              aria-controls="school-contact-details"
+              className="flex w-full items-center justify-between rounded-xl border border-dashed border-warm-300 bg-ivory-100 px-4 py-3 text-left transition-colors hover:border-forest-300 hover:bg-sage-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
             >
               <span>
-                <span className="block text-xs font-bold text-charcoal-900">
-                  Add contact and address details
+                <span className="block text-xs font-semibold text-charcoal-900">
+                  Contact and address details
                 </span>
                 <span className="mt-0.5 block text-[11px] font-medium text-warm-500">
-                  Optional, but helps your school profile look complete.
+                  Optional - add these to complete your school profile.
                 </span>
               </span>
               <ChevronDown
                 className={`h-4 w-4 shrink-0 text-warm-500 transition-transform ${
                   showContactDetails ? 'rotate-180' : ''
                 }`}
+                aria-hidden="true"
               />
             </button>
 
             {showContactDetails && (
-              <div className="space-y-4 rounded-lg border border-warm-200 bg-warm-50 p-4 animate-in fade-in slide-in-from-top-1 duration-200">
+              <div
+                id="school-contact-details"
+                className="space-y-4 rounded-lg border border-warm-200 bg-warm-50 p-4 animate-in fade-in slide-in-from-top-1 duration-200"
+              >
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Select
@@ -1580,12 +1597,13 @@ export default function RegisterSchoolPage() {
         {step === 2 && (
           <div className="space-y-4">
             <Alert type="info" title="This account becomes the school administrator">
-              You will receive the `SCHOOL_ADMIN` role for this school only. Platform
+              You will be the school administrator for this workspace only. Platform
               administration is never granted through public registration.
             </Alert>
 
             <Input
               label="Full name"
+              required
               value={form.admin.fullName}
               onChange={(event) => updateAdmin('fullName', event.target.value)}
               placeholder="e.g. Ama Mensah"
@@ -1597,6 +1615,7 @@ export default function RegisterSchoolPage() {
             <Input
               label="Email address"
               type="email"
+              required
               value={form.admin.email}
               onChange={(event) => updateAdmin('email', event.target.value)}
               placeholder="you@school.edu.gh"
@@ -1605,10 +1624,11 @@ export default function RegisterSchoolPage() {
               autoComplete="email"
             />
 
-            <div>
+            <div className="space-y-2">
               <Input
                 label="Password"
                 type={showPassword ? 'text' : 'password'}
+                required
                 value={form.admin.password}
                 onChange={(event) => updateAdmin('password', event.target.value)}
                 placeholder="At least 12 characters"
@@ -1617,50 +1637,26 @@ export default function RegisterSchoolPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword((current) => !current)}
-                    className="rounded-md p-0.5 text-muted-foreground hover:text-forest-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-ivory-100 hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
                   </button>
                 }
                 error={errors.password}
                 autoComplete="new-password"
               />
-              <div className="mt-2 flex items-center gap-2">
-                <div className="flex flex-1 gap-1">
-                  {[1, 2, 3, 4].map((level) => (
-                    <span
-                      key={level}
-                      className={`h-1.5 flex-1 rounded-full ${
-                        score >= level
-                          ? score >= 4
-                            ? 'bg-success-500'
-                            : score >= 3
-                              ? 'bg-warning-500'
-                              : 'bg-danger-400'
-                          : 'bg-warm-200'
-                      }`}
-                    />
-                  ))}
-                </div>
-                <span className="w-24 text-right text-[11px] font-bold uppercase tracking-wide text-warm-500">
-                  {form.admin.password
-                    ? score >= 4
-                      ? 'Strong'
-                      : score >= 3
-                        ? 'Good'
-                        : 'Weak'
-                    : 'Required'}
-                </span>
-              </div>
-              <p className="mt-1.5 text-xs text-muted-foreground">
-                12+ characters with uppercase, lowercase, a number and a symbol.
-              </p>
+              <PasswordChecklist value={form.admin.password} />
             </div>
 
             <Input
               label="Confirm password"
               type={showConfirm ? 'text' : 'password'}
+              required
               value={form.admin.confirmPassword}
               onChange={(event) => updateAdmin('confirmPassword', event.target.value)}
               placeholder="Repeat the password"
@@ -1669,10 +1665,14 @@ export default function RegisterSchoolPage() {
                 <button
                   type="button"
                   onClick={() => setShowConfirm((current) => !current)}
-                  className="rounded-md p-0.5 text-muted-foreground hover:text-forest-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-ivory-100 hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
                   aria-label={showConfirm ? 'Hide password confirmation' : 'Show password confirmation'}
                 >
-                  {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {showConfirm ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
                 </button>
               }
               error={errors.confirmPassword}
@@ -1683,18 +1683,18 @@ export default function RegisterSchoolPage() {
 
         {step === 3 && (
           <div className="space-y-4">
-            <div className="rounded-2xl border border-warm-200 bg-ivory-100 p-5">
+            <div className="rounded-surface border border-warm-200 bg-ivory-100 p-5">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="flex items-center gap-2 font-sans text-lg text-forest-900">
-                  <Building2 className="h-4 w-4 text-forest-700" />
+                <h2 className="flex items-center gap-2 text-base font-semibold text-forest-900">
+                  <Building2 className="h-4 w-4 text-forest-700" aria-hidden="true" />
                   School
                 </h2>
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="text-xs font-bold text-forest-800 underline decoration-warm-300 underline-offset-2 hover:text-terracotta-600"
+                  className="rounded-md px-1.5 py-0.5 text-xs font-semibold text-forest-800 underline decoration-warm-300 underline-offset-2 transition-colors hover:text-terracotta-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
                 >
-                  Edit
+                  Edit school details
                 </button>
               </div>
               {(() => {
@@ -1719,18 +1719,18 @@ export default function RegisterSchoolPage() {
               })()}
             </div>
 
-            <div className="rounded-2xl border border-warm-200 bg-ivory-100 p-5">
+            <div className="rounded-surface border border-warm-200 bg-ivory-100 p-5">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="flex items-center gap-2 font-sans text-lg text-forest-900">
-                  <User className="h-4 w-4 text-forest-700" />
+                <h2 className="flex items-center gap-2 text-base font-semibold text-forest-900">
+                  <User className="h-4 w-4 text-forest-700" aria-hidden="true" />
                   Administrator
                 </h2>
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="text-xs font-bold text-forest-800 underline decoration-warm-300 underline-offset-2 hover:text-terracotta-600"
+                  className="rounded-md px-1.5 py-0.5 text-xs font-semibold text-forest-800 underline decoration-warm-300 underline-offset-2 transition-colors hover:text-terracotta-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
                 >
-                  Edit
+                  Edit administrator
                 </button>
               </div>
               <dl className="mt-3 grid gap-x-5 gap-y-3 text-sm sm:grid-cols-2">
@@ -1786,7 +1786,10 @@ export default function RegisterSchoolPage() {
               Back
             </Button>
           ) : (
-            <Link href="/login" className="text-xs font-bold text-forest-800 hover:text-terracotta-600">
+            <Link
+              href="/login"
+              className="rounded-md text-xs font-semibold text-forest-800 transition-colors hover:text-terracotta-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+            >
               Already have an account? Sign in
             </Link>
           )}

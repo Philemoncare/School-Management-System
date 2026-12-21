@@ -206,7 +206,7 @@ export default function LateArrivalsPage() {
                       </span>
                     </td>
                     <td className="max-w-xs px-4 py-3.5 text-[11px] text-warm-500 sm:px-6">
-                      {record.notes || '—'}
+                      {record.notes || '-'}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-right sm:px-6">
                       <Button

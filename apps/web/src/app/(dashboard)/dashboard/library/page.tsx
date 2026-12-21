@@ -217,9 +217,9 @@ const MEMBERSHIP_STATUSES = [
  * without a symbol instead of a guessed one.
  */
 function formatMoney(value: unknown, currency?: string | null) {
-  if (value === null || value === undefined || value === '') return '—';
+  if (value === null || value === undefined || value === '') return '-';
   const amount = Number(value);
-  if (!Number.isFinite(amount)) return '—';
+  if (!Number.isFinite(amount)) return '-';
 
   const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
   if (code) {
@@ -228,7 +228,7 @@ function formatMoney(value: unknown, currency?: string | null) {
         amount,
       );
     } catch {
-      // Not a code Intl recognises — fall through to a plain amount.
+      // Not a code Intl recognises - fall through to a plain amount.
     }
   }
 
@@ -239,15 +239,15 @@ function formatMoney(value: unknown, currency?: string | null) {
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString();
 }
 
 function formatDateTime(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString();
 }
 
 function personName(user?: UserRef | null) {
@@ -410,7 +410,7 @@ function ReturnLoanModal({
       isOpen
       onClose={onClose}
       title="Accept return"
-      description={`${loan.bookCopy?.book?.title ?? 'Book'} — ${memberLabel(loan.membership)}`}
+      description={`${loan.bookCopy?.book?.title ?? 'Book'} - ${memberLabel(loan.membership)}`}
       size="md"
       footerActions={
         <>
@@ -438,7 +438,7 @@ function ReturnLoanModal({
               Accession
             </dt>
             <dd className="mt-0.5 font-mono text-foreground">
-              {loan.bookCopy?.accessionNumber ?? '—'}
+              {loan.bookCopy?.accessionNumber ?? '-'}
             </dd>
           </div>
           <div>
@@ -603,13 +603,13 @@ function OverviewSection({ refreshToken }: { refreshToken: number }) {
                           {loan.bookCopy?.book?.title ?? 'Unknown title'}
                         </p>
                         <p className="font-mono text-xs text-muted-foreground">
-                          {loan.bookCopy?.accessionNumber ?? '—'}
+                          {loan.bookCopy?.accessionNumber ?? '-'}
                         </p>
                       </TableCell>
                       <TableCell>
                         <p className="text-sm text-foreground">{memberLabel(loan.membership)}</p>
                         <p className="font-mono text-xs text-muted-foreground">
-                          {loan.membership?.membershipNumber ?? '—'}
+                          {loan.membership?.membershipNumber ?? '-'}
                         </p>
                       </TableCell>
                       <TableCell className="whitespace-nowrap">

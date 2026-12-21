@@ -130,10 +130,11 @@ export default function LoginPage() {
         : getRoleLanding(data.user, schoolId);
   }
 
-  async function handleSubmitOTP() {
+  async function handleSubmitOTP(codeOverride?: string) {
     if (isLoading) return;
     if (!challenge) return;
-    if (otpCode.length !== challenge.codeLength) {
+    const code = codeOverride ?? otpCode;
+    if (code.length !== challenge.codeLength) {
       setOtpError(
         `Enter the ${challenge.codeLength}-digit code sent to ${codeTarget(challenge)}.`,
       );
@@ -145,7 +146,7 @@ export default function LoginPage() {
     try {
       const data = await apiFetch('/auth/login/otp', {
         method: 'POST',
-        body: JSON.stringify({ otpToken: challenge.token, code: otpCode }),
+        body: JSON.stringify({ otpToken: challenge.token, code }),
       });
 
       if (data.access_token) {
@@ -227,12 +228,12 @@ export default function LoginPage() {
           <p className="text-[11px] font-semibold uppercase tracking-wide text-forest-700">
             {viaSms ? 'Text message verification' : 'Email verification'}
           </p>
-          <h2 className="text-2xl font-semibold leading-tight text-charcoal-950">
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight text-charcoal-950">
             {viaSms
               ? 'Enter the code we texted you'
               : 'Enter the code sent to your email'}
-          </h2>
-          <p className="text-xs leading-relaxed text-warm-600">
+          </h1>
+          <p className="text-sm leading-relaxed text-warm-600">
             We sent a fresh {challenge.codeLength}-digit sign-in code to{' '}
             <span className="font-semibold text-charcoal-900">{target}</span>. It
             expires in 5 minutes.
@@ -271,19 +272,23 @@ export default function LoginPage() {
               setOtpCode(code);
               setOtpError('');
               // Auto-submit when all digits are entered
-              void handleSubmitOTP();
+              void handleSubmitOTP(code);
             }}
             length={challenge.codeLength}
             disabled={isLoading}
             autoFocus
             error={otpError}
+            hint={`Enter the ${challenge.codeLength}-digit code from your ${
+              viaSms ? 'text message' : 'email'
+            }. It expires in 5 minutes.`}
           />
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span
-              className={`text-[11px] font-bold uppercase tracking-wide ${
-                otpTimer.expired ? 'text-danger-600' : 'text-warm-500'
+              className={`text-xs font-medium ${
+                otpTimer.expired ? 'text-danger-600' : 'text-warm-600'
               }`}
+              aria-live="polite"
             >
               {otpTimer.expired ? 'Code expired' : `Expires in ${otpTimer.formattedExpiry}`}
             </span>
@@ -291,9 +296,12 @@ export default function LoginPage() {
               type="button"
               onClick={() => requestCode(challenge.channel)}
               disabled={resending || !otpTimer.canResend}
-              className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-forest-800 transition-colors hover:text-terracotta-600 disabled:cursor-not-allowed disabled:text-warm-400"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-forest-800 transition-colors hover:text-terracotta-600 disabled:cursor-not-allowed disabled:text-warm-400"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${resending ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${resending ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
               {resending
                 ? 'Sending'
                 : otpTimer.canResend
@@ -307,7 +315,7 @@ export default function LoginPage() {
               type="button"
               onClick={() => requestCode(otherChannel)}
               disabled={resending}
-              className="w-full py-1 text-[11px] font-bold uppercase tracking-wide text-warm-500 transition-colors hover:text-forest-800 disabled:cursor-not-allowed disabled:text-warm-400"
+              className="w-full py-1 text-xs font-semibold text-forest-800 transition-colors hover:underline disabled:cursor-not-allowed disabled:text-warm-400"
             >
               {viaSms
                 ? 'Send the code by email instead'
@@ -333,15 +341,16 @@ export default function LoginPage() {
               setChallenge(null);
               setOtpCode('');
               setOtpError('');
+              setError('');
               setPassword('');
             }}
-            className="w-full py-2 text-[11px] font-bold uppercase tracking-wide text-warm-500 transition-colors hover:text-forest-800"
+            className="w-full py-2 text-xs font-semibold text-warm-600 transition-colors hover:text-forest-800"
           >
             Use a different account
           </button>
         </form>
 
-        <p className="text-center text-[11px] font-medium text-warm-500">
+        <p className="text-center text-xs leading-relaxed text-warm-500">
           Every sign-in requires your password and a single-use{' '}
           {viaSms ? 'text message' : 'email'} code.
         </p>
@@ -350,16 +359,17 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="w-full space-y-5 animate-in fade-in duration-500">
+    <div className="w-full space-y-5 animate-in fade-in duration-300">
       <div className="space-y-1.5">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-forest-700">
           Sign in
         </p>
-        <h2 className="text-2xl font-semibold leading-tight tracking-tight text-charcoal-950">
+        <h1 className="text-2xl font-semibold leading-tight tracking-tight text-charcoal-950">
           Welcome back
-        </h2>
-        <p className="text-xs leading-relaxed text-warm-600">
-          Enter your password, then confirm the 5-digit code we email you.
+        </h1>
+        <p className="text-sm leading-relaxed text-warm-600">
+          Sign in to your school workspace with your email and password, then
+          confirm the 5-digit code we send you.
         </p>
       </div>
 
@@ -419,7 +429,7 @@ export default function LoginPage() {
           <div className="flex justify-end px-0.5 pt-0.5">
             <Link
               href="/forgot-password"
-              className="py-1 text-[11px] font-bold uppercase tracking-wide text-warm-500 transition-colors hover:text-forest-700"
+              className="rounded-sm py-1 text-xs font-semibold text-forest-800 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
             >
               Forgot password?
             </Link>
@@ -432,14 +442,14 @@ export default function LoginPage() {
           variant="primary"
           size="lg"
           className="w-full"
-          rightIcon={<ArrowRight className="w-4 h-4" />}
+          rightIcon={<ArrowRight className="w-4 h-4" aria-hidden="true" />}
         >
-          Continue with email code
+          Continue
         </Button>
       </form>
 
       <div className="rounded-lg border border-warm-200 bg-ivory-100 px-4 py-3 text-center">
-        <p className="text-[11px] text-warm-600">
+        <p className="text-xs text-warm-600">
           Setting up a new school?{' '}
           <Link
             href="/register-school"
@@ -450,8 +460,9 @@ export default function LoginPage() {
         </p>
       </div>
 
-      <p className="pt-1 text-center text-[11px] font-medium leading-relaxed text-warm-500">
-        Sessions are encrypted and school records remain isolated.
+      <p className="pt-1 text-center text-[11px] leading-relaxed text-warm-500">
+        Joining an existing school? Use the invitation link your school
+        administrator sent you.
       </p>
     </div>
   );

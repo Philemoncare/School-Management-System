@@ -2,7 +2,7 @@
  * Platform data inventory.
  *
  * Answers "is this dashboard broken, or is it correctly showing an empty
- * database?" before any repair is attempted. Row counts only — no secrets, no
+ * database?" before any repair is attempted. Row counts only - no secrets, no
  * row contents.
  *
  * Run from apps/api: node scripts/db-inventory.mjs
@@ -105,7 +105,7 @@ try {
   const roles = await prisma.role.findMany({ where: { id: { in: [...new Set(plat.map((r) => r.roleId))] } }, select: { id: true, name: true } });
   const map = new Map(roles.map((r) => [r.id, r.name]));
   console.log('\n=== GLOBAL (PLATFORM-SCOPE) ROLE ASSIGNMENTS ===');
-  if (!plat.length) console.log('  none — no account holds a platform role');
+  if (!plat.length) console.log('  none - no account holds a platform role');
   const grouped = new Map();
   for (const row of plat) grouped.set(map.get(row.roleId), (grouped.get(map.get(row.roleId)) || 0) + 1);
   for (const [name, n] of grouped) console.log(`  ${String(n).padStart(7)}  ${name}`);

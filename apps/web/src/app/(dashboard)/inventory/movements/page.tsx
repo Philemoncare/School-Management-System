@@ -226,7 +226,7 @@ export default function InventoryMovementsPage() {
                           <span className="text-sm font-semibold text-charcoal-900">Item</span>
                         )}
                         <p className="font-mono text-[11px] font-semibold uppercase text-warm-400">
-                          {movement.item?.code ?? '—'}
+                          {movement.item?.code ?? '-'}
                         </p>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5 sm:px-6">
@@ -250,10 +250,10 @@ export default function InventoryMovementsPage() {
                         {Math.abs(movement.quantity)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-xs font-medium text-warm-600 sm:px-6">
-                        {movement.location?.name ?? '—'}
+                        {movement.location?.name ?? '-'}
                       </td>
                       <td className="max-w-xs px-4 py-3.5 text-xs text-warm-500 sm:px-6">
-                        <span className="line-clamp-2">{movement.reason || '—'}</span>
+                        <span className="line-clamp-2">{movement.reason || '-'}</span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5 text-xs font-medium text-warm-500 sm:px-6">
                         {new Date(movement.timestamp).toLocaleString()}
@@ -261,7 +261,7 @@ export default function InventoryMovementsPage() {
                       <td className="whitespace-nowrap px-4 py-3.5 text-xs font-medium text-warm-500 sm:px-6">
                         {movement.user
                           ? `${movement.user.firstName} ${movement.user.lastName}`
-                          : '—'}
+                          : '-'}
                       </td>
                     </tr>
                   );

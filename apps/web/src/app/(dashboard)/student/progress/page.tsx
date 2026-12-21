@@ -99,7 +99,7 @@ export default function StudentProgressPage() {
       filters={filters}
       onFilterChange={setFilters}
       title="Academic Progress"
-      subtitle="Your verified performance trend, subject comparisons, attendance consistency and assignment completion — calculated only from records published by your school."
+      subtitle="Your verified performance trend, subject comparisons, attendance consistency and assignment completion - calculated only from records published by your school."
       developmentHref="/student/development"
       developmentLabel="Development & Feedback"
     />

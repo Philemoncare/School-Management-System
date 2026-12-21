@@ -178,7 +178,7 @@ export class TeacherDutyService {
   async getWorkSummary(teacherId: string, userId: string, schoolId: string) {
     const [assignments, tasks, sessions, scoresEntered, review] = await Promise.all([
       this.prisma.teacherAssignment.findMany({
-        where: { teacherId },
+        where: { teacherId, status: 'ACTIVE' },
         select: {
           subjectId: true,
           sectionId: true,

@@ -34,14 +34,14 @@ interface Location {
 }
 
 const TYPE_OPTIONS = [
-  { value: 'RECEIPT', label: 'Stock in — receipt' },
-  { value: 'ISSUE', label: 'Stock out — issue' },
-  { value: 'RETURN', label: 'Stock in — returned' },
+  { value: 'RECEIPT', label: 'Stock in - receipt' },
+  { value: 'ISSUE', label: 'Stock out - issue' },
+  { value: 'RETURN', label: 'Stock in - returned' },
   { value: 'ADJUSTMENT_IN', label: 'Adjustment in' },
   { value: 'ADJUSTMENT_OUT', label: 'Adjustment out' },
-  { value: 'DAMAGE', label: 'Stock out — damaged' },
-  { value: 'LOSS', label: 'Stock out — lost' },
-  { value: 'FOUND', label: 'Stock in — found' },
+  { value: 'DAMAGE', label: 'Stock out - damaged' },
+  { value: 'LOSS', label: 'Stock out - lost' },
+  { value: 'FOUND', label: 'Stock in - found' },
   { value: 'COUNT_CORRECTION', label: 'Count correction (in)' },
 ];
 
@@ -337,7 +337,7 @@ export default function StockAdjustmentPage() {
                         : 'text-charcoal-900'
                     }`}
                   >
-                    {projected ?? '—'} {selectedItem.unitOfMeasure}
+                    {projected ?? '-'} {selectedItem.unitOfMeasure}
                   </dd>
                 </div>
               </dl>

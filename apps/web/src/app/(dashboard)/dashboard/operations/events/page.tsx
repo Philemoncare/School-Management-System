@@ -191,7 +191,7 @@ export default function EventsPage() {
                 label="Timestamp"
                 value={new Date(selectedEvent.timestamp).toLocaleString()}
               />
-              <DetailBlock label="Correlation ID" value={selectedEvent.correlationId || '—'} mono />
+              <DetailBlock label="Correlation ID" value={selectedEvent.correlationId || '-'} mono />
             </div>
 
             <JsonBlock label="Payload" value={selectedEvent.payload} />
@@ -263,7 +263,7 @@ function JsonBlock({ label, value }: { label: string; value: any }) {
     <div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-warm-400">{label}</p>
       <pre className="max-h-56 overflow-auto rounded-xl border border-warm-100 bg-charcoal-900 p-4 font-mono text-[11px] leading-relaxed text-white">
-        {value === null || value === undefined ? '—' : JSON.stringify(value, null, 2)}
+        {value === null || value === undefined ? '-' : JSON.stringify(value, null, 2)}
       </pre>
     </div>
   );

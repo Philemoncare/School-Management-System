@@ -853,7 +853,7 @@ function AttendanceContent() {
                               ) : meta ? (
                                 <span>No reason recorded{meta?.source === 'BIOMETRIC' || meta?.source === 'SYSTEM' ? ' (device record)' : ''}.</span>
                               ) : (
-                                <span className="text-warm-400">—</span>
+                                <span className="text-warm-400">-</span>
                               )}
                             </div>
                           )}

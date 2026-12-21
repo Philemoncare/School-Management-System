@@ -139,7 +139,7 @@ export default function TeacherDutiesPage() {
         <SummaryTile
           icon={<Target size={16} />}
           label="Work score"
-          value={summary.score === null ? '—' : `${summary.score} / 100`}
+          value={summary.score === null ? '-' : `${summary.score} / 100`}
           hint={BAND_LABELS[summary.band] || summary.band}
         />
         <SummaryTile

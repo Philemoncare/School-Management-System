@@ -267,7 +267,7 @@ export default function PurchaseRequestsPage() {
                         <TableCell>
                           {request.requester
                             ? `${request.requester.firstName} ${request.requester.lastName}`
-                            : '—'}
+                            : '-'}
                         </TableCell>
                         <TableCell>
                           <StatusBadge status={request.priority} />
@@ -320,7 +320,7 @@ export default function PurchaseRequestsPage() {
                 <dd className="mt-0.5 text-sm text-foreground">
                   {selected.requester
                     ? `${selected.requester.firstName} ${selected.requester.lastName}`
-                    : '—'}
+                    : '-'}
                 </dd>
               </div>
               <div>
@@ -360,7 +360,7 @@ export default function PurchaseRequestsPage() {
                         <TableCell align="right">{item.quantity}</TableCell>
                         <TableCell align="right">
                           {item.estimatedUnitPrice === null || item.estimatedUnitPrice === undefined
-                            ? '—'
+                            ? '-'
                             : Number(item.estimatedUnitPrice).toLocaleString(undefined, {
                                 minimumFractionDigits: 2,
                                 maximumFractionDigits: 2,

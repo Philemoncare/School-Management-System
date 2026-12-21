@@ -1,24 +1,24 @@
-# Super Admin – Central Arkesel Account and API Management
+# Super Admin - Central Arkesel Account and API Management
 
 ## Requirement
 
 The SchoolMA Super Admin dashboard must include a dedicated **SMS Gateway /
 Arkesel Management** section where the platform owner can:
 
-1. **Arkesel account balance** – see the current balance of the centrally
+1. **Arkesel account balance** - see the current balance of the centrally
    registered account, refresh it through Arkesel, see when it was last read
    successfully, and be warned when it is low. The number shown must come from
    Arkesel's balance endpoint, never from SchoolMA's own usage arithmetic.
-2. **API configuration** – manage the central credentials from the dashboard,
+2. **API configuration** - manage the central credentials from the dashboard,
    stored securely on the backend, masked in every response, with a connection
    test and a status indicator.
-3. **SMS monitoring** – totals across all schools, successful/failed/
+3. **SMS monitoring** - totals across all schools, successful/failed/
    pending/delivered counts where delivery reports exist, filters by school, date
    and status, and consumption figures.
-4. **School sender-ID management** – review and approve requested IDs, assign
+4. **School sender-ID management** - review and approve requested IDs, assign
    only IDs approved under the central account, and see which school sent each
    message.
-5. **Gateway controls** – enable/disable SMS for the whole platform behind an
+5. **Gateway controls** - enable/disable SMS for the whole platform behind an
    explicit warning, inspect connection errors and delivery problems, and keep
    message references and provider responses for troubleshooting.
 

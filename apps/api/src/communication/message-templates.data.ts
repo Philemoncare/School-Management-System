@@ -104,7 +104,7 @@ export const SYSTEM_MESSAGE_TEMPLATES: SystemMessageTemplate[] = [
     name: 'Payment received',
     category: 'FEES',
     description: 'Confirms a payment and thanks the guardian.',
-    subject: 'Payment received — thank you',
+    subject: 'Payment received - thank you',
     content:
       'Dear parent/guardian,\n\nWe have received your payment of {{amount}}. Thank you for keeping your account up to date. A receipt is available at the school office.\n\n{{school_name}}',
     channels: ['SMS', 'EMAIL'],
@@ -200,12 +200,12 @@ export const SYSTEM_MESSAGE_TEMPLATES: SystemMessageTemplate[] = [
   },
   {
     id: 'event-ptm',
-    name: 'Parent–teacher meeting',
+    name: 'Parent-teacher meeting',
     category: 'EVENTS',
-    description: 'Schedules a parent–teacher meeting.',
-    subject: 'Parent–teacher meeting',
+    description: 'Schedules a parent-teacher meeting.',
+    subject: 'Parent-teacher meeting',
     content:
-      'Dear parent/guardian,\n\nWe invite you to a parent–teacher meeting on {{event_date}} at {{event_time}}. This is a valuable chance to discuss your child\'s progress.\n\nPlease confirm your attendance with the school office.',
+      'Dear parent/guardian,\n\nWe invite you to a parent-teacher meeting on {{event_date}} at {{event_time}}. This is a valuable chance to discuss your child\'s progress.\n\nPlease confirm your attendance with the school office.',
     channels: ['SMS', 'EMAIL', 'IN_APP'],
     system: true,
   },

@@ -1,6 +1,7 @@
 'use client';
 
 import { showFeedback } from '@/components/layout/global-feedback';
+import { confirmAction } from '@/components/ui/confirm-dialog';
 
 import React, { useEffect, useState } from 'react';
 import { apiFetch, apiFetchBlob } from '@/lib/api/client';
@@ -193,6 +194,12 @@ export default function BatchReportCardGeneration() {
 
   async function publishBatch() {
     if (publishing) return;
+    const confirmed = await confirmAction({
+      title: 'Publish all generated report cards?',
+      description: 'All generated report cards for this class and term will be published and visible to parents and students. This cannot be undone.',
+      confirmLabel: 'Publish all',
+    });
+    if (!confirmed) return;
     setPublishing(true);
     try {
       const res = await apiFetch('/results/report-cards/publish', {
@@ -462,9 +469,9 @@ function buildPrintableBatch(cards: any[], school?: any): string {
           (snapshot: any) => `
             <tr>
               <td class="subject-name">${escapeHtml(snapshot.subject?.name ?? 'Subject')}</td>
-              <td class="num">${escapeHtml(snapshot.score ?? '—')}</td>
-              <td class="num grade">${escapeHtml(snapshot.grade ?? '—')}</td>
-              <td class="num">${escapeHtml(snapshot.gradePoint ?? '—')}</td>
+              <td class="num">${escapeHtml(snapshot.score ?? '-')}</td>
+              <td class="num grade">${escapeHtml(snapshot.grade ?? '-')}</td>
+              <td class="num">${escapeHtml(snapshot.gradePoint ?? '-')}</td>
               <td class="remark">${escapeHtml(snapshot.teacherComment ?? '')}</td>
             </tr>`,
         )
@@ -480,8 +487,8 @@ function buildPrintableBatch(cards: any[], school?: any): string {
 
       const attendance =
         card.attendanceDays != null || card.totalTeachingDays != null
-          ? `${escapeHtml(card.attendanceDays ?? '—')} / ${escapeHtml(card.totalTeachingDays ?? '—')}`
-          : '—';
+          ? `${escapeHtml(card.attendanceDays ?? '-')} / ${escapeHtml(card.totalTeachingDays ?? '-')}`
+          : '-';
 
       return `
         <section class="card">
@@ -491,7 +498,7 @@ function buildPrintableBatch(cards: any[], school?: any): string {
               <h1>${schoolName}</h1>
               ${schoolContact ? `<p class="contact">${schoolContact}</p>` : ''}
               <p class="doc-title">Terminal Report Card</p>
-              <p class="period">${escapeHtml(card.term?.name ?? '—')} · ${escapeHtml(card.academicYear?.name ?? '—')}</p>
+              <p class="period">${escapeHtml(card.term?.name ?? '-')} · ${escapeHtml(card.academicYear?.name ?? '-')}</p>
             </div>
             <div class="photo-wrap">${photo}</div>
           </header>
@@ -499,15 +506,15 @@ function buildPrintableBatch(cards: any[], school?: any): string {
           <div class="identity">
             <div>
               <span class="label">Student</span>
-              <strong>${escapeHtml(studentName || '—')}</strong>
+              <strong>${escapeHtml(studentName || '-')}</strong>
             </div>
             <div>
               <span class="label">Student number</span>
-              <strong>${escapeHtml(card.student?.studentNumber ?? '—')}</strong>
+              <strong>${escapeHtml(card.student?.studentNumber ?? '-')}</strong>
             </div>
             <div>
               <span class="label">Class</span>
-              <strong>${escapeHtml(card.class?.name ?? '—')}</strong>
+              <strong>${escapeHtml(card.class?.name ?? '-')}</strong>
             </div>
             <div>
               <span class="label">Attendance</span>
@@ -515,14 +522,14 @@ function buildPrintableBatch(cards: any[], school?: any): string {
             </div>
             <div>
               <span class="label">Rank</span>
-              <strong>${escapeHtml(card.rank ?? '—')}</strong>
+              <strong>${escapeHtml(card.rank ?? '-')}</strong>
             </div>
           </div>
 
           <div class="totals">
-            <div><span>Average</span><strong>${escapeHtml(card.averagePercentage ?? '—')}%</strong></div>
-            <div><span>Overall score</span><strong>${escapeHtml(card.overallScore ?? '—')}</strong></div>
-            <div><span>GPA</span><strong>${escapeHtml(card.gpa ?? '—')}</strong></div>
+            <div><span>Average</span><strong>${escapeHtml(card.averagePercentage ?? '-')}%</strong></div>
+            <div><span>Overall score</span><strong>${escapeHtml(card.overallScore ?? '-')}</strong></div>
+            <div><span>GPA</span><strong>${escapeHtml(card.gpa ?? '-')}</strong></div>
           </div>
 
           <table>
@@ -535,11 +542,11 @@ function buildPrintableBatch(cards: any[], school?: any): string {
           <div class="comments">
             <div>
               <span class="label">Class teacher's comment</span>
-              <p>${escapeHtml(card.teacherComment ?? '—')}</p>
+              <p>${escapeHtml(card.teacherComment ?? '-')}</p>
             </div>
             <div>
               <span class="label">Principal's comment</span>
-              <p>${escapeHtml(card.principalComment ?? '—')}</p>
+              <p>${escapeHtml(card.principalComment ?? '-')}</p>
             </div>
           </div>
 
@@ -615,7 +622,7 @@ function buildPrintableBatch(cards: any[], school?: any): string {
 </head>
 <body>
   <div class="batch-head">
-    <h1>${schoolName} — Report card batch</h1>
+    <h1>${schoolName} - Report card batch</h1>
     <p>${heading}</p>
   </div>
   ${body}

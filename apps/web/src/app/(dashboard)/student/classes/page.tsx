@@ -82,7 +82,7 @@ function dateRange(start?: string | null, end?: string | null) {
   const from = formatDate(start);
   const to = formatDate(end);
   if (from === NOT_PROVIDED && to === NOT_PROVIDED) return NOT_PROVIDED;
-  return `${from} – ${to}`;
+  return `${from} - ${to}`;
 }
 
 export default function StudentClasses() {

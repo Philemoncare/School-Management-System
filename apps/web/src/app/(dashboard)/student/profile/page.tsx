@@ -66,7 +66,7 @@ export default function StudentProfilePage() {
     const email = form.contactEmail.trim();
     const address = form.address.trim();
     if (phone && !/^[0-9+()\-\s]{7,20}$/.test(phone)) {
-      setFormError('Enter a valid contact phone number (7–20 digits, spaces, +, -, brackets allowed).');
+      setFormError('Enter a valid contact phone number (7-20 digits, spaces, +, -, brackets allowed).');
       return;
     }
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -284,7 +284,7 @@ export default function StudentProfilePage() {
           <Detail label="Date of birth" value={profile.dateOfBirth ? new Date(profile.dateOfBirth).toLocaleDateString() : null} icon={<Calendar size={13} />} />
           <Detail label="Admission date" value={profile.admissionDate ? new Date(profile.admissionDate).toLocaleDateString() : null} />
           <Detail label="Status" value={profile.status} />
-          <Detail label="Class" value={enrollment ? `${enrollment.class?.name || '—'}${enrollment.section?.name ? ` / ${enrollment.section.name}` : ''}` : null} icon={<GraduationCap size={13} />} />
+          <Detail label="Class" value={enrollment ? `${enrollment.class?.name || '-'}${enrollment.section?.name ? ` / ${enrollment.section.name}` : ''}` : null} icon={<GraduationCap size={13} />} />
           <Detail label="Academic year" value={enrollment?.academicYear?.name} />
           <Detail label="Term" value={enrollment?.term?.name} />
           <Detail label="Enrollment status" value={enrollment?.status} />
@@ -369,7 +369,7 @@ function Detail({ label, value, icon }: { label: string; value?: string | null; 
       <dt className="text-[10px] font-extrabold uppercase tracking-wider text-warm-400">{label}</dt>
       <dd className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-charcoal-900 sm:text-sm">
         {icon}
-        {value || '—'}
+        {value || '-'}
       </dd>
     </div>
   );

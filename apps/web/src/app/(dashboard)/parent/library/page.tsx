@@ -119,11 +119,11 @@ export default function ParentLibrary() {
                   <div key={loan.id} className="flex flex-col gap-3 rounded-xl border border-warm-200 bg-ivory-50 p-4 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
                       <h4 className="text-sm font-bold text-charcoal-900">{loan.bookCopy?.book?.title || 'Untitled book'}</h4>
-                      <p className="text-xs font-medium text-warm-400">Accession No: {loan.bookCopy?.accessionNumber || '—'}</p>
+                      <p className="text-xs font-medium text-warm-400">Accession No: {loan.bookCopy?.accessionNumber || '-'}</p>
                       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold uppercase text-warm-500">
-                        <p>Borrowed: {loan.loanDate ? new Date(loan.loanDate).toLocaleDateString() : '—'}</p>
+                        <p>Borrowed: {loan.loanDate ? new Date(loan.loanDate).toLocaleDateString() : '-'}</p>
                         <p className={loan.status === 'OVERDUE' ? 'font-bold text-danger-600' : ''}>
-                          Due: {loan.dueDate ? new Date(loan.dueDate).toLocaleDateString() : '—'}
+                          Due: {loan.dueDate ? new Date(loan.dueDate).toLocaleDateString() : '-'}
                         </p>
                         {loan.returnDate && <p>Returned: {new Date(loan.returnDate).toLocaleDateString()}</p>}
                       </div>

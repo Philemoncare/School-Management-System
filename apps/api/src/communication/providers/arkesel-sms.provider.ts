@@ -23,8 +23,8 @@ import {
  * currently answers no v2 balance route (both /api/v2/wallet/balance and
  * /api/v2/sms/balance return 404), and that endpoint has no header-auth variant.
  *
- * Failures are returned, never thrown. A POST that times out is ambiguous —
- * Arkesel may already have queued the message — and BullMQ would retry it,
+ * Failures are returned, never thrown. A POST that times out is ambiguous -
+ * Arkesel may already have queued the message - and BullMQ would retry it,
  * which would send the parent a second SMS and charge the school twice. Leaving
  * the delivery FAILED lets an operator resend deliberately instead.
  */

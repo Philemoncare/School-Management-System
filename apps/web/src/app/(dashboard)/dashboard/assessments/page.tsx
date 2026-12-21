@@ -35,7 +35,7 @@ import {
 } from 'lucide-react';
 
 const RECENT_LIMIT = 8;
-const NOT_PROVIDED = '—';
+const NOT_PROVIDED = '-';
 
 interface Assessment {
   id: string;
@@ -71,10 +71,16 @@ const MODULES: ModuleLink[] = [
     icon: Layers,
   },
   {
-    name: 'Grading scales',
-    description: 'Grade bands that convert percentages into letter grades.',
+    name: 'Grading & assessment setup',
+    description: 'Grading policies, Ghanaian presets, scales, GPA rules and assessment structures.',
     href: '/dashboard/assessments/grading',
     icon: Trophy,
+  },
+  {
+    name: 'Continuous assessment',
+    description: 'View per-student CA performance across all published assessments.',
+    href: '/dashboard/continuous-assessment',
+    icon: BarChart3,
   },
   {
     name: 'Results & report cards',

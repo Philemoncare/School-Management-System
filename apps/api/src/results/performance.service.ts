@@ -1225,7 +1225,7 @@ export class PerformanceService {
     if (channels.length > 0) {
       const audience = { type: 'STUDENT', studentId: student.id };
       const link = publicUrl;
-      const subject = `${snapshot.student.name} — ${snapshot.title}`;
+      const subject = `${snapshot.student.name} - ${snapshot.title}`;
       const content = [
         `Dear Parent/Guardian,`,
         ``,

@@ -733,7 +733,7 @@ function ClassDetailModal({
                                   </Button>
                                 </div>
                               ) : (
-                                <span className="text-sm text-muted-foreground">—</span>
+                                <span className="text-sm text-muted-foreground">-</span>
                               )}
                             </TableCell>
                           </TableRow>
@@ -841,7 +841,7 @@ function ClassDetailModal({
                                   Remove
                                 </Button>
                               ) : (
-                                <span className="text-sm text-muted-foreground">—</span>
+                                <span className="text-sm text-muted-foreground">-</span>
                               )}
                             </TableCell>
                           </TableRow>

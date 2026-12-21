@@ -252,7 +252,7 @@ export default function TeacherProfilePage() {
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-charcoal-900">{component.label}</span>
                     <span className="font-bold text-warm-600">
-                      {component.value === null ? '—' : `${component.value}%`}
+                      {component.value === null ? '-' : `${component.value}%`}
                     </span>
                   </div>
                   <div className="mt-1 h-2 overflow-hidden rounded-full bg-warm-100">
@@ -401,7 +401,7 @@ function ScoreDial({ score }: { score: number | null }) {
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-2xl font-bold text-charcoal-900">{score === null ? '—' : score}</span>
+        <span className="text-2xl font-bold text-charcoal-900">{score === null ? '-' : score}</span>
         <span className="text-[10px] font-bold uppercase tracking-wide text-warm-400">out of 100</span>
       </div>
     </div>

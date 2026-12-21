@@ -126,7 +126,7 @@ export class PurchaseSmsCreditsDto {
  *
  * Declared as a class rather than an inline type because the global
  * ValidationPipe runs with `whitelist`, which silently strips any field it has
- * not seen a decorator for — an inline type would arrive with an empty body.
+ * not seen a decorator for - an inline type would arrive with an empty body.
  *
  * Credits are never taken from the caller: they come from the package record,
  * so a grant can only ever be a package that actually exists in the catalogue.

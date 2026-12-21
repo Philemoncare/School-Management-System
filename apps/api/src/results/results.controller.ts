@@ -13,6 +13,7 @@ import {
   UpdateExamSessionDto,
 } from './dto/examination.dto';
 import { GenerateReportCardsDto } from './dto/report-card.dto';
+import { ValidateImportResultsDto, ImportResultsDto } from './dto/result-import.dto';
 import { ReportCardService } from './report-card.service';
 
 @UseGuards(JwtAuthGuard, RolesGuard, TenantGuard)
@@ -78,6 +79,17 @@ export class ResultsController {
 
   // Result Operations
   @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Get('completion')
+  getCompletionStatus(
+    @ActiveSchool() schoolId: string,
+    @Query('classId') classId: string,
+    @Query('academicYearId') academicYearId: string,
+    @Query('termId') termId?: string,
+  ) {
+    return this.resultsService.getCompletionStatus(schoolId, { classId, academicYearId, termId: termId ?? null });
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
   @Post('calculate')
   calculateResults(
     @ActiveSchool() schoolId: string,
@@ -99,6 +111,69 @@ export class ResultsController {
     @CurrentUser() user: any
   ) {
     return this.resultsService.publishResults(schoolId, classId, academicYearId, termId, user.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Post('void')
+  voidResults(
+    @ActiveSchool() schoolId: string,
+    @Body() body: { subjectResultIds?: string[]; overallResultIds?: string[]; classId?: string; academicYearId?: string; termId?: string; reason?: string },
+    @CurrentUser() user: any,
+  ) {
+    return this.resultsService.voidResults(schoolId, body, user.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Post('import/validate')
+  validateImport(@ActiveSchool() schoolId: string, @Body() dto: ValidateImportResultsDto) {
+    return this.resultsService.validateImportResults(schoolId, dto);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Post('import')
+  importResults(@ActiveSchool() schoolId: string, @Body() dto: ImportResultsDto, @CurrentUser() user: any) {
+    return this.resultsService.importResults(schoolId, dto, user.id);
+  }
+
+  // Result workflow
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL', 'TEACHER')
+  @Post('workflow/submit')
+  submitResults(
+    @ActiveSchool() schoolId: string,
+    @Body() body: any,
+    @CurrentUser() user: any,
+  ) {
+    return this.resultsService.submitResults(schoolId, body || {}, user.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Post('workflow/review')
+  reviewResults(
+    @ActiveSchool() schoolId: string,
+    @Body() body: any,
+    @CurrentUser() user: any,
+  ) {
+    return this.resultsService.reviewResults(schoolId, body || {}, user.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Post('workflow/approve')
+  approveResults(
+    @ActiveSchool() schoolId: string,
+    @Body() body: any,
+    @CurrentUser() user: any,
+  ) {
+    return this.resultsService.approveResults(schoolId, body || {}, user.id);
+  }
+
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
+  @Post('workflow/reject')
+  rejectResults(
+    @ActiveSchool() schoolId: string,
+    @Body() body: any,
+    @CurrentUser() user: any,
+  ) {
+    return this.resultsService.rejectResults(schoolId, body || {}, body?.reason, user.id);
   }
 
   // Report Cards
@@ -180,6 +255,16 @@ export class ResultsController {
     res.end(buffer);
   }
 
+  @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL', 'TEACHER')
+  @Get('transcripts/:studentId/pdf')
+  async downloadTranscriptPdf(@ActiveSchool() schoolId: string, @Param('studentId') studentId: string, @CurrentUser() user: any, @Res() res: any) {
+    const { buffer, filename } = await this.reportCardService.renderTranscriptPdf(schoolId, studentId, user);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.end(buffer);
+  }
+
   @Roles('SCHOOL_ADMIN', 'ACADEMIC_COORDINATOR', 'PRINCIPAL')
   @Get('history')
   getHistory(@ActiveSchool() schoolId: string, @Query() filters: any) {
@@ -232,6 +317,7 @@ export class ResultsController {
   }
 
   // Portals
+  @Roles('STUDENT', 'PARENT', 'GUARDIAN', 'SCHOOL_ADMIN', 'PRINCIPAL', 'ACADEMIC_COORDINATOR', 'TEACHER')
   @Get('my-results')
   async getMyResults(@ActiveSchool() schoolId: string, @CurrentUser() user: any, @Query('studentId') studentId?: string) {
     const roles: string[] = Array.isArray(user?.roles) ? user.roles : [];

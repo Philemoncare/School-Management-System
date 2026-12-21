@@ -482,7 +482,7 @@ export default function FeeManagementPage() {
                                 </Button>
                               </div>
                             ) : (
-                              <span className="text-xs text-warm-400">—</span>
+                              <span className="text-xs text-warm-400">-</span>
                             )}
                           </td>
                         </tr>
@@ -614,7 +614,7 @@ export default function FeeManagementPage() {
                               </Button>
                             </div>
                           ) : (
-                            <span className="text-xs text-warm-400">—</span>
+                            <span className="text-xs text-warm-400">-</span>
                           )}
                         </td>
                       </tr>

@@ -17,9 +17,9 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 function formatDate(value: unknown) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value as string);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export default function AdmissionsCampaignsPage() {
@@ -173,7 +173,7 @@ export default function AdmissionsCampaignsPage() {
                   <div>
                     <p className="font-bold uppercase tracking-wide text-warm-400">Campaign window</p>
                     <p className="mt-0.5 font-semibold text-charcoal-900">
-                      {formatDate(campaign.startDate)} – {formatDate(campaign.endDate)}
+                      {formatDate(campaign.startDate)} - {formatDate(campaign.endDate)}
                     </p>
                   </div>
                   <div>

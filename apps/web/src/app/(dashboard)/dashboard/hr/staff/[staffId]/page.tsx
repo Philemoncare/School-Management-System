@@ -119,18 +119,18 @@ const DOCUMENT_TYPES = [
 const MAX_DOCUMENT_BYTES = 6 * 1024 * 1024;
 
 function formatDate(value: unknown) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value as string);
   return Number.isNaN(date.getTime())
-    ? '—'
+    ? '-'
     : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 function formatTime(value: unknown) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value as string);
   return Number.isNaN(date.getTime())
-    ? '—'
+    ? '-'
     : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
@@ -526,7 +526,7 @@ export default function StaffProfilePage() {
                 {data.accountStatus === 'NOT_CREATED' && entityType === 'TEACHER' && (
                   <p className="text-sm text-muted-foreground">
                     Send a teacher-role invitation so this teacher can sign in. The invitation grants
-                    the teacher role only — no administrative permissions.
+                    the teacher role only - no administrative permissions.
                   </p>
                 )}
                 {canInviteTeacher ? (
@@ -557,7 +557,7 @@ export default function StaffProfilePage() {
                     Attendance
                   </p>
                   <p className="mt-1 text-xl font-semibold text-foreground">
-                    {summary.attendanceRate == null ? '—' : `${summary.attendanceRate}%`}
+                    {summary.attendanceRate == null ? '-' : `${summary.attendanceRate}%`}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {summary.attendanceRecords
@@ -574,7 +574,7 @@ export default function StaffProfilePage() {
                   <p className="mt-1 text-xl font-semibold text-foreground">
                     {data.leaveBalances?.length
                       ? `${summary.usedDays ?? 0}/${summary.entitledDays ?? 0}`
-                      : '—'}
+                      : '-'}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {data.leaveBalances?.length
@@ -600,7 +600,7 @@ export default function StaffProfilePage() {
                     <div className="space-y-4">
                       <div className="flex items-baseline gap-2">
                         <p className="text-3xl font-semibold text-foreground">
-                          {workSummary.score === null ? '—' : workSummary.score}
+                          {workSummary.score === null ? '-' : workSummary.score}
                         </p>
                         <span className="text-xs uppercase tracking-wide text-muted-foreground">
                           / 100
@@ -617,7 +617,7 @@ export default function StaffProfilePage() {
                             <div className="flex items-center justify-between text-xs">
                               <span className="text-foreground">{component.label}</span>
                               <span className="text-muted-foreground">
-                                {component.value === null ? '—' : `${component.value}%`}
+                                {component.value === null ? '-' : `${component.value}%`}
                               </span>
                             </div>
                             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
@@ -660,12 +660,12 @@ export default function StaffProfilePage() {
                           value={
                             (entityType === 'TEACHER'
                               ? profile?.specialization
-                              : profile?.designation) || '—'
+                              : profile?.designation) || '-'
                           }
                         />
                         <ProfileField
                           label="Employment type"
-                          value={profile?.employmentType ? humanizeStatus(profile.employmentType) : '—'}
+                          value={profile?.employmentType ? humanizeStatus(profile.employmentType) : '-'}
                         />
                         <ProfileField label="Commencement date" value={formatDate(profile?.commencementDate)} />
                         <ProfileField label="Contract end date" value={formatDate(profile?.contractEndDate)} />
@@ -776,7 +776,7 @@ export default function StaffProfilePage() {
                                   {qualification.institution}
                                 </TableCell>
                                 <TableCell className="text-muted-foreground">
-                                  {formatDate(qualification.startDate)} –{' '}
+                                  {formatDate(qualification.startDate)} -{' '}
                                   {formatDate(qualification.completionDate)}
                                 </TableCell>
                                 <TableCell>
@@ -895,7 +895,7 @@ export default function StaffProfilePage() {
                                   {formatTime(record.checkOut)}
                                 </TableCell>
                                 <TableCell className="text-muted-foreground">
-                                  {record.notes || '—'}
+                                  {record.notes || '-'}
                                 </TableCell>
                               </TableRow>
                             ))
@@ -1000,7 +1000,7 @@ export default function StaffProfilePage() {
                                       </p>
                                     </TableCell>
                                     <TableCell className="text-muted-foreground">
-                                      {formatDate(request.startDate)} – {formatDate(request.endDate)}
+                                      {formatDate(request.startDate)} - {formatDate(request.endDate)}
                                     </TableCell>
                                     <TableCell align="right" className="text-foreground">
                                       {Number(request.totalDays)}
@@ -1062,7 +1062,7 @@ export default function StaffProfilePage() {
         onClose={() => (inviting ? undefined : setInviteOpen(false))}
         onConfirm={sendInvitation}
         title="Invite teacher to the portal"
-        description={`Send a teacher-role invitation to ${accountEmail ?? ''}? The invitation only grants the teacher role — no administrative permissions.`}
+        description={`Send a teacher-role invitation to ${accountEmail ?? ''}? The invitation only grants the teacher role - no administrative permissions.`}
         confirmLabel="Send invitation"
         isLoading={inviting}
       />
@@ -1199,7 +1199,7 @@ function EditDetailsModal({
     if (!form.firstName.trim()) errors.firstName = 'First name is required.';
     if (!form.lastName.trim()) errors.lastName = 'Last name is required.';
     if (form.employeeId.trim() && !/^[A-Za-z0-9._-]{2,40}$/.test(form.employeeId.trim())) {
-      errors.employeeId = 'Use 2–40 letters, numbers, dots, hyphens or underscores.';
+      errors.employeeId = 'Use 2-40 letters, numbers, dots, hyphens or underscores.';
     }
     if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       errors.email = 'Enter a valid email address.';

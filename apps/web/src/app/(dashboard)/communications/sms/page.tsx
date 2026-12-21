@@ -211,7 +211,7 @@ export default function SmsPage() {
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] font-medium text-warm-500">
-                  {isGsm7 ? 'Standard text (GSM-7)' : 'Special characters (Unicode) — smaller limit'}
+                  {isGsm7 ? 'Standard text (GSM-7)' : 'Special characters (Unicode) - smaller limit'}
                 </span>
                 <span className="text-[10px] text-warm-400">
                   {len} characters · {segments} SMS segment{segments === 1 ? '' : 's'} ·{' '}
@@ -260,7 +260,7 @@ export default function SmsPage() {
             <span className="text-emerald-600 text-xs font-bold uppercase">Delivered</span>
             <p className="mt-1 text-xs text-warm-600">
               The mobile network has confirmed the message reached the recipient. This is only
-              shown once a delivery report is received — it is never assumed from a successful send.
+              shown once a delivery report is received - it is never assumed from a successful send.
             </p>
           </div>
         </div>

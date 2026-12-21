@@ -15,7 +15,7 @@ export interface PythonHealth {
  * QR generation and attendance analytics are performed by Python so every
  * surface (live ID card preview, printed PDF, attendance dashboards and PDF
  * reports) shares one real-time engine. Callers get `null` when the sidecar is
- * unavailable so they can either fall back explicitly or report the outage —
+ * unavailable so they can either fall back explicitly or report the outage -
  * failures are never disguised as a successful Python response.
  */
 @Injectable()

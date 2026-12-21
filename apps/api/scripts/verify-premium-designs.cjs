@@ -643,7 +643,7 @@ function assertPdf(label, res, expectedFilenamePart) {
     if (!amaDraft || !kofiDraft) throw new Error('Generated report cards were not found');
     const remarkPatch = await adminJson('patch', `/results/report-cards/${amaDraft.id}`).send({
       teacherComment: 'Adwoa is a thoughtful and consistent learner who engages fully in class discussions. She can strengthen her examination timing in Mathematics.',
-      principalComment: 'An excellent term of steady progress. Keep up the discipline and curiosity — we are proud of you.',
+      principalComment: 'An excellent term of steady progress. Keep up the discipline and curiosity - we are proud of you.',
       nextClass: 'Basic 8',
       subjectRemarks: subjects.slice(0, 4).map((subject, i) => ({
         subjectId: subject.id,

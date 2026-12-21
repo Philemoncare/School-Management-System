@@ -254,16 +254,16 @@ function money(value: string | number | null | undefined, currency?: string | nu
 }
 
 function formatDate(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 function formatDateTime(value?: string | null) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleString(undefined, {
     year: 'numeric',
     month: 'short',
@@ -281,7 +281,7 @@ function actorName(user?: AuditActor | null) {
 
 function percent(value: string | number | null | undefined) {
   const amount = Number(value ?? 0);
-  if (!Number.isFinite(amount)) return '—';
+  if (!Number.isFinite(amount)) return '-';
   return `${amount.toFixed(1)}%`;
 }
 
@@ -667,7 +667,7 @@ export default function SchoolDashboardPage() {
                   state.departments.data
                     ? state.departments.data.length.toLocaleString()
                     : state.departments.error
-                      ? '—'
+                      ? '-'
                       : '…'
                 }
                 hint="Active departments"
@@ -680,7 +680,7 @@ export default function SchoolDashboardPage() {
                   state.subjects.data
                     ? activeSubjects.length.toLocaleString()
                     : state.subjects.error
-                      ? '—'
+                      ? '-'
                       : '…'
                 }
                 hint="Active subjects"
@@ -700,7 +700,7 @@ export default function SchoolDashboardPage() {
           <section aria-label="Key figures" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <MetricTile
               label="Attendance today"
-              value={attendance ? percent(attendance.summary.attendanceRate) : state.attendance.error ? '—' : '…'}
+              value={attendance ? percent(attendance.summary.attendanceRate) : state.attendance.error ? '-' : '…'}
               hint={
                 attendance
                   ? `${attendance.summary.present.toLocaleString()} present · ${attendance.summary.absent.toLocaleString()} absent`
@@ -711,7 +711,7 @@ export default function SchoolDashboardPage() {
             />
             <MetricTile
               label="Class average"
-              value={performance ? percent(performance.summary.classAverage) : state.performance.error ? '—' : '…'}
+              value={performance ? percent(performance.summary.classAverage) : state.performance.error ? '-' : '…'}
               hint={
                 performance
                   ? `${performance.summary.studentCount.toLocaleString()} published results`
@@ -722,14 +722,14 @@ export default function SchoolDashboardPage() {
             />
             <MetricTile
               label="Fees collected"
-              value={finance ? money(finance.totalCollected, currency) : state.finance.error ? '—' : '…'}
+              value={finance ? money(finance.totalCollected, currency) : state.finance.error ? '-' : '…'}
               hint={finance ? `${percent(finance.collectionRate)} of billed` : 'Recorded payments'}
               href="/dashboard/finance"
               icon={<CreditCard className="h-4 w-4" />}
             />
             <MetricTile
               label="Outstanding balance"
-              value={finance ? money(finance.outstanding, currency) : state.finance.error ? '—' : '…'}
+              value={finance ? money(finance.outstanding, currency) : state.finance.error ? '-' : '…'}
               hint={
                 finance
                   ? `${finance.overdueCount.toLocaleString()} overdue invoice(s)`
@@ -871,10 +871,10 @@ export default function SchoolDashboardPage() {
                               <p className="text-xs font-normal text-muted-foreground">{period.code}</p>
                             </TableCell>
                             <TableCell>
-                              {period.term?.name ?? period.academicYear?.name ?? '—'}
+                              {period.term?.name ?? period.academicYear?.name ?? '-'}
                             </TableCell>
                             <TableCell>
-                              {formatDate(period.startDate)} – {formatDate(period.endDate)}
+                              {formatDate(period.startDate)} - {formatDate(period.endDate)}
                             </TableCell>
                             <TableCell align="right">
                               {(period._count?.sessions ?? 0).toLocaleString()}
@@ -1094,8 +1094,8 @@ export default function SchoolDashboardPage() {
                               </TableCell>
                               <TableCell>
                                 {task.assignedTo
-                                  ? `${task.assignedTo.firstName ?? ''} ${task.assignedTo.lastName ?? ''}`.trim() || '—'
-                                  : '—'}
+                                  ? `${task.assignedTo.firstName ?? ''} ${task.assignedTo.lastName ?? ''}`.trim() || '-'
+                                  : '-'}
                               </TableCell>
                               <TableCell>{formatDate(task.dueDate)}</TableCell>
                               <TableCell>

@@ -156,7 +156,7 @@ export default function ParentDashboard() {
         />
         <MetricCard
           title="Latest Grade"
-          value={recentResults[0]?.grade || '—'}
+          value={recentResults[0]?.grade || '-'}
           icon={<TrendingUp className="text-forest-700" size={20} />}
           trend={recentResults[0]?.subject?.name || 'No published result yet'}
           color="blue"
@@ -287,11 +287,11 @@ export default function ParentDashboard() {
                       <div className="min-w-0">
                         <p className="truncate text-sm font-bold text-charcoal-900">{result.subject?.name || 'Subject'}</p>
                         <p className="text-[11px] font-medium uppercase text-warm-500">
-                          {result.publishedAt ? new Date(result.publishedAt).toLocaleDateString() : '—'}
+                          {result.publishedAt ? new Date(result.publishedAt).toLocaleDateString() : '-'}
                         </p>
                       </div>
                       <span className="ml-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sage-100 text-sm font-bold text-forest-800">
-                        {result.grade || '—'}
+                        {result.grade || '-'}
                       </span>
                     </div>
                   ))
@@ -320,10 +320,10 @@ export default function ParentDashboard() {
                       <div key={assessment.id} className="flex items-center gap-3">
                         <div className="flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl border border-warning-100 bg-warning-50">
                           <span className="text-[11px] font-bold uppercase text-warning-600">
-                            {start ? start.toLocaleString('default', { month: 'short' }) : '—'}
+                            {start ? start.toLocaleString('default', { month: 'short' }) : '-'}
                           </span>
                           <span className="text-xs font-bold leading-none text-warning-700">
-                            {start ? start.getDate() : '—'}
+                            {start ? start.getDate() : '-'}
                           </span>
                         </div>
                         <div className="min-w-0 flex-1">
