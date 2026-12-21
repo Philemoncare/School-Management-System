@@ -93,7 +93,7 @@ export default function StaffOwnProfile() {
       </div>
 
       {completion && (
-        <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm">
+        <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs">
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-sm font-bold uppercase tracking-wide text-charcoal-900">
               Profile completion
@@ -113,7 +113,7 @@ export default function StaffOwnProfile() {
       )}
 
       <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
-        <section className="space-y-6 rounded-xl border border-warm-200 bg-card p-6 shadow-sm">
+        <section className="space-y-6 rounded-xl border border-warm-200 bg-card p-6 shadow-xs">
           <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-charcoal-900">
             <User size={16} className="text-forest-700" /> Personal &amp; contact
           </h3>
@@ -128,7 +128,7 @@ export default function StaffOwnProfile() {
           </div>
         </section>
 
-        <section className="space-y-6 rounded-xl border border-warm-200 bg-card p-6 shadow-sm">
+        <section className="space-y-6 rounded-xl border border-warm-200 bg-card p-6 shadow-xs">
           <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-charcoal-900">
             <Building size={16} className="text-terracotta-600" /> Employment &amp; account
           </h3>
@@ -150,7 +150,7 @@ export default function StaffOwnProfile() {
       </div>
 
       {staff.emergencyContactName || staff.emergencyContactPhone ? (
-        <section className="space-y-5 rounded-xl border border-warm-200 bg-card p-6 shadow-sm">
+        <section className="space-y-5 rounded-xl border border-warm-200 bg-card p-6 shadow-xs">
           <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-charcoal-900">
             <AlertTriangle size={16} className="text-terracotta-600" /> Emergency contact
           </h3>

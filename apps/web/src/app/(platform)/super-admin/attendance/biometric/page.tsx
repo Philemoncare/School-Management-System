@@ -350,7 +350,7 @@ export default function SuperAdminBiometricPage() {
             onClick={() => setTab(key)}
             className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
               tab === key
-                ? 'border-forest-700 bg-forest-800 text-ivory-50 shadow-sm'
+                ? 'border-forest-700 bg-forest-800 text-ivory-50 shadow-xs'
                 : 'border-warm-200 bg-card text-warm-600 hover:bg-ivory-50'
             }`}
           >
@@ -371,7 +371,7 @@ export default function SuperAdminBiometricPage() {
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm">
+            <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-warm-400">
                 Schools covered
               </p>
@@ -385,7 +385,7 @@ export default function SuperAdminBiometricPage() {
                 Each school's device records and student mappings stay isolated to that school.
               </p>
             </div>
-            <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm">
+            <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-warm-400">
                 Device events (24h)
               </p>
@@ -405,7 +405,7 @@ export default function SuperAdminBiometricPage() {
                 ))}
               </div>
             </div>
-            <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm">
+            <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-warm-400">
                 Active devices
               </p>
@@ -419,7 +419,7 @@ export default function SuperAdminBiometricPage() {
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
+            <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
               <div className="border-b border-warm-100 bg-ivory-50/50 px-5 py-3 text-xs font-extrabold uppercase tracking-wider text-warm-500">
                 Devices by school
               </div>
@@ -454,7 +454,7 @@ export default function SuperAdminBiometricPage() {
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
+            <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
               <div className="border-b border-warm-100 bg-ivory-50/50 px-5 py-3 text-xs font-extrabold uppercase tracking-wider text-warm-500">
                 Recent integration errors
               </div>
@@ -491,7 +491,7 @@ export default function SuperAdminBiometricPage() {
       )}
 
       {tab === 'devices' && (
-        <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
+        <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
           <div className="flex flex-col gap-3 border-b border-warm-100 bg-ivory-50/50 p-4 lg:flex-row lg:items-center">
             <div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-warm-200 bg-card px-3 py-2">
               <Search size={15} className="text-warm-400" />
@@ -499,7 +499,7 @@ export default function SuperAdminBiometricPage() {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search device, serial, location or school…"
-                className="w-full bg-transparent text-xs font-medium outline-none"
+                className="w-full bg-transparent text-xs font-medium outline-hidden"
               />
             </div>
             <Select
@@ -670,7 +670,7 @@ export default function SuperAdminBiometricPage() {
             </Select>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
+          <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
             <div className="border-b border-warm-100 bg-ivory-50/50 px-5 py-3 text-xs font-extrabold uppercase tracking-wider text-warm-500">
               Integration / sync logs
             </div>
@@ -731,7 +731,7 @@ export default function SuperAdminBiometricPage() {
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
+          <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
             <div className="border-b border-warm-100 bg-ivory-50/50 px-5 py-3 text-xs font-extrabold uppercase tracking-wider text-warm-500">
               Device events (mapping ID and timestamp only - no fingerprint images)
             </div>
@@ -803,7 +803,7 @@ export default function SuperAdminBiometricPage() {
             </div>
           )}
 
-          <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm">
+          <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-extrabold uppercase tracking-wider text-charcoal-900">
@@ -931,7 +931,7 @@ export default function SuperAdminBiometricPage() {
             )}
           </div>
 
-          <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm">
+          <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-extrabold uppercase tracking-wider text-charcoal-900">
@@ -1045,7 +1045,7 @@ export default function SuperAdminBiometricPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm">
+          <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
             <h2 className="text-sm font-extrabold uppercase tracking-wider text-charcoal-900">
               Per-school attendance scheduling
             </h2>
@@ -1207,7 +1207,7 @@ function StatTile({
   tone?: string;
 }) {
   return (
-    <div className="rounded-2xl border border-warm-200 bg-card p-4 shadow-sm">
+    <div className="rounded-2xl border border-warm-200 bg-card p-4 shadow-xs">
       <p className="text-[10px] font-extrabold uppercase tracking-wider text-warm-400">{label}</p>
       <p className={`mt-1 text-2xl font-black ${tone}`}>{value ?? '-'}</p>
     </div>

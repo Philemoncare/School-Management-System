@@ -61,14 +61,14 @@ export default function LandingPage() {
               <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
                 <Link
                   href="/register-school"
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-forest-800 px-6 py-3.5 text-sm font-semibold text-ivory-50 transition-colors hover:bg-forest-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/50 focus-visible:ring-offset-2 focus-visible:ring-offset-ivory-100"
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-forest-800 px-6 py-3.5 text-sm font-semibold text-ivory-50 transition-colors hover:bg-forest-900 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/50 focus-visible:ring-offset-2 focus-visible:ring-offset-ivory-100"
                 >
                   Create your school workspace
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <a
                   href="#platform"
-                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-warm-300 bg-card px-6 py-3.5 text-sm font-semibold text-charcoal-800 transition-colors hover:border-warm-400 hover:bg-warm-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-warm-300 bg-card px-6 py-3.5 text-sm font-semibold text-charcoal-800 transition-colors hover:border-warm-400 hover:bg-warm-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
                 >
                   See what is inside
                 </a>
@@ -479,14 +479,14 @@ export default function LandingPage() {
             <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row">
               <Link
                 href="/register-school"
-                className="inline-flex items-center gap-2 rounded-lg bg-ivory-100 px-6 py-3.5 text-sm font-semibold text-forest-900 transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-300 focus-visible:ring-offset-2 focus-visible:ring-offset-forest-900"
+                className="inline-flex items-center gap-2 rounded-lg bg-ivory-100 px-6 py-3.5 text-sm font-semibold text-forest-900 transition-colors hover:bg-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sage-300 focus-visible:ring-offset-2 focus-visible:ring-offset-forest-900"
               >
                 Create your school workspace
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
                 href="/login"
-                className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-6 py-3.5 text-sm font-semibold text-ivory-100 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-300"
+                className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-6 py-3.5 text-sm font-semibold text-ivory-100 transition-colors hover:bg-white/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sage-300"
               >
                 Sign in to your workspace
               </Link>
@@ -627,7 +627,7 @@ function PlanCard({
 
       <Link
         href="/register-school"
-        className={`mt-6 inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
+        className={`mt-6 inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2 ${
           highlighted
             ? 'bg-ivory-100 text-forest-900 hover:bg-white focus-visible:ring-sage-300 focus-visible:ring-offset-forest-900'
             : 'border border-forest-700 bg-card text-forest-800 hover:bg-sage-50 focus-visible:ring-forest-600/40 focus-visible:ring-offset-ivory-50'
@@ -656,7 +656,7 @@ function FaqAccordion({
       <button
         type="button"
         onClick={onToggle}
-        className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-semibold text-charcoal-900 transition-colors hover:bg-ivory-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-forest-600/40"
+        className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-semibold text-charcoal-900 transition-colors hover:bg-ivory-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-forest-600/40"
         aria-expanded={isOpen}
       >
         <span>{question}</span>

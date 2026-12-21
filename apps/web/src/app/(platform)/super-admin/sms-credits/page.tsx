@@ -211,7 +211,7 @@ export default function SuperAdminSmsCredits() {
                 setTopUp({ schoolId: '', packageId: '', reason: '' });
                 setTopUpOpen(true);
               }}
-              className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm"
+              className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-xs"
             >
               <Plus size={16} /> Grant SMS Credits
             </Button>
@@ -247,7 +247,7 @@ export default function SuperAdminSmsCredits() {
             <input
               type="text"
               placeholder="Search schools by name or code..."
-              className="bg-transparent border-none w-full focus:ring-0 text-xs font-bold outline-none text-foreground"
+              className="bg-transparent border-none w-full focus:ring-0 text-xs font-bold outline-hidden text-foreground"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -448,7 +448,7 @@ export default function SuperAdminSmsCredits() {
             <select
               value={topUp.schoolId}
               onChange={(e) => setTopUp({ ...topUp, schoolId: e.target.value })}
-              className="w-full h-11 rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-forest-600"
+              className="w-full h-11 rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground outline-hidden focus:ring-2 focus:ring-forest-600"
             >
               <option value="" disabled>
                 Select a school
@@ -465,7 +465,7 @@ export default function SuperAdminSmsCredits() {
             <select
               value={topUp.packageId}
               onChange={(e) => setTopUp({ ...topUp, packageId: e.target.value })}
-              className="w-full h-11 rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-forest-600"
+              className="w-full h-11 rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground outline-hidden focus:ring-2 focus:ring-forest-600"
             >
               <option value="" disabled>
                 Select an SMS package tier

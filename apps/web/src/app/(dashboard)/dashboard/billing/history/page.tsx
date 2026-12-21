@@ -129,13 +129,13 @@ export default function BillingHistoryPage() {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search invoice number, plan or description…"
-            className="w-full border-none bg-transparent text-xs font-medium text-charcoal-900 outline-none focus:ring-0"
+            className="w-full border-none bg-transparent text-xs font-medium text-charcoal-900 outline-hidden focus:ring-0"
           />
         </div>
         <select
           value={statusFilter}
           onChange={(event) => setStatusFilter(event.target.value)}
-          className="h-11 rounded-2xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-none focus:ring-2 focus:ring-forest-600"
+          className="h-11 rounded-2xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-hidden focus:ring-2 focus:ring-forest-600"
         >
           <option value="">All statuses</option>
           {['DRAFT', 'ISSUED', 'OVERDUE', 'PAID', 'VOID', 'CANCELLED'].map((status) => (

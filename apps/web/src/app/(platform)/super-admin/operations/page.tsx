@@ -146,7 +146,7 @@ export default function PlatformOperationsPage() {
           <button
             onClick={load}
             disabled={loading || refreshing}
-            className="rounded-xl border border-warm-200 bg-card p-3 text-warm-500 shadow-sm transition hover:text-forest-700"
+            className="rounded-xl border border-warm-200 bg-card p-3 text-warm-500 shadow-xs transition hover:text-forest-700"
           >
             <RefreshCw size={18} className={(loading || refreshing) && 'animate-spin'} />
           </button>
@@ -217,7 +217,7 @@ export default function PlatformOperationsPage() {
         {/* Alerts panel */}
         <div className="lg:col-span-2 space-y-4">
           <div className="flex flex-col gap-3 border-b border-warm-100 bg-ivory-50/50 p-4 sm:p-6 sm:flex-row sm:items-end">
-            <div className="flex flex-1 items-center rounded-2xl border border-warm-200 bg-card px-5 py-3 shadow-sm">
+            <div className="flex flex-1 items-center rounded-2xl border border-warm-200 bg-card px-5 py-3 shadow-xs">
               <Search size={18} className="mr-3 shrink-0 text-warm-400" />
               <input
                 type="search"
@@ -258,7 +258,7 @@ export default function PlatformOperationsPage() {
               }
             />
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-warm-200 bg-card shadow-sm">
+            <div className="overflow-x-auto rounded-xl border border-warm-200 bg-card shadow-xs">
               <table className="min-w-full divide-y divide-warm-200">
                 <thead className="bg-ivory-50/50">
                   <tr>
@@ -330,7 +330,7 @@ export default function PlatformOperationsPage() {
 
         {/* Activity panel */}
         <div className="space-y-4">
-          <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm">
+          <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs">
             <div className="mb-4 flex items-center gap-2">
               <Clock size={18} className="text-forest-700" />
               <h3 className="text-sm font-semibold text-charcoal-900">Recent Platform Activity</h3>
@@ -375,7 +375,7 @@ export default function PlatformOperationsPage() {
           </div>
 
           {/* Platform status quick links */}
-          <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm">
+          <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs">
             <h3 className="mb-4 text-sm font-semibold text-charcoal-900">Platform Actions</h3>
             <div className="space-y-2">
               <a
@@ -425,7 +425,7 @@ export default function PlatformOperationsPage() {
 
           {/* Low SMS credit schools */}
           {data && data.lowSmsCreditSchools.length > 0 && (
-            <div className="rounded-xl border border-danger-100 bg-danger-50 p-5 shadow-sm">
+            <div className="rounded-xl border border-danger-100 bg-danger-50 p-5 shadow-xs">
               <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-danger-800">
                 <AlertTriangle size={16} /> Low SMS Credit Schools
               </h3>
@@ -472,7 +472,7 @@ function StatCard({
   color: string;
 }) {
   return (
-    <div className={`rounded-xl border p-4 shadow-sm ${color}`}>
+    <div className={`rounded-xl border p-4 shadow-xs ${color}`}>
       <div className="flex items-center justify-between">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-wide text-warm-500">{label}</p>

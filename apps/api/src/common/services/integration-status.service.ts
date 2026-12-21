@@ -1,4 +1,5 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
 import { ServiceUnconfiguredException } from '../exceptions/unsupported-feature.exception';
 import {
   arkeselConfigGaps,
@@ -9,7 +10,7 @@ import { resolveSmsProviderKind } from '../../communication/providers/sms.provid
 import { resolvePaystackConfig } from '../../payments/paystack.client';
 import { SmsGatewaySettingsService } from '../../sms/sms-gateway-settings.service';
 
-export type IntegrationName = 'SMS' | 'EMAIL' | 'PAYMENTS' | 'STORAGE' | 'REDIS' | 'WHATSAPP';
+export type IntegrationName = 'SMS' | 'EMAIL' | 'PAYMENTS' | 'STORAGE' | 'REDIS' | 'WHATSAPP' | 'AI';
 
 export interface IntegrationCheckResult {
   service: IntegrationName;
@@ -27,6 +28,7 @@ export class IntegrationStatusService {
     // Optional: the dashboard-managed credential is only known after a send or
     // a gateway read has warmed the settings cache.
     @Optional() private readonly smsGateway?: SmsGatewaySettingsService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   checkSms(): IntegrationCheckResult {
@@ -189,7 +191,62 @@ export class IntegrationStatusService {
     };
   }
 
-  getStatus(service: IntegrationName): IntegrationCheckResult {
+  /**
+   * AI readiness lives in the database (Super Admin-managed providers, models
+   * and task routes), not in env vars, so this check queries the ai_* tables.
+   * A MOCK provider keeps the pipeline testable but is never reported as a
+   * production-ready provider.
+   */
+  async checkAi(): Promise<IntegrationCheckResult> {
+    if (!this.prisma) {
+      return {
+        service: 'AI',
+        configured: false,
+        provider: 'Unavailable',
+        missingConfig: ['database access for AI configuration tables'],
+        message: 'AI integration status cannot be read because the database is unavailable.',
+      };
+    }
+    let settings: any = null;
+    let providers: Array<{ kind: string; label: string }> = [];
+    let readyRoutes = 0;
+    try {
+      [settings, providers, readyRoutes] = await Promise.all([
+        this.prisma.aiPlatformSettings.findUnique({ where: { id: 'platform' } }),
+        this.prisma.aiProviderConfig.findMany({ where: { enabled: true }, select: { kind: true, label: true } }),
+        this.prisma.aiTaskRoute.count({ where: { enabled: true, primaryModelId: { not: null } } }),
+      ]);
+    } catch {
+      return {
+        service: 'AI',
+        configured: false,
+        provider: 'Not migrated',
+        missingConfig: ['AI foundation migration'],
+        message: 'The central AI gateway tables are not present on this database yet.',
+      };
+    }
+    const real = providers.filter((p) => p.kind !== 'MOCK');
+    const missing: string[] = [];
+    if (!settings?.platformEnabled) missing.push('the platform AI switch (Super Admin → AI settings)');
+    if (real.length === 0) missing.push('at least one enabled real provider with sealed credentials');
+    if (readyRoutes === 0) missing.push('at least one enabled task route with a primary model');
+    const configured = missing.length === 0;
+    return {
+      service: 'AI',
+      configured,
+      provider: real.length
+        ? [...new Set(real.map((p) => p.kind))].join(', ')
+        : providers.length
+          ? 'MOCK only (pipeline testing, no real AI calls)'
+          : 'No providers configured',
+      missingConfig: missing,
+      message: configured
+        ? `Central AI gateway is active: ${real.length} real provider(s) and ${readyRoutes} ready task route(s).`
+        : `AI is not usable yet. Missing: ${missing.join(', ')}.`,
+    };
+  }
+
+  async getStatus(service: IntegrationName): Promise<IntegrationCheckResult> {
     switch (service) {
       case 'SMS':
         return this.checkSms();
@@ -203,6 +260,8 @@ export class IntegrationStatusService {
         return this.checkRedis();
       case 'WHATSAPP':
         return this.checkWhatsApp();
+      case 'AI':
+        return this.checkAi();
       default:
         return {
           service,
@@ -214,19 +273,21 @@ export class IntegrationStatusService {
     }
   }
 
-  getAllStatuses(): Record<IntegrationName, IntegrationCheckResult> {
-    return {
-      SMS: this.checkSms(),
-      EMAIL: this.checkEmail(),
-      PAYMENTS: this.checkPayments(),
-      STORAGE: this.checkStorage(),
-      REDIS: this.checkRedis(),
-      WHATSAPP: this.checkWhatsApp(),
-    };
+  async getAllStatuses(): Promise<Record<IntegrationName, IntegrationCheckResult>> {
+    const [sms, email, payments, storage, redis, whatsapp, ai] = await Promise.all([
+      Promise.resolve(this.checkSms()),
+      Promise.resolve(this.checkEmail()),
+      Promise.resolve(this.checkPayments()),
+      Promise.resolve(this.checkStorage()),
+      Promise.resolve(this.checkRedis()),
+      Promise.resolve(this.checkWhatsApp()),
+      this.checkAi(),
+    ]);
+    return { SMS: sms, EMAIL: email, PAYMENTS: payments, STORAGE: storage, REDIS: redis, WHATSAPP: whatsapp, AI: ai };
   }
 
-  assertConfigured(service: IntegrationName, featureName?: string): void {
-    const status = this.getStatus(service);
+  async assertConfigured(service: IntegrationName, featureName?: string): Promise<void> {
+    const status = await this.getStatus(service);
     if (!status.configured) {
       this.logger.warn(
         `Attempted to use unconfigured integration '${service}' for feature '${featureName || 'unspecified'}'`,

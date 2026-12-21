@@ -82,7 +82,7 @@ export function SearchableChecklist({
                 type="checkbox"
                 checked={selectedIds.includes(item.id)}
                 onChange={() => onToggle(item.id)}
-                className="h-4 w-4 shrink-0 rounded border-input text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="h-4 w-4 shrink-0 rounded border-input text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
               />
               <span className="min-w-0">
                 <span className="block truncate text-sm text-foreground">{item.label}</span>

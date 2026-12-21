@@ -83,7 +83,7 @@ export default function WorkflowDetailPage() {
         <Link
           href="/dashboard/operations/workflows"
           aria-label="Back to workflows"
-          className="rounded-2xl border border-warm-200 bg-card p-3 text-warm-400 shadow-sm transition-all hover:text-forest-700"
+          className="rounded-2xl border border-warm-200 bg-card p-3 text-warm-400 shadow-xs transition-all hover:text-forest-700"
         >
           <ChevronLeft size={20} />
         </Link>
@@ -122,7 +122,7 @@ export default function WorkflowDetailPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-8">
+          <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs sm:p-8">
             <h2 className="mb-8 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-charcoal-900">
               <History size={16} className="text-forest-700" /> Execution timeline
             </h2>
@@ -217,7 +217,7 @@ export default function WorkflowDetailPage() {
         </div>
 
         <div className="space-y-6">
-          <section className="rounded-xl bg-charcoal-900 p-5 text-white shadow-sm sm:p-8">
+          <section className="rounded-xl bg-charcoal-900 p-5 text-white shadow-xs sm:p-8">
             <h2 className="mb-6 flex items-center gap-2 text-lg font-semibold tracking-tight">
               <Info size={20} className="text-sage-400" /> Context data
             </h2>
@@ -245,7 +245,7 @@ export default function WorkflowDetailPage() {
             )}
           </section>
 
-          <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+          <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
             <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-charcoal-900">
               <GitBranch size={16} className="text-forest-700" /> Trace identifiers
             </h2>
@@ -273,7 +273,7 @@ function MetricTile({
   className?: string;
 }) {
   return (
-    <div className={`rounded-xl border border-warm-200 bg-card p-4 shadow-sm ${className}`}>
+    <div className={`rounded-xl border border-warm-200 bg-card p-4 shadow-xs ${className}`}>
       <p className="text-[10px] font-semibold uppercase tracking-wide text-warm-400">{label}</p>
       <p
         className={`mt-1 text-lg font-semibold ${danger ? 'text-danger-600' : 'text-charcoal-900'}`}

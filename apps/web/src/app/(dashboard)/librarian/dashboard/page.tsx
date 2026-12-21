@@ -62,7 +62,7 @@ export default function LibrarianDashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-8">
-           <div className="bg-card border border-warm-200 rounded-xl p-8 shadow-sm">
+           <div className="bg-card border border-warm-200 rounded-xl p-8 shadow-xs">
              <div className="flex items-center justify-between mb-8">
                 <h3 className="text-xl font-semibold text-charcoal-900 tracking-tight">Circulation Trends</h3>
                 <div className="flex gap-2">
@@ -99,7 +99,7 @@ export default function LibrarianDashboard() {
 
 function StatCard({ title, value, icon, color }: any) {
   return (
-    <div className="bg-card border border-warm-200 rounded-3xl p-6 shadow-sm hover:shadow-md transition-shadow group">
+    <div className="bg-card border border-warm-200 rounded-3xl p-6 shadow-xs hover:shadow-md transition-shadow group">
       <div className="flex items-center justify-between mb-4">
         <div className={`${color} p-4 rounded-2xl group-hover:scale-110 transition-transform`}>{icon}</div>
       </div>
@@ -113,7 +113,7 @@ function StatCard({ title, value, icon, color }: any) {
 
 function SummaryListCard({ title, value, icon, color = "bg-sage-50 text-forest-700", link }: any) {
   return (
-    <div className="bg-card border border-warm-200 rounded-xl p-6 shadow-sm group cursor-pointer hover:border-sage-200 transition-all">
+    <div className="bg-card border border-warm-200 rounded-xl p-6 shadow-xs group cursor-pointer hover:border-sage-200 transition-all">
        <div className="flex justify-between items-start mb-6">
           <div className={`p-3 rounded-xl ${color}`}>{icon}</div>
           <Link href={link} className="p-2 text-warm-300 hover:text-forest-700 transition-colors"><ChevronRight size={20}/></Link>

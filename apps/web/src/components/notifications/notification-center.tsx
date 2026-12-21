@@ -155,7 +155,7 @@ export function NotificationCenter({
           aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
           aria-expanded={isOpen}
           aria-haspopup="dialog"
-          className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-transparent text-muted-foreground transition-colors hover:border-warm-200/80 hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+          className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-transparent text-muted-foreground transition-colors hover:border-warm-200/80 hover:bg-muted/70 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
         >
           <Bell size={19} strokeWidth={2.1} />
           {unreadCount > 0 && (

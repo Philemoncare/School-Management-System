@@ -315,7 +315,7 @@ export function DepartmentModal({
               id="department-preset-select"
               value={selectedPresetId}
               onChange={(e) => applyPreset(e.target.value)}
-              className="w-full rounded-xl border border-forest-200 bg-white px-3 py-2 text-xs font-bold text-charcoal-900 shadow-xs focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
+              className="w-full rounded-xl border border-forest-200 bg-white px-3 py-2 text-xs font-bold text-charcoal-900 shadow-xs focus:border-forest-600 focus:outline-hidden focus:ring-2 focus:ring-forest-600/20"
             >
               <option value="">-- Custom Department (Type Below) --</option>
               {STANDARD_DEPARTMENTS.map((preset) => (
@@ -402,7 +402,7 @@ export function DepartmentModal({
           <textarea
             id="department-description-input"
             rows={3}
-            className="w-full resize-none rounded-xl border border-warm-300 bg-card p-3 text-xs font-medium text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
+            className="w-full resize-none rounded-xl border border-warm-300 bg-card p-3 text-xs font-medium text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-hidden focus:ring-2 focus:ring-forest-600/20"
             placeholder="What this department is responsible for."
             value={form.description}
             onChange={(e) => {

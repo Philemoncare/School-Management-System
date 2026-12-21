@@ -420,7 +420,7 @@ export default function ReportCardTemplatePage() {
           <Link
             href="/dashboard/report-cards"
             aria-label="Back to report cards"
-            className="rounded-2xl border border-warm-200 bg-card p-2.5 text-warm-400 shadow-sm transition-all hover:text-forest-700"
+            className="rounded-2xl border border-warm-200 bg-card p-2.5 text-warm-400 shadow-xs transition-all hover:text-forest-700"
           >
             <ArrowLeft size={18} />
           </Link>
@@ -447,7 +447,7 @@ export default function ReportCardTemplatePage() {
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(420px,46%)]">
         <div className="space-y-5">
           {/* Layout concepts */}
-          <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+          <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
             <div className="mb-4 flex items-start justify-between gap-3">
               <div>
                 <h2 className="flex items-center gap-2 text-base font-semibold text-charcoal-900">
@@ -473,7 +473,7 @@ export default function ReportCardTemplatePage() {
                         : 'border-warm-200 bg-ivory-50/40 hover:border-forest-200 hover:bg-ivory-50'
                     }`}
                   >
-                    <div className="w-[92px] shrink-0 overflow-hidden rounded-lg border border-warm-200 bg-white shadow-sm">
+                    <div className="w-[92px] shrink-0 overflow-hidden rounded-lg border border-warm-200 bg-white shadow-xs">
                       <LayoutThumb layout={layout.value} primary={primary} accent={accent} fontFamily={template.fontFamily} />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -494,7 +494,7 @@ export default function ReportCardTemplatePage() {
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             {/* Typography */}
-            <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+            <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
               <h2 className="mb-1 flex items-center gap-2 text-base font-semibold text-charcoal-900">
                 <Type size={18} className="text-forest-700" /> Typography
               </h2>
@@ -536,7 +536,7 @@ export default function ReportCardTemplatePage() {
             </section>
 
             {/* Colours */}
-            <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+            <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
               <h2 className="mb-1 flex items-center gap-2 text-base font-semibold text-charcoal-900">
                 <Palette size={18} className="text-forest-700" /> Brand colours
               </h2>
@@ -593,8 +593,8 @@ export default function ReportCardTemplatePage() {
                         title={palette.name}
                       >
                         <span className="flex shrink-0 -space-x-1">
-                          <span className="h-4 w-4 rounded-full border border-white shadow-sm" style={{ background: palette.primary }} />
-                          <span className="h-4 w-4 rounded-full border border-white shadow-sm" style={{ background: palette.accent }} />
+                          <span className="h-4 w-4 rounded-full border border-white shadow-xs" style={{ background: palette.primary }} />
+                          <span className="h-4 w-4 rounded-full border border-white shadow-xs" style={{ background: palette.accent }} />
                         </span>
                         <span className="truncate text-[10.5px] font-semibold text-charcoal-800">{palette.name}</span>
                       </button>
@@ -606,7 +606,7 @@ export default function ReportCardTemplatePage() {
           </div>
 
           {/* Sections */}
-          <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+          <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
             <h2 className="mb-1 flex items-center gap-2 text-base font-semibold text-charcoal-900">
               <Settings2 size={18} className="text-forest-700" /> Sections &amp; content
             </h2>
@@ -656,7 +656,7 @@ export default function ReportCardTemplatePage() {
           </section>
 
           {/* Branding assets */}
-          <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+          <section className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
             <div className="mb-2 flex items-center justify-between gap-3">
               <h2 className="flex items-center gap-2 text-base font-semibold text-charcoal-900">
                 <ImagePlus size={18} className="text-forest-700" /> School branding assets
@@ -695,7 +695,7 @@ export default function ReportCardTemplatePage() {
 
         {/* Live preview */}
         <div className="xl:sticky xl:top-6 xl:self-start">
-          <div className="rounded-2xl border border-warm-200 bg-card p-4 shadow-sm sm:p-5">
+          <div className="rounded-2xl border border-warm-200 bg-card p-4 shadow-xs sm:p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="flex items-center gap-1.5 text-sm font-semibold text-charcoal-900">

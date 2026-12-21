@@ -176,10 +176,10 @@ export default function MyStudentsPage() {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-xs">
         <div className="space-y-3 border-b border-warm-100 bg-ivory-50/50 p-4 sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex flex-1 items-center rounded-2xl border border-warm-200 bg-card px-5 py-3 shadow-sm">
+            <div className="flex flex-1 items-center rounded-2xl border border-warm-200 bg-card px-5 py-3 shadow-xs">
               <Search size={18} className="mr-3 shrink-0 text-warm-400" />
               <input
                 type="search"
@@ -195,7 +195,7 @@ export default function MyStudentsPage() {
               onClick={() => setFiltersOpen((open) => !open)}
               aria-expanded={filtersOpen}
               aria-controls="teacher-student-filters"
-              className={`inline-flex items-center justify-center gap-2 rounded-2xl border px-5 py-3 text-[11px] font-semibold uppercase tracking-wide shadow-sm transition-all ${filtersOpen || activeFilterCount ? 'border-forest-700 bg-forest-700 text-white' : 'border-warm-200 bg-card text-warm-600 hover:bg-ivory-50'}`}
+              className={`inline-flex items-center justify-center gap-2 rounded-2xl border px-5 py-3 text-[11px] font-semibold uppercase tracking-wide shadow-xs transition-all ${filtersOpen || activeFilterCount ? 'border-forest-700 bg-forest-700 text-white' : 'border-warm-200 bg-card text-warm-600 hover:bg-ivory-50'}`}
             >
               <Filter size={16} />
               Filters
@@ -399,7 +399,7 @@ export default function MyStudentsPage() {
 
       {composeOpen && composeContact && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <div className="fixed inset-0 bg-charcoal-900/40 backdrop-blur-sm" onClick={() => setComposeOpen(false)} />
+          <div className="fixed inset-0 bg-charcoal-900/40 backdrop-blur-xs" onClick={() => setComposeOpen(false)} />
           <div className="relative bg-card rounded-2xl border border-warm-200 p-6 shadow-2xl w-full max-w-md mx-4 sm:mx-0">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-bold text-charcoal-900">
@@ -434,7 +434,7 @@ export default function MyStudentsPage() {
                     placeholder="Enter subject"
                     value={composeSubject}
                     onChange={(e) => setComposeSubject(e.target.value)}
-                    className="flex h-10 w-full rounded-lg border border-warm-300 bg-card px-3 py-2 text-sm text-charcoal-900 outline-none transition-colors focus-visible:border-forest-600 focus-visible:ring-2 focus-visible:ring-forest-600/15"
+                    className="flex h-10 w-full rounded-lg border border-warm-300 bg-card px-3 py-2 text-sm text-charcoal-900 outline-hidden transition-colors focus-visible:border-forest-600 focus-visible:ring-2 focus-visible:ring-forest-600/15"
                   />
                 </div>
               )}
@@ -445,7 +445,7 @@ export default function MyStudentsPage() {
                   placeholder={composeChannel === 'sms' ? 'Type your SMS message…' : 'Type your email…'}
                   value={composeMessage}
                   onChange={(e) => setComposeMessage(e.target.value)}
-                  className="flex h-32 w-full resize-none rounded-lg border border-warm-300 bg-card px-3 py-2 text-sm text-charcoal-900 outline-none transition-colors focus-visible:border-forest-600 focus-visible:ring-2 focus-visible:ring-forest-600/15"
+                  className="flex h-32 w-full resize-none rounded-lg border border-warm-300 bg-card px-3 py-2 text-sm text-charcoal-900 outline-hidden transition-colors focus-visible:border-forest-600 focus-visible:ring-2 focus-visible:ring-forest-600/15"
                   required
                 />
               </div>

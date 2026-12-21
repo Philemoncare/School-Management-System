@@ -45,7 +45,7 @@ export default function StudentLibraryDashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="bg-card p-6 rounded-2xl border border-warm-100 shadow-sm">
+      <div className="bg-card p-6 rounded-2xl border border-warm-100 shadow-xs">
         <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-2">
           <Book className="text-forest-700" />
           My Library Desk
@@ -56,7 +56,7 @@ export default function StudentLibraryDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           {/* Active Loans */}
-          <div className="bg-card rounded-2xl p-6 border border-warm-100 shadow-sm">
+          <div className="bg-card rounded-2xl p-6 border border-warm-100 shadow-xs">
             <h3 className="text-lg font-bold text-charcoal-900 mb-4 flex items-center gap-2">
               <BookOpen size={18} className="text-forest-700" />
               Active Loans ({loans.length})
@@ -83,7 +83,7 @@ export default function StudentLibraryDashboard() {
           </div>
 
           {/* Reservations */}
-          <div className="bg-card rounded-2xl p-6 border border-warm-100 shadow-sm">
+          <div className="bg-card rounded-2xl p-6 border border-warm-100 shadow-xs">
             <h3 className="text-lg font-bold text-charcoal-900 mb-4 flex items-center gap-2">
               <Bookmark size={18} className="text-terracotta-600" />
               My Book Reservations ({reservations.length})
@@ -108,7 +108,7 @@ export default function StudentLibraryDashboard() {
         </div>
 
         {/* Fines Sidebar */}
-        <div className="bg-card rounded-2xl p-6 border border-warm-100 shadow-sm space-y-4">
+        <div className="bg-card rounded-2xl p-6 border border-warm-100 shadow-xs space-y-4">
           <h3 className="text-lg font-bold text-charcoal-900 flex items-center gap-2">
             <AlertCircle size={18} className="text-warning-600" />
             Library Fines

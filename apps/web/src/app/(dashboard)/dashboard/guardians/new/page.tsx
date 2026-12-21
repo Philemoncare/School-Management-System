@@ -276,7 +276,7 @@ export default function AddGuardianPage() {
                   <input
                     id="guardian-is-primary"
                     type="checkbox"
-                    className="h-4 w-4 rounded border-input text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                    className="h-4 w-4 rounded border-input text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
                     checked={form.isPrimary}
                     onChange={(event) => update('isPrimary', event.target.checked)}
                   />

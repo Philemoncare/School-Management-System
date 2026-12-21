@@ -88,7 +88,7 @@ function BackToSignIn() {
     <div className="border-t border-warm-200 pt-4 text-center">
       <Link
         href="/login"
-        className="inline-flex items-center gap-1.5 rounded-md text-xs font-semibold text-warm-600 transition-colors hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+        className="inline-flex items-center gap-1.5 rounded-md text-xs font-semibold text-warm-600 transition-colors hover:text-forest-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
       >
         <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
         Back to sign in
@@ -292,7 +292,7 @@ export default function ForgotPasswordPage() {
         <div className="space-y-3">
           <Link
             href={`/register-school?email=${encodeURIComponent(email)}`}
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-primary px-5 text-base font-medium text-primary-foreground shadow-surface transition-colors hover:bg-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-primary px-5 text-base font-medium text-primary-foreground shadow-surface transition-colors hover:bg-forest-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             Create a school account
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -300,7 +300,7 @@ export default function ForgotPasswordPage() {
           <button
             type="button"
             onClick={resetFlow}
-            className="w-full py-2 text-xs font-semibold text-forest-800 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+            className="w-full py-2 text-xs font-semibold text-forest-800 transition-colors hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
           >
             Use a different email
           </button>
@@ -333,7 +333,7 @@ export default function ForgotPasswordPage() {
         </div>
         <Link
           href="/login"
-          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-primary px-5 text-base font-medium text-primary-foreground shadow-surface transition-colors hover:bg-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-primary px-5 text-base font-medium text-primary-foreground shadow-surface transition-colors hover:bg-forest-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           Sign in with new password
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -478,7 +478,7 @@ export default function ForgotPasswordPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-ivory-100 hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-ivory-100 hover:text-forest-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? (
@@ -504,7 +504,7 @@ export default function ForgotPasswordPage() {
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-ivory-100 hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-ivory-100 hover:text-forest-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
                 aria-label={
                   showConfirmPassword
                     ? 'Hide password confirmation'

@@ -315,7 +315,7 @@ export default function InventoryDashboard() {
                   <Link
                     key={module.href}
                     href={module.href}
-                    className="group flex items-center justify-between gap-3 rounded-xl border border-warm-200 bg-card p-4 shadow-xs transition-all hover:border-sage-300 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30"
+                    className="group flex items-center justify-between gap-3 rounded-xl border border-warm-200 bg-card p-4 shadow-xs transition-all hover:border-sage-300 hover:shadow-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/30"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sage-50 text-forest-700 transition-colors group-hover:bg-forest-700 group-hover:text-ivory-50">
@@ -426,7 +426,7 @@ function StatCard({
     return (
       <Link
         href={href}
-        className="rounded-xl border border-warm-200 bg-card px-4 py-3 shadow-xs transition-colors hover:border-sage-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30"
+        className="rounded-xl border border-warm-200 bg-card px-4 py-3 shadow-xs transition-colors hover:border-sage-300 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/30"
       >
         {content}
       </Link>

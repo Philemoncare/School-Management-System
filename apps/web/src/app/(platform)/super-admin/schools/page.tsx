@@ -736,7 +736,7 @@ export default function SuperAdminSchools() {
               <Button variant="outline" size="sm" onClick={previewReconciliation} disabled={reconcileBusy} className="gap-2 font-bold shadow-2xs">
                 <RotateCcw size={14} /> Reconcile Trials
               </Button>
-              <Button onClick={openProvisionModal} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
+              <Button onClick={openProvisionModal} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-xs">
                 <Plus size={16} /> Provision School
               </Button>
             </>
@@ -782,7 +782,7 @@ export default function SuperAdminSchools() {
               <input
                 type="text"
                 placeholder="Search by school name, code, slug, email, or phone..."
-                className="bg-transparent border-none w-full focus:ring-0 text-xs font-bold outline-none text-foreground"
+                className="bg-transparent border-none w-full focus:ring-0 text-xs font-bold outline-hidden text-foreground"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               />
@@ -791,7 +791,7 @@ export default function SuperAdminSchools() {
               <select
                 value={statusFilter}
                 onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-                className="w-full h-11 rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-forest-600 shadow-2xs"
+                className="w-full h-11 rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground outline-hidden focus:ring-2 focus:ring-forest-600 shadow-2xs"
               >
                 <option value="">All Statuses</option>
                 {STATUSES.map((status) => (
@@ -958,7 +958,7 @@ export default function SuperAdminSchools() {
                   onClick={provisionSchool}
                   isLoading={saving}
                   disabled={!provision.name || !provision.code || !provision.adminEmail || !provision.adminFirstName || !provision.adminLastName}
-                  className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm"
+                  className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-xs"
                 >
                   <Plus size={16} /> Create School Workspace
                 </Button>

@@ -47,7 +47,7 @@ export default function BillingHistoryPage() {
         </div>
       )}
 
-      <div className="bg-card border border-warm-200 rounded-xl shadow-sm overflow-hidden">
+      <div className="bg-card border border-warm-200 rounded-xl shadow-xs overflow-hidden">
         <div className="p-8 border-b border-warm-100 bg-ivory-50/50">
           <h3 className="text-lg font-semibold text-charcoal-900">Billing Run History</h3>
         </div>

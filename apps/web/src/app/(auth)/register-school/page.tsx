@@ -1497,7 +1497,7 @@ export default function RegisterSchoolPage() {
               onClick={() => setShowContactDetails((current) => !current)}
               aria-expanded={showContactDetails}
               aria-controls="school-contact-details"
-              className="flex w-full items-center justify-between rounded-xl border border-dashed border-warm-300 bg-ivory-100 px-4 py-3 text-left transition-colors hover:border-forest-300 hover:bg-sage-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+              className="flex w-full items-center justify-between rounded-xl border border-dashed border-warm-300 bg-ivory-100 px-4 py-3 text-left transition-colors hover:border-forest-300 hover:bg-sage-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
             >
               <span>
                 <span className="block text-xs font-semibold text-charcoal-900">
@@ -1637,7 +1637,7 @@ export default function RegisterSchoolPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword((current) => !current)}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-ivory-100 hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-ivory-100 hover:text-forest-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? (
@@ -1665,7 +1665,7 @@ export default function RegisterSchoolPage() {
                 <button
                   type="button"
                   onClick={() => setShowConfirm((current) => !current)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-ivory-100 hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-ivory-100 hover:text-forest-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
                   aria-label={showConfirm ? 'Hide password confirmation' : 'Show password confirmation'}
                 >
                   {showConfirm ? (
@@ -1692,7 +1692,7 @@ export default function RegisterSchoolPage() {
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="rounded-md px-1.5 py-0.5 text-xs font-semibold text-forest-800 underline decoration-warm-300 underline-offset-2 transition-colors hover:text-terracotta-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+                  className="rounded-md px-1.5 py-0.5 text-xs font-semibold text-forest-800 underline decoration-warm-300 underline-offset-2 transition-colors hover:text-terracotta-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
                 >
                   Edit school details
                 </button>
@@ -1728,7 +1728,7 @@ export default function RegisterSchoolPage() {
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="rounded-md px-1.5 py-0.5 text-xs font-semibold text-forest-800 underline decoration-warm-300 underline-offset-2 transition-colors hover:text-terracotta-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+                  className="rounded-md px-1.5 py-0.5 text-xs font-semibold text-forest-800 underline decoration-warm-300 underline-offset-2 transition-colors hover:text-terracotta-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
                 >
                   Edit administrator
                 </button>
@@ -1788,7 +1788,7 @@ export default function RegisterSchoolPage() {
           ) : (
             <Link
               href="/login"
-              className="rounded-md text-xs font-semibold text-forest-800 transition-colors hover:text-terracotta-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+              className="rounded-md text-xs font-semibold text-forest-800 transition-colors hover:text-terracotta-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
             >
               Already have an account? Sign in
             </Link>

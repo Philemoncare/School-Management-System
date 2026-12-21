@@ -57,7 +57,7 @@ export default function SecurityPage() {
 
       {error && tab === 'overview' && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}
 
-      <div className="flex flex-wrap gap-1 rounded-2xl border border-warm-200 bg-card p-1.5 shadow-sm">
+      <div className="flex flex-wrap gap-1 rounded-2xl border border-warm-200 bg-card p-1.5 shadow-xs">
         {(['overview', 'incidents', 'events', 'policies'] as Tab[]).map((item) => (
           <button
             key={item}
@@ -111,7 +111,7 @@ function Overview({ overview, loading, reload }: any) {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-        <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm">
+        <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
           <h3 className="mb-4 text-sm font-semibold text-charcoal-900">Open incidents by severity</h3>
           <div className="space-y-2">
             {['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((severity) => (
@@ -123,7 +123,7 @@ function Overview({ overview, loading, reload }: any) {
           </div>
         </div>
 
-        <div className="xl:col-span-2 rounded-2xl border border-warm-200 bg-card p-5 shadow-sm">
+        <div className="xl:col-span-2 rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
           <h3 className="mb-4 text-sm font-semibold text-charcoal-900">Recent security events</h3>
           <div className="space-y-2 max-h-[300px] overflow-y-auto">
             {overview.recentEvents?.map((event: any) => (
@@ -215,9 +215,9 @@ function Incidents() {
     <div className="space-y-4">
       {error && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}
       <div className="flex flex-col md:flex-row gap-3">
-        <div className="flex flex-1 items-center rounded-xl border border-warm-200 bg-card px-4 py-2.5 shadow-sm">
+        <div className="flex flex-1 items-center rounded-xl border border-warm-200 bg-card px-4 py-2.5 shadow-xs">
           <Search size={17} className="mr-3 text-warm-400" />
-          <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search incident title or description..." className="w-full bg-transparent text-sm font-bold outline-none" />
+          <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search incident title or description..." className="w-full bg-transparent text-sm font-bold outline-hidden" />
         </div>
         <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
           <option value="">All statuses</option>
@@ -229,7 +229,7 @@ function Incidents() {
         </Select>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
         <div className="relative overflow-x-auto">
           {loading && <div className="absolute inset-0 z-10 flex items-center justify-center bg-card/75"><Loader2 className="animate-spin text-forest-700" size={30} /></div>}
           <table className="min-w-full divide-y divide-warm-200">
@@ -271,7 +271,7 @@ function Incidents() {
             </Select>
             <div>
               <label className="ml-0.5 text-[11px] font-semibold text-warm-600 sm:text-xs">Resolution note</label>
-              <textarea value={updateForm.note} onChange={(e) => setUpdateForm({ ...updateForm, note: e.target.value })} rows={3} className="mt-1.5 w-full rounded-lg border border-warm-300 bg-card p-3 text-sm outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15" />
+              <textarea value={updateForm.note} onChange={(e) => setUpdateForm({ ...updateForm, note: e.target.value })} rows={3} className="mt-1.5 w-full rounded-lg border border-warm-300 bg-card p-3 text-sm outline-hidden focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15" />
             </div>
           </div>
         )}
@@ -323,9 +323,9 @@ function Events() {
     <div className="space-y-4">
       {error && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}
       <div className="flex flex-col md:flex-row gap-3">
-        <div className="flex flex-1 items-center rounded-xl border border-warm-200 bg-card px-4 py-2.5 shadow-sm">
+        <div className="flex flex-1 items-center rounded-xl border border-warm-200 bg-card px-4 py-2.5 shadow-xs">
           <Search size={17} className="mr-3 text-warm-400" />
-          <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search user, name, email or IP address..." className="w-full bg-transparent text-sm font-bold outline-none" />
+          <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search user, name, email or IP address..." className="w-full bg-transparent text-sm font-bold outline-hidden" />
         </div>
         <Input value={eventType} onChange={(e) => { setEventType(e.target.value.toUpperCase()); setPage(1); }} placeholder="Event type e.g. LOGIN_FAILED" />
         <Select value={severity} onChange={(e) => { setSeverity(e.target.value); setPage(1); }}>
@@ -334,7 +334,7 @@ function Events() {
         </Select>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
         <div className="relative overflow-x-auto">
           {loading && <div className="absolute inset-0 z-10 flex items-center justify-center bg-card/75"><Loader2 className="animate-spin text-forest-700" size={30} /></div>}
           <table className="min-w-full divide-y divide-warm-200">
@@ -411,7 +411,7 @@ function Policy() {
       {error && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}
       {saved && <div className="rounded-xl border border-success-200 bg-success-50 px-4 py-3 text-sm font-semibold text-success-700">Platform security policy updated and audited.</div>}
 
-      <div className="rounded-2xl border border-warm-200 bg-card p-6 shadow-sm space-y-5">
+      <div className="rounded-2xl border border-warm-200 bg-card p-6 shadow-xs space-y-5">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-charcoal-900"><Clock size={18} className="text-forest-700" /> Password policy</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Input label="Minimum password length" type="number" min={6} value={policy.passwordMinLength} onChange={(e) => setPolicy({ ...policy, passwordMinLength: e.target.value })} />
@@ -453,7 +453,7 @@ function Policy() {
 
 function SecurityMetric({ label, value, detail, icon, danger }: any) {
   return (
-    <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm">
+    <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
       <div className={`mb-3 inline-flex rounded-xl p-2.5 ${danger ? 'bg-danger-50 text-danger-600' : 'bg-sage-50 text-forest-700'}`}>{React.cloneElement(icon, { size: 20 })}</div>
       <p className="text-[10px] font-bold uppercase tracking-wide text-warm-400">{label}</p>
       <p className={`mt-1 text-2xl font-semibold ${danger ? 'text-danger-700' : 'text-charcoal-900'}`}>{value}</p>

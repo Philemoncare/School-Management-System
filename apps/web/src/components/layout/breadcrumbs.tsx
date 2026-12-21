@@ -68,7 +68,7 @@ export function Breadcrumbs() {
     >
       <Link
         href={homeHref}
-        className="flex h-8 shrink-0 items-center gap-1.5 rounded-control px-2 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        className="flex h-8 shrink-0 items-center gap-1.5 rounded-control px-2 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
       >
         <Home size={13} aria-hidden="true" />
         <span className="hidden sm:inline">Home</span>
@@ -90,7 +90,7 @@ export function Breadcrumbs() {
             ) : linkable ? (
               <Link
                 href={href}
-                className="max-w-[140px] truncate rounded-control px-2 py-1 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="max-w-[140px] truncate rounded-control px-2 py-1 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
               >
                 {label}
               </Link>

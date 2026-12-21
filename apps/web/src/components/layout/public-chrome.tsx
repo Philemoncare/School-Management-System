@@ -37,7 +37,7 @@ export function PublicHeader() {
           href="/"
           aria-label="SchooMA home"
           onClick={() => setMobileOpen(false)}
-          className="shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40 focus-visible:ring-offset-2 focus-visible:ring-offset-ivory-100"
+          className="shrink-0 rounded-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40 focus-visible:ring-offset-2 focus-visible:ring-offset-ivory-100"
         >
           <BrandLockup markSize={36} />
         </Link>
@@ -50,7 +50,7 @@ export function PublicHeader() {
             <Link
               key={link.href}
               href={link.href}
-              className="rounded-md py-1 transition-colors hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+              className="rounded-md py-1 transition-colors hover:text-forest-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
             >
               {link.label}
             </Link>
@@ -60,13 +60,13 @@ export function PublicHeader() {
         <div className="flex items-center gap-2 sm:gap-3">
           <Link
             href="/login"
-            className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-warm-700 transition-colors hover:bg-sage-100 hover:text-forest-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40 sm:inline-flex"
+            className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-warm-700 transition-colors hover:bg-sage-100 hover:text-forest-900 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40 sm:inline-flex"
           >
             Sign in
           </Link>
           <Link
             href="/register-school"
-            className="hidden items-center gap-2 rounded-lg bg-forest-800 px-4 py-2.5 text-sm font-semibold text-ivory-50 transition-colors hover:bg-forest-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/50 focus-visible:ring-offset-2 focus-visible:ring-offset-ivory-100 sm:inline-flex"
+            className="hidden items-center gap-2 rounded-lg bg-forest-800 px-4 py-2.5 text-sm font-semibold text-ivory-50 transition-colors hover:bg-forest-900 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/50 focus-visible:ring-offset-2 focus-visible:ring-offset-ivory-100 sm:inline-flex"
           >
             Create workspace
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -74,7 +74,7 @@ export function PublicHeader() {
           <button
             type="button"
             onClick={() => setMobileOpen((open) => !open)}
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-sage-100 hover:text-forest-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40 lg:hidden"
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-warm-600 transition-colors hover:bg-sage-100 hover:text-forest-900 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40 lg:hidden"
             aria-expanded={mobileOpen}
             aria-controls="public-mobile-menu"
             aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
@@ -145,7 +145,7 @@ export function PublicFooter() {
             <Link
               href="/"
               aria-label="SchooMA home"
-              className="inline-flex rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-400/40"
+              className="inline-flex rounded-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sage-400/40"
             >
               <BrandLockup markSize={32} inverted subtitle="School Operations" />
             </Link>

@@ -429,7 +429,7 @@ export default function LoginPage() {
           <div className="flex justify-end px-0.5 pt-0.5">
             <Link
               href="/forgot-password"
-              className="rounded-sm py-1 text-xs font-semibold text-forest-800 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+              className="rounded-xs py-1 text-xs font-semibold text-forest-800 transition-colors hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
             >
               Forgot password?
             </Link>

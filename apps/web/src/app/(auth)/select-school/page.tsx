@@ -70,7 +70,7 @@ export default function SelectSchoolPage() {
         <button
           type="button"
           onClick={() => void logout()}
-          className="mx-auto inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs font-semibold text-warm-600 transition-colors hover:text-danger-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+          className="mx-auto inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs font-semibold text-warm-600 transition-colors hover:text-danger-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
         >
           <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
           Sign out
@@ -104,7 +104,7 @@ export default function SelectSchoolPage() {
               key={schoolId || m.id}
               type="button"
               onClick={() => selectSchool(schoolId)}
-              className={`group flex w-full items-center justify-between gap-4 rounded-surface border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+              className={`group flex w-full items-center justify-between gap-4 rounded-surface border p-4 text-left transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
                 isSelected
                   ? 'border-forest-600 bg-sage-50'
                   : 'border-warm-200 bg-card hover:border-forest-400 hover:bg-ivory-50'

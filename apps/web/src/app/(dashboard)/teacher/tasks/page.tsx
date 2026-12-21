@@ -561,7 +561,7 @@ function TaskDetailModal({
                     value={completionNote}
                     onChange={(e) => setCompletionNote(e.target.value)}
                     rows={3}
-                    className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm outline-none focus:ring-2 focus:ring-forest-700"
+                    className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm outline-hidden focus:ring-2 focus:ring-forest-700"
                     placeholder="Add notes about your work on this task..."
                   />
                 </div>

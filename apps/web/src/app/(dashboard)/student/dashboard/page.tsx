@@ -39,7 +39,7 @@ import {
 } from 'lucide-react';
 
 const panelLinkClass =
-  'inline-flex items-center gap-1 rounded-control text-xs font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40';
+  'inline-flex items-center gap-1 rounded-control text-xs font-semibold text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40';
 
 function Panel({
   title,

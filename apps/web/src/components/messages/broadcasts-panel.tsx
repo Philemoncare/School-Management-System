@@ -299,7 +299,7 @@ export function BroadcastsPanel({ options }: { options?: any }) {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search history by title, subject, or content..."
-                className="w-full rounded-2xl border border-warm-200 bg-ivory-50 py-2.5 pl-10 pr-4 text-xs font-semibold text-charcoal-900 placeholder:text-warm-400 outline-none focus:border-forest-600"
+                className="w-full rounded-2xl border border-warm-200 bg-ivory-50 py-2.5 pl-10 pr-4 text-xs font-semibold text-charcoal-900 placeholder:text-warm-400 outline-hidden focus:border-forest-600"
               />
             </div>
             <div className="flex items-center gap-2">

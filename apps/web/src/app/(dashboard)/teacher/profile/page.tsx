@@ -177,7 +177,7 @@ export default function TeacherProfilePage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <section className="overflow-hidden rounded-3xl border border-warm-200 bg-card shadow-xs">
-        <div className="h-24 bg-gradient-to-r from-forest-800 via-forest-700 to-sage-500" />
+        <div className="h-24 bg-linear-to-r from-forest-800 via-forest-700 to-sage-500" />
         <div className="flex flex-col gap-5 px-5 pb-6 sm:px-8">
           <div className="-mt-12 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-end gap-4">

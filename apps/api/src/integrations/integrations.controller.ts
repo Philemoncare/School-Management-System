@@ -8,16 +8,16 @@ export class IntegrationsController {
 
   @Get('status')
   @Public()
-  getStatus(@Query('service') service?: IntegrationName) {
+  async getStatus(@Query('service') service?: IntegrationName) {
     if (service) {
       return {
         success: true,
-        data: this.integrationStatusService.getStatus(service),
+        data: await this.integrationStatusService.getStatus(service),
       };
     }
     return {
       success: true,
-      data: this.integrationStatusService.getAllStatuses(),
+      data: await this.integrationStatusService.getAllStatuses(),
     };
   }
 }

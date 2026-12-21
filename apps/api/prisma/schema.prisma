@@ -7370,3 +7370,28 @@ model AiFeedback {
   @@index([runId])
   @@map("ai_feedback")
 }
+
+/// Versionable prompt templates. Exactly one active version per promptKey is
+/// used at runtime; older versions stay for audit replay and rollback. Code
+/// defaults in src/ai/prompts/default-prompts.ts apply when no row exists.
+model AiPromptTemplate {
+  id           String   @id @default(uuid())
+  promptKey    String   @map("prompt_key")
+  version      Int
+  name         String
+  description  String?
+  systemPrompt String   @db.Text @map("system_prompt")
+  userTemplate String?  @db.Text @map("user_template")
+  outputSchema Json?    @map("output_schema")
+  variables    Json?
+  maxChars     Int?     @map("max_chars")
+  active       Boolean  @default(false)
+  createdById  String?  @map("created_by_id")
+  updatedById  String?  @map("updated_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@unique([promptKey, version])
+  @@index([promptKey, active])
+  @@map("ai_prompt_templates")
+}

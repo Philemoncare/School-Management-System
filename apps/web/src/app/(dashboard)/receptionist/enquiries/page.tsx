@@ -353,7 +353,7 @@ function ResolveEnquiryModal({
             value={resolution}
             onChange={(event) => setResolution(event.target.value)}
             placeholder="What was done, who handled it and what the visitor was told."
-            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
+            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-hidden focus:ring-2 focus:ring-forest-600/20"
           />
         </div>
       </form>

@@ -1042,7 +1042,7 @@ export function CommunicationComposer({
                   disabled={!canSchedule || isGuardianAudience}
                   value={formData.scheduledFor}
                   onChange={(e) => setFormData({ ...formData, scheduledFor: e.target.value })}
-                  className="w-full rounded-xl border border-warm-200 bg-ivory-50 px-3 py-2 text-xs font-bold text-charcoal-900 outline-none transition-all focus:border-forest-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="w-full rounded-xl border border-warm-200 bg-ivory-50 px-3 py-2 text-xs font-bold text-charcoal-900 outline-hidden transition-all focus:border-forest-500 disabled:cursor-not-allowed disabled:opacity-50"
                 />
               </div>
             </div>
@@ -1065,7 +1065,7 @@ export function CommunicationComposer({
                   id="broadcast-title"
                   type="text"
                   placeholder="e.g. Fee Reminder Notice"
-                  className="w-full rounded-xl border border-warm-200 bg-ivory-50 px-3 py-2.5 text-xs font-bold text-charcoal-900 placeholder:text-warm-400 outline-none focus:border-forest-500"
+                  className="w-full rounded-xl border border-warm-200 bg-ivory-50 px-3 py-2.5 text-xs font-bold text-charcoal-900 placeholder:text-warm-400 outline-hidden focus:border-forest-500"
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 />
@@ -1081,7 +1081,7 @@ export function CommunicationComposer({
                   id="broadcast-subject"
                   type="text"
                   placeholder="e.g. Important notice from School Office"
-                  className="w-full rounded-xl border border-warm-200 bg-ivory-50 px-3 py-2.5 text-xs font-bold text-charcoal-900 placeholder:text-warm-400 outline-none focus:border-forest-500"
+                  className="w-full rounded-xl border border-warm-200 bg-ivory-50 px-3 py-2.5 text-xs font-bold text-charcoal-900 placeholder:text-warm-400 outline-hidden focus:border-forest-500"
                   value={formData.subject}
                   onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
                 />
@@ -1118,7 +1118,7 @@ export function CommunicationComposer({
                   value={templateSearch}
                   onChange={(e) => setTemplateSearch(e.target.value)}
                   placeholder="Search templates..."
-                  className="w-full rounded-xl border border-warm-200 bg-card py-1.5 pl-8 pr-3 text-xs font-semibold text-charcoal-900 placeholder:text-warm-400 outline-none focus:border-forest-600"
+                  className="w-full rounded-xl border border-warm-200 bg-card py-1.5 pl-8 pr-3 text-xs font-semibold text-charcoal-900 placeholder:text-warm-400 outline-hidden focus:border-forest-600"
                 />
               </div>
 
@@ -1177,7 +1177,7 @@ export function CommunicationComposer({
                       value={templateName}
                       onChange={(e) => setTemplateName(e.target.value)}
                       placeholder="e.g. Fee Reminder"
-                      className="w-full rounded-lg border border-warm-200 bg-ivory-50 px-2.5 py-1.5 text-xs font-semibold text-charcoal-900 outline-none"
+                      className="w-full rounded-lg border border-warm-200 bg-ivory-50 px-2.5 py-1.5 text-xs font-semibold text-charcoal-900 outline-hidden"
                     />
                   </div>
                   <button
@@ -1213,7 +1213,7 @@ export function CommunicationComposer({
                 id="broadcast-content"
                 rows={6}
                 placeholder="Type your message content here..."
-                className="w-full resize-none rounded-xl border border-warm-200 bg-ivory-50 p-3.5 text-xs font-medium leading-relaxed text-charcoal-900 outline-none transition-all focus:border-forest-500"
+                className="w-full resize-none rounded-xl border border-warm-200 bg-ivory-50 p-3.5 text-xs font-medium leading-relaxed text-charcoal-900 outline-hidden transition-all focus:border-forest-500"
                 value={formData.content}
                 onChange={(e) => setFormData({ ...formData, content: e.target.value })}
               />

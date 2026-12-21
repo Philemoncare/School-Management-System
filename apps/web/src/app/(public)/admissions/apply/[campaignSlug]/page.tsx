@@ -416,7 +416,7 @@ function InputField({ label, type = 'text', required, value, onChange, placehold
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full bg-ivory-50 border border-warm-200 rounded-lg p-4 text-sm font-medium text-charcoal-900 focus:ring-2 focus:ring-forest-600/20 transition-all outline-none"
+        className="w-full bg-ivory-50 border border-warm-200 rounded-lg p-4 text-sm font-medium text-charcoal-900 focus:ring-2 focus:ring-forest-600/20 transition-all outline-hidden"
       />
     </div>
   );

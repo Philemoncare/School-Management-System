@@ -54,7 +54,7 @@ export function UserMenu() {
       trigger={(triggerProps) => (
         <button
           {...triggerProps}
-          className="flex items-center gap-2.5 rounded-control p-1 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="flex items-center gap-2.5 rounded-control p-1 transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
           aria-label={`Account menu for ${fullName}`}
         >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-control bg-primary text-2xs font-semibold text-primary-foreground">

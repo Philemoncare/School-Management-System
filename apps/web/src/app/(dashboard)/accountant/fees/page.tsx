@@ -269,7 +269,7 @@ export default function FeeManagementPage() {
                 setTab(entry.id);
                 setSearch('');
               }}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30 ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/30 ${
                 active
                   ? 'bg-forest-800 text-ivory-50'
                   : 'text-warm-600 hover:bg-warm-100 hover:text-charcoal-900'

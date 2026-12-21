@@ -148,7 +148,7 @@ export default function AttendanceTemplatesPanel({ canManage }: { canManage: boo
           onChange={(e) => setBody(e.target.value)}
           disabled={!canManage}
           rows={4}
-          className="mt-1.5 w-full rounded-2xl border border-warm-200 bg-card px-3 py-2 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500 disabled:opacity-60"
+          className="mt-1.5 w-full rounded-2xl border border-warm-200 bg-card px-3 py-2 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500 disabled:opacity-60"
         />
       </div>
 

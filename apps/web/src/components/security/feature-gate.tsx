@@ -29,7 +29,7 @@ export function FeatureGate({ feature, fallback, children }: FeatureGateProps) {
   return (
     fallback || (
       <div className="p-6 border border-warning-100 bg-warning-50 rounded-2xl flex flex-col items-center text-center">
-        <div className="w-12 h-12 bg-card rounded-full flex items-center justify-center shadow-sm mb-4">
+        <div className="w-12 h-12 bg-card rounded-full flex items-center justify-center shadow-xs mb-4">
           <Lock className="text-warning-600" size={24} />
         </div>
         <h3 className="text-lg font-bold text-charcoal-900">Premium Feature</h3>

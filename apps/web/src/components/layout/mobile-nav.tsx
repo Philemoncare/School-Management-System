@@ -57,7 +57,7 @@ export function MobileNavigation() {
   ];
 
   const itemClass =
-    "relative flex h-full w-full flex-col items-center justify-center gap-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40";
+    "relative flex h-full w-full flex-col items-center justify-center gap-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40";
 
   return (
     <nav

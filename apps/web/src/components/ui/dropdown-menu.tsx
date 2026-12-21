@@ -158,7 +158,7 @@ export function DropdownMenuItem({
   className,
 }: DropdownMenuItemProps) {
   const shared = cn(
-    "flex w-full items-center gap-2.5 rounded-control px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:bg-muted",
+    "flex w-full items-center gap-2.5 rounded-control px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:bg-muted",
     destructive
       ? "text-destructive hover:bg-danger-50"
       : "text-foreground hover:bg-muted",

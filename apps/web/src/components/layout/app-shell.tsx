@@ -140,7 +140,7 @@ export function AppShell({
         <main
           id="main-content"
           tabIndex={-1}
-          className="relative flex-1 overflow-x-hidden overflow-y-auto bg-background focus:outline-none"
+          className="relative flex-1 overflow-x-hidden overflow-y-auto bg-background focus:outline-hidden"
         >
           <div className="mx-auto w-full max-w-content p-4 sm:p-6 lg:p-8">
             {breadcrumbs && <div className="mb-4">{breadcrumbs}</div>}

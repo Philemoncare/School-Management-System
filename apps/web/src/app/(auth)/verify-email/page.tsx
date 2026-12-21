@@ -117,7 +117,7 @@ function VerifyEmailContent() {
         <div className="border-t border-warm-200 pt-4 text-center">
           <Link
             href="/"
-            className="rounded-md text-xs font-semibold text-warm-600 transition-colors hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+            className="rounded-md text-xs font-semibold text-warm-600 transition-colors hover:text-forest-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
           >
             Back to website
           </Link>
@@ -235,7 +235,7 @@ function VerifyEmailContent() {
       <div className="border-t border-warm-200 pt-4 text-center">
         <Link
           href="/login"
-          className="rounded-md text-xs font-semibold text-warm-600 transition-colors hover:text-forest-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+          className="rounded-md text-xs font-semibold text-warm-600 transition-colors hover:text-forest-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
         >
           Already verified? Sign in
         </Link>

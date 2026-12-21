@@ -37,7 +37,7 @@ export class LaunchReadinessController {
     ]);
 
     const redisUp = redisPing === 'PONG';
-    const integration = this.integrations.getAllStatuses();
+    const integration = await this.integrations.getAllStatuses();
     const mfaAdoption = userCount ? Math.round((mfaUsers.length / userCount) * 100) : 0;
     const integrityClean = integrity.status === 'CLEAN';
 

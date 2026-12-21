@@ -14,7 +14,7 @@ const listClassName =
   "flex gap-1 overflow-x-auto border-b border-border no-scrollbar";
 
 const triggerClassName =
-  "flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50";
+  "flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50";
 
 function triggerStateClassName(isActive: boolean) {
   return isActive
@@ -212,7 +212,7 @@ export function TabsContent({
       id={`tabpanel-${value}`}
       aria-labelledby={`tab-${value}`}
       tabIndex={0}
-      className={cn("focus-visible:outline-none", className)}
+      className={cn("focus-visible:outline-hidden", className)}
     >
       {children}
     </div>

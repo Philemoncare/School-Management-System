@@ -142,7 +142,7 @@ export default function StudentBookDetailPage() {
                  <button
                    onClick={handleReserve}
                    disabled={reserving}
-                   className="w-full bg-forest-700 text-white p-6 rounded-xl font-semibold text-xs uppercase tracking-wide hover:bg-forest-800 shadow-sm transition-all flex items-center justify-center gap-3 disabled:opacity-50"
+                   className="w-full bg-forest-700 text-white p-6 rounded-xl font-semibold text-xs uppercase tracking-wide hover:bg-forest-800 shadow-xs transition-all flex items-center justify-center gap-3 disabled:opacity-50"
                  >
                     {reserving ? <Loader2 className="animate-spin" size={16} /> : <Bookmark size={18} />}
                     {reserving ? 'Reserving…' : 'Reserve copy'}
@@ -150,7 +150,7 @@ export default function StudentBookDetailPage() {
                )}
                <Link
                  href="/student/library"
-                 className="w-full bg-card border border-warm-200 text-warm-700 p-6 rounded-xl font-semibold text-xs uppercase tracking-wide hover:bg-ivory-50 transition-all shadow-sm flex items-center justify-center gap-3"
+                 className="w-full bg-card border border-warm-200 text-warm-700 p-6 rounded-xl font-semibold text-xs uppercase tracking-wide hover:bg-ivory-50 transition-all shadow-xs flex items-center justify-center gap-3"
                >
                   <ArrowRight size={18} /> View my loans
                </Link>

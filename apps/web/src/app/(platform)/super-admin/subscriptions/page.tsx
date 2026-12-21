@@ -306,7 +306,7 @@ export default function SuperAdminSubscriptionsPage() {
             <input
               type="text"
               placeholder="Search by school name, code, or email..."
-              className="bg-transparent border-none w-full focus:ring-0 text-xs font-bold outline-none text-foreground"
+              className="bg-transparent border-none w-full focus:ring-0 text-xs font-bold outline-hidden text-foreground"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -316,7 +316,7 @@ export default function SuperAdminSubscriptionsPage() {
               aria-label="Filter by school"
               value={schoolFilter}
               onChange={(e) => setSchoolFilter(e.target.value)}
-              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:ring-2 focus:ring-forest-600"
+              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-hidden focus:ring-2 focus:ring-forest-600"
             >
               <option value="">All schools</option>
               {schools.map((school: any) => (
@@ -329,7 +329,7 @@ export default function SuperAdminSubscriptionsPage() {
               aria-label="Filter by plan"
               value={planFilter}
               onChange={(e) => setPlanFilter(e.target.value)}
-              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:ring-2 focus:ring-forest-600"
+              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-hidden focus:ring-2 focus:ring-forest-600"
             >
               <option value="">All plans</option>
               {plans.map((plan: any) => (
@@ -342,7 +342,7 @@ export default function SuperAdminSubscriptionsPage() {
               aria-label="Filter by subscription status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:ring-2 focus:ring-forest-600"
+              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-hidden focus:ring-2 focus:ring-forest-600"
             >
               <option value="">All statuses</option>
               {SUBSCRIPTION_STATUSES.map((status) => (
@@ -356,14 +356,14 @@ export default function SuperAdminSubscriptionsPage() {
               aria-label="Renewal date from"
               value={fromFilter}
               onChange={(e) => setFromFilter(e.target.value)}
-              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:ring-2 focus:ring-forest-600"
+              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-hidden focus:ring-2 focus:ring-forest-600"
             />
             <input
               type="date"
               aria-label="Renewal date to"
               value={toFilter}
               onChange={(e) => setToFilter(e.target.value)}
-              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:ring-2 focus:ring-forest-600"
+              className="h-10 rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-hidden focus:ring-2 focus:ring-forest-600"
             />
           </div>
         </div>

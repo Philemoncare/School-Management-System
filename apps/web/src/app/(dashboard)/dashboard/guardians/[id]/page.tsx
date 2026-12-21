@@ -908,7 +908,7 @@ function Checkbox({
       <input
         id={id}
         type="checkbox"
-        className="h-4 w-4 rounded border-input text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        className="h-4 w-4 rounded border-input text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
       />

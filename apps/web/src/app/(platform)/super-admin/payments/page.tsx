@@ -550,7 +550,7 @@ export default function SuperAdminRevenue() {
                     ? 'Search invoice number or school name…'
                     : 'Search reference, MoMo provider, email, invoice or school…'
                 }
-                className="w-full border-none bg-transparent text-xs font-bold text-foreground outline-none focus:ring-0"
+                className="w-full border-none bg-transparent text-xs font-bold text-foreground outline-hidden focus:ring-0"
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value);
@@ -566,7 +566,7 @@ export default function SuperAdminRevenue() {
                   setSchoolId(event.target.value);
                   setPage(1);
                 }}
-                className="h-11 w-full rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground shadow-2xs outline-none focus:ring-2 focus:ring-forest-600"
+                className="h-11 w-full rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground shadow-2xs outline-hidden focus:ring-2 focus:ring-forest-600"
               >
                 <option value="">All schools</option>
                 {schools.map((school: any) => (
@@ -584,7 +584,7 @@ export default function SuperAdminRevenue() {
                   setPlanId(event.target.value);
                   setPage(1);
                 }}
-                className="h-11 w-full rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground shadow-2xs outline-none focus:ring-2 focus:ring-forest-600"
+                className="h-11 w-full rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground shadow-2xs outline-hidden focus:ring-2 focus:ring-forest-600"
               >
                 <option value="">All plans</option>
                 {plans.map((plan: any) => (
@@ -602,7 +602,7 @@ export default function SuperAdminRevenue() {
                   setStatus(event.target.value);
                   setPage(1);
                 }}
-                className="h-11 w-full rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground shadow-2xs outline-none focus:ring-2 focus:ring-forest-600"
+                className="h-11 w-full rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground shadow-2xs outline-hidden focus:ring-2 focus:ring-forest-600"
               >
                 <option value="">All statuses</option>
                 {(tab === 'invoices' ? invoiceStatuses : paymentStatuses).map((option) => (
@@ -623,7 +623,7 @@ export default function SuperAdminRevenue() {
                   setMomoProvider(event.target.value);
                   setPage(1);
                 }}
-                className="h-11 w-full rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground shadow-2xs outline-none focus:ring-2 focus:ring-forest-600"
+                className="h-11 w-full rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground shadow-2xs outline-hidden focus:ring-2 focus:ring-forest-600"
               >
                 {momoProviders.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -639,7 +639,7 @@ export default function SuperAdminRevenue() {
                 setMode(event.target.value);
                 setPage(1);
               }}
-              className="h-11 w-full rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground shadow-2xs outline-none focus:ring-2 focus:ring-forest-600"
+              className="h-11 w-full rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground shadow-2xs outline-hidden focus:ring-2 focus:ring-forest-600"
             >
               {modes.map((option) => (
                 <option key={option.value} value={option.value}>

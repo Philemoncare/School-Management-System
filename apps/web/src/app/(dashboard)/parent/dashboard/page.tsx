@@ -231,7 +231,7 @@ export default function ParentDashboard() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <section className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
+          <section className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
             <div className="flex items-center justify-between border-b border-warm-100 p-5 sm:p-6">
               <h2 className="flex items-center gap-2 text-lg font-bold text-charcoal-900">
                 <Clock size={20} className="text-forest-700" /> Today&apos;s Timetable
@@ -272,7 +272,7 @@ export default function ParentDashboard() {
           </section>
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            <section className="rounded-2xl border border-warm-200 bg-card shadow-sm">
+            <section className="rounded-2xl border border-warm-200 bg-card shadow-xs">
               <div className="border-b border-warm-100 p-5 sm:p-6">
                 <h2 className="flex items-center gap-2 text-lg font-bold text-charcoal-900">
                   <BookOpen size={20} className="text-success-600" /> Recent Results
@@ -304,7 +304,7 @@ export default function ParentDashboard() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-warm-200 bg-card shadow-sm">
+            <section className="rounded-2xl border border-warm-200 bg-card shadow-xs">
               <div className="border-b border-warm-100 p-5 sm:p-6">
                 <h2 className="flex items-center gap-2 text-lg font-bold text-charcoal-900">
                   <Calendar size={20} className="text-warning-600" /> Upcoming Assessments
@@ -342,7 +342,7 @@ export default function ParentDashboard() {
         </div>
 
         <div className="space-y-6">
-          <section className="rounded-2xl border border-warm-200 bg-card shadow-sm">
+          <section className="rounded-2xl border border-warm-200 bg-card shadow-xs">
             <div className="border-b border-warm-100 p-5 sm:p-6">
               <h2 className="flex items-center gap-2 text-lg font-bold text-charcoal-900">
                 <Bell size={20} className="text-forest-700" /> School Notices
@@ -399,9 +399,9 @@ function MetricCard({ title, value, icon, trend, color, warning }: any) {
   };
 
   return (
-    <div className={`rounded-2xl border p-5 shadow-sm ${colors[color] || 'bg-card'} ${warning ? 'border-danger-300 ring-2 ring-danger-50' : ''}`}>
+    <div className={`rounded-2xl border p-5 shadow-xs ${colors[color] || 'bg-card'} ${warning ? 'border-danger-300 ring-2 ring-danger-50' : ''}`}>
       <div className="mb-4 flex items-start justify-between">
-        <div className="rounded-xl border border-inherit bg-card p-2 shadow-sm">{icon}</div>
+        <div className="rounded-xl border border-inherit bg-card p-2 shadow-xs">{icon}</div>
         {warning && <AlertCircle size={16} className="text-danger-500" />}
       </div>
       <p className="mb-1 text-xs font-bold uppercase tracking-wider text-warm-500">{title}</p>

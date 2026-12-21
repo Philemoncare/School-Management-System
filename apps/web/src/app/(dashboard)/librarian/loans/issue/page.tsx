@@ -113,7 +113,7 @@ export default function IssueBookPage() {
   return (
     <div className="p-8 max-w-6xl mx-auto space-y-10">
       <div className="flex items-center gap-4">
-        <button onClick={() => router.back()} className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-sm text-warm-500">
+        <button onClick={() => router.back()} className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-xs text-warm-500">
            <ChevronLeft size={20} />
         </button>
         <div>
@@ -125,7 +125,7 @@ export default function IssueBookPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Step 1: Member Selection */}
         <div className="space-y-6">
-           <div className={`bg-card border-2 rounded-xl p-8 shadow-sm transition-all ${selectedMember ? 'border-success-100' : 'border-warm-100'}`}>
+           <div className={`bg-card border-2 rounded-xl p-8 shadow-xs transition-all ${selectedMember ? 'border-success-100' : 'border-warm-100'}`}>
               <div className="flex justify-between items-center mb-8">
                  <h3 className="text-sm font-semibold text-charcoal-900 uppercase tracking-wide">1. Library Member</h3>
                  {selectedMember && <CheckCircle className="text-success-500" size={20} />}
@@ -162,7 +162,7 @@ export default function IssueBookPage() {
                 </div>
               ) : (
                 <div className="flex items-center gap-4 p-4 bg-success-50 rounded-3xl">
-                   <div className="w-12 h-12 rounded-2xl bg-card flex items-center justify-center font-semibold text-success-600 shadow-sm">
+                   <div className="w-12 h-12 rounded-2xl bg-card flex items-center justify-center font-semibold text-success-600 shadow-xs">
                       {selectedMember.user.firstName[0]}
                    </div>
                    <div className="flex-1">
@@ -177,7 +177,7 @@ export default function IssueBookPage() {
 
         {/* Step 2: Book Selection */}
         <div className="space-y-6">
-           <div className={`bg-card border-2 rounded-xl p-8 shadow-sm transition-all ${selectedBook ? 'border-success-100' : 'border-warm-100'}`}>
+           <div className={`bg-card border-2 rounded-xl p-8 shadow-xs transition-all ${selectedBook ? 'border-success-100' : 'border-warm-100'}`}>
               <div className="flex justify-between items-center mb-8">
                  <h3 className="text-sm font-semibold text-charcoal-900 uppercase tracking-wide">2. Item Checkout</h3>
                  {selectedBook && <CheckCircle className="text-success-500" size={20} />}
@@ -215,7 +215,7 @@ export default function IssueBookPage() {
               ) : (
                 <div className="space-y-6">
                    <div className="flex items-center gap-4 p-4 bg-success-50 rounded-3xl">
-                      <div className="w-12 h-16 bg-card rounded-xl flex items-center justify-center border border-success-100 shadow-sm shrink-0">
+                      <div className="w-12 h-16 bg-card rounded-xl flex items-center justify-center border border-success-100 shadow-xs shrink-0">
                          <Book className="text-success-200" size={24} />
                       </div>
                       <div className="flex-1 min-w-0">

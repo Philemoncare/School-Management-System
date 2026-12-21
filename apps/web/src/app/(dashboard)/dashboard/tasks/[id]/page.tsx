@@ -467,7 +467,7 @@ export default function TaskDetailPage() {
                       onChange={(e) =>
                         setEditForm({ ...editForm, priority: e.target.value })
                       }
-                      className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm outline-none"
+                      className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm outline-hidden"
                     >
                       <option value="LOW">Low</option>
                       <option value="MEDIUM">Medium</option>
@@ -479,7 +479,7 @@ export default function TaskDetailPage() {
                       onChange={(e) =>
                         setEditForm({ ...editForm, status: e.target.value })
                       }
-                      className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm outline-none"
+                      className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm outline-hidden"
                     >
                       <option value="ASSIGNED">Assigned</option>
                       <option value="ACKNOWLEDGED">Acknowledged</option>

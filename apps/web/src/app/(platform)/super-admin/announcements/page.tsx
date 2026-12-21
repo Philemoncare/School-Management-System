@@ -175,7 +175,7 @@ export default function AnnouncementsPage() {
           </p>
         </div>
         {canOperate && (
-          <Button onClick={openCreate} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm shrink-0">
+          <Button onClick={openCreate} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-xs shrink-0">
             <Plus size={16} /> New Announcement
           </Button>
         )}
@@ -277,7 +277,7 @@ export default function AnnouncementsPage() {
           <Input label="Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Scheduled System Maintenance Notice" />
           <div>
             <label className="ml-0.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground block mb-1.5">Announcement Content *</label>
-            <textarea value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} rows={5} className="w-full rounded-2xl border border-warm-200/80 bg-card p-3.5 text-xs font-bold text-foreground placeholder:text-muted-foreground outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/20 shadow-2xs" />
+            <textarea value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} rows={5} className="w-full rounded-2xl border border-warm-200/80 bg-card p-3.5 text-xs font-bold text-foreground placeholder:text-muted-foreground outline-hidden focus:border-forest-600 focus:ring-2 focus:ring-forest-600/20 shadow-2xs" />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Select

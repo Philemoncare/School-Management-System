@@ -48,7 +48,7 @@ export default function InvoiceDetailPage() {
     <div className="p-8 max-w-5xl mx-auto space-y-10">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
-          <button onClick={() => router.back()} className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-sm text-warm-500">
+          <button onClick={() => router.back()} className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-xs text-warm-500">
              <ChevronLeft size={20} />
           </button>
           <div>
@@ -69,7 +69,7 @@ export default function InvoiceDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-8">
            {/* Invoice Content */}
-           <div className="bg-card border border-warm-200 rounded-xl overflow-hidden shadow-sm">
+           <div className="bg-card border border-warm-200 rounded-xl overflow-hidden shadow-xs">
               <div className="p-10 border-b border-warm-100 flex justify-between items-start">
                  <div className="space-y-4">
                     <StatusBadge status={invoice.status} />
@@ -135,13 +135,13 @@ export default function InvoiceDetailPage() {
            </div>
 
            {/* Payment History */}
-           <div className="bg-card border border-warm-200 rounded-xl p-10 shadow-sm space-y-8">
+           <div className="bg-card border border-warm-200 rounded-xl p-10 shadow-xs space-y-8">
               <h3 className="text-lg font-semibold text-charcoal-900 tracking-tight">Payment Allocation History</h3>
               <div className="space-y-4">
                  {invoice.allocations?.map((alloc: any) => (
                    <div key={alloc.id} className="flex items-center justify-between p-6 bg-ivory-50 rounded-3xl border border-warm-100 group hover:border-sage-100 transition-all">
                       <div className="flex items-center gap-4">
-                         <div className="p-3 bg-card rounded-2xl shadow-sm text-success-600"><CreditCard size={20}/></div>
+                         <div className="p-3 bg-card rounded-2xl shadow-xs text-success-600"><CreditCard size={20}/></div>
                          <div>
                             <p className="text-sm font-semibold text-charcoal-900 leading-tight">Payment Reference: {alloc.payment?.paymentReference}</p>
                             <p className="text-[11px] font-bold text-warm-400 uppercase tracking-tight mt-1">{new Date(alloc.createdAt).toLocaleDateString()} • {alloc.payment?.paymentMethod}</p>
@@ -172,7 +172,7 @@ export default function InvoiceDetailPage() {
               </div>
            </div>
 
-           <div className="bg-card border border-warm-200 rounded-xl p-8 shadow-sm space-y-6">
+           <div className="bg-card border border-warm-200 rounded-xl p-8 shadow-xs space-y-6">
               <h3 className="text-sm font-semibold text-charcoal-900 uppercase tracking-wide">Billing Info</h3>
               <div className="space-y-4">
                  <InfoRow label="Academic Year" value={invoice.academicYear?.name} />

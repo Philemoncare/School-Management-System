@@ -58,9 +58,9 @@ export default function EventsPage() {
         </p>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-xs">
         <div className="flex flex-col gap-3 border-b border-warm-100 bg-ivory-50/50 p-4 sm:p-6 lg:flex-row lg:items-end">
-          <div className="flex flex-1 items-center rounded-2xl border border-warm-200 bg-card px-5 py-3 shadow-sm">
+          <div className="flex flex-1 items-center rounded-2xl border border-warm-200 bg-card px-5 py-3 shadow-xs">
             <Search size={18} className="mr-3 shrink-0 text-warm-400" />
             <input
               type="search"

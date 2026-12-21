@@ -69,7 +69,7 @@ export default function TeacherDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Today's Schedule */}
         <div className="lg:col-span-2 space-y-8">
-          <div className="bg-card border border-warm-200 rounded-xl p-8 shadow-sm">
+          <div className="bg-card border border-warm-200 rounded-xl p-8 shadow-xs">
             <div className="flex items-center justify-between mb-8">
               <h3 className="text-xl font-semibold text-charcoal-900 tracking-tight">Today's Teaching Schedule</h3>
               <Link href="/teacher/timetable" className="text-xs font-semibold text-forest-700 uppercase tracking-wide hover:underline flex items-center gap-1">Full Timetable <ChevronRight size={14}/></Link>
@@ -107,7 +107,7 @@ export default function TeacherDashboard() {
         {/* Sidebar */}
         <div className="space-y-8">
            {alerts && (
-             <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm">
+             <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs">
                <div className="flex items-center justify-between mb-3">
                  <h3 className="flex items-center gap-2 text-sm font-semibold text-charcoal-900">
                    <Bell size={16} className="text-forest-700" /> Guardian Alerts
@@ -159,7 +159,7 @@ function DutiesStrip({ workspace }: { workspace: any }) {
   const score = workspace.summary?.score;
 
   return (
-    <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+    <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-forest-50 text-forest-700">
@@ -211,7 +211,7 @@ function DutiesStrip({ workspace }: { workspace: any }) {
 
 function StatCard({ title, value, icon, color }: any) {
   return (
-    <div className="bg-card border border-warm-200 rounded-3xl p-6 shadow-sm hover:shadow-md transition-shadow group">
+    <div className="bg-card border border-warm-200 rounded-3xl p-6 shadow-xs hover:shadow-md transition-shadow group">
       <div className="flex items-center justify-between mb-4">
         <div className={`${color} p-4 rounded-2xl group-hover:scale-110 transition-transform`}>{icon}</div>
         <TrendingUp size={16} className="text-warm-100" />
@@ -226,7 +226,7 @@ function StatCard({ title, value, icon, color }: any) {
 
 function QuickActionsCard() {
   return (
-    <div className="bg-card border border-warm-200 rounded-xl p-6 shadow-sm">
+    <div className="bg-card border border-warm-200 rounded-xl p-6 shadow-xs">
       <h3 className="text-sm font-semibold text-charcoal-900 uppercase tracking-wide mb-6">Workflow Tools</h3>
       <div className="grid grid-cols-2 gap-3">
         <QuickLink label="Enter Scores" href="/teacher/assessments" color="bg-terracotta-500" />
@@ -269,7 +269,7 @@ function AnnouncementsCard({ announcements }: { announcements: any[] }) {
 
 function TasksCard({ stats }: any) {
   return (
-    <div className="bg-card border border-warm-200 rounded-xl p-8 shadow-sm">
+    <div className="bg-card border border-warm-200 rounded-xl p-8 shadow-xs">
       <h3 className="font-semibold text-charcoal-900 tracking-tight mb-6">Action Items</h3>
       <div className="space-y-4">
          <TaskItem label="Pending Attendance" count={stats?.todayClasses || 0} priority="HIGH" color="text-danger-600 bg-danger-50" />
@@ -286,7 +286,7 @@ function TaskItem({ label, count, priority, color }: any) {
           <p className="text-xs font-semibold text-charcoal-800 leading-none mb-1">{label}</p>
           <span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded uppercase tracking-wide ${color}`}>{priority}</span>
        </div>
-       <div className="w-10 h-10 rounded-xl bg-card border border-warm-100 flex items-center justify-center font-semibold text-sm text-charcoal-900 shadow-sm">{count}</div>
+       <div className="w-10 h-10 rounded-xl bg-card border border-warm-100 flex items-center justify-center font-semibold text-sm text-charcoal-900 shadow-xs">{count}</div>
     </div>
   );
 }

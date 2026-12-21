@@ -439,7 +439,7 @@ export default function SchoolDetailPage() {
     <div className="space-y-6">
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <button onClick={() => router.push('/super-admin/schools')} className="p-2.5 bg-card border border-warm-200 rounded-xl hover:bg-ivory-50 transition-colors shadow-sm">
+          <button onClick={() => router.push('/super-admin/schools')} className="p-2.5 bg-card border border-warm-200 rounded-xl hover:bg-ivory-50 transition-colors shadow-xs">
             <ChevronLeft size={20} />
           </button>
           <div>
@@ -528,7 +528,7 @@ export default function SchoolDetailPage() {
             <MiniStat label="Staff" value={school._count.staff} icon={<Users size={16} />} />
           </div>
 
-          <div className="bg-card border border-warm-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+          <div className="bg-card border border-warm-200 rounded-2xl p-5 sm:p-6 shadow-xs">
             <div className="flex items-center justify-between gap-3 mb-6">
               <h3 className="text-lg font-bold text-charcoal-900 flex items-center gap-2"><CreditCard className="text-forest-700" /> Subscription & Billing</h3>
               {canOperate && (
@@ -607,7 +607,7 @@ export default function SchoolDetailPage() {
             </div>
           </div>
 
-          <div className="bg-card border border-warm-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+          <div className="bg-card border border-warm-200 rounded-2xl p-5 sm:p-6 shadow-xs">
             <h3 className="text-lg font-bold text-charcoal-900 mb-6 flex items-center gap-2"><Activity className="text-forest-700" /> Recent Usage</h3>
             <div className="space-y-3">
               {school.usageLogs.map((log: any) => (
@@ -626,7 +626,7 @@ export default function SchoolDetailPage() {
             </div>
           </div>
 
-          <div className="bg-card border border-warm-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+          <div className="bg-card border border-warm-200 rounded-2xl p-5 sm:p-6 shadow-xs">
             <h3 className="text-lg font-bold text-charcoal-900 mb-6">Platform Invoices</h3>
             <div className="space-y-3">
               {school.platformInvoices.map((invoice: any) => (
@@ -647,7 +647,7 @@ export default function SchoolDetailPage() {
             </div>
           </div>
 
-          <div className="bg-card border border-warm-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+          <div className="bg-card border border-warm-200 rounded-2xl p-5 sm:p-6 shadow-xs">
             <h3 className="text-lg font-bold text-charcoal-900 mb-6">Administrative History</h3>
             <div className="space-y-3">
               {school.auditLogs.map((log: any) => (
@@ -665,7 +665,7 @@ export default function SchoolDetailPage() {
         </div>
 
         <div className="space-y-6">
-          <div className="bg-card border border-warm-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+          <div className="bg-card border border-warm-200 rounded-2xl p-5 sm:p-6 shadow-xs">
             <h3 className="font-bold text-charcoal-900 mb-5">School Administrators</h3>
             <div className="space-y-4">
               {admins.map((membership: any) => (
@@ -696,7 +696,7 @@ export default function SchoolDetailPage() {
             </div>
           </div>
 
-          <div className="bg-card border border-warm-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+          <div className="bg-card border border-warm-200 rounded-2xl p-5 sm:p-6 shadow-xs">
             <h3 className="font-bold text-charcoal-900 mb-5">Contact & Profile</h3>
             <div className="space-y-3">
               <ContactItem label="Phone" value={school.phone || 'Not provided'} />
@@ -710,7 +710,7 @@ export default function SchoolDetailPage() {
             </div>
           </div>
 
-          <div className="bg-card border border-warm-200 rounded-2xl p-5 shadow-sm">
+          <div className="bg-card border border-warm-200 rounded-2xl p-5 shadow-xs">
             <p className="text-xs font-bold uppercase tracking-wide text-warm-400">Workspace created</p>
             <p className="mt-1 text-sm font-semibold text-charcoal-900">{new Date(school.createdAt).toLocaleString()}</p>
             <Link href={`/super-admin/audit?schoolId=${school.id}`} className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-forest-700 hover:underline">
@@ -911,7 +911,7 @@ function formatPlanPrice(pricing: any): string {
 
 function MiniStat({ label, value, icon }: any) {
   return (
-    <div className="bg-card border border-warm-200 rounded-2xl p-5 shadow-sm">
+    <div className="bg-card border border-warm-200 rounded-2xl p-5 shadow-xs">
       <div className="flex items-center justify-between mb-2">
         <p className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide">{label}</p>
         <div className="text-forest-700 opacity-30">{icon}</div>

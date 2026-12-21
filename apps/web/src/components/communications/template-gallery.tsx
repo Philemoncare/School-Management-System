@@ -129,7 +129,7 @@ export function MessageTemplateGallery({
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search templates by name or message…"
-              className="w-full rounded-xl border border-warm-200 bg-card py-2 pl-9 pr-3 text-xs font-medium text-charcoal-900 placeholder:text-warm-400 outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/20"
+              className="w-full rounded-xl border border-warm-200 bg-card py-2 pl-9 pr-3 text-xs font-medium text-charcoal-900 placeholder:text-warm-400 outline-hidden focus:border-forest-600 focus:ring-2 focus:ring-forest-600/20"
             />
           </div>
 
@@ -162,7 +162,7 @@ export function MessageTemplateGallery({
                   onClick={() => apply(template)}
                   className={`rounded-2xl border p-3 text-left transition-all ${
                     active
-                      ? 'border-forest-600 bg-card shadow-sm ring-1 ring-forest-200'
+                      ? 'border-forest-600 bg-card shadow-xs ring-1 ring-forest-200'
                       : 'border-warm-100 bg-card/70 hover:border-sage-200'
                   }`}
                 >

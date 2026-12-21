@@ -40,7 +40,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <Link
             href="/"
             aria-label="SchooMA home"
-            className="inline-flex w-fit rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-sage-300"
+            className="inline-flex w-fit rounded-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-sage-300"
           >
             <BrandLockup inverted markSize={40} subtitle="School Operations" />
           </Link>
@@ -88,7 +88,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             <Link
               href="/"
               aria-label="SchooMA home"
-              className="inline-flex rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40 lg:hidden"
+              className="inline-flex rounded-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40 lg:hidden"
             >
               <BrandLockup markSize={34} />
             </Link>
@@ -97,7 +97,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             </span>
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold text-warm-600 transition-colors hover:bg-sage-100 hover:text-forest-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40"
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold text-warm-600 transition-colors hover:bg-sage-100 hover:text-forest-900 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/40"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               Back to website

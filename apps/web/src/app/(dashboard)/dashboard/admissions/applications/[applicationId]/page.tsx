@@ -209,7 +209,7 @@ export default function ApplicationDetailPage() {
           <Link
             href="/dashboard/admissions/applications"
             aria-label="Back to applications"
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-warm-200 bg-card text-warm-400 shadow-sm transition-all hover:text-forest-700"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-warm-200 bg-card text-warm-400 shadow-xs transition-all hover:text-forest-700"
           >
             <ChevronLeft size={20} />
           </Link>
@@ -306,7 +306,7 @@ export default function ApplicationDetailPage() {
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+          <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
             <h2 className="mb-6 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-charcoal-900">
               <User size={16} className="text-forest-700" /> Applicant bio-data
             </h2>
@@ -325,7 +325,7 @@ export default function ApplicationDetailPage() {
             </div>
           </section>
 
-          <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+          <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
             <h2 className="mb-6 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-charcoal-900">
               <Users size={16} className="text-terracotta-600" /> Guardian contacts
             </h2>
@@ -343,7 +343,7 @@ export default function ApplicationDetailPage() {
                     className="flex flex-col gap-3 rounded-xl border border-warm-100 bg-ivory-50 p-4 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex min-w-0 items-center gap-4">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-card text-xs font-semibold text-warm-400 shadow-sm">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-card text-xs font-semibold text-warm-400 shadow-xs">
                         {guardian.firstName?.[0]}
                         {guardian.lastName?.[0]}
                       </div>
@@ -387,7 +387,7 @@ export default function ApplicationDetailPage() {
             )}
           </section>
 
-          <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+          <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
             <h2 className="mb-5 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-charcoal-900">
               <ClipboardList size={16} className="text-forest-700" /> Decision history
             </h2>
@@ -421,7 +421,7 @@ export default function ApplicationDetailPage() {
         </div>
 
         <div className="space-y-6">
-          <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+          <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
             <h2 className="mb-5 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-charcoal-900">
               <FileText size={16} className="text-warning-600" /> Documents
             </h2>
@@ -466,7 +466,7 @@ export default function ApplicationDetailPage() {
             )}
           </section>
 
-          <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+          <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
             <h2 className="mb-5 flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-charcoal-900">
               <ClipboardList size={16} className="text-terracotta-600" /> Admission offers
             </h2>
@@ -497,7 +497,7 @@ export default function ApplicationDetailPage() {
             )}
           </section>
 
-          <section className="rounded-xl bg-charcoal-900 p-5 text-white shadow-sm sm:p-6">
+          <section className="rounded-xl bg-charcoal-900 p-5 text-white shadow-xs sm:p-6">
             <h2 className="mb-6 text-sm font-semibold uppercase tracking-wide">Processing pipeline</h2>
             <div className="space-y-6">
               <TimelineItem active label="Submission received" time={formatDateTime(application.submissionDate)} />
@@ -726,7 +726,7 @@ function DecisionModal({
             required={intent === 'REJECT'}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
+            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 focus:border-forest-600 focus:outline-hidden focus:ring-2 focus:ring-forest-600/20"
           />
         </div>
         <div className="space-y-1.5">
@@ -738,7 +738,7 @@ function DecisionModal({
             rows={2}
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
-            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
+            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 focus:border-forest-600 focus:outline-hidden focus:ring-2 focus:ring-forest-600/20"
           />
         </div>
       </form>
@@ -837,7 +837,7 @@ function OfferModal({
             value={conditions}
             onChange={(event) => setConditions(event.target.value)}
             placeholder="e.g. Report card and birth certificate must be presented"
-            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
+            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 focus:border-forest-600 focus:outline-hidden focus:ring-2 focus:ring-forest-600/20"
           />
         </div>
       </form>

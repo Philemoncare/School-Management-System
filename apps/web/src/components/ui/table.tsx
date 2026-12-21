@@ -97,7 +97,7 @@ export function TableHead({
           type="button"
           onClick={onSort}
           className={cn(
-            "group -mx-1 inline-flex items-center gap-1.5 rounded-control px-1 py-1 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+            "group -mx-1 inline-flex items-center gap-1.5 rounded-control px-1 py-1 transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40",
             sortDirection && "text-foreground"
           )}
         >
@@ -174,7 +174,7 @@ export function TableRow({ children, className, onClick, selected }: TableRowPro
       className={cn(
         "transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
         onClick &&
-          "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40",
+          "cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40",
         className
       )}
     >

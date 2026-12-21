@@ -142,7 +142,7 @@ export default function BookDetailPage() {
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-10">
       <div className="flex items-center gap-4">
-        <button onClick={() => router.back()} className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-sm text-warm-500">
+        <button onClick={() => router.back()} className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-xs text-warm-500">
            <ChevronLeft size={20} />
         </button>
         <div>
@@ -161,7 +161,7 @@ export default function BookDetailPage() {
            </div>
 
            {/* Copy List */}
-           <div className="bg-card border border-warm-200 rounded-xl shadow-sm overflow-hidden">
+           <div className="bg-card border border-warm-200 rounded-xl shadow-xs overflow-hidden">
               <div className="p-8 border-b border-warm-100 flex justify-between items-center bg-ivory-50/50">
                  <h3 className="text-lg font-semibold text-charcoal-900 tracking-tight">Physical Inventory</h3>
                  <div className="flex gap-2">
@@ -288,7 +288,7 @@ export default function BookDetailPage() {
            </div>
 
            {/* Bibliographic Info */}
-           <div className="bg-card border border-warm-200 rounded-xl p-8 shadow-sm space-y-6">
+           <div className="bg-card border border-warm-200 rounded-xl p-8 shadow-xs space-y-6">
               <h3 className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide border-b border-ivory-50 pb-4">Bibliographic Record</h3>
               <div className="space-y-4">
                  <InfoRow label="ISBN" value={book.isbn} />
@@ -319,7 +319,7 @@ export default function BookDetailPage() {
 
 function BookStat({ value, label, icon, color }: any) {
   return (
-    <div className={`p-6 rounded-3xl border border-warm-100 flex items-center gap-4 bg-card shadow-sm`}>
+    <div className={`p-6 rounded-3xl border border-warm-100 flex items-center gap-4 bg-card shadow-xs`}>
        <div className={`p-3 rounded-2xl ${color}`}>{icon}</div>
        <div>
           <p className="text-2xl font-semibold text-charcoal-900 leading-none">{value}</p>

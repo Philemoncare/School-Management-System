@@ -601,7 +601,7 @@ function SubjectFormModal({
                                 type="button"
                                 disabled={added}
                                 onClick={() => applyTemplate(template)}
-                                className={`flex items-center justify-between gap-2 rounded-surface border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${
+                                className={`flex items-center justify-between gap-2 rounded-surface border px-3 py-2 text-left transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40 ${
                                   added
                                     ? 'cursor-not-allowed border-border bg-muted opacity-70'
                                     : selected

@@ -41,7 +41,7 @@ export default function OperationsDashboard() {
           <p className="text-warm-500 mt-1 font-medium">Orchestration logs, workflow status and system-wide health.</p>
         </div>
         <div className="flex gap-4">
-           <Link href="/dashboard/operations/events" className="bg-card border border-warm-200 text-warm-700 px-6 py-3 rounded-2xl font-semibold text-xs uppercase tracking-wide hover:bg-ivory-50 transition-all shadow-sm">
+           <Link href="/dashboard/operations/events" className="bg-card border border-warm-200 text-warm-700 px-6 py-3 rounded-2xl font-semibold text-xs uppercase tracking-wide hover:bg-ivory-50 transition-all shadow-xs">
              Event Logs
            </Link>
            <Link href="/dashboard/operations/workflows" className="bg-charcoal-900 text-white px-6 py-3 rounded-2xl font-semibold text-xs uppercase tracking-wide hover:bg-charcoal-950 transition-all shadow-xs flex items-center gap-2">
@@ -59,7 +59,7 @@ export default function OperationsDashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-8">
-           <section className="bg-card border border-warm-200 rounded-xl p-8 shadow-sm">
+           <section className="bg-card border border-warm-200 rounded-xl p-8 shadow-xs">
               <div className="flex justify-between items-center mb-8">
                  <h3 className="text-xl font-semibold text-charcoal-900 tracking-tight">Recent Orchestrations</h3>
                  <Link href="/dashboard/operations/workflows" className="text-[11px] font-semibold text-forest-700 uppercase tracking-wide flex items-center gap-1">View All <ChevronRight size={14}/></Link>
@@ -86,7 +86,7 @@ export default function OperationsDashboard() {
                              wf.status === 'COMPLETED' ? 'bg-success-50 text-success-700' :
                              wf.status === 'FAILED' ? 'bg-danger-50 text-danger-700' : 'bg-sage-50 text-forest-800'
                           }`}>{wf.status}</span>
-                          <Link href={`/dashboard/operations/workflows/${wf.id}`} className="p-3 bg-card rounded-xl text-warm-400 hover:text-forest-700 transition-all shadow-sm"><ChevronRight size={16}/></Link>
+                          <Link href={`/dashboard/operations/workflows/${wf.id}`} className="p-3 bg-card rounded-xl text-warm-400 hover:text-forest-700 transition-all shadow-xs"><ChevronRight size={16}/></Link>
                        </div>
                     </div>
                  ))}
@@ -126,7 +126,7 @@ export default function OperationsDashboard() {
 
 function KpiCard({ title, value, sub, icon, color }: any) {
   return (
-    <div className="bg-card border border-warm-200 rounded-xl p-8 shadow-sm flex flex-col gap-6 hover:shadow-md transition-shadow">
+    <div className="bg-card border border-warm-200 rounded-xl p-8 shadow-xs flex flex-col gap-6 hover:shadow-md transition-shadow">
       <div className={`p-4 rounded-2xl w-fit ${color}`}>{icon}</div>
       <div>
         <p className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide mb-1">{title}</p>

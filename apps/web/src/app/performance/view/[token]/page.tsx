@@ -174,7 +174,7 @@ export default function PublicPerformancePage() {
   if (error || !snapshot) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
-        <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-sm">
+        <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-xs">
           <AlertCircle className="w-10 h-10 mx-auto text-rose-500" />
           <h1 className="mt-4 text-lg font-bold text-slate-900">Report unavailable</h1>
           <p className="mt-2 text-sm text-slate-600">{error || 'This report link is not available.'}</p>
@@ -211,7 +211,7 @@ export default function PublicPerformancePage() {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-xs hover:bg-slate-50"
           >
             <Printer className="w-4 h-4" />
             Print
@@ -220,7 +220,7 @@ export default function PublicPerformancePage() {
             href={pdfHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold text-white shadow-sm"
+            className="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold text-white shadow-xs"
             style={{ backgroundColor: accent }}
           >
             <Download className="w-4 h-4" />
@@ -228,7 +228,7 @@ export default function PublicPerformancePage() {
           </a>
         </div>
 
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm print:border-0 print:shadow-none">
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs print:border-0 print:shadow-none">
           <div className="h-2 w-full" style={{ backgroundColor: accent }} />
           <div className="p-6 sm:p-8">
             <div className="flex flex-col sm:flex-row sm:items-start gap-4">
@@ -344,7 +344,7 @@ export default function PublicPerformancePage() {
         </section>
 
         {Array.isArray(snapshot.insights) && snapshot.insights.length > 0 && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm print:border-0 print:shadow-none">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs print:border-0 print:shadow-none">
             <h2 className="text-sm font-bold text-slate-900">Key insights</h2>
             <ul className="mt-3 space-y-2">
               {snapshot.insights.map((insight, index) => (
@@ -358,7 +358,7 @@ export default function PublicPerformancePage() {
         )}
 
         <div className="grid gap-5 lg:grid-cols-2">
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm print:border-0 print:shadow-none">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs print:border-0 print:shadow-none">
             <h2 className="text-sm font-bold text-slate-900">Attendance breakdown</h2>
             {attendance.total > 0 ? (
               <>
@@ -398,7 +398,7 @@ export default function PublicPerformancePage() {
             )}
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm print:border-0 print:shadow-none">
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs print:border-0 print:shadow-none">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-slate-900">
                 Academic standing{standing.termName ? ` - ${standing.termName}` : ''}
@@ -445,7 +445,7 @@ export default function PublicPerformancePage() {
           </section>
         </div>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm print:border-0 print:shadow-none">
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs print:border-0 print:shadow-none">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900">Assessments in this period</h2>
             {assessments.length > 0 && (

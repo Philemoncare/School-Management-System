@@ -111,7 +111,7 @@ function NotificationCard({
   const event = EVENT_LABELS[item.event] || item.event || 'Alert';
 
   return (
-    <article className="flex min-w-0 flex-col rounded-2xl border border-warm-200 bg-card p-3.5 shadow-sm transition-colors hover:border-warm-300 sm:p-4">
+    <article className="flex min-w-0 flex-col rounded-2xl border border-warm-200 bg-card p-3.5 shadow-xs transition-colors hover:border-warm-300 sm:p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -411,7 +411,7 @@ export default function AttendanceNotificationsCenter({
           );
           if (!clickable) {
             return (
-              <div key={card.label} className="rounded-2xl border border-warm-200 bg-card p-3 shadow-sm sm:p-4">
+              <div key={card.label} className="rounded-2xl border border-warm-200 bg-card p-3 shadow-xs sm:p-4">
                 {content}
               </div>
             );
@@ -421,7 +421,7 @@ export default function AttendanceNotificationsCenter({
               key={card.label}
               type="button"
               onClick={() => setStatus(card.filterStatus || '')}
-              className={`rounded-2xl border bg-card p-3 text-left shadow-sm transition hover:border-forest-300 sm:p-4 ${
+              className={`rounded-2xl border bg-card p-3 text-left shadow-xs transition hover:border-forest-300 sm:p-4 ${
                 selected ? 'border-forest-600 ring-1 ring-forest-600/20' : 'border-warm-200'
               }`}
             >
@@ -437,7 +437,7 @@ export default function AttendanceNotificationsCenter({
         </div>
       )}
 
-      <div className="rounded-2xl border border-warm-200 bg-card p-3.5 shadow-sm sm:p-4">
+      <div className="rounded-2xl border border-warm-200 bg-card p-3.5 shadow-xs sm:p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-warm-600">
             <Filter size={14} /> Filters
@@ -522,11 +522,11 @@ export default function AttendanceNotificationsCenter({
       </div>
 
       {loading && !data ? (
-        <div className="flex items-center justify-center gap-2 rounded-2xl border border-warm-200 bg-card py-16 text-sm font-semibold text-warm-500 shadow-sm">
+        <div className="flex items-center justify-center gap-2 rounded-2xl border border-warm-200 bg-card py-16 text-sm font-semibold text-warm-500 shadow-xs">
           <Loader2 className="animate-spin text-forest-700" size={20} /> Loading guardian alerts…
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border border-warm-200 bg-card px-6 py-14 text-center shadow-sm">
+        <div className="rounded-2xl border border-warm-200 bg-card px-6 py-14 text-center shadow-xs">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-ivory-100 text-warm-500">
             <Bell size={20} />
           </div>
@@ -557,7 +557,7 @@ export default function AttendanceNotificationsCenter({
       )}
 
       {data?.total > 0 && (
-        <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-warm-200 bg-card px-4 py-3 text-xs font-semibold text-warm-600 shadow-sm sm:flex-row">
+        <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-warm-200 bg-card px-4 py-3 text-xs font-semibold text-warm-600 shadow-xs sm:flex-row">
           <span>
             Page {page} of {Math.max(1, totalPages)} · {data.total} notifications
           </span>

@@ -107,7 +107,7 @@ export default function GuardianMessagesPage() {
               type="button"
               key={message.id}
               onClick={() => openMessage(message.id)}
-              className="rounded-2xl border border-warm-200 bg-card p-5 text-left shadow-sm transition-all hover:border-sage-300 hover:shadow-md sm:p-6"
+              className="rounded-2xl border border-warm-200 bg-card p-5 text-left shadow-xs transition-all hover:border-sage-300 hover:shadow-md sm:p-6"
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span

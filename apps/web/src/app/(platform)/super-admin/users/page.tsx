@@ -217,7 +217,7 @@ export default function SuperAdminUsers() {
               <input
                 type="text"
                 placeholder="Search by user name, email, or phone number..."
-                className="bg-transparent border-none w-full focus:ring-0 text-xs font-bold outline-none text-foreground"
+                className="bg-transparent border-none w-full focus:ring-0 text-xs font-bold outline-hidden text-foreground"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               />
@@ -226,7 +226,7 @@ export default function SuperAdminUsers() {
               <select
                 value={status}
                 onChange={(e) => { setStatus(e.target.value); setPage(1); }}
-                className="w-full h-11 rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-forest-600 shadow-2xs"
+                className="w-full h-11 rounded-2xl border border-warm-200/80 bg-card px-3 text-xs font-bold text-foreground outline-hidden focus:ring-2 focus:ring-forest-600 shadow-2xs"
               >
                 <option value="">All Statuses</option>
                 <option value="active">Active</option>

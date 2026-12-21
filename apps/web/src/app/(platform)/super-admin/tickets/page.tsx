@@ -301,15 +301,15 @@ export default function SuperAdminSupportTickets() {
         </div>
       )}
 
-      <div className="bg-card border border-warm-200 rounded-2xl shadow-sm overflow-hidden">
+      <div className="bg-card border border-warm-200 rounded-2xl shadow-xs overflow-hidden">
         <div className="p-4 sm:p-6 border-b border-warm-100 space-y-4 bg-ivory-50/50">
           <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
-            <div className="flex-1 bg-card border border-warm-200 px-4 py-2.5 rounded-xl flex items-center shadow-sm">
+            <div className="flex-1 bg-card border border-warm-200 px-4 py-2.5 rounded-xl flex items-center shadow-xs">
               <Search size={18} className="text-warm-400 mr-3 shrink-0" />
               <input
                 type="text"
                 placeholder="Search reference, subject or description..."
-                className="bg-transparent border-none w-full focus:ring-0 text-sm font-bold outline-none"
+                className="bg-transparent border-none w-full focus:ring-0 text-sm font-bold outline-hidden"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               />
@@ -394,10 +394,10 @@ export default function SuperAdminSupportTickets() {
         <div className="p-4 sm:p-6 bg-ivory-50/50 border-t border-warm-100 flex items-center justify-between">
           <p className="text-xs font-bold text-warm-400 uppercase">Showing {data.items.length} of {data.total}</p>
           <div className="flex gap-2">
-            <button onClick={() => setPage((v) => Math.max(1, v - 1))} disabled={page === 1} className="p-2 bg-card border border-warm-200 rounded-xl disabled:opacity-30 shadow-sm">
+            <button onClick={() => setPage((v) => Math.max(1, v - 1))} disabled={page === 1} className="p-2 bg-card border border-warm-200 rounded-xl disabled:opacity-30 shadow-xs">
               <ChevronLeft size={18} />
             </button>
-            <button onClick={() => setPage((v) => v + 1)} disabled={page * take >= data.total} className="p-2 bg-card border border-warm-200 rounded-xl disabled:opacity-30 shadow-sm">
+            <button onClick={() => setPage((v) => v + 1)} disabled={page * take >= data.total} className="p-2 bg-card border border-warm-200 rounded-xl disabled:opacity-30 shadow-xs">
               <ChevronRight size={18} />
             </button>
           </div>
@@ -554,7 +554,7 @@ export default function SuperAdminSupportTickets() {
 
 function Stat({ label, value, tone: textTone }: { label: string; value: number | string; tone?: string }) {
   return (
-    <div className="bg-card border border-warm-200 rounded-2xl px-4 py-3 shadow-sm">
+    <div className="bg-card border border-warm-200 rounded-2xl px-4 py-3 shadow-xs">
       <p className="text-[10px] font-bold uppercase text-warm-400">{label}</p>
       <p className={`text-2xl font-semibold mt-1 ${textTone || 'text-charcoal-900'}`}>{value ?? 0}</p>
     </div>

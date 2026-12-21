@@ -149,7 +149,7 @@ export function Sidebar({ isCollapsed = false, onClose, onToggleCollapse }: Side
         <Link
           href={homeHref}
           onClick={onClose}
-          className="flex min-w-0 items-center gap-2.5 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="flex min-w-0 items-center gap-2.5 rounded-control focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
           aria-label={showSchoolBrand ? activeSchool?.name || "School home" : "SchooMA home"}
         >
           {showSchoolBrand ? (
@@ -194,7 +194,7 @@ export function Sidebar({ isCollapsed = false, onClose, onToggleCollapse }: Side
                 type="button"
                 onClick={onToggleCollapse}
                 aria-label={isCollapsed ? "Expand navigation" : "Collapse navigation"}
-                className="hidden h-8 w-8 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 md:flex"
+                className="hidden h-8 w-8 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40 md:flex"
               >
                 {isCollapsed ? (
                   <ChevronLeft className="h-4 w-4 rotate-180" />
@@ -208,7 +208,7 @@ export function Sidebar({ isCollapsed = false, onClose, onToggleCollapse }: Side
           {onClose && (
             <button
               onClick={onClose}
-              className="flex h-10 w-10 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 md:hidden"
+              className="flex h-10 w-10 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40 md:hidden"
               aria-label="Close navigation menu"
             >
               <X className="h-5 w-5" />
@@ -248,7 +248,7 @@ export function Sidebar({ isCollapsed = false, onClose, onToggleCollapse }: Side
                   }
                   aria-expanded={isOpen}
                   aria-controls={sectionBodyId}
-                  className="flex w-full items-center justify-between gap-2 rounded-control px-3 py-1.5 text-left text-2xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                  className="flex w-full items-center justify-between gap-2 rounded-control px-3 py-1.5 text-left text-2xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
                 >
                   <span className="truncate">{section.title}</span>
                   <ChevronDown
@@ -358,7 +358,7 @@ export function Sidebar({ isCollapsed = false, onClose, onToggleCollapse }: Side
             <button
               onClick={() => logout()}
               className={cn(
-                "flex h-8 w-8 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-card hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+                "flex h-8 w-8 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-card hover:text-destructive focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40",
                 isCollapsed && "border border-border bg-card"
               )}
               aria-label="Sign out"

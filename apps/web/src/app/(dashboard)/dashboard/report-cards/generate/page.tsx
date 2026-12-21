@@ -229,7 +229,7 @@ export default function BatchReportCardGeneration() {
         <Link
           href="/dashboard/results"
           aria-label="Back to results"
-          className="rounded-2xl border border-warm-200 bg-card p-2.5 text-warm-400 shadow-sm transition-all hover:text-forest-700"
+          className="rounded-2xl border border-warm-200 bg-card p-2.5 text-warm-400 shadow-xs transition-all hover:text-forest-700"
         >
           <ChevronLeft size={20} />
         </Link>
@@ -266,7 +266,7 @@ export default function BatchReportCardGeneration() {
       )}
 
       {!success ? (
-        <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-sm">
+        <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-xs">
           <div className="bg-charcoal-900 p-5 text-white sm:p-8">
             <h3 className="mb-2 text-lg font-semibold tracking-tight">Generation parameters</h3>
             <p className="text-xs font-medium uppercase tracking-wide text-warm-400">
@@ -329,7 +329,7 @@ export default function BatchReportCardGeneration() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="flex w-full items-center justify-center gap-3 rounded-xl bg-forest-700 px-10 py-4 text-xs font-semibold uppercase tracking-wide text-white shadow-sm transition-all hover:bg-forest-800 disabled:opacity-50 sm:w-auto"
+                className="flex w-full items-center justify-center gap-3 rounded-xl bg-forest-700 px-10 py-4 text-xs font-semibold uppercase tracking-wide text-white shadow-xs transition-all hover:bg-forest-800 disabled:opacity-50 sm:w-auto"
               >
                 {submitting ? <Loader2 className="animate-spin" size={20} /> : <FileText size={20} />}
                 {submitting ? 'Generating…' : 'Generate batch'}
@@ -338,7 +338,7 @@ export default function BatchReportCardGeneration() {
           </form>
         </div>
       ) : (
-        <div className="space-y-6 rounded-xl border border-warm-200 bg-card p-6 text-center shadow-sm sm:p-10">
+        <div className="space-y-6 rounded-xl border border-warm-200 bg-card p-6 text-center shadow-xs sm:p-10">
           <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-xl bg-success-50 text-success-600 shadow-inner">
             <CheckCircle size={40} />
           </div>

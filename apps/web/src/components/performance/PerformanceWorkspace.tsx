@@ -596,7 +596,7 @@ export default function PerformanceWorkspace({
               { label: 'Strong (70%+)', value: String(overview.summary.topPerformers), icon: CheckCircle2 },
               { label: 'Needs Support', value: String(overview.summary.needsSupport), icon: AlertCircle },
             ].map((card) => (
-              <div key={card.label} className="rounded-xl border border-warm-200 bg-card p-4 shadow-sm">
+              <div key={card.label} className="rounded-xl border border-warm-200 bg-card p-4 shadow-xs">
                 <div className="flex items-center justify-between">
                   <p className="text-[10px] font-bold uppercase tracking-wide text-warm-400">{card.label}</p>
                   <card.icon className="w-4 h-4 text-warm-400" />
@@ -607,7 +607,7 @@ export default function PerformanceWorkspace({
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            <div className="lg:col-span-2 rounded-xl border border-warm-200 bg-card shadow-sm overflow-hidden">
+            <div className="lg:col-span-2 rounded-xl border border-warm-200 bg-card shadow-xs overflow-hidden">
               <div className="px-5 py-4 border-b border-warm-100 flex items-center justify-between">
                 <div>
                   <h2 className="text-sm font-semibold text-charcoal-900">Students - whole performance</h2>
@@ -677,7 +677,7 @@ export default function PerformanceWorkspace({
             </div>
 
             <div className="space-y-4">
-              <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm">
+              <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs">
                 <h2 className="text-sm font-semibold text-charcoal-900">Subject performance</h2>
                 {overview.subjects.length === 0 ? (
                   <p className="mt-3 text-xs text-warm-500">No published subject results yet.</p>
@@ -704,7 +704,7 @@ export default function PerformanceWorkspace({
                 )}
               </div>
 
-              <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm">
+              <div className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs">
                 <h2 className="text-sm font-semibold text-charcoal-900">Class overview</h2>
                 {overview.classes.length === 0 ? (
                   <p className="mt-3 text-xs text-warm-500">No classes to summarise yet.</p>
@@ -737,7 +737,7 @@ export default function PerformanceWorkspace({
       ) : null}
 
       {canManageSchedule && (
-        <div className="rounded-xl border border-warm-200 bg-card shadow-sm overflow-hidden">
+        <div className="rounded-xl border border-warm-200 bg-card shadow-xs overflow-hidden">
           <div className="px-5 py-4 border-b border-warm-100 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-semibold text-charcoal-900 flex items-center gap-2">
@@ -784,7 +784,7 @@ export default function PerformanceWorkspace({
                       }
                       className={`rounded-lg border px-3 py-2 text-left transition-colors disabled:opacity-50 ${
                         schedule.frequency === frequency.value
-                          ? 'border-forest-700 bg-white shadow-sm'
+                          ? 'border-forest-700 bg-white shadow-xs'
                           : 'border-warm-200 bg-white/60 hover:bg-white'
                       }`}
                     >
@@ -887,7 +887,7 @@ export default function PerformanceWorkspace({
       )}
 
       {allowSharing && (
-        <div className="rounded-xl border border-warm-200 bg-card shadow-sm overflow-hidden">
+        <div className="rounded-xl border border-warm-200 bg-card shadow-xs overflow-hidden">
           <div className="px-5 py-4 border-b border-warm-100 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-semibold text-charcoal-900">Shared report links</h2>
@@ -1226,7 +1226,7 @@ export default function PerformanceWorkspace({
                               onClick={() => setSharePeriod(period.value)}
                               className={`rounded-lg border px-3 py-2 text-left transition-colors ${
                                 sharePeriod === period.value
-                                  ? 'border-forest-700 bg-white shadow-sm'
+                                  ? 'border-forest-700 bg-white shadow-xs'
                                   : 'border-warm-200 bg-white/60 hover:bg-white'
                               }`}
                             >

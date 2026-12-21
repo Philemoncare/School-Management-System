@@ -66,7 +66,7 @@ export default function LedgerPage() {
           <p className="text-warm-500 font-bold mt-1 uppercase tracking-wide text-[11px]">Authoritative record of all financial transactions</p>
         </div>
         <div className="flex items-center gap-3">
-           <button onClick={loadLedger} className="p-3 bg-card border border-warm-200 rounded-2xl text-warm-500 hover:text-forest-700 transition-all shadow-sm">
+           <button onClick={loadLedger} className="p-3 bg-card border border-warm-200 rounded-2xl text-warm-500 hover:text-forest-700 transition-all shadow-xs">
              <RefreshCcw size={18} className={loading ? 'animate-spin' : ''} />
            </button>
            <Link href="/dashboard/activity" className="bg-charcoal-900 text-white px-8 py-3 rounded-2xl font-semibold text-[11px] uppercase tracking-wide hover:bg-charcoal-950 shadow-xs transition-all flex items-center gap-2">
@@ -75,9 +75,9 @@ export default function LedgerPage() {
         </div>
       </div>
 
-      <div className="bg-card border border-warm-200 rounded-xl shadow-sm overflow-hidden">
+      <div className="bg-card border border-warm-200 rounded-xl shadow-xs overflow-hidden">
         <div className="p-6 border-b border-warm-100 flex items-center gap-4 bg-ivory-50/50">
-           <div className="flex-1 bg-card border border-warm-200 px-5 py-3 rounded-2xl flex items-center shadow-sm">
+           <div className="flex-1 bg-card border border-warm-200 px-5 py-3 rounded-2xl flex items-center shadow-xs">
               <Search size={18} className="text-warm-400 mr-3" />
               <input
                 type="text"

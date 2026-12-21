@@ -179,7 +179,7 @@ export default function InventoryLocationsPage() {
           {visible.map((location) => (
             <section
               key={location.id}
-              className="flex flex-col rounded-xl border border-warm-200 bg-card p-5 shadow-xs transition-shadow hover:shadow-sm"
+              className="flex flex-col rounded-xl border border-warm-200 bg-card p-5 shadow-xs transition-shadow hover:shadow-xs"
             >
               <div className="flex items-start justify-between gap-3">
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-sage-50 text-forest-700">
@@ -382,7 +382,7 @@ function LocationFormModal({
             id="location-description"
             rows={3}
             placeholder="Optional notes about what is stored here."
-            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
+            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-hidden focus:ring-2 focus:ring-forest-600/20"
             value={form.description}
             onChange={(event) => setForm({ ...form, description: event.target.value })}
           />

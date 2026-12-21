@@ -199,7 +199,7 @@ export default function StudentProfilePage() {
                   onChange={(event) => setForm((prev) => ({ ...prev, contactPhone: event.target.value }))}
                   placeholder="e.g. +233 20 123 4567"
                   maxLength={20}
-                  className="mt-1.5 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
+                  className="mt-1.5 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500"
                 />
               </label>
               <label className="block">
@@ -210,7 +210,7 @@ export default function StudentProfilePage() {
                   onChange={(event) => setForm((prev) => ({ ...prev, contactEmail: event.target.value }))}
                   placeholder="you@example.com"
                   maxLength={120}
-                  className="mt-1.5 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
+                  className="mt-1.5 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500"
                 />
               </label>
             </div>
@@ -222,7 +222,7 @@ export default function StudentProfilePage() {
                 rows={3}
                 maxLength={300}
                 placeholder="House number, street, area, town"
-                className="mt-1.5 w-full rounded-xl border border-warm-200 bg-card px-3 py-2 text-xs font-medium text-charcoal-900 outline-none focus:border-forest-500"
+                className="mt-1.5 w-full rounded-xl border border-warm-200 bg-card px-3 py-2 text-xs font-medium text-charcoal-900 outline-hidden focus:border-forest-500"
               />
               <span className="mt-1 block text-[10px] font-medium text-warm-400">{form.address.length}/300 characters</span>
             </label>

@@ -102,7 +102,7 @@ export const controlClassName = cn(
   "w-full rounded-control border border-input bg-card text-sm text-foreground",
   "placeholder:text-muted-foreground",
   "transition-colors duration-150",
-  "focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25",
+  "focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/25",
   "disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground",
   "read-only:bg-muted/60",
 );

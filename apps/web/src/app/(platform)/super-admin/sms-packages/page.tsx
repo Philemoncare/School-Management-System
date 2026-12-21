@@ -226,7 +226,7 @@ export default function SmsPackagesPage() {
             </Button>
           </Link>
           {canManage && (
-            <Button onClick={() => openModal()} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
+            <Button onClick={() => openModal()} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-xs">
               <Plus size={16} /> Add Package
             </Button>
           )}

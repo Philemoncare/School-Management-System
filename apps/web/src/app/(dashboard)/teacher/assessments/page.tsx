@@ -163,9 +163,9 @@ export default function TeacherAssessmentsPage() {
         </Button>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-xs">
         <div className="flex flex-col gap-3 border-b border-warm-100 bg-ivory-50/50 p-4 sm:p-6 lg:flex-row lg:items-end">
-          <div className="flex flex-1 items-center rounded-2xl border border-warm-200 bg-card px-5 py-3 shadow-sm">
+          <div className="flex flex-1 items-center rounded-2xl border border-warm-200 bg-card px-5 py-3 shadow-xs">
             <Search size={18} className="mr-3 shrink-0 text-warm-400" />
             <input
               type="search"
@@ -306,7 +306,7 @@ export default function TeacherAssessmentsPage() {
                         )}
                         <Link
                           href={`/teacher/assessments/${assessment.id}/scores`}
-                          className="inline-flex items-center gap-2 rounded-xl border border-warm-200 bg-card px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-forest-700 shadow-sm transition-all hover:border-forest-700 hover:bg-forest-700 hover:text-white"
+                          className="inline-flex items-center gap-2 rounded-xl border border-warm-200 bg-card px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-forest-700 shadow-xs transition-all hover:border-forest-700 hover:bg-forest-700 hover:text-white"
                         >
                           Enter scores <ChevronRight size={14} />
                         </Link>
@@ -610,7 +610,7 @@ function CreateAssessmentModal({
             rows={3}
             value={form.description}
             onChange={(event) => setForm({ ...form, description: event.target.value })}
-            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
+            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 focus:border-forest-600 focus:outline-hidden focus:ring-2 focus:ring-forest-600/20"
           />
         </div>
       </form>

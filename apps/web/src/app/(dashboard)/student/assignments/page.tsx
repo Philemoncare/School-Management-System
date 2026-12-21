@@ -110,7 +110,7 @@ export default function StudentAssignments() {
                       value={submissionContent}
                       onChange={(e) => setSubmissionContent(e.target.value)}
                       placeholder="Type your notes or solution text here..."
-                      className="w-full text-xs font-medium p-2.5 bg-muted/30 border border-border rounded-xl focus:outline-none focus:border-forest-600"
+                      className="w-full text-xs font-medium p-2.5 bg-muted/30 border border-border rounded-xl focus:outline-hidden focus:border-forest-600"
                       rows={3}
                     />
                   </div>
@@ -121,7 +121,7 @@ export default function StudentAssignments() {
                       value={fileUrl}
                       onChange={(e) => setFileUrl(e.target.value)}
                       placeholder="https://link-to-your-work.example/file.pdf"
-                      className="w-full text-xs font-medium p-2.5 bg-muted/30 border border-border rounded-xl focus:outline-none focus:border-forest-600"
+                      className="w-full text-xs font-medium p-2.5 bg-muted/30 border border-border rounded-xl focus:outline-hidden focus:border-forest-600"
                     />
                   </div>
                   <div className="flex gap-2">

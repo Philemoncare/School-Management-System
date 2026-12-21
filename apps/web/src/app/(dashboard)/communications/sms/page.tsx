@@ -207,7 +207,7 @@ export default function SmsPage() {
                 placeholder="Type your SMS message here…"
                 value={form.message}
                 onChange={(e) => setForm({ ...form, message: e.target.value })}
-                className="w-full resize-none rounded-xl border border-warm-300 bg-card px-4 py-3 text-sm text-charcoal-900 outline-none transition-colors focus-visible:border-forest-600 focus-visible:ring-2 focus-visible:ring-forest-600/15"
+                className="w-full resize-none rounded-xl border border-warm-300 bg-card px-4 py-3 text-sm text-charcoal-900 outline-hidden transition-colors focus-visible:border-forest-600 focus-visible:ring-2 focus-visible:ring-forest-600/15"
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] font-medium text-warm-500">

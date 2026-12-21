@@ -189,7 +189,7 @@ export default function SuperAdminPlans() {
             Configure multi-tenant SaaS tiers, feature access matrix, trial windows, and billing intervals.
           </p>
         </div>
-        <Button onClick={openCreate} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm shrink-0">
+        <Button onClick={openCreate} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-xs shrink-0">
           <Plus size={16} /> Create Plan
         </Button>
       </div>
@@ -327,7 +327,7 @@ export default function SuperAdminPlans() {
               value={form.features}
               onChange={(e) => setForm({ ...form, features: e.target.value })}
               rows={4}
-              className="mt-1.5 w-full rounded-2xl border border-warm-200/80 bg-card p-3 font-mono text-xs text-foreground outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15 shadow-2xs"
+              className="mt-1.5 w-full rounded-2xl border border-warm-200/80 bg-card p-3 font-mono text-xs text-foreground outline-hidden focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15 shadow-2xs"
             />
           </div>
 

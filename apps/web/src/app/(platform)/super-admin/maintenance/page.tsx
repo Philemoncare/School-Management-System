@@ -255,7 +255,7 @@ export default function SuperAdminMaintenance() {
       ) : (
         <div className="grid grid-cols-1 gap-5">
           {windows.map((window) => (
-            <div key={window.id} className="bg-card border border-warm-200 rounded-2xl p-6 sm:p-8 shadow-sm hover:shadow-md transition-all flex flex-col lg:flex-row justify-between lg:items-center gap-6">
+            <div key={window.id} className="bg-card border border-warm-200 rounded-2xl p-6 sm:p-8 shadow-xs hover:shadow-md transition-all flex flex-col lg:flex-row justify-between lg:items-center gap-6">
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 mb-3">
                   <StatusBadge status={window.status} />
@@ -318,7 +318,7 @@ export default function SuperAdminMaintenance() {
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               rows={3}
-              className="mt-1.5 w-full rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15"
+              className="mt-1.5 w-full rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 outline-hidden focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15"
               placeholder="Explain the impact and expected disruption."
             />
           </div>

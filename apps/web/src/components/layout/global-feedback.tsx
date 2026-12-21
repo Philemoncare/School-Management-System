@@ -266,7 +266,7 @@ function ToastItem({
           <button
             type="button"
             onClick={() => onDismiss(item.id)}
-            className="-mr-1 -mt-1 shrink-0 rounded-control p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            className="-mr-1 -mt-1 shrink-0 rounded-control p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
             aria-label="Dismiss notification"
           >
             <X size={14} aria-hidden="true" />

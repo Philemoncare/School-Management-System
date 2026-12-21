@@ -114,7 +114,7 @@ export default function TeacherReportsPage() {
         <MetricCard label="Attendance Rate" value={summary.stats.attendanceRate === null ? 'No records' : `${summary.stats.attendanceRate}%`} icon={<BarChart3 size={20} />} />
       </div>
 
-      <div className="bg-card border border-warm-200 rounded-xl shadow-sm overflow-hidden">
+      <div className="bg-card border border-warm-200 rounded-xl shadow-xs overflow-hidden">
         <div className="p-6 border-b border-warm-100 bg-ivory-50/50">
           <h3 className="text-lg font-semibold text-charcoal-900">Class Overview</h3>
           <p className="text-xs font-medium text-warm-400 mt-1">{summary.stats.subjects} subjects - {summary.stats.pendingAssessments} pending assessments</p>
@@ -169,7 +169,7 @@ export default function TeacherReportsPage() {
 
 function MetricCard({ label, value, icon }: { label: string; value: number | string; icon: React.ReactNode }) {
   return (
-    <div className="bg-card border border-warm-200 rounded-xl p-6 shadow-sm">
+    <div className="bg-card border border-warm-200 rounded-xl p-6 shadow-xs">
       <div className="w-10 h-10 rounded-xl bg-sage-50 text-forest-700 flex items-center justify-center mb-4">{icon}</div>
       <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">{label}</p>
       <p className="text-2xl font-semibold text-charcoal-900 mt-1">{value}</p>

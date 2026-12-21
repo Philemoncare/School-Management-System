@@ -153,7 +153,7 @@ export function PerformanceTrendChart({
                 if (event.key === 'ArrowRight') setActive(Math.min(safePoints.length - 1, index + 1));
                 if (event.key === 'ArrowLeft') setActive(Math.max(0, index - 1));
               }}
-              className="cursor-pointer outline-none"
+              className="cursor-pointer outline-hidden"
             >
               <circle cx={x} cy={y} r={isActive ? 7 : 4.5} className="fill-card stroke-forest-600" strokeWidth={isActive ? 3 : 2} />
               <circle cx={x} cy={y} r={12} fill="transparent" />
@@ -302,7 +302,7 @@ export function AttendanceConsistencyChart({ timeline, emptyMessage }: { timelin
               onMouseEnter={() => setActive(index)}
               onFocus={() => setActive(index)}
               onBlur={() => setActive(null)}
-              className="cursor-pointer outline-none"
+              className="cursor-pointer outline-hidden"
             >
               <rect x={x} y={y} width={barW} height={h} rx={5} className={active === index ? 'fill-forest-700' : 'fill-forest-500'} />
               <text x={x + barW / 2} y={pad.top + plotH + 16} textAnchor="middle" fontSize="10" fontWeight="600" className="fill-warm-500">

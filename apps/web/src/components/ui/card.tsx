@@ -44,7 +44,7 @@ export function Card({
         variant === "default" ? "shadow-surface" : "shadow-none",
         interactive && "cursor-pointer hover:border-warm-300",
         onClick &&
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+          "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         className
       )}
     >

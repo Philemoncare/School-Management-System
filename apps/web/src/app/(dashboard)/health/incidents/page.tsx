@@ -127,7 +127,7 @@ export default function HealthIncidents() {
       <div className="flex flex-col lg:flex-row gap-4">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} className="w-full pl-9 pr-4 py-2.5 border border-border rounded-lg bg-card text-sm font-medium outline-none" placeholder="Search by student name or number..." />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} className="w-full pl-9 pr-4 py-2.5 border border-border rounded-lg bg-card text-sm font-medium outline-hidden" placeholder="Search by student name or number..." />
         </div>
         <Select value={status} onChange={(event) => setStatus(event.target.value)} className="px-3 py-2.5 border border-border rounded-lg bg-card text-sm font-medium">
           <option value="">All statuses</option>
@@ -223,7 +223,7 @@ export default function HealthIncidents() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[11px] font-semibold text-warm-500 uppercase tracking-wide mb-2">Category</label>
-                  <input value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-none" placeholder="e.g. Injury" />
+                  <input value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-hidden" placeholder="e.g. Injury" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-warm-500 uppercase tracking-wide mb-2">Severity</label>
@@ -239,20 +239,20 @@ export default function HealthIncidents() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[11px] font-semibold text-warm-500 uppercase tracking-wide mb-2">Date</label>
-                  <input type="date" value={form.incidentDate} onChange={(event) => setForm({ ...form, incidentDate: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-none" />
+                  <input type="date" value={form.incidentDate} onChange={(event) => setForm({ ...form, incidentDate: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-hidden" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-warm-500 uppercase tracking-wide mb-2">Location</label>
-                  <input value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-none" placeholder="Optional" />
+                  <input value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-hidden" placeholder="Optional" />
                 </div>
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-warm-500 uppercase tracking-wide mb-2">Description</label>
-                <textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-none resize-none" />
+                <textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-hidden resize-none" />
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-warm-500 uppercase tracking-wide mb-2">Immediate action</label>
-                <textarea rows={2} value={form.immediateAction} onChange={(event) => setForm({ ...form, immediateAction: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-none resize-none" placeholder="Optional" />
+                <textarea rows={2} value={form.immediateAction} onChange={(event) => setForm({ ...form, immediateAction: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-hidden resize-none" placeholder="Optional" />
               </div>
               <div className="flex justify-end gap-3 pt-2">
                 <Button type="button" variant="outline" onClick={() => setShowForm(false)}>Cancel</Button>

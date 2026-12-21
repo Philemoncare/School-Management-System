@@ -501,7 +501,7 @@ function AttendanceContent() {
           <button
             type="button"
             onClick={() => router.back()}
-            className="mt-1 rounded-xl border border-warm-200 bg-card p-2 text-warm-500 shadow-sm transition hover:bg-ivory-50"
+            className="mt-1 rounded-xl border border-warm-200 bg-card p-2 text-warm-500 shadow-xs transition hover:bg-ivory-50"
             aria-label="Go back"
           >
             <ChevronLeft size={18} />
@@ -535,7 +535,7 @@ function AttendanceContent() {
                 setSelection({ classId: classId || '', sectionId: sectionId || '', label: '' });
                 if (!sessionId) router.replace(`/teacher/attendance?classId=${classId}${sectionId ? `&sectionId=${sectionId}` : ''}`);
               }}
-              className="mt-1 h-11 rounded-2xl border border-warm-200 bg-card px-3 text-xs font-bold text-charcoal-900 shadow-sm outline-none"
+              className="mt-1 h-11 rounded-2xl border border-warm-200 bg-card px-3 text-xs font-bold text-charcoal-900 shadow-xs outline-hidden"
             >
               <option value="::">Select class…</option>
               {queryClassId && !options.some((opt) => opt.classId === queryClassId && opt.sectionId === querySectionId) && (
@@ -556,7 +556,7 @@ function AttendanceContent() {
               type="date"
               value={date}
               onChange={(event) => setDate(event.target.value)}
-              className="mt-1 h-11 rounded-2xl border border-warm-200 bg-card px-3 text-xs font-bold text-warm-700 shadow-sm outline-none"
+              className="mt-1 h-11 rounded-2xl border border-warm-200 bg-card px-3 text-xs font-bold text-warm-700 shadow-xs outline-hidden"
             />
           </div>
           <Button
@@ -586,7 +586,7 @@ function AttendanceContent() {
       )}
 
       {!selection.classId ? (
-        <div className="rounded-2xl border border-warm-200 bg-card p-10 text-center shadow-sm">
+        <div className="rounded-2xl border border-warm-200 bg-card p-10 text-center shadow-xs">
           <Users className="mx-auto mb-3 text-warm-300" size={44} />
           <h2 className="text-lg font-black text-charcoal-900">Select a class to start roll call</h2>
           <p className="mx-auto mt-1 max-w-md text-xs font-medium text-warm-500">
@@ -599,7 +599,7 @@ function AttendanceContent() {
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
+        <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
           {/* Summary bar */}
           <div className="space-y-3 border-b border-warm-100 bg-ivory-50/50 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -763,7 +763,7 @@ function AttendanceContent() {
                                   onClick={() => setStatus(studentId, option.key)}
                                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-bold uppercase tracking-wide transition ${
                                     active
-                                      ? `${option.color} text-white shadow-sm`
+                                      ? `${option.color} text-white shadow-xs`
                                       : 'border border-warm-200 bg-ivory-50 text-warm-500 hover:border-warm-300 hover:bg-warm-100'
                                   } disabled:cursor-not-allowed disabled:opacity-50`}
                                 >
@@ -801,7 +801,7 @@ function AttendanceContent() {
                                       return next;
                                     });
                                   }}
-                                  className={`mt-1 w-full rounded-xl border bg-card px-2.5 py-2 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500 ${
+                                  className={`mt-1 w-full rounded-xl border bg-card px-2.5 py-2 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500 ${
                                     error ? 'border-danger-400' : 'border-warm-200'
                                   }`}
                                 >
@@ -830,7 +830,7 @@ function AttendanceContent() {
                                       return next;
                                     });
                                   }}
-                                  className={`w-full rounded-xl border bg-card px-2.5 py-2 text-xs font-medium text-charcoal-900 outline-none focus:border-forest-500 ${
+                                  className={`w-full rounded-xl border bg-card px-2.5 py-2 text-xs font-medium text-charcoal-900 outline-hidden focus:border-forest-500 ${
                                     error ? 'border-danger-400' : 'border-warm-200'
                                   }`}
                                 />

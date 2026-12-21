@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { PrismaClient } = require('@prisma/client');
 
-const NAME = '20261221210000_ai_platform_foundation';
+const NAME = process.argv[2] || '20261221210000_ai_platform_foundation';
 
 function splitStatements(sql) {
   const statements = [];

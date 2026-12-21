@@ -239,14 +239,14 @@ export default function StudentCardVerifyPage() {
 
       <main className="mx-auto w-full max-w-2xl flex-1 px-3 py-4 sm:px-6 sm:py-8">
         {loading && (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-warm-200 bg-card p-10 text-sm font-semibold text-warm-500 shadow-sm sm:p-12">
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-warm-200 bg-card p-10 text-sm font-semibold text-warm-500 shadow-xs sm:p-12">
             <Loader2 className="h-6 w-6 animate-spin text-forest-700" />
             Verifying card…
           </div>
         )}
 
         {!loading && error && (
-          <div className="rounded-2xl border border-danger-200 bg-card p-6 text-center shadow-sm sm:p-8">
+          <div className="rounded-2xl border border-danger-200 bg-card p-6 text-center shadow-xs sm:p-8">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-danger-50">
               <XCircle className="h-7 w-7 text-danger-600" />
             </div>
@@ -262,7 +262,7 @@ export default function StudentCardVerifyPage() {
         {!loading && !error && data && (
           <div className="space-y-4 sm:space-y-5">
             <div
-              className={`flex items-start gap-3 rounded-2xl border p-4 shadow-sm sm:gap-4 sm:p-5 ${statusInfo.className}`}
+              className={`flex items-start gap-3 rounded-2xl border p-4 shadow-xs sm:gap-4 sm:p-5 ${statusInfo.className}`}
             >
               <div className="mt-0.5 shrink-0">{statusInfo.icon}</div>
               <div className="min-w-0">
@@ -334,7 +334,7 @@ export default function StudentCardVerifyPage() {
               <div className="p-4 sm:p-6">
                 <div className="flex items-start gap-3.5 sm:gap-5">
                   <div
-                    className="h-[112px] w-[92px] shrink-0 overflow-hidden rounded-2xl border bg-ivory-50 p-1 shadow-sm sm:h-[132px] sm:w-[108px]"
+                    className="h-[112px] w-[92px] shrink-0 overflow-hidden rounded-2xl border bg-ivory-50 p-1 shadow-xs sm:h-[132px] sm:w-[108px]"
                     style={{ borderColor: `${primary}44` }}
                   >
                     <div className="h-full w-full overflow-hidden rounded-[10px]">
@@ -403,7 +403,7 @@ export default function StudentCardVerifyPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-warm-200 bg-card p-4 shadow-sm sm:p-5">
+            <section className="rounded-2xl border border-warm-200 bg-card p-4 shadow-xs sm:p-5">
               <div className="flex items-center gap-2 text-sm font-bold text-charcoal-900">
                 <ShieldCheck className="h-4 w-4 text-forest-700" /> Issuing school
               </div>

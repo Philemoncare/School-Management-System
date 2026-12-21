@@ -273,7 +273,7 @@ export function ChatPanel({ currentUserId }: { currentUserId: string }) {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search conversations…"
-              className="w-full border-none bg-transparent text-xs font-medium focus:outline-none"
+              className="w-full border-none bg-transparent text-xs font-medium focus:outline-hidden"
             />
           </div>
         </div>
@@ -310,7 +310,7 @@ export function ChatPanel({ currentUserId }: { currentUserId: string }) {
                 onClick={() => setSelectedId(conversation.id)}
                 className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition-all ${
                   selectedId === conversation.id
-                    ? 'bg-forest-700 text-white shadow-sm'
+                    ? 'bg-forest-700 text-white shadow-xs'
                     : 'text-charcoal-900 hover:bg-ivory-50'
                 }`}
               >
@@ -450,7 +450,7 @@ export function ChatPanel({ currentUserId }: { currentUserId: string }) {
                           </p>
                         )}
                         <div
-                          className={`rounded-3xl p-3.5 text-sm font-medium shadow-sm ${
+                          className={`rounded-3xl p-3.5 text-sm font-medium shadow-xs ${
                             isMe
                               ? 'rounded-tr-none bg-forest-700 text-white'
                               : 'rounded-tl-none border border-warm-100 bg-card text-charcoal-800'
@@ -594,7 +594,7 @@ export function ChatPanel({ currentUserId }: { currentUserId: string }) {
                   placeholder="Type your message…"
                   value={newMessage}
                   onChange={(event) => setNewMessage(event.target.value)}
-                  className="min-w-0 flex-1 rounded-2xl border border-transparent bg-ivory-50 px-4 py-3 text-sm font-medium shadow-inner transition-all focus:border-forest-600 focus:bg-card focus:outline-none"
+                  className="min-w-0 flex-1 rounded-2xl border border-transparent bg-ivory-50 px-4 py-3 text-sm font-medium shadow-inner transition-all focus:border-forest-600 focus:bg-card focus:outline-hidden"
                 />
                 <Button
                   type="submit"
@@ -799,7 +799,7 @@ function NewConversationModal({
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search by name, email, role, or class…"
-            className="w-full border-none bg-transparent text-sm font-medium focus:outline-none"
+            className="w-full border-none bg-transparent text-sm font-medium focus:outline-hidden"
           />
         </div>
 
@@ -904,7 +904,7 @@ function NewConversationModal({
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="e.g. JHS assessment planning"
-              className="w-full rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
+              className="w-full rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 focus:border-forest-600 focus:outline-hidden focus:ring-2 focus:ring-forest-600/20"
             />
           </div>
         )}

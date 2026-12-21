@@ -74,7 +74,7 @@ export default function ReturnBookPage() {
   return (
     <div className="p-8 max-w-5xl mx-auto space-y-10">
       <div className="flex items-center gap-4">
-        <button onClick={() => router.back()} className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-sm text-warm-500">
+        <button onClick={() => router.back()} className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-xs text-warm-500">
            <ChevronLeft size={20} />
         </button>
         <div>
@@ -85,7 +85,7 @@ export default function ReturnBookPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="space-y-6">
-           <div className={`bg-card border-2 rounded-xl p-8 shadow-sm transition-all ${selectedLoan ? 'border-success-100' : 'border-warm-100'}`}>
+           <div className={`bg-card border-2 rounded-xl p-8 shadow-xs transition-all ${selectedLoan ? 'border-success-100' : 'border-warm-100'}`}>
               <h3 className="text-sm font-semibold text-charcoal-900 uppercase tracking-wide mb-8">1. Locate Loan</h3>
               {!selectedLoan ? (
                 <div className="space-y-4">
@@ -106,7 +106,7 @@ export default function ReturnBookPage() {
                           onClick={() => setSelectedLoan(loan)}
                           className="w-full flex items-center gap-3 p-4 rounded-2xl hover:bg-ivory-50 transition-colors border border-transparent hover:border-warm-100 group"
                         >
-                           <div className="w-12 h-16 bg-sage-50 text-forest-700 flex items-center justify-center shrink-0 rounded-xl group-hover:scale-105 transition-transform shadow-sm border border-sage-100">
+                           <div className="w-12 h-16 bg-sage-50 text-forest-700 flex items-center justify-center shrink-0 rounded-xl group-hover:scale-105 transition-transform shadow-xs border border-sage-100">
                               <BookOpen size={24} />
                            </div>
                            <div className="text-left flex-1 min-w-0">
@@ -128,7 +128,7 @@ export default function ReturnBookPage() {
                 <div className="space-y-6">
                    <div className="p-4 bg-success-50 rounded-3xl border border-success-100">
                       <div className="flex justify-between items-start mb-4">
-                         <div className="bg-card p-2 rounded-xl shadow-sm text-success-600"><CheckCircle size={16}/></div>
+                         <div className="bg-card p-2 rounded-xl shadow-xs text-success-600"><CheckCircle size={16}/></div>
                          <button onClick={() => setSelectedLoan(null)} className="text-[11px] font-semibold text-warm-400 hover:text-danger-500 uppercase tracking-wide">Change</button>
                       </div>
                       <p className="text-xs font-semibold text-charcoal-900 leading-tight">{selectedLoan.bookCopy.book.title}</p>
@@ -142,7 +142,7 @@ export default function ReturnBookPage() {
         <div className="lg:col-span-2 space-y-6">
            {selectedLoan ? (
              <form onSubmit={handleReturn} className="space-y-8">
-                <section className="bg-card border border-warm-200 rounded-xl p-10 shadow-sm space-y-10">
+                <section className="bg-card border border-warm-200 rounded-xl p-10 shadow-xs space-y-10">
                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                       <div>
                          <label className="block text-[11px] font-semibold text-warm-400 uppercase tracking-wide mb-3 px-1">Verified Condition</label>

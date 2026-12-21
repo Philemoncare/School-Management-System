@@ -225,7 +225,7 @@ export default function DevModePage() {
         <h2 className="text-lg font-semibold text-charcoal-900 flex items-center gap-2">
           <School size={18} /> School Workspaces
         </h2>
-        <div className="mt-4 overflow-x-auto rounded-2xl border border-warm-200 bg-card shadow-sm">
+        <div className="mt-4 overflow-x-auto rounded-2xl border border-warm-200 bg-card shadow-xs">
           <table className="min-w-full divide-y divide-warm-200">
             <thead className="bg-ivory-50">
               <tr>
@@ -536,7 +536,7 @@ export default function DevModePage() {
               onChange={(e) => setSmsTestMessage(e.target.value)}
               placeholder="This is a test message"
               rows={3}
-              className="w-full rounded-lg border border-warm-300 bg-card p-3 outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15 text-sm"
+              className="w-full rounded-lg border border-warm-300 bg-card p-3 outline-hidden focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15 text-sm"
             />
           </div>
         </div>

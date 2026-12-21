@@ -112,7 +112,7 @@ export default function BulkBillingPage() {
   return (
     <div className="p-8 max-w-5xl mx-auto space-y-10">
       <div className="flex items-center gap-4">
-        <button onClick={() => router.back()} className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-sm text-warm-500">
+        <button onClick={() => router.back()} className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-xs text-warm-500">
            <ChevronLeft size={20} />
         </button>
         <div>
@@ -130,7 +130,7 @@ export default function BulkBillingPage() {
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-8">
-           <section className="bg-card border border-warm-200 rounded-xl p-10 shadow-sm space-y-8">
+           <section className="bg-card border border-warm-200 rounded-xl p-10 shadow-xs space-y-8">
               <h3 className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide mb-4 border-b border-ivory-50 pb-4">1. Select Target Audience</h3>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -185,7 +185,7 @@ export default function BulkBillingPage() {
               </div>
            </section>
 
-           <section className="bg-card border border-warm-200 rounded-xl p-10 shadow-sm space-y-8">
+           <section className="bg-card border border-warm-200 rounded-xl p-10 shadow-xs space-y-8">
               <h3 className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide mb-4 border-b border-ivory-50 pb-4">2. Select Fee Components</h3>
 
               {feeStructures.length === 0 ? (

@@ -192,7 +192,7 @@ export default function AssessmentDashboard() {
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {MODULES.map((module) => (
-          <Link key={module.name} href={module.href} className="group block focus-visible:outline-none">
+          <Link key={module.name} href={module.href} className="group block focus-visible:outline-hidden">
             <Card
               hoverable
               className="h-full p-4 transition-colors group-hover:border-warm-300 group-focus-visible:ring-2 group-focus-visible:ring-ring/40 sm:p-5"

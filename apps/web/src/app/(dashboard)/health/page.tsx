@@ -118,7 +118,7 @@ export default function HealthDashboard() {
           </Link>
 
           <Link href="/health/visits/new">
-            <Button className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
+            <Button className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-xs">
               <Stethoscope className="w-4 h-4" /> New Clinic Visit
             </Button>
           </Link>

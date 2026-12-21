@@ -285,7 +285,7 @@ export default function TeacherTasksPage() {
           {canManage && (
             <Button
               onClick={() => setShowCreateModal(true)}
-              className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm"
+              className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-xs"
             >
               <Plus size={16} /> Create New Task
             </Button>
@@ -348,7 +348,7 @@ export default function TeacherTasksPage() {
           <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="w-full h-10 rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-forest-600"
+            className="w-full h-10 rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground outline-hidden focus:ring-2 focus:ring-forest-600"
           >
             <option value="">All Statuses</option>
             <option value="ASSIGNED">Assigned</option>
@@ -365,7 +365,7 @@ export default function TeacherTasksPage() {
           <select
             value={filterAssignee}
             onChange={(e) => setFilterAssignee(e.target.value)}
-            className="w-full h-10 rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground outline-none focus:ring-2 focus:ring-forest-600"
+            className="w-full h-10 rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground outline-hidden focus:ring-2 focus:ring-forest-600"
           >
             <option value="">All Staff Assignees</option>
             {teachers.map((t) => (

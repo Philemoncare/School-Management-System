@@ -38,7 +38,7 @@ export function TopBar({ toggleMobileMenu, isMobileMenuOpen = false }: TopBarPro
   };
 
   const iconButtonClass =
-    "flex h-10 w-10 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40";
+    "flex h-10 w-10 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40";
 
   return (
     <header className="sticky top-0 z-sticky flex h-topbar shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 sm:px-6">
@@ -58,7 +58,7 @@ export function TopBar({ toggleMobileMenu, isMobileMenuOpen = false }: TopBarPro
 
         <Link
           href={homeHref}
-          className="flex shrink-0 items-center rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 md:hidden"
+          className="flex shrink-0 items-center rounded-control focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40 md:hidden"
           aria-label="SchooMA home"
         >
           <BrandMark size={30} />
@@ -73,7 +73,7 @@ export function TopBar({ toggleMobileMenu, isMobileMenuOpen = false }: TopBarPro
         <button
           type="button"
           onClick={openCommandPalette}
-          className="hidden h-10 w-full max-w-[280px] items-center rounded-control border border-input bg-card px-3 text-left text-sm text-muted-foreground transition-colors hover:border-warm-400 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 lg:flex lg:max-w-[360px]"
+          className="hidden h-10 w-full max-w-[280px] items-center rounded-control border border-input bg-card px-3 text-left text-sm text-muted-foreground transition-colors hover:border-warm-400 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40 lg:flex lg:max-w-[360px]"
           aria-label="Search the workspace"
         >
           <Search className="mr-2.5 h-4 w-4 shrink-0" aria-hidden="true" />

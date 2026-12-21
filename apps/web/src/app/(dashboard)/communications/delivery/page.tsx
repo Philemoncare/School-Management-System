@@ -104,7 +104,7 @@ export default function DeliveryLogsPage() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-warm-100 bg-card shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-warm-100 bg-card shadow-xs">
         <div className="flex flex-col gap-3 border-b border-warm-100 bg-ivory-50/50 p-4 sm:p-6 lg:flex-row lg:items-end">
           <div className="flex flex-1 items-center rounded-xl border border-warm-200 bg-card px-4 py-2.5">
             <Search size={16} className="mr-3 shrink-0 text-warm-400" />
@@ -114,7 +114,7 @@ export default function DeliveryLogsPage() {
               placeholder="Filter by recipient, email or subject…"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              className="w-full border-none bg-transparent text-sm font-bold text-charcoal-900 placeholder:text-warm-400 focus:outline-none"
+              className="w-full border-none bg-transparent text-sm font-bold text-charcoal-900 placeholder:text-warm-400 focus:outline-hidden"
             />
           </div>
           <div className="w-full lg:w-56">

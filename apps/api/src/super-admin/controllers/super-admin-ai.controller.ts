@@ -19,6 +19,7 @@ import { PLATFORM_READ_ROLES, PLATFORM_SUPER_ROLES } from '../../auth/platform-r
 import { AiConfigurationService } from '../../ai/configuration/ai-configuration.service';
 import { AiSchoolConfigService } from '../../ai/configuration/ai-school-config.service';
 import { AiUsageService } from '../../ai/usage/ai-usage.service';
+import { AiPromptsService } from '../../ai/prompts/prompts.service';
 import {
   CreateAiProviderDto,
   UpdateAiPlatformSettingsDto,
@@ -27,6 +28,7 @@ import {
   UpsertAiModelDto,
   UpsertAiTaskRouteDto,
 } from '../../ai/dto/ai-config.dto';
+import { ActivateAiPromptVersionDto, CreateAiPromptVersionDto } from '../../ai/dto/ai-runtime.dto';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...PLATFORM_READ_ROLES)
@@ -37,6 +39,7 @@ export class SuperAdminAiController {
     private readonly config: AiConfigurationService,
     private readonly schoolConfig: AiSchoolConfigService,
     private readonly usage: AiUsageService,
+    private readonly prompts: AiPromptsService,
   ) {}
 
   @Get('overview')
@@ -131,6 +134,33 @@ export class SuperAdminAiController {
   @Roles(...PLATFORM_SUPER_ROLES)
   deleteRoute(@CurrentUser() user: any, @Param('taskKey') taskKey: string) {
     return this.config.deleteRoute(user.id, taskKey);
+  }
+
+  // ---------- prompts ----------
+
+  @Get('prompts')
+  listPrompts(@Query('includeInactive') includeInactive?: string) {
+    return this.prompts.listSummaries(includeInactive === 'true');
+  }
+
+  @Get('prompts/:promptKey')
+  promptVersions(@Param('promptKey') promptKey: string) {
+    return this.prompts.listVersions(promptKey);
+  }
+
+  @Post('prompts')
+  @Roles(...PLATFORM_SUPER_ROLES)
+  createPromptVersion(@CurrentUser() user: any, @Body() dto: CreateAiPromptVersionDto) {
+    return this.prompts.upsertVersion(user.id, dto);
+  }
+
+  @Put('prompts/:promptKey/active')
+  @Roles(...PLATFORM_SUPER_ROLES)
+  activatePrompt(@CurrentUser() user: any, @Param('promptKey') promptKey: string, @Body() dto: ActivateAiPromptVersionDto) {
+    if (!dto.version) {
+      return this.prompts.deactivateAll(user.id, promptKey);
+    }
+    return this.prompts.setActive(user.id, promptKey, dto.version);
   }
 
   // ---------- per-school control ----------

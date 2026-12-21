@@ -289,7 +289,7 @@ export default function PlatformSettingsPage() {
             Versioned system parameters, tenant feature flags, and global platform toggles.
           </p>
         </div>
-        <Button onClick={() => tab === 'settings' ? openSetting() : openFeature()} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm shrink-0">
+        <Button onClick={() => tab === 'settings' ? openSetting() : openFeature()} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-xs shrink-0">
           <Plus size={16} /> {tab === 'settings' ? 'Add Setting' : 'Create Feature Flag'}
         </Button>
       </div>
@@ -375,7 +375,7 @@ export default function PlatformSettingsPage() {
             </div>
 
             <div className="pt-3">
-              <Button onClick={() => openSetting()} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
+              <Button onClick={() => openSetting()} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-xs">
                 <Plus size={16} /> Create Custom Setting
               </Button>
             </div>
@@ -449,7 +449,7 @@ export default function PlatformSettingsPage() {
           </div>
 
           <div className="pt-3">
-            <Button onClick={() => openFeature()} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
+            <Button onClick={() => openFeature()} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-xs">
               <Plus size={16} /> Create Feature Flag
             </Button>
           </div>
@@ -492,7 +492,7 @@ export default function PlatformSettingsPage() {
           <Input label="Setting Key *" value={settingForm.key} disabled={!!editingSetting} onChange={(e) => setSettingForm({ ...settingForm, key: e.target.value })} placeholder="e.g. platform.branding" />
           <div>
             <label className="ml-0.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">Value (JSON) *</label>
-            <textarea value={settingForm.value} onChange={(e) => setSettingForm({ ...settingForm, value: e.target.value })} rows={8} className="mt-1.5 w-full rounded-2xl border border-warm-200/80 bg-card p-3 font-mono text-xs text-foreground outline-none focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15 shadow-2xs" />
+            <textarea value={settingForm.value} onChange={(e) => setSettingForm({ ...settingForm, value: e.target.value })} rows={8} className="mt-1.5 w-full rounded-2xl border border-warm-200/80 bg-card p-3 font-mono text-xs text-foreground outline-hidden focus:border-forest-600 focus:ring-2 focus:ring-forest-600/15 shadow-2xs" />
           </div>
           <Input label="Change reason (audited)" value={settingForm.reason} onChange={(e) => setSettingForm({ ...settingForm, reason: e.target.value })} placeholder="Why is this setting changing?" />
         </div>

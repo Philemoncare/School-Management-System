@@ -237,7 +237,7 @@ export default function LocalizationSettings() {
         />
       )}
 
-      <div className="relative overflow-hidden rounded-2xl border border-forest-100 bg-gradient-to-br from-forest-800 via-forest-700 to-forest-900 p-6 text-ivory-50 shadow-lg">
+      <div className="relative overflow-hidden rounded-2xl border border-forest-100 bg-linear-to-br from-forest-800 via-forest-700 to-forest-900 p-6 text-ivory-50 shadow-lg">
         <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>

@@ -217,7 +217,7 @@ export default function ReportCardsArchivePage() {
           <Link
             href="/dashboard/results"
             aria-label="Back to results"
-            className="rounded-2xl border border-warm-200 bg-card p-2.5 text-warm-400 shadow-sm transition-all hover:text-forest-700"
+            className="rounded-2xl border border-warm-200 bg-card p-2.5 text-warm-400 shadow-xs transition-all hover:text-forest-700"
           >
             <ArrowLeft size={18} />
           </Link>
@@ -261,7 +261,7 @@ export default function ReportCardsArchivePage() {
         </Alert>
       )}
 
-      <div className="rounded-xl border border-warm-200 bg-card shadow-sm">
+      <div className="rounded-xl border border-warm-200 bg-card shadow-xs">
         <div className="grid grid-cols-1 gap-3 border-b border-warm-100 p-4 sm:grid-cols-2 lg:grid-cols-6">
           <Select
             label="Academic year"
@@ -302,7 +302,7 @@ export default function ReportCardsArchivePage() {
                 value={filters.search}
                 onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                 placeholder="Name or student number…"
-                className="w-full border-none bg-transparent text-sm text-charcoal-900 placeholder:text-warm-400 focus:outline-none"
+                className="w-full border-none bg-transparent text-sm text-charcoal-900 placeholder:text-warm-400 focus:outline-hidden"
               />
             </div>
           </div>
@@ -549,7 +549,7 @@ function EditRemarksModal({ card, onClose, onSaved }: { card: any; onClose: () =
             rows={2}
             value={teacherComment}
             onChange={(e) => setTeacherComment(e.target.value)}
-            className="w-full rounded-lg border border-warm-200 bg-card px-3 py-2 text-sm focus:border-forest-500 focus:outline-none"
+            className="w-full rounded-lg border border-warm-200 bg-card px-3 py-2 text-sm focus:border-forest-500 focus:outline-hidden"
           />
         </div>
         <div>
@@ -558,7 +558,7 @@ function EditRemarksModal({ card, onClose, onSaved }: { card: any; onClose: () =
             rows={2}
             value={principalComment}
             onChange={(e) => setPrincipalComment(e.target.value)}
-            className="w-full rounded-lg border border-warm-200 bg-card px-3 py-2 text-sm focus:border-forest-500 focus:outline-none"
+            className="w-full rounded-lg border border-warm-200 bg-card px-3 py-2 text-sm focus:border-forest-500 focus:outline-hidden"
           />
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -579,7 +579,7 @@ function EditRemarksModal({ card, onClose, onSaved }: { card: any; onClose: () =
                         prev.map((row, i) => (i === index ? { ...row, teacherComment: e.target.value } : row)),
                       )
                     }
-                    className="sm:col-span-2 rounded-lg border border-warm-200 bg-card px-2.5 py-1.5 text-xs focus:border-forest-500 focus:outline-none"
+                    className="sm:col-span-2 rounded-lg border border-warm-200 bg-card px-2.5 py-1.5 text-xs focus:border-forest-500 focus:outline-hidden"
                     placeholder="Remark"
                   />
                 </div>

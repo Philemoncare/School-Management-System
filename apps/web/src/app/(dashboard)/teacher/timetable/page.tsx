@@ -27,7 +27,7 @@ export default function TeacherTimetablePage() {
   return (
     <div className="p-8 space-y-10">
       <div className="flex items-center gap-4">
-        <Link href="/teacher/dashboard" className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-sm text-warm-500">
+        <Link href="/teacher/dashboard" className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-xs text-warm-500">
            <ChevronLeft size={20} />
         </Link>
         <div>
@@ -47,7 +47,7 @@ export default function TeacherTimetablePage() {
 
                <div className="space-y-3">
                   {slots.map((slot) => (
-                    <div key={slot.id} className="bg-card border border-warm-200 rounded-2xl p-4 shadow-sm hover:border-sage-400 transition-all group">
+                    <div key={slot.id} className="bg-card border border-warm-200 rounded-2xl p-4 shadow-xs hover:border-sage-400 transition-all group">
                        <div className="flex items-center gap-2 mb-3">
                           <Clock size={12} className="text-forest-500" />
                           <span className="text-[11px] font-semibold text-charcoal-900">{slot.startTime}</span>

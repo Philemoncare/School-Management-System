@@ -62,7 +62,7 @@ export default function LaunchReadinessPage() {
       {error && <div className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm font-semibold text-danger-700">{error}</div>}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="rounded-2xl bg-charcoal-900 p-6 text-white shadow-sm">
+        <div className="rounded-2xl bg-charcoal-900 p-6 text-white shadow-xs">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">Readiness Score</p>
           <p className="mt-3 text-6xl font-semibold">{data?.summary?.score}%</p>
           <p className={`mt-4 inline-flex rounded-full px-3 py-1 text-[10px] font-bold uppercase ${data?.summary?.status === 'READY' ? 'bg-success-500' : 'bg-terracotta-500'}`}>
@@ -72,7 +72,7 @@ export default function LaunchReadinessPage() {
         </div>
         <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
           {data?.categories?.map((category: any) => (
-            <div key={category.name} className="flex items-center justify-between gap-3 rounded-2xl border border-warm-200 bg-card p-4 shadow-sm">
+            <div key={category.name} className="flex items-center justify-between gap-3 rounded-2xl border border-warm-200 bg-card p-4 shadow-xs">
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-wide text-warm-400">{category.name}</p>
                 <p className="mt-1 text-xs font-semibold text-warm-600 leading-relaxed">{category.details}</p>
@@ -85,7 +85,7 @@ export default function LaunchReadinessPage() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-warm-200 bg-card shadow-sm">
+      <div className="rounded-2xl border border-warm-200 bg-card shadow-xs">
         <div className="border-b border-warm-100 p-5">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-charcoal-900"><Database size={19} className="text-forest-700" /> Database Integrity Audit</h2>
         </div>

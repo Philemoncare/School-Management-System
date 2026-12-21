@@ -449,7 +449,7 @@ export default function AcademicCalendarPage() {
                               type="button"
                               onClick={() => openFor(cellDate)}
                               title={`Schedule an event on ${dayNumber} ${MONTHS[currentDate.getMonth()]}`}
-                              className="min-h-[92px] bg-card p-1.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40 sm:p-2"
+                              className="min-h-[92px] bg-card p-1.5 text-left transition-colors hover:bg-muted/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40 sm:p-2"
                             >
                               {content}
                             </button>

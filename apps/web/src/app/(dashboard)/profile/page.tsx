@@ -303,7 +303,7 @@ export default function GlobalProfilePage() {
 
   if (loading) {
     return (
-      <div className="py-20 flex flex-col items-center justify-center bg-card rounded-3xl border border-warm-100 shadow-sm">
+      <div className="py-20 flex flex-col items-center justify-center bg-card rounded-3xl border border-warm-100 shadow-xs">
         <RefreshCw size={32} className="animate-spin text-forest-700 mb-4" />
         <p className="text-warm-500 font-bold uppercase tracking-wide text-xs">Loading account settings…</p>
       </div>
@@ -322,7 +322,7 @@ export default function GlobalProfilePage() {
   return (
     <div className="max-w-6xl mx-auto space-y-8">
       {/* Header Profile Hero Card */}
-      <div className="bg-card border border-warm-200 rounded-xl p-6 md:p-8 shadow-sm flex flex-col sm:flex-row items-center gap-6">
+      <div className="bg-card border border-warm-200 rounded-xl p-6 md:p-8 shadow-xs flex flex-col sm:flex-row items-center gap-6">
         <div className="w-24 h-24 rounded-2xl bg-forest-700 text-white flex items-center justify-center font-semibold text-3xl shadow-xs shadow-sage-200 shrink-0">
           {initials}
         </div>
@@ -378,7 +378,7 @@ export default function GlobalProfilePage() {
         </aside>
 
         {/* Workspace Active Area Container */}
-        <div className="lg:col-span-3 bg-card border border-warm-200 rounded-xl p-6 md:p-8 shadow-sm">
+        <div className="lg:col-span-3 bg-card border border-warm-200 rounded-xl p-6 md:p-8 shadow-xs">
           {activeTab === "profile" && (
             <form onSubmit={handleUpdateProfile} className="space-y-6">
               <div>
@@ -576,7 +576,7 @@ export default function GlobalProfilePage() {
                           aria-label={option.label}
                           onChange={() => handleToggleNotification(option)}
                         />
-                        <div className="w-9 h-5 bg-warm-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-card after:border-warm-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-forest-700"></div>
+                        <div className="w-9 h-5 bg-warm-200 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-card after:border-warm-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-forest-700"></div>
                       </label>
                     </div>
                   );

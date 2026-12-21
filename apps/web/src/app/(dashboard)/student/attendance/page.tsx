@@ -128,7 +128,7 @@ export default function StudentAttendance() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-2xl border border-warm-100 bg-card p-5 shadow-sm sm:flex-row sm:items-start sm:justify-between sm:p-6">
+      <div className="flex flex-col gap-4 rounded-2xl border border-warm-100 bg-card p-5 shadow-xs sm:flex-row sm:items-start sm:justify-between sm:p-6">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">
             <CheckCircle className="text-success-600" />
@@ -147,7 +147,7 @@ export default function StudentAttendance() {
           <button
             type="button"
             onClick={() => setReloadKey((value) => value + 1)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-warm-200 bg-card px-3 py-2 text-xs font-semibold text-warm-600 shadow-sm transition hover:bg-ivory-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-warm-200 bg-card px-3 py-2 text-xs font-semibold text-warm-600 shadow-xs transition hover:bg-ivory-50"
           >
             <RefreshCw size={14} /> Refresh
           </button>
@@ -206,7 +206,7 @@ export default function StudentAttendance() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-warm-100 bg-card shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-warm-100 bg-card shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] border-collapse text-left">
             <thead>

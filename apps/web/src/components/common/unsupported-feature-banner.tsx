@@ -160,7 +160,7 @@ export function UnsupportedFeatureBanner({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-xl border bg-white p-6 shadow-sm dark:bg-gray-900 dark:border-gray-800 ${className}`}
+      className={`relative overflow-hidden rounded-xl border bg-white p-6 shadow-xs dark:bg-gray-900 dark:border-gray-800 ${className}`}
       role="region"
       aria-label="Unsupported feature notice"
     >
@@ -198,7 +198,7 @@ export function UnsupportedFeatureBanner({
               <button
                 type="button"
                 onClick={onRetry}
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
               >
                 <RefreshCw className="h-4 w-4" /> Retry
               </button>
@@ -208,7 +208,7 @@ export function UnsupportedFeatureBanner({
               <button
                 type="button"
                 onClick={onBack}
-                className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-xs hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
               >
                 <ArrowLeft className="h-4 w-4" /> Go Back
               </button>

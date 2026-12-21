@@ -465,7 +465,7 @@ export default function StudentIdCardsPage() {
           <Link
             href="/dashboard/overview"
             aria-label="Back to dashboard"
-            className="rounded-2xl border border-warm-200 bg-card p-2.5 text-warm-400 shadow-sm transition-all hover:text-forest-700"
+            className="rounded-2xl border border-warm-200 bg-card p-2.5 text-warm-400 shadow-xs transition-all hover:text-forest-700"
           >
             <ArrowLeft size={18} />
           </Link>
@@ -529,14 +529,14 @@ export default function StudentIdCardsPage() {
               { label: 'Expired', value: totals.expired },
               { label: 'Revoked', value: totals.revoked },
             ].map((item) => (
-              <div key={item.label} className="rounded-xl border border-warm-200 bg-card p-4 shadow-sm">
+              <div key={item.label} className="rounded-xl border border-warm-200 bg-card p-4 shadow-xs">
                 <p className="text-[10px] font-bold uppercase tracking-wide text-warm-500">{item.label}</p>
                 <p className="mt-1 text-2xl font-semibold text-charcoal-900">{item.value}</p>
               </div>
             ))}
           </div>
 
-          <section className="rounded-xl border border-warm-200 bg-card p-4 shadow-sm sm:p-5">
+          <section className="rounded-xl border border-warm-200 bg-card p-4 shadow-xs sm:p-5">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <Select
                 label="Academic year"
@@ -636,7 +636,7 @@ export default function StudentIdCardsPage() {
             </div>
           )}
 
-          <section className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-sm">
+          <section className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-xs">
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-warm-100 text-left">
                 <thead className="bg-ivory-50 text-[10px] font-bold uppercase tracking-wide text-warm-500">
@@ -811,7 +811,7 @@ export default function StudentIdCardsPage() {
       {activeTab === 'design' && template && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
-            <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+            <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-base font-semibold text-charcoal-900">
                   <Palette size={18} className="text-forest-700" /> Identity card design studio
@@ -833,7 +833,7 @@ export default function StudentIdCardsPage() {
                         onClick={() => updateTemplate('layout', item.value)}
                         className={`flex items-start gap-3 rounded-xl border p-3 text-left transition ${
                           active
-                            ? 'border-forest-600 bg-forest-50/60 shadow-sm'
+                            ? 'border-forest-600 bg-forest-50/60 shadow-xs'
                             : 'border-warm-200 bg-ivory-50/50 hover:border-forest-200'
                         }`}
                       >
@@ -960,7 +960,7 @@ export default function StudentIdCardsPage() {
                               updateTemplate(field.key, value.toUpperCase());
                             }
                           }}
-                          className="min-w-0 flex-1 border-0 bg-transparent font-mono text-xs font-semibold uppercase text-charcoal-900 outline-none"
+                          className="min-w-0 flex-1 border-0 bg-transparent font-mono text-xs font-semibold uppercase text-charcoal-900 outline-hidden"
                           maxLength={7}
                         />
                         <span
@@ -1045,7 +1045,7 @@ export default function StudentIdCardsPage() {
               </div>
             </section>
 
-            <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+            <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
               <h2 className="mb-4 flex items-center gap-2 text-base font-semibold text-charcoal-900">
                 <Settings2 size={18} className="text-forest-700" /> Elements to display
               </h2>
@@ -1070,7 +1070,7 @@ export default function StudentIdCardsPage() {
               </div>
             </section>
 
-            <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-6">
+            <section className="rounded-xl border border-warm-200 bg-card p-5 shadow-xs sm:p-6">
               <h2 className="mb-2 flex items-center gap-2 text-base font-semibold text-charcoal-900">
                 <ImageIcon size={18} className="text-forest-700" /> School branding assets
               </h2>
@@ -1118,7 +1118,7 @@ export default function StudentIdCardsPage() {
           </div>
 
           <div className="space-y-4">
-            <div className="rounded-xl border border-warm-200 bg-card p-4 shadow-sm lg:sticky lg:top-4">
+            <div className="rounded-xl border border-warm-200 bg-card p-4 shadow-xs lg:sticky lg:top-4">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-warm-500">
                   Live card preview

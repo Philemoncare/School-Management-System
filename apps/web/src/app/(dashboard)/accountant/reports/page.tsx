@@ -136,7 +136,7 @@ export default function AccountantReportsPage() {
           </p>
         </div>
 
-        <Button onClick={exportCsv} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm shrink-0">
+        <Button onClick={exportCsv} className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-xs shrink-0">
           <Download size={16} /> Export Summary CSV
         </Button>
       </div>
@@ -240,7 +240,7 @@ export default function AccountantReportsPage() {
             )}
           </section>
 
-          <section className="rounded-3xl border border-charcoal-800 bg-charcoal-950 p-6 shadow-sm text-white space-y-4">
+          <section className="rounded-3xl border border-charcoal-800 bg-charcoal-950 p-6 shadow-xs text-white space-y-4">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-sage-200">Account Exposure & Risk</h3>
             <div className="space-y-3 pt-1">
               <SummaryRow label="Overdue Invoices" value={report.metrics.overdueCount} />

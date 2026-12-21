@@ -122,7 +122,7 @@ export default function LibraryReportsPage() {
           <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl flex items-center gap-3"><BarChart4 className="text-forest-700" /> Library Analytics</h1>
           <p className="text-warm-500 font-bold mt-1 uppercase tracking-wide text-[11px]">Collection usage, circulation and member activity</p>
         </div>
-        <button onClick={exportCsv} className="bg-card border border-warm-200 text-warm-700 px-6 py-2.5 rounded-xl font-semibold text-[11px] uppercase tracking-wide hover:bg-ivory-50 transition-all shadow-sm flex items-center gap-2">
+        <button onClick={exportCsv} className="bg-card border border-warm-200 text-warm-700 px-6 py-2.5 rounded-xl font-semibold text-[11px] uppercase tracking-wide hover:bg-ivory-50 transition-all shadow-xs flex items-center gap-2">
           <Download size={16} /> Export CSV
         </button>
       </div>
@@ -135,7 +135,7 @@ export default function LibraryReportsPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <section className="lg:col-span-2 bg-card border border-warm-200 rounded-xl p-8 shadow-sm">
+        <section className="lg:col-span-2 bg-card border border-warm-200 rounded-xl p-8 shadow-xs">
           <h3 className="text-xl font-semibold text-charcoal-900 tracking-tight mb-6">Active Loans</h3>
           {loans.length === 0 ? (
             <p className="rounded-xl border border-dashed border-warm-200 bg-ivory-50 p-10 text-center text-sm font-medium text-warm-400">No active loans recorded.</p>
@@ -176,7 +176,7 @@ export default function LibraryReportsPage() {
         </section>
 
         <div className="space-y-8">
-          <section className="bg-card border border-warm-200 rounded-xl p-8 shadow-sm">
+          <section className="bg-card border border-warm-200 rounded-xl p-8 shadow-xs">
             <h3 className="text-lg font-semibold text-charcoal-900 tracking-tight mb-6">Copy Availability</h3>
             <div className="flex items-end justify-between mb-2">
               <span className="text-3xl font-semibold text-forest-700">{availability}%</span>
@@ -207,7 +207,7 @@ export default function LibraryReportsPage() {
 
 function MetricCard({ label, value, icon }: { label: string; value: number; icon: React.ReactNode }) {
   return (
-    <div className="bg-card border border-warm-200 rounded-xl p-6 shadow-sm">
+    <div className="bg-card border border-warm-200 rounded-xl p-6 shadow-xs">
       <div className="w-10 h-10 rounded-xl bg-sage-50 text-forest-700 flex items-center justify-center mb-4">{icon}</div>
       <p className="text-[11px] font-semibold uppercase tracking-wide text-warm-400">{label}</p>
       <p className="text-2xl font-semibold text-charcoal-900 mt-1">{value}</p>

@@ -145,7 +145,7 @@ export default function AdmissionsDashboard() {
           </Link>
 
           <Link href="/dashboard/admissions/applications/new">
-            <Button className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-sm">
+            <Button className="bg-forest-700 hover:bg-forest-800 text-white font-bold gap-2 shadow-xs">
               <UserPlus className="w-4 h-4" /> Register Applicant
             </Button>
           </Link>
@@ -314,7 +314,7 @@ export default function AdmissionsDashboard() {
         {/* Right Sidebar */}
         <div className="space-y-6">
           {/* Administrative Workflows */}
-          <div className="rounded-2xl border border-charcoal-800 bg-charcoal-950 p-5 text-white shadow-sm sm:p-6 space-y-3">
+          <div className="rounded-2xl border border-charcoal-800 bg-charcoal-950 p-5 text-white shadow-xs sm:p-6 space-y-3">
             <h2 className="text-xs font-extrabold uppercase tracking-wider text-sage-200">
               Administrative Workflows
             </h2>
@@ -332,7 +332,7 @@ export default function AdmissionsDashboard() {
           </div>
 
           {/* Deadline Watch */}
-          <div className="rounded-2xl bg-forest-700 p-5 text-white shadow-sm sm:p-6 space-y-3">
+          <div className="rounded-2xl bg-forest-700 p-5 text-white shadow-xs sm:p-6 space-y-3">
             <h2 className="flex items-center gap-2 text-sm font-bold text-white">
               <Clock size={18} /> Deadline Watch
             </h2>

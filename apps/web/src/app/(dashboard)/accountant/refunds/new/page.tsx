@@ -66,7 +66,7 @@ export default function NewRefundPage() {
   return (
     <div className="p-8 max-w-5xl mx-auto space-y-10">
       <div className="flex items-center gap-4">
-        <button onClick={() => router.back()} className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-sm text-warm-500">
+        <button onClick={() => router.back()} className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-xs text-warm-500">
            <ChevronLeft size={20} />
         </button>
         <div>
@@ -77,7 +77,7 @@ export default function NewRefundPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="space-y-6">
-           <div className="bg-card border border-warm-200 rounded-xl p-6 shadow-sm">
+           <div className="bg-card border border-warm-200 rounded-xl p-6 shadow-xs">
               <h3 className="text-sm font-semibold text-charcoal-900 uppercase tracking-wide mb-6">1. Locate Payment</h3>
               <form onSubmit={handleSearch} className="relative mb-6">
                  <Search className="absolute left-4 top-3.5 text-warm-400" size={18} />
@@ -121,9 +121,9 @@ export default function NewRefundPage() {
         <div className="lg:col-span-2">
            {selectedPayment ? (
              <form onSubmit={handleSubmit} className="space-y-8">
-                <section className="bg-card border border-warm-200 rounded-xl p-10 shadow-sm space-y-10">
+                <section className="bg-card border border-warm-200 rounded-xl p-10 shadow-xs space-y-10">
                    <div className="flex items-center gap-6 p-6 bg-danger-50 rounded-xl border border-danger-100">
-                      <div className="p-4 bg-card rounded-2xl shadow-sm text-danger-600"><AlertCircle size={24}/></div>
+                      <div className="p-4 bg-card rounded-2xl shadow-xs text-danger-600"><AlertCircle size={24}/></div>
                       <div>
                          <p className="text-[11px] font-semibold text-danger-400 uppercase tracking-wide leading-none mb-1">Original Transaction</p>
                          <h3 className="text-lg font-semibold text-charcoal-900 leading-tight">{selectedPayment.paymentReference}</h3>

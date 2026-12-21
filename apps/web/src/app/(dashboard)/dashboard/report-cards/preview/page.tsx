@@ -159,7 +159,7 @@ export default function ReportCardPreviewPage() {
         </div>
       </div>
 
-      <div className="report-print-wrap overflow-x-auto rounded-2xl border border-warm-200 bg-ivory-100/70 p-4 shadow-sm sm:p-8">
+      <div className="report-print-wrap overflow-x-auto rounded-2xl border border-warm-200 bg-ivory-100/70 p-4 shadow-xs sm:p-8">
         <div className="mx-auto w-fit shadow-xl">
           <ReportCardPreview data={data} className="report-print-root" />
         </div>

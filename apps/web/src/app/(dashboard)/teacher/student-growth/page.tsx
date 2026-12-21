@@ -478,7 +478,7 @@ export default function TeacherStudentGrowthPage() {
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search name, class, ID…"
-                  className="w-full bg-transparent text-xs font-medium text-charcoal-900 outline-none"
+                  className="w-full bg-transparent text-xs font-medium text-charcoal-900 outline-hidden"
                 />
               </div>
             </div>
@@ -882,11 +882,11 @@ export default function TeacherStudentGrowthPage() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Title (optional)</span>
-              <input value={feedbackForm.title} onChange={(event) => setFeedbackForm((prev) => ({ ...prev, title: event.target.value }))} maxLength={160} placeholder="e.g. Great improvement in algebra" className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500" />
+              <input value={feedbackForm.title} onChange={(event) => setFeedbackForm((prev) => ({ ...prev, title: event.target.value }))} maxLength={160} placeholder="e.g. Great improvement in algebra" className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500" />
             </label>
             <label className="block">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Category</span>
-              <select value={feedbackForm.category} onChange={(event) => setFeedbackForm((prev) => ({ ...prev, category: event.target.value }))} className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500">
+              <select value={feedbackForm.category} onChange={(event) => setFeedbackForm((prev) => ({ ...prev, category: event.target.value }))} className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500">
                 {FEEDBACK_CATEGORIES.map((category) => (
                   <option key={category} value={category}>{category.replace(/_/g, ' ')}</option>
                 ))}
@@ -895,7 +895,7 @@ export default function TeacherStudentGrowthPage() {
           </div>
           <label className="block">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Subject (optional)</span>
-            <select value={feedbackForm.subjectId} onChange={(event) => setFeedbackForm((prev) => ({ ...prev, subjectId: event.target.value }))} className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500">
+            <select value={feedbackForm.subjectId} onChange={(event) => setFeedbackForm((prev) => ({ ...prev, subjectId: event.target.value }))} className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500">
               <option value="">General / class teacher feedback</option>
               {managedSubjects.map((subject) => (
                 <option key={subject.id} value={subject.id}>{subject.name}</option>
@@ -904,7 +904,7 @@ export default function TeacherStudentGrowthPage() {
           </label>
           <label className="block">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Comment *</span>
-            <textarea value={feedbackForm.content} onChange={(event) => setFeedbackForm((prev) => ({ ...prev, content: event.target.value }))} rows={4} maxLength={2000} placeholder="Share specific, constructive feedback about learning progress or conduct…" className="mt-1 w-full rounded-xl border border-warm-200 bg-card px-3 py-2 text-xs font-medium text-charcoal-900 outline-none focus:border-forest-500" />
+            <textarea value={feedbackForm.content} onChange={(event) => setFeedbackForm((prev) => ({ ...prev, content: event.target.value }))} rows={4} maxLength={2000} placeholder="Share specific, constructive feedback about learning progress or conduct…" className="mt-1 w-full rounded-xl border border-warm-200 bg-card px-3 py-2 text-xs font-medium text-charcoal-900 outline-hidden focus:border-forest-500" />
           </label>
           <div className="space-y-2 rounded-xl border border-warm-100 bg-ivory-50/60 p-3">
             <label className="flex items-center gap-2 text-[11px] font-bold text-charcoal-800">
@@ -943,12 +943,12 @@ export default function TeacherStudentGrowthPage() {
           )}
           <label className="block">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Achievement title *</span>
-            <input value={achievementForm.title} onChange={(event) => setAchievementForm((prev) => ({ ...prev, title: event.target.value }))} maxLength={140} placeholder="e.g. Runner-up, Regional Science Quiz" className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500" />
+            <input value={achievementForm.title} onChange={(event) => setAchievementForm((prev) => ({ ...prev, title: event.target.value }))} maxLength={140} placeholder="e.g. Runner-up, Regional Science Quiz" className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500" />
           </label>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Category</span>
-              <select value={achievementForm.category} onChange={(event) => setAchievementForm((prev) => ({ ...prev, category: event.target.value }))} className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500">
+              <select value={achievementForm.category} onChange={(event) => setAchievementForm((prev) => ({ ...prev, category: event.target.value }))} className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500">
                 {ACHIEVEMENT_CATEGORIES.map((category) => (
                   <option key={category} value={category}>{category.replace(/_/g, ' ')}</option>
                 ))}
@@ -956,16 +956,16 @@ export default function TeacherStudentGrowthPage() {
             </label>
             <label className="block">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Date achieved</span>
-              <input type="date" value={achievementForm.achievedOn} onChange={(event) => setAchievementForm((prev) => ({ ...prev, achievedOn: event.target.value }))} className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500" />
+              <input type="date" value={achievementForm.achievedOn} onChange={(event) => setAchievementForm((prev) => ({ ...prev, achievedOn: event.target.value }))} className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500" />
             </label>
           </div>
           <label className="block">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Description (optional)</span>
-            <textarea value={achievementForm.description} onChange={(event) => setAchievementForm((prev) => ({ ...prev, description: event.target.value }))} rows={3} maxLength={800} className="mt-1 w-full rounded-xl border border-warm-200 bg-card px-3 py-2 text-xs font-medium text-charcoal-900 outline-none focus:border-forest-500" />
+            <textarea value={achievementForm.description} onChange={(event) => setAchievementForm((prev) => ({ ...prev, description: event.target.value }))} rows={3} maxLength={800} className="mt-1 w-full rounded-xl border border-warm-200 bg-card px-3 py-2 text-xs font-medium text-charcoal-900 outline-hidden focus:border-forest-500" />
           </label>
           <label className="block">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Certificate link (optional)</span>
-            <input value={achievementForm.certificateUrl} onChange={(event) => setAchievementForm((prev) => ({ ...prev, certificateUrl: event.target.value }))} maxLength={500} placeholder="https://…" className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500" />
+            <input value={achievementForm.certificateUrl} onChange={(event) => setAchievementForm((prev) => ({ ...prev, certificateUrl: event.target.value }))} maxLength={500} placeholder="https://…" className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500" />
           </label>
         </div>
       </Modal>
@@ -994,11 +994,11 @@ export default function TeacherStudentGrowthPage() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Title *</span>
-              <input value={resourceForm.title} onChange={(event) => setResourceForm((prev) => ({ ...prev, title: event.target.value }))} maxLength={160} placeholder="e.g. Algebra revision worksheet" className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500" />
+              <input value={resourceForm.title} onChange={(event) => setResourceForm((prev) => ({ ...prev, title: event.target.value }))} maxLength={160} placeholder="e.g. Algebra revision worksheet" className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500" />
             </label>
             <label className="block">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Type</span>
-              <select value={resourceForm.type} onChange={(event) => setResourceForm((prev) => ({ ...prev, type: event.target.value }))} className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500">
+              <select value={resourceForm.type} onChange={(event) => setResourceForm((prev) => ({ ...prev, type: event.target.value }))} className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2.5 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500">
                 {RESOURCE_TYPES.map((type) => (
                   <option key={type} value={type}>{type}</option>
                 ))}
@@ -1007,11 +1007,11 @@ export default function TeacherStudentGrowthPage() {
           </div>
           <label className="block">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Link *</span>
-            <input value={resourceForm.url} onChange={(event) => setResourceForm((prev) => ({ ...prev, url: event.target.value }))} maxLength={1000} placeholder="https://…" className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500" />
+            <input value={resourceForm.url} onChange={(event) => setResourceForm((prev) => ({ ...prev, url: event.target.value }))} maxLength={1000} placeholder="https://…" className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-3 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500" />
           </label>
           <label className="block">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">Description (optional)</span>
-            <textarea value={resourceForm.description} onChange={(event) => setResourceForm((prev) => ({ ...prev, description: event.target.value }))} rows={2} maxLength={1000} className="mt-1 w-full rounded-xl border border-warm-200 bg-card px-3 py-2 text-xs font-medium text-charcoal-900 outline-none focus:border-forest-500" />
+            <textarea value={resourceForm.description} onChange={(event) => setResourceForm((prev) => ({ ...prev, description: event.target.value }))} rows={2} maxLength={1000} className="mt-1 w-full rounded-xl border border-warm-200 bg-card px-3 py-2 text-xs font-medium text-charcoal-900 outline-hidden focus:border-forest-500" />
           </label>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="block">
@@ -1019,7 +1019,7 @@ export default function TeacherStudentGrowthPage() {
               <select
                 value={resourceForm.classId}
                 onChange={(event) => setResourceForm((prev) => ({ ...prev, classId: event.target.value, sectionId: '' }))}
-                className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
+                className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500"
               >
                 <option value="">All my classes</option>
                 {classOptions.map((clazz) => (
@@ -1033,7 +1033,7 @@ export default function TeacherStudentGrowthPage() {
                 value={resourceForm.sectionId}
                 onChange={(event) => setResourceForm((prev) => ({ ...prev, sectionId: event.target.value }))}
                 disabled={!resourceForm.classId}
-                className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500 disabled:opacity-50"
+                className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500 disabled:opacity-50"
               >
                 <option value="">All sections</option>
                 {sectionOptions.map((section) => (
@@ -1046,7 +1046,7 @@ export default function TeacherStudentGrowthPage() {
               <select
                 value={resourceForm.subjectId}
                 onChange={(event) => setResourceForm((prev) => ({ ...prev, subjectId: event.target.value }))}
-                className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2 text-xs font-semibold text-charcoal-900 outline-none focus:border-forest-500"
+                className="mt-1 h-10 w-full rounded-xl border border-warm-200 bg-card px-2 text-xs font-semibold text-charcoal-900 outline-hidden focus:border-forest-500"
               >
                 <option value="">All my subjects</option>
                 {subjectOptions.map((subject) => (

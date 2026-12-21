@@ -1,8 +1,251 @@
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap');
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+/* Content detection is automatic in v4; pin the app tree explicitly so the
+   scan can never drift outside the source folder. */
+@source "../../src/**/*.{ts,tsx}";
+
+/* ==========================================================
+   Design tokens (Tailwind CSS v4 CSS-first configuration).
+   Ported 1:1 from the former tailwind.config.js.
+
+   The brand palettes (forest, terracotta, sage, ivory, warm,
+   charcoal, success, warning, danger, info) are literal hex:
+   they are referenced by several hundred pages and are not
+   part of the themable semantic layer.
+
+   Elevation, radius and blur steps keep their v3 rendering:
+   utilities were renamed at the call sites (shadow-sm ->
+   shadow-xs etc.), so v4's own scale values apply unchanged.
+   ========================================================== */
+
+@theme {
+  --color-forest-50: #F2F7F3;
+  --color-forest-100: #E3EEE6;
+  --color-forest-200: #C7DCCD;
+  --color-forest-300: #A2C4AC;
+  --color-forest-400: #74A084;
+  --color-forest-500: #4E7F61;
+  --color-forest-600: #35664C;
+  --color-forest-700: #174D3C;
+  --color-forest-800: #10382D;
+  --color-forest-900: #0B2A22;
+  --color-forest-950: #061A15;
+
+  --color-terracotta-50: #FCF3EF;
+  --color-terracotta-100: #F8E3DA;
+  --color-terracotta-200: #F0C7B8;
+  --color-terracotta-300: #E5A48E;
+  --color-terracotta-400: #D88469;
+  --color-terracotta-500: #C66A4A;
+  --color-terracotta-600: #AE5438;
+  --color-terracotta-700: #8F422C;
+  --color-terracotta-800: #733726;
+  --color-terracotta-900: #5E3023;
+  --color-terracotta-950: #331811;
+
+  --color-sage-50: #F5F8F5;
+  --color-sage-100: #EAF1EA;
+  --color-sage-200: #DCE8DD;
+  --color-sage-300: #C3D6C6;
+  --color-sage-400: #A4BFA9;
+  --color-sage-500: #83A58A;
+  --color-sage-600: #66896E;
+  --color-sage-700: #516F58;
+  --color-sage-800: #435A49;
+  --color-sage-900: #394B3E;
+  --color-sage-950: #1D291F;
+
+  --color-ivory-50: #FDFCF8;
+  --color-ivory-100: #F8F6F0;
+  --color-ivory-200: #F1EDE2;
+  --color-ivory-300: #E9E3D3;
+  --color-ivory-400: #DCD4BE;
+
+  --color-warm-50: #FAF9F5;
+  --color-warm-100: #F3F1EA;
+  --color-warm-200: #E5E1D8;
+  --color-warm-300: #D4CEC1;
+  --color-warm-400: #A9A49A;
+  --color-warm-500: #777A73;
+  --color-warm-600: #5F625C;
+  --color-warm-700: #4B4E49;
+  --color-warm-800: #3A3D39;
+  --color-warm-900: #2C2F2C;
+  --color-warm-950: #1E211F;
+
+  --color-charcoal-50: #F6F6F5;
+  --color-charcoal-100: #E8E9E7;
+  --color-charcoal-200: #D1D3D0;
+  --color-charcoal-300: #AEB1AD;
+  --color-charcoal-400: #858985;
+  --color-charcoal-500: #666B66;
+  --color-charcoal-600: #4F544F;
+  --color-charcoal-700: #3B403C;
+  --color-charcoal-800: #2E332F;
+  --color-charcoal-900: #252A27;
+  --color-charcoal-950: #171B19;
+
+  --color-success-50: #EEF7F1;
+  --color-success-100: #D9EEE0;
+  --color-success-200: #B5DDC4;
+  --color-success-300: #86C4A0;
+  --color-success-400: #56A77C;
+  --color-success-500: #388A60;
+  --color-success-600: #2F7D5B;
+  --color-success-700: #276348;
+  --color-success-800: #214F3B;
+  --color-success-900: #1D4232;
+  --color-success-950: #0E241B;
+
+  --color-warning-50: #FBF6EA;
+  --color-warning-100: #F5EACD;
+  --color-warning-200: #EBD49E;
+  --color-warning-300: #DEB967;
+  --color-warning-400: #D2A13F;
+  --color-warning-500: #C0872E;
+  --color-warning-600: #A66B25;
+  --color-warning-700: #85511F;
+  --color-warning-800: #6E441F;
+  --color-warning-900: #5D3A1D;
+  --color-warning-950: #35200C;
+
+  --color-danger-50: #FCF1F0;
+  --color-danger-100: #FAE1DF;
+  --color-danger-200: #F4C8C4;
+  --color-danger-300: #EBA39D;
+  --color-danger-400: #DE756C;
+  --color-danger-500: #CE4F45;
+  --color-danger-600: #B3443D;
+  --color-danger-700: #963831;
+  --color-danger-800: #7D302B;
+  --color-danger-900: #682C28;
+  --color-danger-950: #391311;
+
+  --color-info-50: #F0F6F6;
+  --color-info-100: #DDECEC;
+  --color-info-200: #BFDADA;
+  --color-info-300: #95C0C1;
+  --color-info-400: #6FA2A4;
+  --color-info-500: #55888B;
+  --color-info-600: #466F72;
+  --color-info-700: #3C5B5E;
+  --color-info-800: #354C4E;
+  --color-info-900: #2F4143;
+  --color-info-950: #1A2729;
+
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: Fraunces, "Instrument Serif", Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Type scale additions. v4's own steps are unchanged. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-3xs: 0.625rem;
+  --text-3xs--line-height: 0.875rem;
+
+  /* Radius scale. `control` is for interactive elements (buttons, inputs),
+     `surface` for containers (cards, tables, panels) and overlays. The
+     2xl/3xl/4xl overrides keep the app's tighter v3-era rounding. */
+  --radius-control: 0.5rem;
+  --radius-surface: 0.75rem;
+  --radius-2xl: 0.75rem;
+  --radius-3xl: 0.875rem;
+  --radius-4xl: 1rem;
+
+  /* Elevation. Semantic steps; v4 defaults cover xs/sm/md/lg/xl/2xl. */
+  --shadow-soft: 0 3px 12px -8px rgb(37 42 39 / 0.16);
+  --shadow-panel: 0 18px 45px -24px rgb(16 56 45 / 0.32);
+  --shadow-surface: 0 1px 2px 0 rgb(37 42 39 / 0.05);
+  --shadow-raised: 0 4px 12px -4px rgb(37 42 39 / 0.10), 0 2px 4px -2px rgb(37 42 39 / 0.05);
+  --shadow-overlay: 0 16px 40px -12px rgb(16 56 45 / 0.22), 0 4px 10px -4px rgb(37 42 39 / 0.08);
+  --shadow-popover: 0 8px 24px -6px rgb(37 42 39 / 0.16), 0 2px 6px -2px rgb(37 42 39 / 0.06);
+
+  /* Shared page-content width, so every portal lines up. */
+  --container-content: 90rem;
+
+  --breakpoint-3xl: 1920px;
+}
+
+/* ==========================================================
+   Themable semantic layer.
+
+   Values are space-separated RGB channels declared on :root
+   below (and re-declared per workspace). `@theme inline` makes
+   utilities emit rgb(var(--x)) directly, so runtime overrides
+   keep working; opacity modifiers (bg-muted/60) resolve via
+   v4's color-mix() output.
+   ========================================================== */
+@theme inline {
+  --color-background: rgb(var(--background));
+  --color-foreground: rgb(var(--foreground));
+  --color-card: rgb(var(--card));
+  --color-card-foreground: rgb(var(--card-foreground));
+  --color-popover: rgb(var(--popover));
+  --color-popover-foreground: rgb(var(--popover-foreground));
+  --color-primary: rgb(var(--primary));
+  --color-primary-foreground: rgb(var(--primary-foreground));
+  --color-secondary: rgb(var(--secondary));
+  --color-secondary-foreground: rgb(var(--secondary-foreground));
+  --color-muted: rgb(var(--muted));
+  --color-muted-foreground: rgb(var(--muted-foreground));
+  --color-accent: rgb(var(--accent));
+  --color-accent-foreground: rgb(var(--accent-foreground));
+  --color-destructive: rgb(var(--destructive));
+  --color-destructive-foreground: rgb(var(--destructive-foreground));
+  --color-border: rgb(var(--border));
+  --color-input: rgb(var(--input));
+  --color-ring: rgb(var(--ring));
+}
+
+/* ==========================================================
+   Named layout utilities (v4 removed the named spacing and
+   zIndex theme keys). Shared chrome reads the CSS variables
+   below, so shell geometry is still changed in one place.
+   ========================================================== */
+@utility w-sidebar {
+  width: var(--sidebar-width);
+}
+@utility w-sidebar-collapsed {
+  width: var(--sidebar-width-collapsed);
+}
+@utility h-topbar {
+  height: var(--topbar-height);
+}
+
+/* Stacking order: shared components use this ordered scale so overlays
+   can never end up beneath page chrome. */
+@utility z-raised {
+  z-index: 10;
+}
+@utility z-sticky {
+  z-index: 30;
+}
+@utility z-drawer {
+  z-index: 60;
+}
+@utility z-overlay {
+  z-index: 100;
+}
+@utility z-modal {
+  z-index: 110;
+}
+@utility z-popover {
+  z-index: 120;
+}
+@utility z-select {
+  z-index: 130;
+}
+@utility z-tooltip {
+  z-index: 140;
+}
+@utility z-command {
+  z-index: 160;
+}
+@utility z-toast {
+  z-index: 170;
+}
 
 @layer base {
   :root {
@@ -58,6 +301,13 @@
 
   * {
     @apply border-border;
+  }
+
+  /* Tailwind v4's preflight dropped the v3 button rule; restore it so
+     controls keep showing the pointer cursor. */
+  button,
+  [role="button"] {
+    cursor: pointer;
   }
 
   /* Admin School Workspace Dynamic Branding Theme */
@@ -143,7 +393,7 @@
 
   /* Standard keyboard-focus treatment for interactive controls. */
   .focus-ring {
-    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+    @apply focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background;
   }
 
   /* Container for page content: a card, panel or table shell. */

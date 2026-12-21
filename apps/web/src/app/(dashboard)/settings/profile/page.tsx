@@ -617,7 +617,7 @@ export default function SchoolProfilePage() {
                 </div>
               )}
               <div className="absolute inset-0 flex items-center justify-center p-4">
-                <div className="flex max-w-sm items-center gap-3 rounded-surface border border-white/60 bg-card/95 px-4 py-3 shadow-sm">
+                <div className="flex max-w-sm items-center gap-3 rounded-surface border border-white/60 bg-card/95 px-4 py-3 shadow-xs">
                   <span
                     className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-control text-xs font-bold text-white"
                     style={{ backgroundColor: form.primaryColor || '#174d3c' }}

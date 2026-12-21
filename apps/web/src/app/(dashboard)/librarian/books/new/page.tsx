@@ -123,7 +123,7 @@ export default function NewBookPage() {
           type="button"
           onClick={() => router.back()}
           aria-label="Go back"
-          className="rounded-2xl border border-warm-200 bg-card p-2.5 text-warm-500 shadow-sm transition-colors hover:bg-ivory-50"
+          className="rounded-2xl border border-warm-200 bg-card p-2.5 text-warm-500 shadow-xs transition-colors hover:bg-ivory-50"
         >
           <ChevronLeft size={20} />
         </button>
@@ -153,7 +153,7 @@ export default function NewBookPage() {
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <section className="space-y-6 rounded-xl border border-warm-200 bg-card p-5 shadow-sm sm:p-8">
+          <section className="space-y-6 rounded-xl border border-warm-200 bg-card p-5 shadow-xs sm:p-8">
             {formError && (
               <p role="alert" className="rounded-lg bg-danger-50 p-3 text-xs font-semibold text-danger-700">
                 {formError}
@@ -244,7 +244,7 @@ export default function NewBookPage() {
         </div>
 
         <div className="space-y-6">
-          <div className="rounded-xl bg-charcoal-900 p-6 text-white shadow-sm sm:p-8">
+          <div className="rounded-xl bg-charcoal-900 p-6 text-white shadow-xs sm:p-8">
             <h3 className="mb-6 text-lg font-semibold tracking-tight">Relationships</h3>
             <div className="space-y-6">
               <div>
@@ -319,7 +319,7 @@ export default function NewBookPage() {
           <button
             type="submit"
             disabled={saving}
-            className="flex w-full items-center justify-center gap-3 rounded-xl bg-forest-700 p-5 text-sm font-semibold uppercase tracking-wide text-white shadow-sm transition-all hover:bg-forest-800 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-3 rounded-xl bg-forest-700 p-5 text-sm font-semibold uppercase tracking-wide text-white shadow-xs transition-all hover:bg-forest-800 disabled:opacity-50"
           >
             {saving ? <Loader2 className="animate-spin" size={20} /> : <CheckCircle size={20} />}
             {saving ? 'Saving…' : 'Create title'}

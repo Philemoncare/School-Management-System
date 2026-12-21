@@ -105,9 +105,9 @@ export default function OutstandingBalancesPage() {
         </div>
       </div>
 
-      <div className="bg-card border border-warm-200 rounded-xl shadow-sm overflow-hidden">
+      <div className="bg-card border border-warm-200 rounded-xl shadow-xs overflow-hidden">
         <div className="p-6 border-b border-warm-100 flex items-center gap-4 bg-ivory-50/50">
-           <div className="flex-1 bg-card border border-warm-200 px-5 py-3 rounded-2xl flex items-center shadow-sm">
+           <div className="flex-1 bg-card border border-warm-200 px-5 py-3 rounded-2xl flex items-center shadow-xs">
               <Search size={18} className="text-warm-400 mr-3" />
               <input
                 type="text"
@@ -121,7 +121,7 @@ export default function OutstandingBalancesPage() {
              type="button"
              onClick={() => setOverdueOnly((current) => !current)}
              aria-pressed={overdueOnly}
-             className={`p-3 border rounded-2xl shadow-sm flex items-center gap-2 font-bold text-xs uppercase tracking-wide px-6 transition-colors ${
+             className={`p-3 border rounded-2xl shadow-xs flex items-center gap-2 font-bold text-xs uppercase tracking-wide px-6 transition-colors ${
                overdueOnly
                  ? 'bg-danger-50 border-danger-200 text-danger-600'
                  : 'bg-card border-warm-200 text-warm-500 hover:bg-ivory-50'

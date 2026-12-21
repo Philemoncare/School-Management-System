@@ -41,9 +41,9 @@ export default function MyClassesPage() {
         </div>
       </div>
 
-      <div className="bg-card border border-warm-200 rounded-xl shadow-sm overflow-hidden mb-10">
+      <div className="bg-card border border-warm-200 rounded-xl shadow-xs overflow-hidden mb-10">
         <div className="p-6 border-b border-warm-100 flex items-center gap-4 bg-ivory-50/50">
-           <div className="flex-1 bg-card border border-warm-200 px-5 py-3 rounded-2xl flex items-center shadow-sm">
+           <div className="flex-1 bg-card border border-warm-200 px-5 py-3 rounded-2xl flex items-center shadow-xs">
               <Search size={18} className="text-warm-400 mr-3" />
               <input
                 type="text"
@@ -107,7 +107,7 @@ export default function MyClassesPage() {
                   <td className="px-8 py-6 text-right">
                     <Link
                       href={`/teacher/attendance?classId=${assignment.section.classId}&sectionId=${assignment.sectionId}`}
-                      className="inline-flex items-center gap-2 px-4 py-2 bg-card border border-warm-200 rounded-xl text-[11px] font-semibold uppercase tracking-wide text-forest-700 hover:bg-forest-700 hover:text-white hover:border-forest-700 transition-all shadow-sm"
+                      className="inline-flex items-center gap-2 px-4 py-2 bg-card border border-warm-200 rounded-xl text-[11px] font-semibold uppercase tracking-wide text-forest-700 hover:bg-forest-700 hover:text-white hover:border-forest-700 transition-all shadow-xs"
                     >
                        Mark Attendance <ChevronRight size={14}/>
                     </Link>

@@ -127,11 +127,11 @@ export default function TeacherAssignmentsPage() {
         </div>
       )}
 
-      <div className="bg-card border border-warm-200 rounded-xl shadow-sm overflow-hidden">
+      <div className="bg-card border border-warm-200 rounded-xl shadow-xs overflow-hidden">
         <div className="p-6 border-b border-warm-100 flex items-center gap-4 bg-ivory-50/50">
-          <div className="flex-1 bg-card border border-warm-200 px-5 py-3 rounded-xl flex items-center shadow-sm">
+          <div className="flex-1 bg-card border border-warm-200 px-5 py-3 rounded-xl flex items-center shadow-xs">
             <Search size={18} className="text-warm-400 mr-3" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} type="text" placeholder="Search assignments..." className="bg-transparent border-none w-full focus:ring-0 text-sm font-medium outline-none" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} type="text" placeholder="Search assignments..." className="bg-transparent border-none w-full focus:ring-0 text-sm font-medium outline-hidden" />
           </div>
         </div>
 
@@ -210,15 +210,15 @@ export default function TeacherAssignmentsPage() {
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-warm-500 uppercase tracking-wide mb-2">Title</label>
-                <input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-none" placeholder="e.g. Chapter 4 problem set" />
+                <input value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-hidden" placeholder="e.g. Chapter 4 problem set" />
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-warm-500 uppercase tracking-wide mb-2">Instructions</label>
-                <textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} rows={4} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-none resize-none" placeholder="Explain what students should do" />
+                <textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} rows={4} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-hidden resize-none" placeholder="Explain what students should do" />
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-warm-500 uppercase tracking-wide mb-2">Due date</label>
-                <input type="date" value={form.dueDate} onChange={(event) => setForm({ ...form, dueDate: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-none" />
+                <input type="date" value={form.dueDate} onChange={(event) => setForm({ ...form, dueDate: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-hidden" />
               </div>
               <div className="flex justify-end gap-3 pt-2">
                 <button type="button" onClick={() => setShowForm(false)} className="px-5 py-2.5 rounded-lg text-sm font-semibold text-warm-600 hover:bg-ivory-50">Cancel</button>

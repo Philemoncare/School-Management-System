@@ -161,7 +161,7 @@ export default function TeacherSettingsPage() {
         </div>
 
         <div className="lg:col-span-3">
-          <div className="bg-card border border-warm-200 rounded-xl p-8 shadow-sm min-h-[420px]">
+          <div className="bg-card border border-warm-200 rounded-xl p-8 shadow-xs min-h-[420px]">
             {error && (
               <div className="mb-6 flex items-start gap-3 rounded-xl border border-danger-200 bg-danger-50 p-4 text-danger-700">
                 <AlertCircle size={18} className="shrink-0 mt-0.5" />
@@ -266,7 +266,7 @@ function InputGroup({ label, value, onChange, type = 'text', disabled }: { label
         value={value}
         disabled={disabled}
         onChange={(event) => onChange?.(event.target.value)}
-        className="w-full bg-ivory-50 border border-warm-100 rounded-xl px-5 py-3.5 text-sm font-medium text-charcoal-900 focus:ring-2 focus:ring-forest-700 transition-all outline-none disabled:opacity-60"
+        className="w-full bg-ivory-50 border border-warm-100 rounded-xl px-5 py-3.5 text-sm font-medium text-charcoal-900 focus:ring-2 focus:ring-forest-700 transition-all outline-hidden disabled:opacity-60"
       />
     </div>
   );

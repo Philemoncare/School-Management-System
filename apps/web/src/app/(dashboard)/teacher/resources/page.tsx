@@ -75,11 +75,11 @@ export default function TeacherResourcesPage() {
         <CategoryCard label="Search Results" count={filtered.length} icon={<Search className="text-forest-700" />} />
       </div>
 
-      <div className="bg-card border border-warm-200 rounded-xl shadow-sm overflow-hidden">
+      <div className="bg-card border border-warm-200 rounded-xl shadow-xs overflow-hidden">
         <div className="p-6 border-b border-warm-100 flex flex-col md:flex-row md:items-center gap-4 bg-ivory-50/50">
-          <div className="flex-1 bg-card border border-warm-200 px-5 py-3 rounded-xl flex items-center shadow-sm">
+          <div className="flex-1 bg-card border border-warm-200 px-5 py-3 rounded-xl flex items-center shadow-xs">
             <Search size={18} className="text-warm-400 mr-3" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} type="text" placeholder="Search by title, author, ISBN or category..." className="bg-transparent border-none w-full focus:ring-0 text-sm font-medium outline-none" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} type="text" placeholder="Search by title, author, ISBN or category..." className="bg-transparent border-none w-full focus:ring-0 text-sm font-medium outline-hidden" />
           </div>
           <p className="text-xs font-medium text-warm-400">Resources are managed by the school librarian.</p>
         </div>
@@ -129,7 +129,7 @@ export default function TeacherResourcesPage() {
 
 function CategoryCard({ label, count, icon }: { label: string; count: number; icon: React.ReactNode }) {
   return (
-    <div className="bg-card border border-warm-200 rounded-xl p-6 shadow-sm">
+    <div className="bg-card border border-warm-200 rounded-xl p-6 shadow-xs">
       <div className="p-3 bg-ivory-50 rounded-xl w-fit mb-4">{icon}</div>
       <p className="text-[11px] font-semibold text-warm-400 uppercase tracking-wide">{label}</p>
       <p className="text-2xl font-semibold text-charcoal-900 mt-1">{count} <span className="text-xs text-warm-300 font-bold uppercase tracking-tight">items</span></p>

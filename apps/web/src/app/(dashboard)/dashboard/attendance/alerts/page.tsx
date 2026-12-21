@@ -102,7 +102,7 @@ export default function AttendanceAlertsPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-          <div className="rounded-2xl border border-warning-200/70 bg-card p-5 shadow-sm">
+          <div className="rounded-2xl border border-warning-200/70 bg-card p-5 shadow-xs">
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-sm font-black text-charcoal-900">
                 <UserX size={16} className="text-warning-700" /> Not clocked in / present
@@ -137,7 +137,7 @@ export default function AttendanceAlertsPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-sm">
+          <div className="rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-sm font-black text-charcoal-900">
                 <Clock size={16} className="text-terracotta-700" /> Unmatched device events
@@ -170,7 +170,7 @@ export default function AttendanceAlertsPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-danger-200/70 bg-card p-5 shadow-sm">
+          <div className="rounded-2xl border border-danger-200/70 bg-card p-5 shadow-xs">
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-sm font-black text-charcoal-900">
                 <AlertCircle size={16} className="text-danger-600" /> Device sync failures

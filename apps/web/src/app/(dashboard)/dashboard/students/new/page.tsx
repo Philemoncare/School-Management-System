@@ -682,7 +682,7 @@ export default function NewStudentPage() {
                             value={option.value}
                             checked={guardianMode === option.value}
                             onChange={() => setGuardianMode(option.value)}
-                            className="h-4 w-4 rounded border-input text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                            className="h-4 w-4 rounded border-input text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
                           />
                           {option.label}
                         </label>
@@ -791,7 +791,7 @@ export default function NewStudentPage() {
                             type="checkbox"
                             checked={form.guardianIsPrimary}
                             onChange={(event) => set('guardianIsPrimary', event.target.checked)}
-                            className="h-4 w-4 rounded border-input text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                            className="h-4 w-4 rounded border-input text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
                           />
                           Primary guardian
                         </label>

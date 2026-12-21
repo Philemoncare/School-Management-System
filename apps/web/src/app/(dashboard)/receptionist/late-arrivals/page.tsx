@@ -344,7 +344,7 @@ function EditLateArrivalModal({
             rows={3}
             value={form.notes}
             onChange={(event) => setForm({ ...form, notes: event.target.value })}
-            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
+            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-hidden focus:ring-2 focus:ring-forest-600/20"
           />
         </div>
       </form>

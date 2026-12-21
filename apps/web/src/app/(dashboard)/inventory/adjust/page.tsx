@@ -296,7 +296,7 @@ export default function StockAdjustmentPage() {
                 required
                 rows={2}
                 placeholder="e.g. Term 1 stationery delivery, requisition #214"
-                className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
+                className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-hidden focus:ring-2 focus:ring-forest-600/20"
                 value={form.reason}
                 onChange={(event) => setForm({ ...form, reason: event.target.value })}
               />

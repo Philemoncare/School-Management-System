@@ -298,6 +298,13 @@ describe('AiGatewayService pipeline (unit, mock provider)', () => {
     const audit = { log: jest.fn() };
     const usage = new AiUsageService(prisma, { periodKey: () => '2026-12' } as any);
     const rateLimit = { hit: jest.fn(async () => ({ allowed: true, remaining: 5, retryAfterMs: 0 })), schoolKey: (s: string) => s, userKey: (_s: string, u: string) => u };
+    const concurrency = {
+      tryAcquire: jest.fn(async () => ({ acquired: true, active: 0, holderId: 'mock-holder' })),
+      release: jest.fn(async () => undefined),
+      schoolKey: (s: string) => `school:${s}`,
+      userKey: (s: string, u: string) => `user:${s}:${u}`,
+    };
+    const prompts = { render: jest.fn(async () => { throw new Error('prompt layer not used in foundation pipeline tests'); }) };
     const entitlement = { canUse: jest.fn(async () => opts.decision ?? { allowed: true, code: 'ok', reason: '', taskKey: 'assistant', route: { limits: null, maxOutputTokens: null, temperature: null, timeoutMs: null }, schoolConfig: { extraOptions: null } }) };
     const config = {
       getPlatformSettings: async () => ({ requestTimeoutMs: 5000 }),
@@ -305,8 +312,8 @@ describe('AiGatewayService pipeline (unit, mock provider)', () => {
       resolveFallback: async () => opts.fallback ?? null,
       complete: opts.complete ?? (async (exec: any) => adapterFor(exec.provider.kind).complete(exec.secrets, { model: exec.model.providerModelId, messages: [] })),
     };
-    const gateway = new AiGatewayService(prisma, config as any, entitlement as any, usage, rateLimit as any, audit as any);
-    return { gateway, prisma, audit, rateLimit, entitlement };
+    const gateway = new AiGatewayService(prisma, config as any, entitlement as any, usage, rateLimit as any, concurrency as any, prompts as any, audit as any);
+    return { gateway, prisma, audit, rateLimit, entitlement, concurrency };
   }
 
   const mockExecution = {

@@ -91,7 +91,7 @@ export default function FailedDeliveriesPage() {
         </Button>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-danger-100 bg-card shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-danger-100 bg-card shadow-xs">
         <div className="flex items-center justify-between gap-3 border-b border-danger-50 bg-danger-50/10 p-4 sm:p-6">
           <div className="flex items-center gap-2 text-danger-600">
             {loading ? <Loader2 size={18} className="animate-spin" /> : <AlertCircle size={20} />}

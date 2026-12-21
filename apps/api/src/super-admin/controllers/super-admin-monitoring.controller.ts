@@ -50,7 +50,7 @@ export class SuperAdminMonitoringController {
 
     const redisPing = await this.redis.ping();
     const redisStatus = redisPing === 'PONG' ? 'operational' : 'down';
-    const integration = this.integrations.getAllStatuses();
+    const integration = await this.integrations.getAllStatuses();
 
     return {
       status:

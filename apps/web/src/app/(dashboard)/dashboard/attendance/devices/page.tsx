@@ -736,7 +736,7 @@ export default function FingerprintAttendancePage() {
         />
       </div>
 
-      <div className="rounded-3xl border border-warm-200 bg-card shadow-sm">
+      <div className="rounded-3xl border border-warm-200 bg-card shadow-xs">
         <div className="flex flex-col gap-2 border-b border-warm-100 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-black text-charcoal-900">Registered devices</h2>
@@ -912,7 +912,7 @@ export default function FingerprintAttendancePage() {
         )}
       </div>
 
-      <div className="rounded-3xl border border-warm-200 bg-card shadow-sm">
+      <div className="rounded-3xl border border-warm-200 bg-card shadow-xs">
         <div className="flex flex-col gap-2 border-b border-warm-100 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-black text-charcoal-900">Recent device punches</h2>
@@ -1036,7 +1036,7 @@ export default function FingerprintAttendancePage() {
         </div>
       </div>
 
-      <div className="rounded-3xl border border-warm-200 bg-card shadow-sm">
+      <div className="rounded-3xl border border-warm-200 bg-card shadow-xs">
         <div className="flex flex-col gap-2 border-b border-warm-100 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-black text-charcoal-900">Synchronisation & integration errors</h2>
@@ -1548,7 +1548,7 @@ function StatCard({
   tone: string;
 }) {
   return (
-    <div className="rounded-2xl border border-warm-200 bg-card p-4 shadow-sm">
+    <div className="rounded-2xl border border-warm-200 bg-card p-4 shadow-xs">
       <div className="flex items-start justify-between gap-2">
         <p className="text-[10px] font-extrabold uppercase tracking-wider text-warm-500">{label}</p>
         <span className={`flex h-8 w-8 items-center justify-center rounded-xl ${tone}`}>{icon}</span>

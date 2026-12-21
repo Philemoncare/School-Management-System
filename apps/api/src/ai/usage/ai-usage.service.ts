@@ -14,6 +14,14 @@ export interface UsageAttribution {
   meta?: Record<string, unknown>;
 }
 
+/** Raised when the atomic reservation finds a quota exhausted. */
+export class AiQuotaExceededError extends Error {
+  constructor(readonly code: string, readonly reason: string) {
+    super(reason);
+    this.name = 'AiQuotaExceededError';
+  }
+}
+
 @Injectable()
 export class AiUsageService {
   private readonly logger = new Logger(AiUsageService.name);
@@ -24,7 +32,11 @@ export class AiUsageService {
   ) {}
 
   async reserve(attribution: UsageAttribution) {
-    return this.prisma.aiUsageRecord.create({
+    return this.createReserved(this.prisma, attribution);
+  }
+
+  private createReserved(client: any, attribution: UsageAttribution) {
+    return client.aiUsageRecord.create({
       data: {
         schoolId: attribution.schoolId,
         userId: attribution.userId ?? null,
@@ -38,6 +50,74 @@ export class AiUsageService {
         periodKey: this.entitlement.periodKey(new Date()),
         requestMeta: (attribution.meta ?? null) as any,
       },
+    });
+  }
+
+  /**
+   * Quota-checked reservation. The fast entitlement path is a read-then-write
+   * and concurrent requests could both pass it; inside one transaction with a
+   * per-school advisory lock the counts include every other in-flight
+   * reservation, so a configured limit cannot be out-raced. Limits arrive
+   * resolved (school -> platform precedence handled by the caller); null/0
+   * disables that dimension.
+   */
+  async reserveWithinQuota(
+    attribution: UsageAttribution,
+    quotas: {
+      dailyRequestLimit?: number | null;
+      monthlyRequestLimit?: number | null;
+      monthlyCostBudgetMicros?: number | null;
+      dailyTokenLimit?: number | null;
+      monthlyTokenLimit?: number | null;
+    },
+  ): Promise<any> {
+    const schoolId = attribution.schoolId;
+    const periodKey = this.entitlement.periodKey(new Date());
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const positive = (n: any) => Number(n) > 0 ? Number(n) : 0;
+    const daily = positive(quotas.dailyRequestLimit);
+    const monthly = positive(quotas.monthlyRequestLimit);
+    const budget = positive(quotas.monthlyCostBudgetMicros);
+    const dailyTokens = positive(quotas.dailyTokenLimit);
+    const monthlyTokens = positive(quotas.monthlyTokenLimit);
+
+    return this.prisma.$transaction(async (tx: any) => {
+      // Serialises quota accounting for this school across connections.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${schoolId}))`;
+
+      if (daily || monthly || budget || dailyTokens || monthlyTokens) {
+        const todayCount = await tx.aiUsageRecord.count({
+          where: { schoolId, createdAt: { gte: dayStart }, status: { in: ['RESERVED', 'COMPLETED'] } },
+        });
+        if (daily && todayCount >= daily) {
+          throw new AiQuotaExceededError('daily-quota', "Today's AI request limit for your school has been reached.");
+        }
+
+        const period = await tx.aiUsagePeriod.findUnique({
+          where: { schoolId_periodKey: { schoolId, periodKey } },
+        });
+        if (monthly && (period?.requestCount ?? 0) >= monthly) {
+          throw new AiQuotaExceededError('monthly-quota', 'This month’s AI request limit has been reached.');
+        }
+        if (budget && (period?.costMicros ?? 0) >= budget) {
+          throw new AiQuotaExceededError('budget', 'This month’s AI usage budget has been reached.');
+        }
+        if (monthlyTokens && ((period?.inputTokens ?? 0) + (period?.outputTokens ?? 0)) >= monthlyTokens) {
+          throw new AiQuotaExceededError('monthly-tokens', 'This month’s AI token allowance has been reached.');
+        }
+        if (dailyTokens) {
+          const agg = await tx.aiUsageRecord.aggregate({
+            where: { schoolId, createdAt: { gte: dayStart }, status: 'COMPLETED' },
+            _sum: { inputTokens: true, outputTokens: true },
+          });
+          const usedTokens = (agg?._sum?.inputTokens ?? 0) + (agg?._sum?.outputTokens ?? 0);
+          if (usedTokens >= dailyTokens) {
+            throw new AiQuotaExceededError('daily-tokens', "Today's AI token allowance has been reached.");
+          }
+        }
+      }
+      return this.createReserved(tx, attribution);
     });
   }
 

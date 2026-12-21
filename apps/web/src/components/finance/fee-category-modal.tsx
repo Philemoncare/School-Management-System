@@ -100,7 +100,7 @@ export function FeeCategoryModal({ category, onClose, onSaved }: Props) {
           <textarea
             id="fee-category-description"
             rows={3}
-            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-none focus:ring-2 focus:ring-forest-600/20"
+            className="w-full resize-none rounded-lg border border-warm-300 bg-card p-3 text-sm text-charcoal-900 placeholder:text-warm-400 focus:border-forest-600 focus:outline-hidden focus:ring-2 focus:ring-forest-600/20"
             placeholder="Optional description shown to accountants."
             value={form.description}
             onChange={(event) => setForm({ ...form, description: event.target.value })}

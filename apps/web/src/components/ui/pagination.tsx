@@ -63,7 +63,7 @@ export function Pagination({
   const pageSizeId = useId();
 
   const navButtonClass =
-    "inline-flex h-9 items-center justify-center gap-1 rounded-control border border-input bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50";
+    "inline-flex h-9 items-center justify-center gap-1 rounded-control border border-input bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50";
 
   return (
     <nav
@@ -139,7 +139,7 @@ export function Pagination({
                   disabled={isLoading}
                   aria-current={entry === safePage ? "page" : undefined}
                   className={cn(
-                    "inline-flex h-9 min-w-9 items-center justify-center rounded-control px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50",
+                    "inline-flex h-9 min-w-9 items-center justify-center rounded-control px-2 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50",
                     entry === safePage
                       ? "bg-primary text-primary-foreground"
                       : "text-foreground hover:bg-muted"

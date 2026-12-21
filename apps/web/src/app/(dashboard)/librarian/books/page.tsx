@@ -80,15 +80,15 @@ export default function BookCatalogPage() {
         </div>
         <Link
           href="/librarian/books/new"
-          className="inline-flex items-center gap-2 rounded-2xl bg-forest-700 px-6 py-3 text-[11px] font-semibold uppercase tracking-wide text-white shadow-sm transition-all hover:bg-forest-800"
+          className="inline-flex items-center gap-2 rounded-2xl bg-forest-700 px-6 py-3 text-[11px] font-semibold uppercase tracking-wide text-white shadow-xs transition-all hover:bg-forest-800"
         >
           <Plus size={16} /> New title
         </Link>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-xs">
         <div className="flex flex-col gap-3 border-b border-warm-100 bg-ivory-50/50 p-4 sm:p-6 lg:flex-row lg:items-end">
-          <div className="flex flex-1 items-center rounded-2xl border border-warm-200 bg-card px-5 py-3 shadow-sm">
+          <div className="flex flex-1 items-center rounded-2xl border border-warm-200 bg-card px-5 py-3 shadow-xs">
             <Search size={18} className="mr-3 shrink-0 text-warm-400" />
             <input
               type="search"
@@ -167,7 +167,7 @@ export default function BookCatalogPage() {
             {books.map((book) => (
               <div
                 key={book.id}
-                className="group flex flex-col rounded-xl border border-warm-100 bg-card p-5 shadow-sm transition-all hover:border-sage-200 hover:shadow-md"
+                className="group flex flex-col rounded-xl border border-warm-100 bg-card p-5 shadow-xs transition-all hover:border-sage-200 hover:shadow-md"
               >
                 <div className="mb-5 flex items-start justify-between gap-3">
                   <div className="flex h-28 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-warm-100 bg-ivory-50 shadow-inner transition-transform group-hover:scale-105">

@@ -270,7 +270,7 @@ export default function StaffSelfServiceDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
         <div className="lg:col-span-2 space-y-6 sm:space-y-8">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <section className="bg-card border border-border rounded-xl p-5 sm:p-6 shadow-sm">
+            <section className="bg-card border border-border rounded-xl p-5 sm:p-6 shadow-xs">
               <div className="flex justify-between items-center mb-6">
                 <h3 className="text-base sm:text-lg font-bold text-foreground tracking-tight">Leave Balance</h3>
                 <button onClick={() => setShowLeaveForm(true)} className="text-[11px] font-bold text-primary uppercase tracking-wider flex items-center gap-1 hover:underline">
@@ -300,7 +300,7 @@ export default function StaffSelfServiceDashboard() {
               )}
             </section>
 
-            <section className="bg-card border border-border rounded-xl p-5 sm:p-6 shadow-sm">
+            <section className="bg-card border border-border rounded-xl p-5 sm:p-6 shadow-xs">
               <div className="flex justify-between items-center mb-6">
                 <h3 className="text-base sm:text-lg font-bold text-foreground tracking-tight">Work Schedule</h3>
               </div>
@@ -327,7 +327,7 @@ export default function StaffSelfServiceDashboard() {
             </section>
           </div>
 
-          <section className="bg-card border border-border rounded-xl p-5 sm:p-6 shadow-sm">
+          <section className="bg-card border border-border rounded-xl p-5 sm:p-6 shadow-xs">
             <div className="flex justify-between items-center mb-6">
               <h3 className="text-base sm:text-lg font-bold text-foreground tracking-tight">Recent Leave Requests</h3>
               <button onClick={() => setShowLeaveForm(true)} className="text-[11px] font-bold text-primary uppercase tracking-wider hover:underline">New request</button>
@@ -350,7 +350,7 @@ export default function StaffSelfServiceDashboard() {
             )}
           </section>
 
-          <section className="bg-card border border-border rounded-xl p-5 sm:p-6 shadow-sm">
+          <section className="bg-card border border-border rounded-xl p-5 sm:p-6 shadow-xs">
             <h3 className="text-base sm:text-lg font-bold text-foreground tracking-tight mb-6">Recent Notifications</h3>
             {notifications.length === 0 ? (
               <p className="text-sm font-medium text-muted-foreground">No notifications yet.</p>
@@ -372,7 +372,7 @@ export default function StaffSelfServiceDashboard() {
         </div>
 
         <div className="space-y-6 sm:space-y-8">
-          <section className="bg-card border border-border rounded-xl p-5 sm:p-6 shadow-sm">
+          <section className="bg-card border border-border rounded-xl p-5 sm:p-6 shadow-xs">
             <h3 className="text-base font-bold text-foreground mb-4 tracking-tight">Employee Quick Links</h3>
             <div className="space-y-2.5">
               <SidebarLink label="My Digital Profile" icon={<User size={18} />} href="/staff/profile" />
@@ -416,16 +416,16 @@ export default function StaffSelfServiceDashboard() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[11px] font-semibold text-warm-500 uppercase tracking-wide mb-2">Start date</label>
-                  <input type="date" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-none" />
+                  <input type="date" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-hidden" />
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-warm-500 uppercase tracking-wide mb-2">End date</label>
-                  <input type="date" value={form.endDate} onChange={(event) => setForm({ ...form, endDate: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-none" />
+                  <input type="date" value={form.endDate} onChange={(event) => setForm({ ...form, endDate: event.target.value })} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-hidden" />
                 </div>
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-warm-500 uppercase tracking-wide mb-2">Reason</label>
-                <textarea value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} rows={4} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-none resize-none" placeholder="Provide a brief reason for this request" />
+                <textarea value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} rows={4} className="w-full rounded-lg border border-warm-200 bg-ivory-50 p-3 text-sm font-medium outline-hidden resize-none" placeholder="Provide a brief reason for this request" />
               </div>
               <div className="flex justify-end gap-3 pt-2">
                 <button type="button" onClick={() => setShowLeaveForm(false)} className="px-5 py-2.5 rounded-lg text-sm font-semibold text-warm-600 hover:bg-ivory-50">Cancel</button>

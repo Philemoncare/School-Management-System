@@ -192,7 +192,7 @@ export default function ReceptionistDashboardPage() {
             <Link
               key={card.label}
               href={card.href}
-              className="group rounded-xl border border-warm-200 bg-card p-4 shadow-xs transition-shadow hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/30 sm:p-5"
+              className="group rounded-xl border border-warm-200 bg-card p-4 shadow-xs transition-shadow hover:shadow-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-forest-600/30 sm:p-5"
             >
               <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-sage-50 text-forest-700">
                 <card.icon size={18} />
@@ -272,7 +272,7 @@ export default function ReceptionistDashboardPage() {
               <li key={link.href}>
                 <Link
                   href={link.href}
-                  className="flex items-start gap-2.5 rounded-lg p-2 transition-colors hover:bg-sage-50 focus-visible:bg-sage-50 focus-visible:outline-none"
+                  className="flex items-start gap-2.5 rounded-lg p-2 transition-colors hover:bg-sage-50 focus-visible:bg-sage-50 focus-visible:outline-hidden"
                 >
                   <link.icon size={16} className="mt-0.5 shrink-0 text-forest-700" />
                   <span>

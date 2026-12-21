@@ -221,7 +221,7 @@ export default function SupportAccessPage() {
       )}
 
       <div className="grid gap-5 lg:grid-cols-[380px_1fr]">
-        <div className="h-fit rounded-2xl border border-warm-200 bg-card p-5 shadow-sm">
+        <div className="h-fit rounded-2xl border border-warm-200 bg-card p-5 shadow-xs">
           <h2 className="flex items-center gap-2 text-base font-semibold text-charcoal-900">
             <Plus size={18} className="text-forest-700" /> Request access
           </h2>
@@ -265,7 +265,7 @@ export default function SupportAccessPage() {
                 rows={4}
                 maxLength={500}
                 placeholder="Reference the support ticket and the data you need to inspect."
-                className="mt-1.5 w-full rounded-lg border border-warm-300 bg-card px-3.5 py-2.5 text-sm text-charcoal-900 outline-none transition-colors placeholder:text-warm-400 focus-visible:border-forest-600 focus-visible:ring-2 focus-visible:ring-forest-600/15"
+                className="mt-1.5 w-full rounded-lg border border-warm-300 bg-card px-3.5 py-2.5 text-sm text-charcoal-900 outline-hidden transition-colors placeholder:text-warm-400 focus-visible:border-forest-600 focus-visible:ring-2 focus-visible:ring-forest-600/15"
               />
               <p className="mt-1 text-right text-[11px] font-medium text-warm-400">{form.reason.length}/500</p>
             </div>
@@ -276,7 +276,7 @@ export default function SupportAccessPage() {
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-sm">
+        <div className="overflow-hidden rounded-2xl border border-warm-200 bg-card shadow-xs">
           <div className="flex items-center justify-between border-b border-warm-200 px-5 py-4">
             <div>
               <h2 className="text-base font-semibold text-charcoal-900">Access grants</h2>

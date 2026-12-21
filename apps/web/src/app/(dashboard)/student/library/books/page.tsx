@@ -83,10 +83,10 @@ export default function StudentBookSearchPage() {
         </p>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-warm-200 bg-card shadow-xs">
         <div className="space-y-3 border-b border-warm-100 bg-ivory-50/50 p-4 sm:p-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex flex-1 items-center rounded-2xl border border-warm-200 bg-card px-5 py-3 shadow-sm transition-all focus-within:ring-2 focus-within:ring-forest-700/10">
+            <div className="flex flex-1 items-center rounded-2xl border border-warm-200 bg-card px-5 py-3 shadow-xs transition-all focus-within:ring-2 focus-within:ring-forest-700/10">
               <Search size={18} className="mr-3 shrink-0 text-warm-400" />
               <input
                 type="search"
@@ -102,7 +102,7 @@ export default function StudentBookSearchPage() {
               onClick={() => setFiltersOpen((open) => !open)}
               aria-expanded={filtersOpen}
               aria-controls="student-library-filters"
-              className={`inline-flex items-center justify-center gap-2 rounded-2xl border px-5 py-3 text-[11px] font-semibold uppercase tracking-wide shadow-sm transition-all ${
+              className={`inline-flex items-center justify-center gap-2 rounded-2xl border px-5 py-3 text-[11px] font-semibold uppercase tracking-wide shadow-xs transition-all ${
                 filtersOpen || activeFilterCount
                   ? 'border-forest-700 bg-forest-700 text-white'
                   : 'border-warm-200 bg-card text-warm-600 hover:bg-ivory-50'
@@ -204,7 +204,7 @@ export default function StudentBookSearchPage() {
               return (
                 <div
                   key={book.id}
-                  className="group flex flex-col rounded-xl border border-warm-100 bg-card p-5 shadow-sm transition-all hover:border-sage-200 hover:shadow-md"
+                  className="group flex flex-col rounded-xl border border-warm-100 bg-card p-5 shadow-xs transition-all hover:border-sage-200 hover:shadow-md"
                 >
                   <div className="relative mb-5 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-2xl border border-warm-100 bg-ivory-50 shadow-inner transition-transform group-hover:-translate-y-1">
                     {book.coverImage ? (

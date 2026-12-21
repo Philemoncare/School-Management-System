@@ -104,7 +104,7 @@ export default function RecordPaymentPage() {
   return (
     <div className="p-8 max-w-5xl mx-auto space-y-10">
       <div className="flex items-center gap-4">
-        <button onClick={() => router.back()} className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-sm text-warm-500">
+        <button onClick={() => router.back()} className="p-2.5 bg-card border border-warm-200 rounded-2xl hover:bg-ivory-50 transition-colors shadow-xs text-warm-500">
            <ChevronLeft size={20} />
         </button>
         <div>
@@ -116,7 +116,7 @@ export default function RecordPaymentPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Step 1: Student Selection */}
         <div className="space-y-6">
-           <div className="bg-card border border-warm-200 rounded-xl p-6 shadow-sm">
+           <div className="bg-card border border-warm-200 rounded-xl p-6 shadow-xs">
               <h3 className="text-sm font-semibold text-charcoal-900 uppercase tracking-wide mb-6">1. Identify Student</h3>
               <div className="relative mb-6">
                  <Search className="absolute left-4 top-3.5 text-warm-400" size={18} />
@@ -154,7 +154,7 @@ export default function RecordPaymentPage() {
         <div className="lg:col-span-2 space-y-6">
            {selectedStudent ? (
              <form onSubmit={handleSubmit} className="space-y-8">
-                <section className="bg-card border border-warm-200 rounded-xl p-10 shadow-sm space-y-10">
+                <section className="bg-card border border-warm-200 rounded-xl p-10 shadow-xs space-y-10">
                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                       <div>
                          <label className="block text-[11px] font-semibold text-warm-400 uppercase tracking-wide mb-3 px-1">Total Amount Received</label>

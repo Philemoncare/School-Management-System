@@ -141,7 +141,7 @@ export function OtpCodeInput({
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? hintId : hint ? hintId : undefined}
             className={cn(
-              'h-12 w-10 rounded-control border bg-card text-center font-sans text-xl font-semibold text-charcoal-950 shadow-xs outline-none transition-colors sm:h-14 sm:w-12 sm:text-2xl',
+              'h-12 w-10 rounded-control border bg-card text-center font-sans text-xl font-semibold text-charcoal-950 shadow-xs outline-hidden transition-colors sm:h-14 sm:w-12 sm:text-2xl',
               'border-input focus:border-forest-600 focus:ring-2 focus:ring-forest-600/20',
               digit && 'border-forest-400 bg-sage-50',
               error && 'border-danger-500 focus:border-danger-500 focus:ring-danger-500/20',
