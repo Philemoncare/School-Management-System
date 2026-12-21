@@ -253,3 +253,20 @@ export class CreateStaffApplicationDto {
   @IsOptional()
   guardianEmail?: string;
 }
+
+export class AddApplicationDocumentDto {
+  @IsString()
+  @IsNotEmpty()
+  documentType: string;
+
+  @IsString()
+  @IsNotEmpty()
+  title: string;
+
+  @IsBoolean()
+  @IsOptional()
+  isRequired?: boolean;
+
+  @IsUUID()
+  fileAssetId: string;
+}

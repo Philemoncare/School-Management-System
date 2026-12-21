@@ -48,6 +48,7 @@ describe('Guardian Performance Report Scheduling (Integration)', () => {
     };
     const accessMock = { resolve: jest.fn(), assertStudentAccess: jest.fn() };
     const pdfMock = { renderPerformanceSummaryPdf: jest.fn() };
+    const storageMock = { resolvePublicUrlForCapability: jest.fn(async () => null) };
 
     service = new PerformanceService(
       prisma,
@@ -55,6 +56,7 @@ describe('Guardian Performance Report Scheduling (Integration)', () => {
       accessMock as any,
       messagingMock as any,
       pdfMock as any,
+      storageMock as any,
     );
 
     const school = await prisma.school.create({

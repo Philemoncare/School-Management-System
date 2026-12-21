@@ -12,10 +12,12 @@ import { PerformancePublicController } from './performance-public.controller';
 import { PerformanceReportSchedulerService } from './performance-report-scheduler.service';
 import { PerformanceReportProcessor } from './performance-report.processor';
 import { AuditModule } from '../audit/audit.module';
+import { StorageModule } from '../storage/storage.module';
 
 @Module({
   imports: [
     AuditModule,
+    StorageModule,
     BullModule.registerQueue({
       name: 'performance-reports',
       connection: redisConnectionConfig(),

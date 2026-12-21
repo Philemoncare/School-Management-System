@@ -9,7 +9,8 @@ import {
   UpdateApplicationStatusDto,
   CreateDecisionDto,
   CreateOfferDto,
-  ScheduleInterviewDto
+  ScheduleInterviewDto,
+  AddApplicationDocumentDto
 } from './dto/admissions.dto';
 import { ApplicationStatus, DecisionType, OfferStatus, CampaignStatus, Prisma } from '@prisma/client';
 import { OutboxService } from '../workflow/events/outbox.service';
@@ -19,6 +20,7 @@ import { sortClasses } from '../academics/class-order';
 import { isValidPhone, normalizePhone } from '../common/utils/phone';
 import { isUniqueViolation } from '../common/utils/prisma-errors';
 import { PdfService } from '../common/pdf/pdf.service';
+import { StorageService } from '../storage/storage.service';
 
 @Injectable()
 export class AdmissionsService {
@@ -28,6 +30,7 @@ export class AdmissionsService {
     private outbox: OutboxService,
     private settings: SettingsService,
     private pdf: PdfService,
+    private storage: StorageService,
   ) {}
 
   async getDashboardMetrics(schoolId: string) {
@@ -925,5 +928,66 @@ export class AdmissionsService {
       .replace(/[^a-zA-Z0-9_-]/g, '');
     const filename = `admission-letter-${safeName || application.reference}.pdf`;
     return { buffer, filename };
+  }
+
+  async addApplicationDocument(
+    schoolId: string,
+    applicationId: string,
+    dto: AddApplicationDocumentDto,
+    actorId: string,
+  ) {
+    const application = await this.prisma.admissionApplication.findFirst({
+      where: { id: applicationId, schoolId },
+      select: { id: true },
+    });
+    if (!application) throw new NotFoundException('Application not found.');
+    const asset = await this.storage.bindAsset(schoolId, dto.fileAssetId, 'ADMISSION_DOCUMENT', { id: actorId });
+    const existing = await this.prisma.admissionApplicationDocument.findFirst({
+      where: { applicationId, fileAssetId: dto.fileAssetId },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException('This file is already attached to the application.');
+    }
+    const document = await this.prisma.admissionApplicationDocument.create({
+      data: {
+        applicationId,
+        documentType: dto.documentType.trim(),
+        title: dto.title.trim(),
+        isRequired: dto.isRequired ?? true,
+        fileUrl: asset?.storageKey ?? dto.fileAssetId,
+        storageKey: asset?.storageKey ?? dto.fileAssetId,
+        fileAssetId: dto.fileAssetId,
+      },
+    });
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'ADMISSION_DOCUMENT_ADDED',
+      module: 'ADMISSIONS',
+      resourceId: document.id,
+      metadata: { applicationId, fileAssetId: dto.fileAssetId },
+    });
+    return document;
+  }
+
+  async deleteApplicationDocument(schoolId: string, documentId: string, actorId: string) {
+    const document = await this.prisma.admissionApplicationDocument.findFirst({
+      where: { id: documentId, application: { schoolId } },
+    });
+    if (!document) throw new NotFoundException('Document not found.');
+    await this.prisma.admissionApplicationDocument.delete({ where: { id: document.id } });
+    if (document.fileAssetId) {
+      await this.storage.retireIfUnreferenced(schoolId, document.fileAssetId);
+    }
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'ADMISSION_DOCUMENT_DELETED',
+      module: 'ADMISSIONS',
+      resourceId: document.id,
+      metadata: { fileAssetId: document.fileAssetId },
+    });
+    return { success: true };
   }
 }

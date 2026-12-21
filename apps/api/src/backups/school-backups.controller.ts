@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Post, Res, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Get, Param, Post, Res, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { TenantGuard } from '../auth/guards/tenant.guard';
@@ -35,5 +35,10 @@ export class SchoolBackupsController {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Content-Length', buffer.length);
     res.end(buffer);
+  }
+
+  @Delete(':id')
+  remove(@ActiveSchool() schoolId: string, @Param('id') id: string, @CurrentUser() user: any) {
+    return this.backups.deleteBackup(schoolId, id, user?.id);
   }
 }

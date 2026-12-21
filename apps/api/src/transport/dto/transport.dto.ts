@@ -458,3 +458,45 @@ export class CreateFuelRecordDto {
   @IsOptional()
   supplier?: string = undefined;
 }
+
+export class CreateVehicleDocumentDto {
+  @IsString()
+  @IsNotEmpty()
+  type: string;
+
+  @IsString()
+  @IsOptional()
+  documentNumber?: string;
+
+  @IsString()
+  @IsOptional()
+  issueDate?: string;
+
+  @IsString()
+  @IsOptional()
+  expiryDate?: string;
+
+  @IsUUID()
+  fileAssetId: string;
+}
+
+export class CreateDriverDocumentDto {
+  @IsString()
+  @IsNotEmpty()
+  type: string;
+
+  @IsString()
+  @IsOptional()
+  documentNumber?: string;
+
+  @IsString()
+  @IsOptional()
+  issueDate?: string;
+
+  @IsString()
+  @IsOptional()
+  expiryDate?: string;
+
+  @IsUUID()
+  fileAssetId: string;
+}

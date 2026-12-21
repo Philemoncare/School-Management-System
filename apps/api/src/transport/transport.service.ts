@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { StorageService } from '../storage/storage.service';
 import {
   CreateVehicleDto,
   UpdateVehicleDto,
@@ -16,6 +17,8 @@ import {
   CreateMaintenanceDto,
   UpdateMaintenanceDto,
   CreateFuelRecordDto,
+  CreateVehicleDocumentDto,
+  CreateDriverDocumentDto,
 } from './dto/transport.dto';
 import {
   TripStatus,
@@ -52,6 +55,7 @@ export class TransportService {
   constructor(
     private prisma: PrismaService,
     private audit: AuditService,
+    private storage: StorageService,
   ) {}
 
   async getDashboardMetrics(schoolId: string) {
@@ -891,5 +895,125 @@ export class TransportService {
     });
 
     return record;
+  }
+
+  async listVehicleDocuments(schoolId: string, vehicleId: string) {
+    const vehicle = await this.prisma.vehicle.findFirst({
+      where: { id: vehicleId, schoolId },
+      select: { id: true },
+    });
+    if (!vehicle) throw new NotFoundException('Vehicle not found.');
+    return this.prisma.vehicleDocument.findMany({
+      where: { vehicleId },
+    });
+  }
+
+  async addVehicleDocument(schoolId: string, vehicleId: string, dto: CreateVehicleDocumentDto, actorId: string) {
+    const vehicle = await this.prisma.vehicle.findFirst({
+      where: { id: vehicleId, schoolId },
+      select: { id: true },
+    });
+    if (!vehicle) throw new NotFoundException('Vehicle not found.');
+    const asset = await this.storage.bindAsset(schoolId, dto.fileAssetId, 'VEHICLE_DOCUMENT', { id: actorId });
+    const document = await this.prisma.vehicleDocument.create({
+      data: {
+        vehicleId,
+        type: requiredText(dto.type, 'Document type'),
+        documentNumber: optionalText(dto.documentNumber),
+        issueDate: dto.issueDate ? parseDate(dto.issueDate, 'Issue date') : null,
+        expiryDate: dto.expiryDate ? parseDate(dto.expiryDate, 'Expiry date') : null,
+        fileUrl: asset?.storageKey ?? dto.fileAssetId,
+        fileAssetId: dto.fileAssetId,
+      },
+    });
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'VEHICLE_DOCUMENT_ADDED',
+      module: 'TRANSPORT',
+      resourceId: document.id,
+      metadata: { vehicleId, fileAssetId: dto.fileAssetId },
+    });
+    return document;
+  }
+
+  async deleteVehicleDocument(schoolId: string, documentId: string, actorId: string) {
+    const document = await this.prisma.vehicleDocument.findFirst({
+      where: { id: documentId, vehicle: { schoolId } },
+    });
+    if (!document) throw new NotFoundException('Vehicle document not found.');
+    await this.prisma.vehicleDocument.delete({ where: { id: document.id } });
+    if (document.fileAssetId) {
+      await this.storage.retireIfUnreferenced(schoolId, document.fileAssetId);
+    }
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'VEHICLE_DOCUMENT_DELETED',
+      module: 'TRANSPORT',
+      resourceId: document.id,
+      metadata: { fileAssetId: document.fileAssetId },
+    });
+    return { success: true };
+  }
+
+  async listDriverDocuments(schoolId: string, driverId: string) {
+    const driver = await this.prisma.driver.findFirst({
+      where: { id: driverId, schoolId },
+      select: { id: true },
+    });
+    if (!driver) throw new NotFoundException('Driver not found.');
+    return this.prisma.driverDocument.findMany({
+      where: { driverId },
+    });
+  }
+
+  async addDriverDocument(schoolId: string, driverId: string, dto: CreateDriverDocumentDto, actorId: string) {
+    const driver = await this.prisma.driver.findFirst({
+      where: { id: driverId, schoolId },
+      select: { id: true },
+    });
+    if (!driver) throw new NotFoundException('Driver not found.');
+    const asset = await this.storage.bindAsset(schoolId, dto.fileAssetId, 'DRIVER_DOCUMENT', { id: actorId });
+    const document = await this.prisma.driverDocument.create({
+      data: {
+        driverId,
+        type: requiredText(dto.type, 'Document type'),
+        documentNumber: optionalText(dto.documentNumber),
+        issueDate: dto.issueDate ? parseDate(dto.issueDate, 'Issue date') : null,
+        expiryDate: dto.expiryDate ? parseDate(dto.expiryDate, 'Expiry date') : null,
+        fileUrl: asset?.storageKey ?? dto.fileAssetId,
+        fileAssetId: dto.fileAssetId,
+      },
+    });
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'DRIVER_DOCUMENT_ADDED',
+      module: 'TRANSPORT',
+      resourceId: document.id,
+      metadata: { driverId, fileAssetId: dto.fileAssetId },
+    });
+    return document;
+  }
+
+  async deleteDriverDocument(schoolId: string, documentId: string, actorId: string) {
+    const document = await this.prisma.driverDocument.findFirst({
+      where: { id: documentId, driver: { schoolId } },
+    });
+    if (!document) throw new NotFoundException('Driver document not found.');
+    await this.prisma.driverDocument.delete({ where: { id: document.id } });
+    if (document.fileAssetId) {
+      await this.storage.retireIfUnreferenced(schoolId, document.fileAssetId);
+    }
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'DRIVER_DOCUMENT_DELETED',
+      module: 'TRANSPORT',
+      resourceId: document.id,
+      metadata: { fileAssetId: document.fileAssetId },
+    });
+    return { success: true };
   }
 }

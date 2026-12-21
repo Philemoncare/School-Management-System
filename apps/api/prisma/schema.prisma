@@ -6884,6 +6884,7 @@ model SchoolBackup {
   status         String    @default("PENDING")
   currentStage   String?   @map("current_stage")
   filename       String?
+  fileAssetId    String?   @map("file_asset_id")
   stageLog       Json?     @map("stage_log")
   counts         Json?
   sizeBytes      Int?      @map("size_bytes")

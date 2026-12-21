@@ -82,6 +82,8 @@ npm run dev --workspace=@school/api
 
 - **Redis:** BullMQ queues expect Redis at `REDIS_URL` (default `redis://localhost:6379`). Start it before the API (for example with `docker-compose up -d redis`). When Redis is unreachable the API stays up and falls back to inline delivery where supported, but queue-backed jobs are degraded.
 - **SMS preview:** If no Arkesel sender ID is registered yet, set `SMS_PROVIDER="console"` in `.env`. Messages are logged in the API console as previews and recorded as not delivered/not charged. Use `SMS_PROVIDER="arkesel"` (the default) once the sender ID is approved.
+- **File storage (R2 / S3 / local):** All uploaded binaries are stored through the central `StorageModule` (`apps/api/src/storage`) and the database keeps only asset metadata. Configure `STORAGE_PROVIDER` as `r2` in production (or `s3` for MinIO/S3-compatible, `local` for dev/tests). Browser uploads call `POST /storage/uploads/init`, `PUT` the file directly to the returned presigned URL with only the returned headers, then call `POST /storage/uploads/:assetId/complete`. Private assets are served through short-lived signed URLs; public assets (branding, library covers) use the public bucket + CDN custom domain only when `R2_PUBLIC_BUCKET` and `R2_CDN_BASE_URL` are set. See `.env.example` for all `R2_*`, `S3_*`, `CLOUDFLARE_*` and `STORAGE_*` variables.
+  - Verify storage end-to-end against the configured provider: `cd apps/api && node -r ts-node/register/transpile-only scripts/verify-storage.cjs` (run with `STORAGE_PROVIDER=local` for dev; point it at real R2 credentials to test live delivery). The script creates an isolated two-school fixture and tears it down afterwards.
 
 ## Repository Structure
 

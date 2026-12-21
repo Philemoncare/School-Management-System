@@ -103,6 +103,18 @@ export class ConsoleEmailProvider extends EmailProvider {
     return withSchoolIdentity(base, await this.identity.emailIdentity(options.schoolId));
   }
 
+  private prunePreviews() {
+    const keep = 500;
+    const files = fs
+      .readdirSync(this.logDir)
+      .filter((name) => name.endsWith('.eml'))
+      .map((name) => ({ name, time: fs.statSync(path.join(this.logDir, name)).mtimeMs }))
+      .sort((a, b) => b.time - a.time);
+    for (const stale of files.slice(keep)) {
+      fs.unlinkSync(path.join(this.logDir, stale.name));
+    }
+  }
+
   /**
    * Records a preview of the message and reports failure.
    *
@@ -134,6 +146,7 @@ export class ConsoleEmailProvider extends EmailProvider {
         options.body,
       ].join('\n');
       fs.writeFileSync(filepath, content, 'utf8');
+      this.prunePreviews();
     } catch {
       // Ignore file write errors
     }

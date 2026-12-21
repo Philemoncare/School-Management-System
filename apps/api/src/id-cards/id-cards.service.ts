@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { PdfService } from '../common/pdf/pdf.service';
 import { PythonClientService } from '../common/python/python-client.service';
+import { StorageService } from '../storage/storage.service';
 
 const DEFAULT_TEMPLATE = {
   orientation: 'PORTRAIT',
@@ -42,6 +43,7 @@ export class IdCardsService {
     private prisma: PrismaService,
     private audit: AuditService,
     private pdf: PdfService,
+    private storage: StorageService,
     private python?: PythonClientService,
   ) {}
 

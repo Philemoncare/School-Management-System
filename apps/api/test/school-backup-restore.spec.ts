@@ -39,7 +39,22 @@ describe('School Backup Restore, Encryption & Retention (Integration)', () => {
       }),
     };
 
-    service = new SchoolBackupsService(prisma, auditMock as any);
+    const assetBlobs = new Map<string, Buffer>();
+    const storageMock = {
+      serverStore: jest.fn(async (_schoolId: string, input: any) => {
+        const id = `asset-${assetBlobs.size + 1}-${Math.random().toString(36).slice(2, 8)}`;
+        assetBlobs.set(id, Buffer.from(input.buffer));
+        return { id };
+      }),
+      readAssetBufferForServer: jest.fn(async (_schoolId: string, assetId: string) =>
+        assetBlobs.get(assetId) ?? null,
+      ),
+      retireIfUnreferenced: jest.fn(async (_schoolId: string, assetId: string) => {
+        assetBlobs.delete(assetId);
+        return true;
+      }),
+    };
+    service = new SchoolBackupsService(prisma, auditMock as any, storageMock as any);
 
     const school = await prisma.school.create({
       data: {

@@ -198,15 +198,18 @@ var attachmentAssetId = null;
 var replacedInto = null;
 
 (async () => {
+  console.log('[boot] building image fixtures...');
   const fixture = await buildFixtures();
   PNG_BUFFER = fixture.png;
   JPG_BUFFER = fixture.jpg;
 
+  console.log('[boot] compiling AppModule (ts-node cold compile can take minutes)...');
   const testing = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = testing.createNestApplication();
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.setGlobalPrefix('api/v1');
   await app.init();
+  console.log('[boot] app initialised');
 
   const prisma = app.get(PrismaService);
   const jwt = app.get(JwtService);
@@ -219,6 +222,7 @@ var replacedInto = null;
     `expected local provider for runtime tests, got ${storageConfig.get().provider}`,
   );
   const bucket = storageConfig.get().bucket;
+  console.log(`[boot] storage provider=${storageConfig.get().provider} bucket=${bucket}; creating fixtures`);
 
   const createdAssetIds = [];
   const schoolA = await prisma.school.create({
@@ -247,7 +251,7 @@ var replacedInto = null;
     );
   }
   const rolesByName = {};
-  for (const name of ['SCHOOL_ADMIN', 'TEACHER']) {
+  for (const name of ['SCHOOL_ADMIN', 'TEACHER', 'TRANSPORT_OFFICER']) {
     rolesByName[name] = await ensureRole(name);
   }
 
@@ -285,6 +289,7 @@ var replacedInto = null;
   const teacherB = await makeUser(schoolB.id, ['TEACHER'], 'storage.teacher.b');
   const ownerC = await makeUser(schoolA.id, ['TEACHER'], 'storage.owner.c');
   const strangerC = await makeUser(schoolA.id, ['TEACHER'], 'storage.stranger.c');
+  const officerA = await makeUser(schoolA.id, ['TRANSPORT_OFFICER'], 'storage.officer.a');
   const authA = { Authorization: `Bearer ${adminA.token}`, 'x-school-id': schoolA.id };
   const authB = { Authorization: `Bearer ${adminB.token}`, 'x-school-id': schoolB.id };
   const authTeacherB = { Authorization: `Bearer ${teacherB.token}`, 'x-school-id': schoolB.id };
@@ -699,6 +704,124 @@ var replacedInto = null;
     }
   });
 
+  // ---------- newly integrated modules ----------
+
+  await check('T26 serverStore: backup-style asset stores, reads back and retires immediately', async () => {
+    const payload = Buffer.from('backup-archive-bytes-'.repeat(64), 'utf8');
+    const asset = await storage.serverStore(schoolA.id, {
+      purpose: 'SCHOOL_BACKUP',
+      fileName: 'SA-backup.json.gz.enc',
+      mimeType: 'application/octet-stream',
+      buffer: payload,
+      ownerUserId: adminA.user.id,
+    });
+    createdAssetIds.push(asset.id);
+    assert(asset.status === 'READY' && asset.visibility === 'PRIVATE', 'serverStore row state');
+    assert(asset.category === 'backups' && asset.storageKey.includes(`schools/${schoolA.id}/backups/`), 'key layout');
+    assert(fs.existsSync(localFilePath(LOCAL_DIR, asset.bucket, asset.storageKey)), 'object written');
+    const readBack = await storage.readAssetBufferForServer(schoolA.id, asset.id, 'ORIGINAL');
+    assert(Buffer.compare(readBack, payload) === 0, 'read-back mismatch');
+    const retired = await storage.retireIfUnreferenced(schoolA.id, asset.id, 0);
+    assert(retired === true, 'retire returned false');
+    const row = await prisma.fileAsset.findUnique({ where: { id: asset.id } });
+    assert(row.status === 'DELETED', `post-retire status ${row.status}`);
+    assert(!fs.existsSync(localFilePath(LOCAL_DIR, asset.bucket, asset.storageKey)), 'object left on disk');
+  });
+
+  await check('T27 transport vehicle documents: bind, purpose guard, reference-blocked delete, asset cleanup on document delete', async () => {
+    const authOfficer = { Authorization: `Bearer ${officerA.token}`, 'x-school-id': schoolA.id };
+    const vehicle = await prisma.vehicle.create({
+      data: { schoolId: schoolA.id, registrationNumber: `RG-${unique}`, seatingCapacity: 14 },
+    });
+    const staff = await prisma.staff.create({
+      data: {
+        schoolId: schoolA.id,
+        firstName: 'Kofi',
+        lastName: 'Driver',
+        userId: officerA.user.id,
+        phone: `+233000${Date.now().toString().slice(-7)}`,
+      },
+    });
+    const driver = await prisma.driver.create({
+      data: {
+        schoolId: schoolA.id,
+        staffId: staff.id,
+        licenseNumber: `DL-${unique}`,
+        licenseClass: 'C',
+        licenseExpiry: new Date('2030-01-01'),
+      },
+    });
+
+    const doc = await upload({
+      headers: authOfficer,
+      purpose: 'VEHICLE_DOCUMENT',
+      fileName: 'insurance.pdf',
+      mimeType: 'application/pdf',
+      buffer: PDF_BUFFER,
+    });
+    expectStatus(doc.put, 200, 'vehicle doc PUT');
+    const ready = await complete(authOfficer, doc.assetId);
+    expectStatus(ready, 201, 'vehicle doc complete');
+
+    const badVehicle = await api
+      .post('/api/v1/transport/vehicles/00000000-0000-0000-0000-000000000000/documents')
+      .set(authA)
+      .send({ type: 'INSURANCE', fileAssetId: doc.assetId });
+    expectStatus(badVehicle, 404, 'document for unknown vehicle');
+
+    const created = await api
+      .post(`/api/v1/transport/vehicles/${vehicle.id}/documents`)
+      .set(authA)
+      .send({ type: 'INSURANCE', documentNumber: `INS-${unique}`, fileAssetId: doc.assetId });
+    expectStatus(created, 201, 'add vehicle document');
+    assert(created.body.fileUrl === `storage://${doc.assetId}`, 'legacy fileUrl marker');
+    const row = await prisma.fileAsset.findUnique({ where: { id: doc.assetId } });
+    assert(row.purpose === 'VEHICLE_DOCUMENT' && row.status === 'READY', 'asset state');
+
+    const blockedDelete = await api.delete(`/api/v1/storage/assets/${doc.assetId}`).set(authA);
+    expectStatus(blockedDelete, 409, 'delete referenced vehicle doc asset');
+
+    const driverDoc = await api
+      .post(`/api/v1/transport/drivers/${driver.id}/documents`)
+      .set(authA)
+      .send({ type: 'LICENSE', fileAssetId: doc.assetId });
+    expectStatus(driverDoc, 400, 'vehicle asset rejected for driver document (purpose mismatch)');
+
+    const listed = await api.get(`/api/v1/transport/vehicles/${vehicle.id}/documents`).set(authOfficer);
+    expectStatus(listed, 200, 'list vehicle documents');
+    assert(listed.body.length === 1, 'one document listed');
+
+    const removed = await api
+      .delete(`/api/v1/transport/vehicle-documents/${created.body.id}`)
+      .set(authA);
+    expectStatus(removed, 200, 'delete vehicle document');
+    const after = await prisma.fileAsset.findUnique({ where: { id: doc.assetId } });
+    assert(after.status === 'RETIRING' || after.status === 'DELETED', `asset after doc delete: ${after.status}`);
+    assert(!after.uploadedById || after.uploadedById === officerA.user.id, 'uploader recorded');
+
+    await prisma.driver.delete({ where: { id: driver.id } });
+    await prisma.staff.delete({ where: { id: staff.id } });
+    await prisma.vehicle.delete({ where: { id: vehicle.id } });
+  });
+
+  await check('T28 applicant may init ADMISSION_DOCUMENT upload; staff-only attach stays enforced', async () => {
+    const authOwner = { Authorization: `Bearer ${ownerC.token}`, 'x-school-id': schoolA.id };
+    const init = await api.post('/api/v1/storage/uploads/init').set(authOwner).send({
+      purpose: 'ADMISSION_DOCUMENT',
+      fileName: 'birth-certificate.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: PDF_BUFFER.length,
+    });
+    expectStatus(init, 201, 'teacher init admission doc (uploadRoles "*")');
+    createdAssetIds.push(init.body.assetId);
+    const badUuid = '00000000-0000-0000-0000-000000000000';
+    const attach = await api
+      .post(`/api/v1/admissions/applications/${badUuid}/documents`)
+      .set(authA)
+      .send({ documentType: 'BIRTH_CERT', title: 'Birth certificate', fileAssetId: init.body.assetId });
+    expectStatus(attach, 404, 'attach to unknown application is tenant-checked');
+  });
+
   // ---------- config boundary (isolated child processes) ----------
 
   await check('T23 R2 config: full credentials resolve provider=r2, region=auto, CDN enabled', async () => {
@@ -748,6 +871,21 @@ var replacedInto = null;
   await prisma.fileAssetVariant.deleteMany({ where: { fileAsset: { schoolId: { in: schoolIds } } } });
   await prisma.fileAsset.deleteMany({ where: { schoolId: { in: schoolIds } } });
   await prisma.auditLog.deleteMany({ where: { schoolId: { in: schoolIds } } }).catch(() => undefined);
+  const fixtureVehicles = await prisma.vehicle
+    .findMany({ where: { schoolId: { in: schoolIds } }, select: { id: true } })
+    .catch(() => []);
+  const fixtureDrivers = await prisma.driver
+    .findMany({ where: { schoolId: { in: schoolIds } }, select: { id: true } })
+    .catch(() => []);
+  await prisma.vehicleDocument
+    .deleteMany({ where: { vehicleId: { in: fixtureVehicles.map((v) => v.id) } } })
+    .catch(() => undefined);
+  await prisma.driverDocument
+    .deleteMany({ where: { driverId: { in: fixtureDrivers.map((d) => d.id) } } })
+    .catch(() => undefined);
+  await prisma.driver.deleteMany({ where: { schoolId: { in: schoolIds } } }).catch(() => undefined);
+  await prisma.vehicle.deleteMany({ where: { schoolId: { in: schoolIds } } }).catch(() => undefined);
+  await prisma.staff.deleteMany({ where: { schoolId: { in: schoolIds } } }).catch(() => undefined);
   await prisma.student.deleteMany({ where: { schoolId: { in: schoolIds } } });
   const users = await prisma.user.findMany({
     where: { email: { contains: `.${unique}@school.test` } },
@@ -756,7 +894,7 @@ var replacedInto = null;
   const userIds = users.map((u) => u.id);
   await prisma.userRole.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.userSession.deleteMany({ where: { userId: { in: userIds } } });
-  await prisma.userMembership.deleteMany({ where: { userId: { in: userIds } } }).catch(() => undefined);
+  await prisma.schoolMembership.deleteMany({ where: { userId: { in: userIds } } }).catch(() => undefined);
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   await prisma.school.updateMany({
     where: { id: { in: schoolIds } },

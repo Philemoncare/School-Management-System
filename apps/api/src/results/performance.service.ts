@@ -12,6 +12,7 @@ import { AuditService } from '../audit/audit.service';
 import { TeacherAccessService } from '../common/access/teacher-access.service';
 import { GuardianMessagingService } from '../communication/guardian-messaging.service';
 import { PdfService } from '../common/pdf/pdf.service';
+import { StorageService } from '../storage/storage.service';
 import {
   endOfDayForDateKey,
   isValidTimezone,
@@ -92,6 +93,7 @@ export class PerformanceService {
     private readonly access: TeacherAccessService,
     private readonly messaging: GuardianMessagingService,
     private readonly pdf: PdfService,
+    private readonly storage: StorageService,
   ) {}
 
   private publicBaseUrl() {

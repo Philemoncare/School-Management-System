@@ -33,6 +33,8 @@ services:
       PYTHON_SERVICE_API_KEY: ${PYTHON_SERVICE_API_KEY:-}
     restart: unless-stopped
 
+  # Optional: local S3-compatible testing only (STORAGE_PROVIDER=s3).
+  # Production file assets live in Cloudflare R2 (see .env.example).
   minio:
     image: minio/minio
     container_name: school-minio

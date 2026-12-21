@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
 import { TransportService } from './transport.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -21,6 +21,8 @@ import {
   CreateMaintenanceDto,
   UpdateMaintenanceDto,
   CreateFuelRecordDto,
+  CreateVehicleDocumentDto,
+  CreateDriverDocumentDto,
 } from './dto/transport.dto';
 
 @UseGuards(JwtAuthGuard, RolesGuard, TenantGuard)
@@ -234,5 +236,61 @@ export class TransportController {
     @CurrentUser() user: any,
   ) {
     return this.transportService.createFuelRecord(schoolId, dto, user.id);
+  }
+
+  // Vehicle documents
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TRANSPORT_OFFICER')
+  @Get('vehicles/:id/documents')
+  getVehicleDocuments(@ActiveSchool() schoolId: string, @Param('id') id: string) {
+    return this.transportService.listVehicleDocuments(schoolId, id);
+  }
+
+  @Roles('TRANSPORT_OFFICER', 'SCHOOL_ADMIN')
+  @Post('vehicles/:id/documents')
+  addVehicleDocument(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Body() dto: CreateVehicleDocumentDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.transportService.addVehicleDocument(schoolId, id, dto, user.id);
+  }
+
+  @Roles('TRANSPORT_OFFICER', 'SCHOOL_ADMIN')
+  @Delete('vehicle-documents/:documentId')
+  deleteVehicleDocument(
+    @ActiveSchool() schoolId: string,
+    @Param('documentId') documentId: string,
+    @CurrentUser() user: any,
+  ) {
+    return this.transportService.deleteVehicleDocument(schoolId, documentId, user.id);
+  }
+
+  // Driver documents
+  @Roles('SCHOOL_ADMIN', 'PRINCIPAL', 'TRANSPORT_OFFICER')
+  @Get('drivers/:id/documents')
+  getDriverDocuments(@ActiveSchool() schoolId: string, @Param('id') id: string) {
+    return this.transportService.listDriverDocuments(schoolId, id);
+  }
+
+  @Roles('TRANSPORT_OFFICER', 'SCHOOL_ADMIN')
+  @Post('drivers/:id/documents')
+  addDriverDocument(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Body() dto: CreateDriverDocumentDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.transportService.addDriverDocument(schoolId, id, dto, user.id);
+  }
+
+  @Roles('TRANSPORT_OFFICER', 'SCHOOL_ADMIN')
+  @Delete('driver-documents/:documentId')
+  deleteDriverDocument(
+    @ActiveSchool() schoolId: string,
+    @Param('documentId') documentId: string,
+    @CurrentUser() user: any,
+  ) {
+    return this.transportService.deleteDriverDocument(schoolId, documentId, user.id);
   }
 }

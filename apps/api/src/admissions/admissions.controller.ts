@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, UseGuards, Query, Res } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query, Res } from '@nestjs/common';
 import { AdmissionsService } from './admissions.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -14,7 +14,8 @@ import {
   SubmitApplicationDto,
   UpdateApplicationStatusDto,
   CreateDecisionDto,
-  CreateOfferDto
+  CreateOfferDto,
+  AddApplicationDocumentDto
 } from './dto/admissions.dto';
 
 @UseGuards(JwtAuthGuard, RolesGuard, TenantGuard)
@@ -157,5 +158,26 @@ export class AdmissionsController {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Content-Length', buffer.length);
     res.end(buffer);
+  }
+
+  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST')
+  @Post('applications/:id/documents')
+  addApplicationDocument(
+    @ActiveSchool() schoolId: string,
+    @Param('id') id: string,
+    @Body() dto: AddApplicationDocumentDto,
+    @CurrentUser() user: any,
+  ) {
+    return this.admissionsService.addApplicationDocument(schoolId, id, dto, user.id);
+  }
+
+  @Roles('ADMISSIONS_OFFICER', 'SCHOOL_ADMIN', 'PRINCIPAL')
+  @Delete('documents/:documentId')
+  deleteApplicationDocument(
+    @ActiveSchool() schoolId: string,
+    @Param('documentId') documentId: string,
+    @CurrentUser() user: any,
+  ) {
+    return this.admissionsService.deleteApplicationDocument(schoolId, documentId, user.id);
   }
 }

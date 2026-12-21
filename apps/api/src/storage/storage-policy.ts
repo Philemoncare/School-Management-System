@@ -7,7 +7,7 @@ import { expandRoleAliases, isPlatformSuperAdmin } from '../auth/platform-roles'
 import { StorageConfigService } from './storage.config';
 
 export type StorageAssetVisibility = 'PUBLIC' | 'PRIVATE';
-export type StoragePolicyKind = 'IMAGE' | 'DOCUMENT' | 'ANYDOC';
+export type StoragePolicyKind = 'IMAGE' | 'DOCUMENT' | 'ANYDOC' | 'RAW';
 
 export interface StoragePurposePolicy {
   category: string;
@@ -161,7 +161,9 @@ export const STORAGE_PURPOSE_POLICIES: Record<string, StoragePurposePolicy> = {
     category: 'admissions',
     visibility: 'PRIVATE',
     kind: 'ANYDOC',
-    uploadRoles: [...ADMIN_ROLES, ...ADMISSIONS_ROLES],
+    // Applicants upload their own documents; attaching them to an application
+    // remains gated to admissions staff in the admissions module.
+    uploadRoles: '*',
     readRoles: [...ADMIN_ROLES, ...ADMISSIONS_ROLES],
     allowedMimeTypes: [...DOCUMENT_MIME_TYPES, ...IMAGE_MIME_TYPES],
     maxBytes: 'DOCUMENT',
@@ -191,6 +193,16 @@ export const STORAGE_PURPOSE_POLICIES: Record<string, StoragePurposePolicy> = {
     uploadRoles: [...ADMIN_ROLES, 'TEACHER', 'ACADEMIC_COORDINATOR'],
     readRoles: [...ADMIN_ROLES],
     allowedMimeTypes: [...DOCUMENT_MIME_TYPES, ...IMAGE_MIME_TYPES],
+    maxBytes: 'DOCUMENT',
+  },
+  SCHOOL_BACKUP: {
+    category: 'backups',
+    visibility: 'PRIVATE',
+    // Encrypted gzip archives: server-stored only, never content-sniffed.
+    kind: 'RAW',
+    uploadRoles: [...ADMIN_ROLES],
+    readRoles: [...ADMIN_ROLES],
+    allowedMimeTypes: ['application/octet-stream'],
     maxBytes: 'DOCUMENT',
   },
 };

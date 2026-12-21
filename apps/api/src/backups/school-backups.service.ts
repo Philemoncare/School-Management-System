@@ -7,6 +7,7 @@ import { promisify } from 'util';
 import { gzip, gunzip } from 'zlib';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { StorageService } from '../storage/storage.service';
 import { decryptBuffer, encryptBuffer, isBackupEncryptionEnabled } from './backup-crypto';
 import {
   GLOBAL_UPSERT_ONLY,
@@ -82,6 +83,7 @@ export class SchoolBackupsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly storage: StorageService,
   ) {}
 
   private backupRoot() {
@@ -302,31 +304,54 @@ export class SchoolBackupsService {
 
       currentStage = 'STORING';
       stageLog = await this.setStage(backupId, stageLog, 'STORING', 'RUNNING');
-      const dir = this.schoolDir(schoolId);
-      await fs.mkdir(dir, { recursive: true });
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       const safeCode = String(payload.metadata.schoolCode || 'school').replace(/[^a-zA-Z0-9_-]/g, '');
       const encrypted = isBackupEncryptionEnabled();
       const storedBuffer = encrypted ? encryptBuffer(compressed as any) : (compressed as any);
       const filename = `${safeCode}-backup-${stamp}.json.gz${encrypted ? '.enc' : ''}`;
-      const filePath = join(dir, filename);
-      await fs.writeFile(filePath, storedBuffer);
-      const stat = await fs.stat(filePath);
+      let fileAssetId: string | null = null;
+      let filePath: string | null = null;
+      try {
+        const asset = await this.storage.serverStore(schoolId, {
+          purpose: 'SCHOOL_BACKUP',
+          fileName: filename,
+          mimeType: 'application/octet-stream',
+          buffer: storedBuffer as any,
+          ownerUserId: actorId || null,
+        });
+        fileAssetId = asset.id;
+      } catch (error: any) {
+        this.logger.warn(
+          `Backup ${backupId} could not be stored in object storage (${error?.message || error}); falling back to the backup directory.`,
+        );
+      }
+      if (!fileAssetId) {
+        const dir = this.schoolDir(schoolId);
+        await fs.mkdir(dir, { recursive: true });
+        filePath = join(dir, filename);
+        await fs.writeFile(filePath, storedBuffer as any);
+      }
+      const sizeBytes = (storedBuffer as any).length;
       await this.prisma.schoolBackup.update({
         where: { id: backupId },
-        data: { filename, sizeBytes: stat.size, checksumSha256: checksum, counts: counts as any },
+        data: { filename, fileAssetId, sizeBytes, checksumSha256: checksum, counts: counts as any },
       });
       stageLog = await this.setStage(
         backupId,
         stageLog,
         'STORING',
         'COMPLETED',
-        encrypted ? `${filename} (AES-256-GCM encrypted)` : filename,
+        fileAssetId
+          ? `${filename} (object storage${encrypted ? ', AES-256-GCM encrypted' : ''})`
+          : `${filename}${encrypted ? ' (AES-256-GCM encrypted)' : ''}`,
       );
 
       currentStage = 'VERIFYING';
       stageLog = await this.setStage(backupId, stageLog, 'VERIFYING', 'RUNNING');
-      const stored = await fs.readFile(filePath);
+      const stored = fileAssetId
+        ? await this.storage.readAssetBufferForServer(schoolId, fileAssetId, 'ORIGINAL')
+        : await fs.readFile(filePath!);
+      if (!stored) throw new Error('Stored backup could not be read back from object storage.');
       const decryptedStored = decryptBuffer(stored, encrypted);
       const storedChecksum = createHash('sha256').update(decryptedStored as any).digest('hex');
       if (storedChecksum !== checksum) throw new Error('Stored backup checksum does not match the generated checksum.');
@@ -355,7 +380,7 @@ export class SchoolBackupsService {
         action: 'SCHOOL_BACKUP_COMPLETED',
         module: 'BACKUPS',
         resourceId: backupId,
-        metadata: { filename, sizeBytes: stat.size, checksumSha256: checksum, datasets: Object.keys(counts).length },
+        metadata: { filename, fileAssetId, sizeBytes, checksumSha256: checksum, datasets: Object.keys(counts).length },
       });
 
       await this.pruneOldBackups(schoolId, backupId, actorId).catch((error) => {
@@ -401,27 +426,64 @@ export class SchoolBackupsService {
     if (backup.status !== 'COMPLETED' || !backup.filename) {
       throw new BadRequestException('This backup is not ready for download yet.');
     }
-    const filePath = join(this.schoolDir(schoolId), backup.filename);
-    try {
-      const stored = await fs.readFile(filePath);
-      const encrypted = backup.filename.endsWith('.enc');
-      const buffer = decryptBuffer(stored, encrypted);
-      return { buffer, filename: backup.filename.replace(/\.enc$/, ''), sizeBytes: buffer.length };
-    } catch {
-      throw new NotFoundException('The backup file is missing from the backup directory.');
+    const stored = await this.readStoredBackup(backup);
+    if (!stored) throw new NotFoundException('The backup file is missing from storage.');
+    const encrypted = backup.filename.endsWith('.enc');
+    const buffer = decryptBuffer(stored, encrypted);
+    return { buffer, filename: backup.filename.replace(/\.enc$/, ''), sizeBytes: buffer.length };
+  }
+
+  private async readStoredBackup(backup: { fileAssetId?: string | null; filename?: string | null; schoolId: string }) {
+    if (backup.fileAssetId) {
+      return this.storage.readAssetBufferForServer(backup.schoolId, backup.fileAssetId, 'ORIGINAL');
     }
+    if (!backup.filename) return null;
+    try {
+      return await fs.readFile(join(this.schoolDir(backup.schoolId), backup.filename));
+    } catch {
+      return null;
+    }
+  }
+
+  async deleteBackup(schoolId: string, id: string, actorId: string) {
+    const backup = await this.prisma.schoolBackup.findFirst({ where: { id, schoolId } });
+    if (!backup) throw new NotFoundException('Backup not found.');
+    if (['PENDING', 'RUNNING'].includes(backup.status)) {
+      throw new BadRequestException('An in-progress backup cannot be deleted yet.');
+    }
+    await this.prisma.schoolBackup.delete({ where: { id: backup.id } });
+    if (backup.filename) {
+      await fs.unlink(join(this.schoolDir(schoolId), backup.filename)).catch(() => undefined);
+    }
+    if (backup.fileAssetId) {
+      await this.storage.retireIfUnreferenced(schoolId, backup.fileAssetId, 0);
+    }
+    await this.audit.log({
+      userId: actorId,
+      schoolId,
+      action: 'SCHOOL_BACKUP_DELETED',
+      module: 'BACKUPS',
+      resourceId: backup.id,
+      metadata: { filename: backup.filename, fileAssetId: backup.fileAssetId },
+    });
+    return { success: true };
   }
 
   private async pruneOldBackups(schoolId: string, keepBackupId: string, actorId?: string) {
     const cutoff = new Date(Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000);
     const stale = await this.prisma.schoolBackup.findMany({
       where: { schoolId, id: { not: keepBackupId }, createdAt: { lt: cutoff } },
-      select: { id: true, filename: true },
+      select: { id: true, filename: true, fileAssetId: true },
     });
     if (stale.length === 0) return;
     for (const item of stale) {
       if (item.filename) {
         await fs.unlink(join(this.schoolDir(schoolId), item.filename)).catch(() => undefined);
+      }
+      if (item.fileAssetId) {
+        await this.storage
+          .retireIfUnreferenced(schoolId, item.fileAssetId, 0)
+          .catch(() => undefined);
       }
     }
     await this.prisma.schoolBackup.deleteMany({ where: { id: { in: stale.map((item) => item.id) } } });
@@ -440,12 +502,9 @@ export class SchoolBackupsService {
     if (backup.status !== 'COMPLETED' || !backup.filename) {
       throw new BadRequestException('Only completed backups can be reviewed or restored.');
     }
-    const filePath = join(this.schoolDir(schoolId), backup.filename);
-    let stored: Buffer;
-    try {
-      stored = await fs.readFile(filePath);
-    } catch {
-      throw new NotFoundException('The backup file is missing from the backup directory.');
+    const stored = await this.readStoredBackup(backup);
+    if (!stored) {
+      throw new NotFoundException('The backup file is missing from storage.');
     }
     const encrypted = backup.filename.endsWith('.enc');
     const compressed = decryptBuffer(stored, encrypted);

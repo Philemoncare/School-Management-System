@@ -131,7 +131,7 @@ export class StorageService {
         if (student.userId && student.userId === user.id) return;
         const guardian = await this.prisma.studentGuardian.findFirst({
           where: { studentId: student.id, guardian: { userId: user.id } },
-          select: { id: true },
+          select: { studentId: true },
         });
         if (guardian) return;
         const teacher = await this.prisma.teacher.findFirst({
@@ -700,6 +700,56 @@ export class StorageService {
   }
 
   /**
+   * Server-side store for generated artifacts (backups, exports). Bytes never
+   * passed through an upload session, so the caller is trusted for validation.
+   */
+  async serverStore(
+    schoolId: string,
+    input: { purpose: string; fileName: string; mimeType: string; buffer: Buffer; ownerUserId?: string | null },
+  ) {
+    const policy = this.policyService.policyFor(input.purpose);
+    const assetId = randomUUID();
+    const key = this.storageKey(
+      schoolId,
+      policy.category,
+      assetId,
+      this.sanitizeFileName(input.fileName),
+    );
+    const bucket = this.config.bucket;
+    await this.provider.putObject({
+      bucket,
+      key,
+      body: input.buffer,
+      contentType: input.mimeType,
+      cacheControl: 'private, no-store',
+    });
+    try {
+      return await this.prisma.fileAsset.create({
+        data: {
+          id: assetId,
+          schoolId,
+          uploadedById: input.ownerUserId || null,
+          ownerUserId: input.ownerUserId || null,
+          purpose: input.purpose,
+          category: policy.category,
+          originalFileName: this.sanitizeFileName(input.fileName),
+          provider: this.provider.name,
+          bucket,
+          storageKey: key,
+          mimeType: input.mimeType,
+          sizeBytes: input.buffer.length,
+          checksumSha256: sha256Hex(input.buffer),
+          status: 'READY',
+          visibility: policy.visibility,
+        },
+      });
+    } catch (error) {
+      await this.provider.deleteObject(bucket, key).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /**
    * Internal server-side read for generated PDFs/ID cards. Callers must only
    * pass asset ids that belong to records already authorized for that school.
    * Prefer the sanitized DISPLAY variant for images so EXIF/large originals are
@@ -890,6 +940,9 @@ export class StorageService {
       this.prisma.book
         .findFirst({ where: { coverAssetId: assetId }, select: { id: true } })
         .then((row) => row && { model: 'Book', field: 'coverAssetId', id: row.id }),
+      this.prisma.schoolBackup
+        .findFirst({ where: { fileAssetId: assetId }, select: { id: true } })
+        .then((row) => row && { model: 'SchoolBackup', field: 'fileAssetId', id: row.id }),
     ];
     const results = await Promise.all(checks);
     return results.filter(Boolean) as Array<{ model: string; field: string; id: string }>;
