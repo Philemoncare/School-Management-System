@@ -78,6 +78,11 @@ npm run dev --workspace=@school/web
 npm run dev --workspace=@school/api
 ```
 
+### Local development notes
+
+- **Redis:** BullMQ queues expect Redis at `REDIS_URL` (default `redis://localhost:6379`). Start it before the API (for example with `docker-compose up -d redis`). When Redis is unreachable the API stays up and falls back to inline delivery where supported, but queue-backed jobs are degraded.
+- **SMS preview:** If no Arkesel sender ID is registered yet, set `SMS_PROVIDER="console"` in `.env`. Messages are logged in the API console as previews and recorded as not delivered/not charged. Use `SMS_PROVIDER="arkesel"` (the default) once the sender ID is approved.
+
 ## Repository Structure
 
 ```

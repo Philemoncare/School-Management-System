@@ -1,10 +1,33 @@
 import "./globals.css";
 import { AuthProvider } from "../context/auth-context";
+import { getSiteUrl } from "../lib/site-url";
+
+const siteUrl = getSiteUrl();
+const title = "SchooMA - School Operations";
+const description =
+  "SchooMA is a school operating system for admissions, academics, fees, communication and daily operations.";
 
 export const metadata = {
-  title: "SchooMA - School Operations",
-  description:
-    "SchooMA is a school operating system for admissions, academics, fees, communication and daily operations.",
+  metadataBase: new URL(siteUrl),
+  applicationName: "SchooMA",
+  title,
+  description,
+  icons: {
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
+  },
+  openGraph: {
+    type: "website",
+    siteName: "SchooMA",
+    title,
+    description,
+    url: "/",
+  },
+  twitter: {
+    card: "summary",
+    title,
+    description,
+  },
 };
 
 export const viewport = {

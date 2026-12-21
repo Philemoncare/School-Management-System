@@ -77,6 +77,23 @@ export abstract class SmsProvider {
   abstract getBalance(timeoutMs?: number): Promise<SmsBalanceResult>;
 }
 
+export type SmsProviderKind = 'arkesel' | 'console';
+
+/**
+ * Selects the SMS transport explicitly.
+ *
+ * Production and normal development use the live Arkesel gateway. Setting
+ * `SMS_PROVIDER=console` is a local-only escape hatch for environments without
+ * a registered Arkesel sender ID: messages are previewed in the API log and
+ * never reported as delivered or charged.
+ */
+export function resolveSmsProviderKind(
+  env: NodeJS.ProcessEnv = process.env,
+): SmsProviderKind {
+  const value = (env.SMS_PROVIDER || '').trim().toLowerCase();
+  return ['console', 'preview', 'dev', 'none'].includes(value) ? 'console' : 'arkesel';
+}
+
 /**
  * Fallback transport used when no real gateway is configured.
  *

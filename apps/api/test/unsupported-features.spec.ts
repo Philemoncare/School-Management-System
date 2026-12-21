@@ -89,6 +89,20 @@ describe('Unsupported Feature Handling System', () => {
       expect(all).toHaveProperty('WHATSAPP');
     });
 
+    it('reports console preview mode as not configured for carrier delivery', () => {
+      const previous = process.env.SMS_PROVIDER;
+      process.env.SMS_PROVIDER = 'console';
+      try {
+        const status = integrationService.checkSms();
+        expect(status.provider).toContain('preview');
+        expect(status.configured).toBe(false);
+        expect(status.message).toMatch(/preview mode/i);
+      } finally {
+        if (previous === undefined) delete process.env.SMS_PROVIDER;
+        else process.env.SMS_PROVIDER = previous;
+      }
+    });
+
     it('should assert configuration and throw ServiceUnconfiguredException when missing', () => {
       // Clear every credential the SMS gateway resolution can pick up, and
       // restore it afterwards, so the assertion holds regardless of what a

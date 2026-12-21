@@ -1,4 +1,8 @@
 import { ArkeselSmsProvider } from '../src/communication/providers/arkesel-sms.provider';
+import {
+  ConsoleSmsProvider,
+  resolveSmsProviderKind,
+} from '../src/communication/providers/sms.provider';
 import { resolveArkeselConfig } from '../src/common/utils/sms-gateway';
 
 /**
@@ -357,6 +361,42 @@ describe('ArkeselSmsProvider', () => {
 
       expect(result.success).toBe(true);
       expect(result.reference).toBeUndefined();
+    });
+  });
+
+  describe('provider selection', () => {
+    it('uses Arkesel by default and for explicit arkesel', () => {
+      expect(resolveSmsProviderKind({} as NodeJS.ProcessEnv)).toBe('arkesel');
+      expect(
+        resolveSmsProviderKind({ SMS_PROVIDER: 'arkesel' } as NodeJS.ProcessEnv),
+      ).toBe('arkesel');
+    });
+
+    it('selects console preview for local-only aliases', () => {
+      for (const value of ['console', 'preview', 'dev', 'none', ' CONSOLE ']) {
+        expect(
+          resolveSmsProviderKind({ SMS_PROVIDER: value } as NodeJS.ProcessEnv),
+        ).toBe('console');
+      }
+    });
+
+    it('never reports a successful send in console preview mode', async () => {
+      process.env.NODE_ENV = 'development';
+      const provider = new ConsoleSmsProvider();
+
+      const result = await provider.send({
+        to: '+233200000003',
+        message: 'Preview only',
+        schoolId: 'school-1',
+      });
+
+      expect(result).toMatchObject({
+        success: false,
+        accepted: false,
+        code: 'SERVICE_UNCONFIGURED',
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect((await provider.getBalance()).configured).toBe(false);
     });
   });
 

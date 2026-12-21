@@ -5,6 +5,7 @@ import {
   resolveArkeselConfig,
 } from '../utils/sms-gateway';
 import { resolveEmailProviderKind } from '../../communication/providers/email.provider';
+import { resolveSmsProviderKind } from '../../communication/providers/sms.provider';
 import { resolvePaystackConfig } from '../../payments/paystack.client';
 import { SmsGatewaySettingsService } from '../../sms/sms-gateway-settings.service';
 
@@ -29,9 +30,21 @@ export class IntegrationStatusService {
   ) {}
 
   checkSms(): IntegrationCheckResult {
+    const providerKind = resolveSmsProviderKind();
+    if (providerKind === 'console') {
+      return {
+        service: 'SMS',
+        configured: false,
+        provider: 'Console preview (no carrier delivery)',
+        missingConfig: ['A registered Arkesel sender ID and SMS_PROVIDER=arkesel'],
+        message:
+          'SMS preview mode is active. Messages are logged to the API console and are not sent to a carrier.',
+      };
+    }
+
     const runtime = this.smsGateway?.peek();
     const config = runtime?.config ?? resolveArkeselConfig();
-    const provider = process.env.SMS_PROVIDER || 'Arkesel';
+    const provider = 'Arkesel';
     const missing = arkeselConfigGaps(config);
 
     // A gateway is only "configured" when the provider that CommunicationModule

@@ -12,7 +12,11 @@ import {
   SmtpEmailProvider,
   resolveEmailProviderKind,
 } from './providers/email.provider';
-import { SmsProvider, ConsoleSmsProvider } from './providers/sms.provider';
+import {
+  SmsProvider,
+  ConsoleSmsProvider,
+  resolveSmsProviderKind,
+} from './providers/sms.provider';
 import { ArkeselSmsProvider } from './providers/arkesel-sms.provider';
 import { resolveArkeselConfig } from '../common/utils/sms-gateway';
 import { CommunicationGateway } from './gateways/communication.gateway';
@@ -67,7 +71,10 @@ import { ScheduledCommunicationService } from './scheduled-communication.service
     },
     {
       provide: SmsProvider,
-      useClass: ArkeselSmsProvider,
+      useClass: {
+        arkesel: ArkeselSmsProvider,
+        console: ConsoleSmsProvider,
+      }[resolveSmsProviderKind()],
     },
   ],
   exports: [
