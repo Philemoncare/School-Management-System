@@ -7063,3 +7063,310 @@ model FileAssetVariant {
   @@index([fileAssetId])
   @@map("file_asset_variants")
 }
+
+// ---------------------------------------------------------------------------
+// Phase 8: Central AI intelligence platform
+//
+// Provider credentials are sealed (AES-256-GCM) before they reach these rows;
+// plaintext keys never persist. Tenant scoping is enforced in the AI services:
+// every school-visible row carries its own school_id.
+// ---------------------------------------------------------------------------
+
+/// A Super-Admin-managed upstream AI provider connection. `secret_sealed`
+/// holds only v1:iv:tag:ciphertext; APIs ever expose `secret_last4`.
+model AiProviderConfig {
+  id                  String    @id @default(uuid())
+  label               String    @unique
+  kind                String
+  baseUrl             String?   @map("base_url")
+  secretSealed        String?   @map("secret_sealed")
+  secretLast4         String?   @map("secret_last4")
+  defaultHeaders      Json?     @map("default_headers")
+  options             Json?
+  enabled             Boolean   @default(true)
+  priority            Int       @default(100)
+  lastProbeAt         DateTime? @map("last_probe_at")
+  lastProbeStatus     String?   @map("last_probe_status")
+  lastProbeError      String?   @map("last_probe_error")
+  consecutiveFailures Int       @default(0) @map("consecutive_failures")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt
+
+  models       AiModel[]
+  usageRecords AiUsageRecord[]
+
+  @@index([enabled, priority])
+  @@map("ai_provider_configs")
+}
+
+/// A concrete model offered by a provider, with platform-level pricing in
+/// integer micro-units of `currency` per 1,000 tokens.
+model AiModel {
+  id                    String  @id @default(uuid())
+  providerConfigId      String  @map("provider_config_id")
+  providerModelId       String  @map("provider_model_id")
+  displayName           String  @map("display_name")
+  contextWindow         Int?    @map("context_window")
+  maxOutputTokens       Int?    @map("max_output_tokens")
+  inputCostMicrosPer1k  Int     @default(0) @map("input_cost_micros_per_1k")
+  outputCostMicrosPer1k Int     @default(0) @map("output_cost_micros_per_1k")
+  currency              String  @default("GHS")
+  capabilities          Json?
+  enabled               Boolean @default(true)
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt
+
+  provider AiProviderConfig @relation(fields: [providerConfigId], references: [id], onDelete: Cascade)
+
+  primaryForRoutes  AiTaskRoute[] @relation("AiRoutePrimary")
+  fallbackForRoutes AiTaskRoute[] @relation("AiRouteFallback")
+
+  @@unique([providerConfigId, providerModelId])
+  @@index([enabled])
+  @@map("ai_models")
+}
+
+/// Maps an application task key (e.g. `assistant`, `lesson_notes`) to a
+/// primary/fallback model plus guardrails. Tasks are data, never code.
+model AiTaskRoute {
+  id               String   @id @default(uuid())
+  taskKey          String   @unique @map("task_key")
+  label            String
+  description      String?
+  primaryModelId   String?  @map("primary_model_id")
+  fallbackModelId  String?  @map("fallback_model_id")
+  requiredFeature  String?  @map("required_feature")
+  allowedRoles     Json?    @map("allowed_roles")
+  riskCeiling      String   @default("READ") @map("risk_ceiling")
+  temperature      Float?
+  maxOutputTokens  Int?     @map("max_output_tokens")
+  timeoutMs        Int?     @map("timeout_ms")
+  limits           Json?
+  enabled          Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt
+
+  primaryModel  AiModel? @relation("AiRoutePrimary", fields: [primaryModelId], references: [id], onDelete: SetNull)
+  fallbackModel AiModel? @relation("AiRouteFallback", fields: [fallbackModelId], references: [id], onDelete: SetNull)
+
+  @@index([enabled])
+  @@map("ai_task_routes")
+}
+
+/// Platform-wide AI switches and defaults (single row managed by Super Admin).
+model AiPlatformSettings {
+  id                          String   @id @default("platform")
+  platformEnabled             Boolean  @default(true) @map("platform_enabled")
+  defaultDailyRequestLimit    Int?     @map("default_daily_request_limit")
+  defaultMonthlyCostBudgetMicros Int?  @map("default_monthly_cost_budget_micros")
+  maxToolRounds               Int?     @map("max_tool_rounds")
+  requestTimeoutMs            Int?     @map("request_timeout_ms")
+  retentionDays               Int?     @map("retention_days")
+  options                     Json?
+  updatedById                 String?  @map("updated_by_id")
+  createdAt                   DateTime @default(now()) @map("created_at")
+  updatedAt                   DateTime @updatedAt
+  @@map("ai_platform_settings")
+}
+
+/// A school's opt-in AI configuration. Absent or `enabled = false` means no
+/// AI at all for the tenant (default-deny).
+model AiSchoolConfig {
+  id                        String   @id @default(uuid())
+  schoolId                  String   @unique @map("school_id")
+  enabled                   Boolean  @default(false)
+  allowedTaskKeys           Json?    @map("allowed_task_keys")
+  allowedRoles              Json?    @map("allowed_roles")
+  dailyRequestLimit         Int?     @map("daily_request_limit")
+  monthlyRequestLimit       Int?     @map("monthly_request_limit")
+  monthlyCostBudgetMicros   Int?     @map("monthly_cost_budget_micros")
+  extraOptions              Json?    @map("extra_options")
+  createdById               String?  @map("created_by_id")
+  updatedById               String?  @map("updated_by_id")
+  createdAt                 DateTime @default(now()) @map("created_at")
+  updatedAt                 DateTime @updatedAt
+
+  @@index([schoolId])
+  @@map("ai_school_configs")
+}
+
+/// One ledger entry per AI call: RESERVED at dispatch, RECONCILED with real
+/// token counts on completion, FAILED otherwise. Cost is integer micros.
+model AiUsageRecord {
+  id              String    @id @default(uuid())
+  schoolId        String    @map("school_id")
+  userId          String?   @map("user_id")
+  conversationId  String?   @map("conversation_id")
+  runId           String?   @map("run_id")
+  taskKey         String    @map("task_key")
+  providerConfigId String?  @map("provider_config_id")
+  modelId         String?   @map("model_id")
+  providerModelId String?   @map("provider_model_id")
+  status          String    @default("RESERVED")
+  inputTokens     Int       @default(0) @map("input_tokens")
+  outputTokens    Int       @default(0) @map("output_tokens")
+  costMicros      Int       @default(0) @map("cost_micros")
+  currency        String    @default("GHS")
+  latencyMs       Int?      @map("latency_ms")
+  errorMessage    String?   @map("error_message")
+  periodKey       String    @map("period_key")
+  requestMeta     Json?     @map("request_meta")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  reconciledAt    DateTime? @map("reconciled_at")
+
+  provider AiProviderConfig? @relation(fields: [providerConfigId], references: [id], onDelete: SetNull)
+
+  @@index([schoolId, createdAt])
+  @@index([schoolId, periodKey])
+  @@index([runId])
+  @@index([status])
+  @@map("ai_usage_records")
+}
+
+/// Month rollup per school so quota checks are O(1) instead of scans.
+model AiUsagePeriod {
+  id           String   @id @default(uuid())
+  schoolId     String   @map("school_id")
+  periodKey    String   @map("period_key")
+  requestCount Int      @default(0) @map("request_count")
+  inputTokens  Int      @default(0) @map("input_tokens")
+  outputTokens Int      @default(0) @map("output_tokens")
+  costMicros   Int      @default(0) @map("cost_micros")
+  lastUsedAt   DateTime @default(now()) @map("last_used_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt
+
+  @@unique([schoolId, periodKey])
+  @@map("ai_usage_periods")
+}
+
+model AiConversation {
+  id            String    @id @default(uuid())
+  schoolId      String    @map("school_id")
+  userId        String    @map("user_id")
+  title         String?
+  taskKey       String    @default("assistant") @map("task_key")
+  status        String    @default("ACTIVE")
+  modelId       String?   @map("model_id")
+  messageCount  Int       @default(0) @map("message_count")
+  lastMessageAt DateTime? @map("last_message_at")
+  deletedAt     DateTime? @map("deleted_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt
+
+  messages AiMessage[]
+  runs     AiRun[]
+
+  @@index([schoolId, userId, updatedAt])
+  @@map("ai_conversations")
+}
+
+model AiMessage {
+  id             String   @id @default(uuid())
+  conversationId String   @map("conversation_id")
+  role           String
+  content        String   @db.Text
+  toolName       String?  @map("tool_name")
+  tokenCount     Int?     @map("token_count")
+  meta           Json?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("ai_messages")
+}
+
+/// One end-to-end assistant turn (possibly many provider calls + tool loops).
+model AiRun {
+  id               String    @id @default(uuid())
+  schoolId         String    @map("school_id")
+  userId           String    @map("user_id")
+  conversationId   String?   @map("conversation_id")
+  taskKey          String    @map("task_key")
+  status           String    @default("RUNNING")
+  modelId          String?   @map("model_id")
+  providerConfigId String?   @map("provider_config_id")
+  toolRounds       Int       @default(0) @map("tool_rounds")
+  inputTokens      Int       @default(0) @map("input_tokens")
+  outputTokens     Int       @default(0) @map("output_tokens")
+  costMicros       Int       @default(0) @map("cost_micros")
+  latencyMs        Int?      @map("latency_ms")
+  errorMessage     String?   @map("error_message")
+  meta             Json?
+  startedAt        DateTime  @default(now()) @map("started_at")
+  finishedAt       DateTime? @map("finished_at")
+
+  conversation AiConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  toolInvocations AiToolInvocation[]
+
+  @@index([schoolId, startedAt])
+  @@index([conversationId])
+  @@map("ai_runs")
+}
+
+model AiToolInvocation {
+  id            String   @id @default(uuid())
+  runId         String   @map("run_id")
+  schoolId      String   @map("school_id")
+  toolName      String   @map("tool_name")
+  riskLevel     String   @map("risk_level")
+  status        String   @default("REQUESTED")
+  args          Json?
+  resultSummary String?  @map("result_summary")
+  durationMs    Int?     @map("duration_ms")
+  errorMessage  String?  @map("error_message")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  run AiRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@index([schoolId, createdAt])
+  @@map("ai_tool_invocations")
+}
+
+/// A write the AI proposed but has NOT executed. Execution requires an
+/// explicit human confirmation while the payload hash still matches.
+model AiActionProposal {
+  id               String    @id @default(uuid())
+  schoolId         String    @map("school_id")
+  runId            String?   @map("run_id")
+  createdById      String    @map("created_by_id")
+  toolName         String    @map("tool_name")
+  riskLevel        String    @default("WRITE") @map("risk_level")
+  summary          String
+  payload          Json
+  payloadHash      String    @map("payload_hash")
+  idempotencyKey   String?   @map("idempotency_key")
+  status           String    @default("PENDING")
+  expiresAt        DateTime  @map("expires_at")
+  decidedById      String?   @map("decided_by_id")
+  decidedAt        DateTime? @map("decided_at")
+  executedAt       DateTime? @map("executed_at")
+  result           Json?
+  errorMessage     String?   @map("error_message")
+  rejectionReason  String?   @map("rejection_reason")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([schoolId, idempotencyKey])
+  @@index([schoolId, status, expiresAt])
+  @@index([runId])
+  @@map("ai_action_proposals")
+}
+
+model AiFeedback {
+  id        String   @id @default(uuid())
+  schoolId  String   @map("school_id")
+  userId    String   @map("user_id")
+  runId     String?  @map("run_id")
+  messageId String?  @map("message_id")
+  rating    String
+  comment   String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([schoolId, createdAt])
+  @@index([runId])
+  @@map("ai_feedback")
+}

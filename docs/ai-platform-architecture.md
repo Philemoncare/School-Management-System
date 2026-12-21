@@ -649,3 +649,23 @@ Add routes under `apps/web/src/app/(platform)/super-admin/ai/` using the existin
 - No silent data sharing with providers beyond the minimal prompt/tool context required for the requested task.
 - No vector/embedding store or document ingestion in MVP without separate approval.
 - No changes to storage migration scope; any future AI document feature uses the R2 `StorageModule` and its authorization rules.
+
+## 14. Independent Audit Validation (2026-12-21)
+
+This plan was re-audited against the live codebase (backend module/route/permission inventory, frontend portal inventory, infrastructure patterns) before approval. Findings confirmed as accurate, including:
+
+- No AI/LLM/provider code exists anywhere (`apps/api/src` has no `ai/` module, no AI Prisma models, no AI SDK dependency, no assistant UI components; `openai|anthropic|llm|embedding` matches only inside the substring "enro**llm**ent").
+- `SubscriptionsService.checkFeature` returns `true` when the plan `features` key is absent (`apps/api/src/subscriptions/subscriptions.service.ts:723,732`) — the default-deny `AiEntitlementService` requirement stands.
+- `StepUpGuard` (`apps/api/src/security/guards/step-up.guard.ts`) is referenced nowhere else — Phase 2 confirmation flows must fix or replace it first.
+- Timetable reality matches §1.7(16): `timetable.controller.ts` exposes only dashboard/rooms/bell-schedules/entries/substitutions/calendar; entries insert as `PUBLISHED`; no version/generate/optimize/conflict routes; `TimetableVersion`, `TeacherAvailability`, `TemporaryScheduleChange`, `RoomBooking` are schema-only. The frontend mirrors server conflict rules client-side (`apps/web/src/app/(dashboard)/dashboard/academics/timetable/page.tsx`) with no solver or availability UI.
+- Python sidecar has no OR-Tools/scipy/sklearn; auth is a shared `x-api-key`; `PythonClientService` returns nulls on failure — the solver plan extends this exact pattern.
+- Reusable building blocks verified: AES-256-GCM `credential-vault.ts` (SMS gateway precedent + spec), `IntegrationStatusService`, `NotificationDelivery`-style idempotent charging markers, `AiUsageRecord`-compatible integer money precedent (`money.ts` pesewas convention), guard order Throttler → Jwt → SubscriptionAccess in `app.module.ts`, 5 BullMQ queues + `upsertJobScheduler` pattern, `RedisService` best-effort cache (no rate-limit counters in Redis yet).
+
+Corrections / addenda to this plan:
+
+1. **Migration convention (§4):** schema changes here must follow the established manual path: hand-authored idempotent SQL folder under `apps/api/prisma/migrations/<timestamp>_<name>/migration.sql` (`ADD COLUMN IF NOT EXISTS`, guarded `CREATE TYPE`/`CREATE TABLE`, `CREATE INDEX IF NOT EXISTS`), applied statement-by-statement with `$executeRawUnsafe`, then recorded in the live-DB bookkeeping table `_schoolma_manual_migrations` (created during the R2 file-asset migration; exists in `school_db`, not in repo files), followed by `npx prisma generate` from the repo root. `prisma migrate dev` remains unusable (P3006: no baseline tables in history, `ALTER TYPE ... ADD VALUE` in replayed folders, 7 non-timestamped folder names, no `migration_lock.toml`).
+2. **§1.1 storage row:** the Phase 2 central-storage suite (`apps/api/scripts/verify-storage.cjs`, 28 checks incl. serverStore, transport/admission document binding, and R2/S3 config-boundary child-process cases) is the verification gate referenced for future RAG work; live R2/CDN behavior still requires real credentials in staging.
+3. **Rate limiting (§3.2 step 4):** Redis-backed counters are a new pattern here — `ThrottlerGuard` is in-memory and `otp-sms-throttle.service.ts` documents the single-process caveat; AI limits must live in Redis/Postgres, not process memory.
+4. **Frontend mount points confirmed:** shared `AppShell` exposes an `overlays` slot already used by `CommandPalette`/`GlobalFeedback` (`apps/web/src/components/layout/app-shell.tsx`); there is no Drawer/Sheet UI primitive yet (mobile-nav pattern is the closest). `use-feature-status.ts` `IntegrationService` union needs an `AI` member.
+
+Status: **planning only — awaiting approval; no implementation started.**

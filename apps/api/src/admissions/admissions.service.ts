@@ -955,7 +955,7 @@ export class AdmissionsService {
         documentType: dto.documentType.trim(),
         title: dto.title.trim(),
         isRequired: dto.isRequired ?? true,
-        fileUrl: asset?.storageKey ?? dto.fileAssetId,
+        fileUrl: `storage://${dto.fileAssetId}`,
         storageKey: asset?.storageKey ?? dto.fileAssetId,
         fileAssetId: dto.fileAssetId,
       },

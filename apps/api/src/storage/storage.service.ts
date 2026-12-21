@@ -520,6 +520,7 @@ export class StorageService {
   ) {
     const asset = await this.loadAsset(schoolId, assetId);
     if (!asset) throw new NotFoundException('File not found.');
+    if (asset.status === 'DELETED') throw new NotFoundException('File not found.');
     await this.assertCanRead(schoolId, user, asset);
     return this.serializeAsset(asset, preferredVariant);
   }
@@ -532,6 +533,7 @@ export class StorageService {
   ) {
     const asset = await this.loadAsset(schoolId, assetId);
     if (!asset) throw new NotFoundException('File not found.');
+    if (asset.status === 'DELETED') throw new NotFoundException('File not found.');
     if (asset.status !== 'READY') throw new BadRequestException('File is not ready for download.');
     await this.assertCanRead(schoolId, user, asset);
     const variant = this.selectVariant(
@@ -724,7 +726,7 @@ export class StorageService {
       cacheControl: 'private, no-store',
     });
     try {
-      return await this.prisma.fileAsset.create({
+      const created = await this.prisma.fileAsset.create({
         data: {
           id: assetId,
           schoolId,
@@ -743,6 +745,23 @@ export class StorageService {
           visibility: policy.visibility,
         },
       });
+      // The ORIGINAL variant row is what readAssetBufferForServer resolves;
+      // without it a server-stored asset would be unreadable.
+      await this.prisma.fileAssetVariant.create({
+        data: {
+          fileAssetId: created.id,
+          variant: 'ORIGINAL',
+          provider: created.provider,
+          bucket,
+          storageKey: key,
+          mimeType: input.mimeType,
+          sizeBytes: input.buffer.length,
+          checksumSha256: created.checksumSha256,
+          cacheControl: 'private, no-store',
+          isPublic: false,
+        },
+      });
+      return created;
     } catch (error) {
       await this.provider.deleteObject(bucket, key).catch(() => undefined);
       throw error;

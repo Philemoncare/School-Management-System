@@ -84,10 +84,9 @@ const { createLocalStorageToken } = require('../src/storage/providers/local-stor
 const sharp = require('sharp');
 
 const CONFIG_CHILD_SOURCE = `
-const { loadStorageConfig, StorageConfigService } = require('./src/storage/storage.config');
-const cfg = loadStorageConfig();
-const svc = Object.create(StorageConfigService.prototype);
-svc.config = cfg;
+const { StorageConfigService } = require('./src/storage/storage.config');
+const svc = new StorageConfigService();
+const cfg = svc.config;
 let threw = false;
 try {
   svc.onModuleInit();
@@ -246,7 +245,7 @@ var replacedInto = null;
 
   async function ensureRole(name) {
     return (
-      (await prisma.role.findUnique({ where: { name } })) ||
+      (await prisma.role.findFirst({ where: { name, schoolId: null } })) ||
       (await prisma.role.create({ data: { name, schoolId: null, isSystem: true } }))
     );
   }
@@ -342,7 +341,9 @@ var replacedInto = null;
       buffer: PNG_BUFFER,
     });
     expectStatus(put, 200, 'student photo PUT');
-    assert(init.body.asset.storageKey.includes(`schools/${schoolA.id}/students/photos/`), 'tenant-scoped key');
+    assert(init.body.asset.storageKey === undefined, 'init response must not leak storageKey');
+    const storedRow = await prisma.fileAsset.findUnique({ where: { id: assetId } });
+    assert(storedRow.storageKey.includes(`schools/${schoolA.id}/students/photos/`), 'tenant-scoped key');
     assert(init.body.asset.visibility === 'PRIVATE', 'student photo must be PRIVATE');
     assert(init.body.asset.originalFileName === 'amma.png', 'original filename kept');
     const done = await complete(authA, assetId);
@@ -690,7 +691,7 @@ var replacedInto = null;
       assert(rejectedAsExpected, 'public variant without CDN base must raise BadRequest');
       cfg.cdnBaseUrl = 'https://cdn.example.test';
       const publicVariant = await prisma.fileAssetVariant.findFirst({
-        where: { fileAssetId: logoAssetId, isPublic: true },
+        where: { fileAssetId: logoAssetId, isPublic: true, variant: 'DISPLAY' },
       });
       const asset = await storage.getAsset(schoolA.id, { id: adminA.user.id, roles: ['SCHOOL_ADMIN'] }, logoAssetId);
       assert(
@@ -774,9 +775,10 @@ var replacedInto = null;
       .set(authA)
       .send({ type: 'INSURANCE', documentNumber: `INS-${unique}`, fileAssetId: doc.assetId });
     expectStatus(created, 201, 'add vehicle document');
-    assert(created.body.fileUrl === `storage://${doc.assetId}`, 'legacy fileUrl marker');
     const row = await prisma.fileAsset.findUnique({ where: { id: doc.assetId } });
     assert(row.purpose === 'VEHICLE_DOCUMENT' && row.status === 'READY', 'asset state');
+    assert(created.body.fileUrl && created.body.fileUrl !== row.storageKey, 'response fileUrl resolved from asset');
+    assert(created.body.fileAssetId === doc.assetId, 'fileAssetId returned');
 
     const blockedDelete = await api.delete(`/api/v1/storage/assets/${doc.assetId}`).set(authA);
     expectStatus(blockedDelete, 409, 'delete referenced vehicle doc asset');

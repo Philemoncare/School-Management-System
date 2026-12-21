@@ -914,7 +914,7 @@ export class TransportService {
       select: { id: true },
     });
     if (!vehicle) throw new NotFoundException('Vehicle not found.');
-    const asset = await this.storage.bindAsset(schoolId, dto.fileAssetId, 'VEHICLE_DOCUMENT', { id: actorId });
+    await this.storage.bindAsset(schoolId, dto.fileAssetId, 'VEHICLE_DOCUMENT', { id: actorId });
     const document = await this.prisma.vehicleDocument.create({
       data: {
         vehicleId,
@@ -922,7 +922,7 @@ export class TransportService {
         documentNumber: optionalText(dto.documentNumber),
         issueDate: dto.issueDate ? parseDate(dto.issueDate, 'Issue date') : null,
         expiryDate: dto.expiryDate ? parseDate(dto.expiryDate, 'Expiry date') : null,
-        fileUrl: asset?.storageKey ?? dto.fileAssetId,
+        fileUrl: `storage://${dto.fileAssetId}`,
         fileAssetId: dto.fileAssetId,
       },
     });
@@ -974,7 +974,7 @@ export class TransportService {
       select: { id: true },
     });
     if (!driver) throw new NotFoundException('Driver not found.');
-    const asset = await this.storage.bindAsset(schoolId, dto.fileAssetId, 'DRIVER_DOCUMENT', { id: actorId });
+    await this.storage.bindAsset(schoolId, dto.fileAssetId, 'DRIVER_DOCUMENT', { id: actorId });
     const document = await this.prisma.driverDocument.create({
       data: {
         driverId,
@@ -982,7 +982,7 @@ export class TransportService {
         documentNumber: optionalText(dto.documentNumber),
         issueDate: dto.issueDate ? parseDate(dto.issueDate, 'Issue date') : null,
         expiryDate: dto.expiryDate ? parseDate(dto.expiryDate, 'Expiry date') : null,
-        fileUrl: asset?.storageKey ?? dto.fileAssetId,
+        fileUrl: `storage://${dto.fileAssetId}`,
         fileAssetId: dto.fileAssetId,
       },
     });
