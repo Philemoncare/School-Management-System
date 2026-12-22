@@ -17,20 +17,6 @@ export default function SmsPage() {
     ['SCHOOL_ADMIN', 'PRINCIPAL', 'RECEPTIONIST'].includes(role),
   );
 
-  if (!canManage) {
-    return (
-      <div className="mx-auto max-w-3xl space-y-4 py-12 text-center">
-        <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Not available for your role</h1>
-        <p className="text-sm text-warm-500">
-          Only school administrators, principals, and receptionists can send SMS messages.
-        </p>
-        <Link href="/communications/delivery" className="text-sm font-semibold text-forest-700 underline">
-          <ArrowLeft size={16} /> View message history
-        </Link>
-      </div>
-    );
-  }
-
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState<string | null>(null);
@@ -62,6 +48,20 @@ export default function SmsPage() {
         setSmsConfigured(false);
       });
   }, []);
+
+  if (!canManage) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 py-12 text-center">
+        <h1 className="text-xl font-semibold leading-tight tracking-tight text-foreground sm:text-2xl">Not available for your role</h1>
+        <p className="text-sm text-warm-500">
+          Only school administrators, principals, and receptionists can send SMS messages.
+        </p>
+        <Link href="/communications/delivery" className="text-sm font-semibold text-forest-700 underline">
+          <ArrowLeft size={16} /> View message history
+        </Link>
+      </div>
+    );
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

@@ -209,6 +209,7 @@ export const SCHOOL_NAV: NavigationSection[] = [
       { label: 'Student ID Cards', href: '/dashboard/id-cards', icon: CreditCard, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
       { label: 'Academic Transcripts', href: '/dashboard/transcripts', icon: BookCopy, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL'] },
       { label: 'Lesson Notes', href: '/dashboard/lesson-notes', icon: BookOpenCheck, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'ACADEMIC_COORDINATOR'] },
+      { label: 'Content Library', href: '/content-library', icon: FolderOpen, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'ACADEMIC_COORDINATOR'] },
       { label: 'Elective Choices', href: '/dashboard/electives', icon: BookMarked, roles: ['SCHOOL_ADMIN', 'ADMIN', 'PRINCIPAL', 'ACADEMIC_COORDINATOR'] },
     ],
   },
@@ -283,6 +284,7 @@ export const TEACHER_NAV: NavigationSection[] = [
       { label: 'Assessments', href: '/teacher/assessments', icon: BookOpenCheck },
       { label: 'Continuous Assessment', href: '/teacher/continuous-assessment', icon: BarChart3 },
       { label: 'Lesson Notes', href: '/teacher/lesson-notes', icon: BookOpenCheck },
+      { label: 'Content Library', href: '/content-library', icon: FolderOpen },
       { label: 'Assignments', href: '/teacher/assignments', icon: FileText },
       { label: 'Reports', href: '/teacher/reports', icon: FileSpreadsheet },
       { label: 'Resources', href: '/teacher/resources', icon: FolderOpen },
@@ -335,7 +337,7 @@ export const STUDENT_NAV: NavigationSection[] = [
     title: 'Finance & Tools',
     items: [
       { label: 'Fees', href: '/student/fees', icon: Wallet },
-      { label: 'Library', href: '/student/library', icon: Library },
+      { label: 'My Loans', href: '/student/library', icon: Library },
       { label: 'Library Catalogue', href: '/student/library/books', icon: BookCopy },
       { label: 'Transport', href: '/student/transport', icon: Bus },
     ]
@@ -345,7 +347,6 @@ export const STUDENT_NAV: NavigationSection[] = [
     items: [
       { label: 'Announcements', href: '/student/announcements', icon: Megaphone },
       { label: 'Messages', href: '/student/messages', icon: MessageSquare },
-      { label: 'Notifications', href: '/dashboard/notifications', icon: Bell },
     ]
   },
   {

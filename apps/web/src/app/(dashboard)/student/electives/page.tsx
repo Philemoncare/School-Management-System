@@ -57,15 +57,19 @@ export default function StudentElectivesPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [subs, years]: any = await Promise.all([
+      const [subs, dash]: any = await Promise.all([
         apiFetch('/electives/available'),
-        apiFetch('/academic-years'),
+        apiFetch('/student/dashboard'),
       ]);
       setSubjects(Array.isArray(subs) ? subs : []);
-      const yrs = Array.isArray(years) ? years : years?.items || [];
-      setAcademicYears(yrs);
-      const current = yrs.find((y: AcademicYear) => y.isCurrent);
-      if (current) setSelectedYearId(current.id);
+      // Students cannot list every academic year, but their enrolment carries
+      // the current one — the only year they submit electives for.
+      const year = dash?.enrollment?.academicYear;
+      const years: AcademicYear[] = year
+        ? [{ id: year.id, name: year.name, isCurrent: true }]
+        : [];
+      setAcademicYears(years);
+      if (year) setSelectedYearId(year.id);
     } catch {
       showFeedback('ERROR', 'Failed to load elective subjects.');
     } finally {
