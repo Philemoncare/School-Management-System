@@ -201,6 +201,7 @@ export function canAccessAppPath(
   switch (portal) {
     case "SCHOOL":
       if (isSchoolWorkspacePath(path)) return true;
+      if (path === "/content-library") return true;
       if (
         path === "/health" ||
         path.startsWith("/health/") ||
@@ -217,7 +218,7 @@ export function canAccessAppPath(
       }
       return false;
     case "TEACHER":
-      return path.startsWith("/teacher") || sharedDashboard;
+      return path.startsWith("/teacher") || path === "/content-library" || sharedDashboard;
     case "STUDENT":
       return path.startsWith("/student") || sharedDashboard;
     case "PARENT":

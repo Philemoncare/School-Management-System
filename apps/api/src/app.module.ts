@@ -51,6 +51,7 @@ import { IntegrationsModule } from "./integrations/integrations.module";
 import { BackupsModule } from "./backups/backups.module";
 import { StorageModule } from "./storage/storage.module";
 import { AiModule } from "./ai/ai.module";
+import { TeachingContentModule } from "./teaching-content/teaching-content.module";
 import { BullModule } from "@nestjs/bullmq";
 import { ThrottlerModule, ThrottlerGuard } from "@nestjs/throttler";
 import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
@@ -114,6 +115,7 @@ import { redisConnectionConfig } from "./redis/redis-connection";
     BackupsModule,
     StorageModule,
     AiModule,
+    TeachingContentModule,
     BullModule.forRoot({
       connection: redisConnectionConfig(),
     }),

@@ -14,12 +14,15 @@ const NAME = process.argv[2] || '20261221210000_ai_platform_foundation';
 function splitStatements(sql) {
   const statements = [];
   let current = [];
+  let inDollar = false;
   for (const rawLine of sql.split(/\r?\n/)) {
     const line = rawLine;
     const trimmed = line.trim();
     if (trimmed.startsWith('--') && current.length === 0) continue;
     current.push(line);
-    if (trimmed.endsWith(';')) {
+    const dollarHits = (line.match(/\$\$/g) || []).length;
+    if (dollarHits % 2 === 1) inDollar = !inDollar;
+    if (!inDollar && trimmed.endsWith(';')) {
       statements.push(current.join('\n'));
       current = [];
     }
@@ -53,7 +56,7 @@ function splitStatements(sql) {
       NAME,
     );
     const tables = await prisma.$queryRawUnsafe(
-      `SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name LIKE 'ai_%' ORDER BY table_name`,
+      `SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND (table_name LIKE 'ai_%' OR table_name LIKE 'teaching_%') ORDER BY table_name`,
     );
     console.log(`Applied ${applied}/${statements.length} statements. Tables now present:`, tables.map((t) => t.table_name).join(', '));
   } finally {

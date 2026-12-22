@@ -8,6 +8,7 @@ import {
 
 const PROTECTED_PREFIXES = [
   '/dashboard',
+  '/content-library',
   '/super-admin',
   '/teacher',
   '/student',

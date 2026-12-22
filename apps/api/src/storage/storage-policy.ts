@@ -148,6 +148,15 @@ export const STORAGE_PURPOSE_POLICIES: Record<string, StoragePurposePolicy> = {
     allowedMimeTypes: [...DOCUMENT_MIME_TYPES, ...IMAGE_MIME_TYPES],
     maxBytes: 'DOCUMENT',
   },
+  TEACHING_CONTENT: {
+    category: 'teaching-content',
+    visibility: 'PRIVATE',
+    kind: 'DOCUMENT',
+    uploadRoles: ['TEACHER', ...ADMIN_ROLES],
+    readRoles: ['TEACHER', ...ADMIN_ROLES],
+    allowedMimeTypes: [...DOCUMENT_MIME_TYPES],
+    maxBytes: 'DOCUMENT',
+  },
   HEALTH_DOCUMENT: {
     category: 'health-documents',
     visibility: 'PRIVATE',

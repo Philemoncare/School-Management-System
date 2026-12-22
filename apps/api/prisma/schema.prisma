@@ -7395,3 +7395,76 @@ model AiPromptTemplate {
   @@index([promptKey, active])
   @@map("ai_prompt_templates")
 }
+
+model TeachingTopic {
+  id        String   @id @default(uuid())
+  schoolId  String   @map("school_id")
+  subjectId String   @map("subject_id")
+  parentId  String?  @map("parent_id")
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([schoolId, subjectId, name], map: "teaching_topics_root_name_key")
+  @@index([schoolId, subjectId])
+  @@map("teaching_topics")
+}
+
+model TeachingDocument {
+  id              String    @id @default(uuid())
+  schoolId        String    @map("school_id")
+  createdById     String?   @map("created_by_id")
+  title           String
+  description     String?
+  sourceKind      String    @default("UPLOAD") @map("source_kind")
+  subjectId       String?   @map("subject_id")
+  classId         String?   @map("class_id")
+  academicYearId  String?   @map("academic_year_id")
+  termId          String?   @map("term_id")
+  fileAssetId     String?   @unique @map("file_asset_id")
+  rawText         String?   @db.Text @map("raw_text")
+  charCount       Int?      @map("char_count")
+  wordCount       Int?      @map("word_count")
+  pageCount       Int?      @map("page_count")
+  extractionState String    @default("NONE") @map("extraction_state")
+  extractionError String?   @map("extraction_error")
+  extractedAt     DateTime? @map("extracted_at")
+  aiSummary       String?   @db.Text @map("ai_summary")
+  aiMeta          Json?     @map("ai_meta")
+  status          String    @default("ACTIVE")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([schoolId, status])
+  @@index([schoolId, subjectId])
+  @@index([schoolId, classId])
+  @@map("teaching_documents")
+}
+
+model TeachingDocumentTopic {
+  documentId String @map("document_id")
+  topicId    String @map("topic_id")
+  schoolId   String @map("school_id")
+
+  @@id([documentId, topicId])
+  @@index([schoolId, topicId])
+  @@map("teaching_document_topics")
+}
+
+model TeachingDocumentChunk {
+  id            String   @id @default(uuid())
+  documentId    String   @map("document_id")
+  schoolId      String   @map("school_id")
+  ordinal       Int
+  heading       String?
+  content       String   @db.Text
+  charCount     Int      @map("char_count")
+  tokenEstimate Int?     @map("token_estimate")
+  // Stage 4 fills this via raw SQL; Prisma cannot map double precision[].
+  embedding     Unsupported("double precision[]")?
+  embeddingModel String? @map("embedding_model")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@unique([documentId, ordinal])
+  @@index([schoolId, documentId])
+  @@map("teaching_document_chunks")
+}
